@@ -71,6 +71,7 @@
   .site-frame.site-frame {
     --site-frame-geometry-duration: 320ms;
     --site-frame-wipe-duration: 160ms;
+    --frame-stage-gutter: 14px;
     --frame-available-height: calc(100svh - var(--nav-height, 62px) - var(--personal-footer-block-size, 48px) - 28px);
     --frame-height: var(--frame-available-height);
     --frame-content-gutter: clamp(20px, 2.5vw, 32px);
@@ -89,7 +90,7 @@
     max-width: 100%;
     min-height: 0;
     flex: 0 0 auto;
-    padding: 14px;
+    padding: var(--frame-stage-gutter);
     background: #fff;
     color: #091f3b;
     isolation: isolate;
@@ -550,7 +551,29 @@
   }
   .site-frame[data-frame-view="closed"] .site-frame__panel::before,
   .site-frame[data-frame-view="closed"] .site-frame__slot::after { border: 0; }
+  /* The folded tab rail is narrower than the window it opens. Outline that window. */
+  @media screen {
+    .site-frame[data-frame-audience="personal"][data-frame-view="closed"]::before {
+      content: "";
+      position: absolute;
+      z-index: 2;
+      inset: var(--frame-stage-gutter) var(--frame-stage-gutter) auto;
+      max-width: var(--site-shell-width);
+      height: var(--frame-height);
+      margin-inline: auto;
+      box-sizing: border-box;
+      border: 1px solid #637589;
+      border-radius: var(--radius-frame, 12px);
+      pointer-events: none;
+    }
+  }
   @media (max-width: 959px), (max-height: 619px) {
+    .site-frame[data-frame-audience="personal"][data-frame-view="closed"]::before {
+      inset: 0;
+      max-width: none;
+      height: auto;
+      border-radius: 0;
+    }
     .site-frame.site-frame[data-frame-view="closed"] {
       display: flex;
       flex-direction: column;
