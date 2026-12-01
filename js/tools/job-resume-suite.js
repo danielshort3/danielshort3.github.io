@@ -266,7 +266,11 @@
         navigation: {
           read: () => ({ id:editorId, view: editorId === 'new' ? 'new' : 'links' }),
           href: (next) => jobUrl(activeEntry.applicationId,'resumes',next),
-          write: (next, view, replace) => { editorId = version = next; if (valid()) stateUrl(replace); }
+          write: (next, view, replace) => {
+            const initialSelection = editorId === next;
+            editorId = version = next;
+            if (valid()) stateUrl(replace || initialSelection);
+          }
         },
         request: async (path, opts = {}) => {
           if (!valid()) throw new Error('This job is no longer open.');

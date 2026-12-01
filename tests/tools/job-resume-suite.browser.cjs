@@ -42,6 +42,10 @@ async function exercise(browser, base, phone) {
     await record.getByRole('button',{name:'Resume & links',exact:true}).click();
     await expect(record.getByRole('combobox',{name:/Resume version/})).toHaveValue('issued');
     await expect(record.getByRole('button',{name:'Copy link for Analytics home'})).toBeVisible();
+    await page.goBack();
+    await expect(record.getByRole('button',{name:'Click history',exact:true})).toHaveAttribute('aria-pressed','true');
+    await page.goForward();
+    await expect(record.getByRole('combobox',{name:/Resume version/})).toHaveValue('issued');
     await record.getByRole('button',{name:'QR code for Analytics home'}).click();
     const customize = record.getByRole('link',{name:'Customize QR'});
     const editorUrl = await customize.getAttribute('href');

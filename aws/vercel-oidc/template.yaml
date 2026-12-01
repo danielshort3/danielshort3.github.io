@@ -94,6 +94,9 @@ Resources:
                 Resource:
                   - !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ToolsTableName}'
                   - !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ToolsTableName}/index/*'
+              - Effect: Allow
+                Action: dynamodb:DescribeTimeToLive
+                Resource: !Sub 'arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ToolsTableName}'
       Tags:
         - Key: Application
           Value: website

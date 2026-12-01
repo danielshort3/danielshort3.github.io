@@ -10,6 +10,7 @@ const KNOWN_TOOL_IDS = new Set([
   'ga4-utm-performance',
   'image-optimizer',
   'job-application-tracker',
+  'resume-suite',
   'nbsp-cleaner',
   'oxford-comma-checker',
   'point-of-view-checker',

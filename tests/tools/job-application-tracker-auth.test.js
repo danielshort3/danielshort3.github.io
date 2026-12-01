@@ -115,7 +115,7 @@ test('reconnect UI distinguishes tracker access from shared account sign-in', ()
   };
   const tabs = { buttons: [button('account'), button('dashboard')] };
   const update = vm.runInNewContext(`${uiSource}\nupdateAuthUI;`, {
-    state, els, tabs, authIsValid: (auth) => auth.valid, startAuthWatcher() {}, closeAuthModal() {}
+    state, els, tabs, listOwner: '', trackerOwner: () => '', authIsValid: (auth) => auth.valid, startAuthWatcher() {}, closeAuthModal() {}
   });
   update();
   assert.equal(els.authReconnect.hidden, false);

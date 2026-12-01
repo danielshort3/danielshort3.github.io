@@ -556,12 +556,8 @@ async function run(){
       policy: String((entry.headers || []).find(header => header.key === 'Content-Security-Policy')?.value || '')
     }))
     .filter(entry => entry.policy);
-  const isolatedTrackerRoutes = new Set([
-    '/tools/job-application-tracker',
-    '/tools/job-application-tracker.html',
-    '/pages/job-application-tracker',
-    '/pages/job-application-tracker.html'
-  ]);
+  const isolatedTrackerRoutes = new Set(['job-application-tracker', 'resume-suite'].flatMap(id =>
+    ['/tools/', '/pages/'].flatMap(prefix => [prefix + id, prefix + id + '.html'])));
   assert(policyEntries.length >= 1);
   for (const { source, policy } of policyEntries) {
     for (const directive of [
@@ -574,6 +570,9 @@ async function run(){
       assert(policy.includes(directive), `CSP missing ${directive}`);
     }
     if (isolatedTrackerRoutes.has(source)) {
+      for (const edition of ['analytics', 'data-science', 'tourism']) {
+        assert(policy.includes('https://danielshort.me/' + edition + '/_previews/'), source + ' should allow page preview images');
+      }
       assert(policy.includes("frame-ancestors 'none'"), `${source} should not be framed`);
       assert(policy.includes("script-src 'self'; script-src-elem 'self'; script-src-attr 'none'"), `${source} scripts should be self-only`);
       assert(policy.includes("style-src-attr 'unsafe-inline'"), `${source} should retain only its existing inline style attributes`);
