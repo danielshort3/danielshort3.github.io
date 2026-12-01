@@ -6,6 +6,8 @@ const path = require('node:path');
 module.exports = function runPublicPageCleanupTests({ assert }) {
   const root = path.resolve(__dirname, '../..');
   const config = JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8'));
+  const {compileRoutes,matchRule} = require('../../build/dev');
+  const redirects = compileRoutes(config.redirects);
   const exclusions = require('../../build/public-deployment-exclusions.json');
   const { shouldSkipPublicCopy } = require('../../build/copy-to-public.js');
   const { collectAssetPaths, createAssetPreviewCatalog } = require('../../js/games/project-starfall/engine/assets.js');
@@ -74,8 +76,9 @@ module.exports = function runPublicPageCleanupTests({ assert }) {
     for (const prefix of ['/', '/pages/']) {
       for (const suffix of ['', '.html', '-pdf', '-pdf.html']) {
         const source = `${prefix}resume-${audience}${suffix}`;
-        assert(config.redirects.some((rule) => rule.source === source && rule.destination === '/' && rule.permanent === true),
-          `${source} must retain the existing public-site destination`);
+        const match = matchRule(source, redirects, {headers:{host:'www.danielshort.me'}}, new URL(source,'https://www.danielshort.me'));
+        assert(match?.params.edition === audience && match.rule.destination === 'https://danielshort.me/:edition#resume' && match.rule.permanent,
+          source + ' must open the matching edition Resume tab');
       }
     }
     assert(!fs.existsSync(path.join(root, 'public', 'pages', `${audience}.html`)),

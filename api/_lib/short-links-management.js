@@ -138,8 +138,10 @@ function buildLinkPatch(body, current, updatedAt = nextLinkTimestamp(current)){
     if (!patch.destination) throw invalid('Enter a valid destination URL');
     if (current.destination && current.destination !== patch.destination) {
       patch.destinationHistory = revisedDestinations(current, updatedAt);
+      if (current.target && !own(body, 'target')) patch.target = null;
     }
   }
+  if (own(body, 'target')) patch.target = body.target;
   if (own(body, 'label')) {
     if (typeof body.label !== 'string') throw invalid('Title must be text');
     patch.label = normalizeText(body.label, TEXT_FIELDS.label);
@@ -171,6 +173,7 @@ function serializeLink(record, fallbackSlug = '', fallbackUpdatedAt = ''){
   const link = {
     slug: typeof record?.slug === 'string' ? record.slug : fallbackSlug,
     destination: typeof record?.destination === 'string' ? record.destination : '',
+    ...(record?.target ? { target: record.target } : {}),
     permanent: Boolean(record?.permanent), disabled: Boolean(record?.disabled),
     expiresAt: Number.isFinite(Number(record?.expiresAt)) ? Number(record.expiresAt) : 0,
     createdAt: typeof record?.createdAt === 'string' ? record.createdAt : fallbackUpdatedAt,

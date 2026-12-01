@@ -30,15 +30,7 @@ async function run() {
   for (const source of ['/tools/aws-status', '/tools/aws-status.html', '/pages/aws-status', '/pages/aws-status.html']) {
     aliases.push({ source, destination: '/tools/system-status' });
   }
-  for (const audience of ['analytics', 'data-science', 'tourism']) {
-    for (const prefix of [`/professional/${audience}`, `/pages/professional/${audience}`]) {
-      for (const suffix of ['', '.html']) {
-        for (const page of ['contact', 'portfolio', 'search']) aliases.push({ source: `${prefix}/${page}${suffix}`, destination: `/${page}` });
-        aliases.push({ source: `${prefix}/portfolio/website${suffix}`, destination: '/portfolio/website' });
-      }
-    }
-  }
-  for (const page of ['analytics', 'data-science', 'tourism', 'resume', 'resume-pdf', 'resume-analytics', 'resume-analytics-pdf', 'resume-data-science', 'resume-data-science-pdf', 'resume-tourism', 'resume-tourism-pdf', 'destination-analytics', 'contributions']) {
+  for (const page of ['resume', 'resume-pdf', 'destination-analytics', 'contributions']) {
     for (const suffix of ['', '.html']) aliases.push({ source: `/pages/${page}${suffix}`, destination: '/' });
   }
 
@@ -66,17 +58,7 @@ async function run() {
       await sharedFinal.text();
       checks += 3;
 
-      if (source.includes('/professional/')) {
-        const overrideQuery = 'audience=personal&input=override%20value&tag=one&tag=two';
-        const override = await fetch(`${origin}${source}?${overrideQuery}`, { redirect: 'manual' });
-        assert.equal(override.headers.get('location'), `${destinationUrl.pathname}?${overrideQuery}`,
-          'Retired professional links preserve explicit incoming audience and encoded inputs while targeting the single canonical route.');
-        const overrideFinal = await fetch(new URL(override.headers.get('location'), origin));
-        assert.equal(overrideFinal.status, 200);
-        const overrideCanonical = /<link\b[^>]*rel="canonical"[^>]*href="([^"]+)"/i.exec(await overrideFinal.text())?.[1];
-        assert.equal(new URL(overrideCanonical).search, '', 'An explicit personal audience must reach the personal document.');
-        checks += 3;
-      }
+
     }
     for (const destination of new Set(aliases.map((alias) => alias.destination))) {
       const response = await fetch(`${origin}${destination}`, { redirect: 'manual' });
@@ -86,6 +68,26 @@ async function run() {
       const canonicalUrl = new URL(canonical);
       assert.equal(`${canonicalUrl.pathname}${canonicalUrl.search}`, destination, `${destination} must retain its canonical tag and audience.`);
       checks += 2;
+    }
+
+    for (const role of ['analytics','data-science','tourism']) {
+      const examples = [
+        ['/' + role, '/' + role], ['/pages/' + role + '.html', '/' + role],
+        ['/professional/' + role + '/portfolio/website', '/' + role + '/portfolio/website'],
+        ['/pages/professional/' + role + '/search', '/' + role + '/search'],
+        ['/' + role + '/portfolio/retailStore', '/' + role + '/portfolio/retailStore'],
+        ['/portfolio/retailStore?audience=' + role + '&utm_source=resume', '/portfolio/retailStore?audience=' + role + '&utm_source=resume'],
+        ['/resume-' + role + '-pdf.html', '/' + role + '#resume']
+      ];
+      for (const [source, expected] of examples) {
+        const response = await new Promise((resolve, reject) => {
+          require('node:http').get(origin + source, {headers: {host: 'www.danielshort.me'}}, resolve).on('error', reject);
+        });
+        response.resume();
+        assert.equal(response.statusCode, 308, source);
+        assert.equal(response.headers.location, 'https://danielshort.me' + expected, source);
+        checks += 2;
+      }
     }
 
     const sharedInputs = [

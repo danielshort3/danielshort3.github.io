@@ -13,6 +13,7 @@ const {
 } = require('./short-links');
 
 const DEFAULT_DURATION_VALUE = 7;
+const { editionName, normalizeTarget } = require('./short-links-destinations');
 const DEFAULT_DURATION_UNIT = 'days';
 const MAX_SET_ENTRIES = 40;
 
@@ -45,12 +46,17 @@ function normalizeTemplateEntries(entries){
     .map((entry, index) => {
       const label = sanitizeText(entry && entry.label, 120);
       const destination = normalizeDestination(entry && entry.destination);
+      const target = entry?.target == null ? null : normalizeTarget(entry.target, true);
       const rowId = sanitizeText(entry && (entry.rowId || entry.id), 64) || `entry-${index + 1}`;
-      if (!label || !destination) return null;
+      if (target && !label) {
+        throw Object.assign(new Error('Enter a label for the selected website page.'), { statusCode: 400, rowId });
+      }
+      if (!label || (!destination && !target)) return null;
       return {
         rowId,
         label,
         destination,
+        ...(target ? { target } : {}),
         enabled: entry && entry.enabled !== false
       };
     })
@@ -73,6 +79,7 @@ function serializeSetTemplate(record){
   return {
     setId,
     title: sanitizeText(record && record.title, 160),
+    ...(record?.defaultEdition ? { defaultEdition: editionName(record.defaultEdition) } : {}),
     defaultRandomLength: normalizeRandomLength(record && record.defaultRandomLength, DEFAULT_RANDOM_LENGTH),
     defaultExpirationMode: normalizeExpirationMode(record && record.defaultExpirationMode),
     defaultDurationValue: normalizeDurationValue(record && record.defaultDurationValue, DEFAULT_DURATION_VALUE),
@@ -96,6 +103,9 @@ function buildSetTemplateRecord(body, existing){
     entityType: 'setTemplate',
     setId,
     title,
+    ...(body?.defaultEdition !== undefined
+      ? { defaultEdition: editionName(body.defaultEdition) }
+      : base?.defaultEdition ? { defaultEdition: base.defaultEdition } : {}),
     defaultRandomLength: normalizeRandomLength(body && body.defaultRandomLength, base?.defaultRandomLength || DEFAULT_RANDOM_LENGTH),
     defaultExpirationMode: normalizeExpirationMode(body && body.defaultExpirationMode ? body.defaultExpirationMode : base?.defaultExpirationMode),
     defaultDurationValue: normalizeDurationValue(body && body.defaultDurationValue, base?.defaultDurationValue || DEFAULT_DURATION_VALUE),

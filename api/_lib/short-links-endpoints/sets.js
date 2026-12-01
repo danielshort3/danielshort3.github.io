@@ -6,36 +6,25 @@
 const {
   deleteSetTemplate,
   getSetTemplate,
-  isSlugConflictError,
-  listLinks,
   listSetTemplates,
   listSetTemplatesPage,
-  saveGeneratedBatch,
-  saveSetTemplate,
-  upsertLink
+  saveSetTemplate
 } = require('../short-links-store');
 const {
-  buildBatchRecordKey,
-  createBatchId,
-  generateRandomSlug,
   getRequestBaseUrl,
   authorizeAdminRequest,
-  normalizeDestination,
-  normalizeRandomLength,
   normalizeSetId,
-  normalizeSlugLower,
   readJson,
   sendJson
 } = require('../short-links');
 const {
-  buildBatchTitle,
   buildSetTemplateRecord,
-  normalizeGenerationContext,
-  resolveBatchTiming,
+  MAX_SET_ENTRIES,
   serializeSetTemplate
 } = require('../short-links-sets');
 
-const RANDOM_SLUG_RETRY_LIMIT = 40;
+const { catalogForRequest, inputError } = require('../short-links-destinations');
+const { generateBatch } = require('../short-links-generate');
 const COLLECTION_SENTINEL = '__collection__';
 
 function getRouteParts(req){
@@ -97,22 +86,43 @@ function serializeGeneratedLink(record, req){
   };
 }
 
-function createUniqueSlug(length, usedLowerSlugs){
-  const safeLength = normalizeRandomLength(length);
-  for (let i = 0; i < RANDOM_SLUG_RETRY_LIMIT; i += 1) {
-    const candidate = generateRandomSlug(safeLength);
-    const lower = normalizeSlugLower(candidate);
-    if (!lower || usedLowerSlugs.has(lower)) continue;
-    usedLowerSlugs.add(lower);
-    return candidate;
+async function prepareTemplate(body, existing){
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw inputError('Invalid template settings.');
+  if (Array.isArray(body.entries) && body.entries.length > MAX_SET_ENTRIES) {
+    throw inputError('A template can contain up to ' + MAX_SET_ENTRIES + ' rows.');
   }
-  return '';
+  const record = buildSetTemplateRecord(body, existing);
+  if (!record.title) throw inputError('Template title is required');
+  if (!record.entries.length) throw inputError('Add at least one valid URL row before saving the set');
+  const catalog = catalogForRequest();
+  await Promise.all(record.entries.map(async row => {
+    if (!row.enabled || !row.target) return;
+    const resolved = await catalog.resolve(row.target, record.defaultEdition || 'personal', row);
+    row.destination = resolved.destination;
+    row.target = { ...resolved.target, edition: row.target.edition };
+  }));
+  return record;
+}
+
+function sendError(res, err){
+  const status = err.statusCode || (err.code === 'DDB_ENV_MISSING' ? 503 : 502);
+  const message = err.statusCode || err.code === 'DDB_ENV_MISSING' ? err.message : 'DynamoDB backend unavailable';
+  sendJson(res, status, { ok: false, error: message, ...(err.rowId ? { rowId: err.rowId } : {}) });
 }
 
 module.exports = async (req, res) => {
   if (!await authorizeAdminRequest(req, res)) return;
 
   const parts = getRouteParts(req);
+  if (parts.length === 1 && parts[0] === '_destinations') {
+    if (req.method !== 'GET') {
+      res.setHeader('Allow', 'GET');
+      sendJson(res, 405, { ok: false, error: 'Method Not Allowed' });
+      return;
+    }
+    sendJson(res, 200, await catalogForRequest().catalog());
+    return;
+  }
   if (isCollectionRoute(parts)) {
     if (req.method === 'GET') {
       try {
@@ -165,24 +175,12 @@ module.exports = async (req, res) => {
         return;
       }
 
-      const record = buildSetTemplateRecord(body, null);
-      if (!record.title) {
-        sendJson(res, 400, { ok: false, error: 'Template title is required' });
-        return;
-      }
-      if (!Array.isArray(record.entries) || record.entries.length === 0) {
-        sendJson(res, 400, { ok: false, error: 'Add at least one valid URL row before saving the set' });
-        return;
-      }
-
+      let record;
       try {
+        record = await prepareTemplate(body, null);
         await saveSetTemplate(record);
       } catch (err) {
-        if (err.code === 'DDB_ENV_MISSING') {
-          sendJson(res, 503, { ok: false, error: err.message });
-          return;
-        }
-        sendJson(res, 502, { ok: false, error: 'DynamoDB backend unavailable' });
+        sendError(res, err);
         return;
       }
 
@@ -200,6 +198,28 @@ module.exports = async (req, res) => {
   const setId = normalizeSetId(isGenerateRoute ? parts.slice(0, -1).join('-') : parts.join('-'));
   if (!setId) {
     sendJson(res, 400, { ok: false, error: 'Invalid set ID' });
+    return;
+  }
+
+  if (isGenerateRoute && req.method === 'POST') {
+    let body;
+    try {
+      body = await readJson(req);
+    } catch {
+      sendJson(res, 400, { ok: false, error: 'Invalid JSON body' });
+      return;
+    }
+    try {
+      const batch = await generateBatch(setId, body);
+      const { batchId, batchTitle, templateId, templateTitle, edition, randomLength, permanent, expiresAt } = batch;
+      const context = { type: batch.contextType, entryId: batch.contextEntryId, company: batch.contextCompany, title: batch.contextTitle };
+      sendJson(res, 200, {
+        ok: true, batch: { batchId, batchTitle, templateId, templateTitle, edition, randomLength, permanent, expiresAt, context },
+        links: batch.links.map(link => serializeGeneratedLink(link, req))
+      });
+    } catch (err) {
+      sendError(res, err);
+    }
     return;
   }
 
@@ -234,24 +254,12 @@ module.exports = async (req, res) => {
       return;
     }
 
-    const next = buildSetTemplateRecord(body, existing);
-    if (!next.title) {
-      sendJson(res, 400, { ok: false, error: 'Template title is required' });
-      return;
-    }
-    if (!Array.isArray(next.entries) || next.entries.length === 0) {
-      sendJson(res, 400, { ok: false, error: 'Add at least one valid URL row before saving the set' });
-      return;
-    }
-
+    let next;
     try {
+      next = await prepareTemplate(body, existing);
       await saveSetTemplate(next);
     } catch (err) {
-      if (err.code === 'DDB_ENV_MISSING') {
-        sendJson(res, 503, { ok: false, error: err.message });
-        return;
-      }
-      sendJson(res, 502, { ok: false, error: 'DynamoDB backend unavailable' });
+      sendError(res, err);
       return;
     }
 
@@ -272,153 +280,6 @@ module.exports = async (req, res) => {
     }
 
     sendJson(res, 200, { ok: true });
-    return;
-  }
-
-  if (isGenerateRoute && req.method === 'POST') {
-    let body;
-    try {
-      body = await readJson(req);
-    } catch {
-      sendJson(res, 400, { ok: false, error: 'Invalid JSON body' });
-      return;
-    }
-
-    const template = serializeSetTemplate(existing);
-    const enabledEntries = (Array.isArray(template.entries) ? template.entries : []).filter(entry => entry && entry.enabled !== false);
-    if (!enabledEntries.length) {
-      sendJson(res, 400, { ok: false, error: 'This template does not have any enabled URLs to generate' });
-      return;
-    }
-
-    const timing = resolveBatchTiming(body, template);
-    if (!timing.ok) {
-      sendJson(res, 400, { ok: false, error: timing.error || 'Invalid expiration settings' });
-      return;
-    }
-
-    let existingLinks;
-    try {
-      existingLinks = await listLinks();
-    } catch (err) {
-      if (err.code === 'DDB_ENV_MISSING') {
-        sendJson(res, 503, { ok: false, error: err.message });
-        return;
-      }
-      sendJson(res, 502, { ok: false, error: 'DynamoDB backend unavailable' });
-      return;
-    }
-
-    const usedLowerSlugs = new Set(
-      (Array.isArray(existingLinks) ? existingLinks : [])
-        .map(item => normalizeSlugLower(item && item.slug))
-        .filter(Boolean)
-    );
-
-    const randomLength = normalizeRandomLength(body && body.randomLength, template.defaultRandomLength);
-    const context = normalizeGenerationContext(body && body.context);
-    const batchId = createBatchId();
-    const batchTitle = buildBatchTitle(body && body.batchTitle, template.title, context);
-    const createdAt = new Date().toISOString();
-    const savedLinks = [];
-
-    for (const entry of enabledEntries) {
-      const destination = normalizeDestination(entry.destination, { absolutizeInternalPath: true });
-      if (!destination) {
-        sendJson(res, 400, { ok: false, error: `Invalid destination in template row "${entry.label}"` });
-        return;
-      }
-
-      let record = null;
-      for (let attempt = 0; attempt < RANDOM_SLUG_RETRY_LIMIT && !record; attempt += 1) {
-        const slug = createUniqueSlug(randomLength, usedLowerSlugs);
-        if (!slug) break;
-        try {
-          record = await upsertLink({
-            slug,
-            destination,
-            permanent: timing.permanent,
-            expiresAt: timing.permanent ? 0 : timing.expiresAt,
-            updatedAt: createdAt,
-            metadata: {
-              label: entry.label,
-              templateId: template.setId,
-              templateTitle: template.title,
-              batchId,
-              batchTitle,
-              contextType: context.type,
-              contextEntryId: context.entryId,
-              contextCompany: context.company,
-              contextTitle: context.title
-            }
-          });
-        } catch (err) {
-          if (isSlugConflictError(err)) continue;
-          if (err.code === 'DDB_ENV_MISSING') {
-            sendJson(res, 503, { ok: false, error: err.message });
-            return;
-          }
-          sendJson(res, 502, { ok: false, error: 'DynamoDB backend unavailable' });
-          return;
-        }
-      }
-
-      if (!record) {
-        sendJson(res, 409, { ok: false, error: 'Unable to generate a unique short code right now' });
-        return;
-      }
-      savedLinks.push(record);
-    }
-
-    try {
-      await saveGeneratedBatch({
-        slug: buildBatchRecordKey(batchId),
-        entityType: 'generatedBatch',
-        batchId,
-        templateId: template.setId,
-        templateTitle: template.title,
-        batchTitle,
-        contextType: context.type,
-        contextEntryId: context.entryId,
-        contextCompany: context.company,
-        contextTitle: context.title,
-        randomLength,
-        permanent: timing.permanent,
-        expiresAt: timing.permanent ? 0 : timing.expiresAt,
-        expirationMode: timing.expirationMode,
-        durationValue: timing.durationValue,
-        durationUnit: timing.durationUnit,
-        links: savedLinks.map(link => ({
-          label: typeof link?.label === 'string' ? link.label : '',
-          slug: typeof link?.slug === 'string' ? link.slug : '',
-          destination: typeof link?.destination === 'string' ? link.destination : ''
-        })),
-        createdAt,
-        updatedAt: createdAt
-      });
-    } catch (err) {
-      if (err.code === 'DDB_ENV_MISSING') {
-        sendJson(res, 503, { ok: false, error: err.message });
-        return;
-      }
-      sendJson(res, 502, { ok: false, error: 'DynamoDB backend unavailable' });
-      return;
-    }
-
-    sendJson(res, 200, {
-      ok: true,
-      batch: {
-        batchId,
-        batchTitle,
-        templateId: template.setId,
-        templateTitle: template.title,
-        randomLength,
-        permanent: timing.permanent,
-        expiresAt: timing.permanent ? 0 : timing.expiresAt,
-        context
-      },
-      links: savedLinks.map(link => serializeGeneratedLink(link, req))
-    });
     return;
   }
 

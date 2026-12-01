@@ -183,10 +183,68 @@ function buildManifest(){
   };
 }
 
+function personalPageId(pathname){
+  if (pathname === '/') return 'home';
+  if (pathname === '/portfolio') return 'portfolio';
+  if (pathname.startsWith('/portfolio/')) return 'project:' + pathname.slice('/portfolio/'.length);
+  if (/^\/[\w-]+-demo$/.test(pathname)) return 'demo:' + pathname.slice(1);
+  if (pathname === '/contact') return 'contact';
+  if (pathname === '/search') return 'search';
+  if (pathname === '/privacy') return 'privacy';
+  return 'page:' + pathname.slice(1);
+}
+
+function managedPersonalExtras(manifest){
+  const rows = new Map();
+  const add = (id, label, route, group) => rows.set(id, { id, label, path: route, group });
+  const audience = require('../content/audiences/personal.json');
+  const home = audience.page.sections.find(section => section.enabled !== false && section.type === 'home-accordion');
+  for (const category of home?.props?.categories || []) {
+    add('section:' + category.id, category.label, '/#' + category.id, 'Home sections');
+  }
+  if (fs.existsSync(path.join(root, 'pages/search.html'))) add('search', 'Search', '/search', 'Pages');
+  const { getProjectDemoId } = require('./lib/project-demo-routes');
+  for (const page of manifest.pages.filter(entry => entry.path.startsWith('/portfolio/'))) {
+    const html = readFileSafe(path.join(root, 'pages', page.path + '.html'));
+    for (const match of html.matchAll(/<a\b[^>]*?\bhref="([^"]+)"[^>]*>/gi)) {
+      let url;
+      try { url = new URL(decodeHtmlEntities(match[1]), manifest.origin); } catch { continue; }
+      if (url.origin !== manifest.origin) continue;
+      const demoId = getProjectDemoId(url.href);
+      if (demoId && fs.existsSync(path.join(root, 'pages/demos', demoId + '.html'))) {
+        add('demo:' + demoId, page.label + ' demo', '/' + demoId, 'Demos');
+      }
+      const doc = /^\/documents\/([\w.-]+)$/.exec(url.pathname);
+      if (doc && fs.existsSync(path.join(root, 'documents', doc[1]))) {
+        add('document:' + doc[1], page.label + ' · ' + doc[1], url.pathname, 'Documents');
+      }
+    }
+  }
+  const excluded = loadNoindexPathnamesFromVercel(root);
+  for (const file of listHtmlFiles(path.join(root, 'pages/games'))) {
+    const html = readFileSafe(file);
+    if (isNoindex(html)) continue;
+    const canonical = extractCanonicalHref(html);
+    if (!canonical) continue;
+    const route = new URL(canonical, manifest.origin);
+    if (route.origin !== manifest.origin || !route.pathname.startsWith('/games/') || excluded.has(normalizePathname(route.pathname))) continue;
+    add('page:' + route.pathname.slice(1), normalizeLabel(extractTitle(html)), route.pathname, 'Games');
+  }
+  return [...rows.values()];
+}
+
 function writeManifest(){
   const manifest = buildManifest();
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(outputPath, JSON.stringify(manifest, null, 2) + '\n');
+  // Package the broader Personal list with the admin function. Public discovery keeps its original filters.
+  const pages = new Map(manifest.pages.map(page => {
+    const id = personalPageId(page.path);
+    return [id, { id, label: page.label, path: page.path, group: page.group }];
+  }));
+  for (const extra of managedPersonalExtras(manifest)) pages.set(extra.id, extra);
+  const serverCatalog = path.join(root, 'api/_lib/short-links-personal-pages.json');
+  fs.writeFileSync(serverCatalog, JSON.stringify([...pages.values()], null, 2) + '\n');
   process.stdout.write(`Wrote ${path.relative(root, outputPath)} (${manifest.pages.length} destinations)\n`);
 }
 

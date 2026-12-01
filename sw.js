@@ -38,6 +38,9 @@ function shouldHandle(request) {
     && ![...url.searchParams.keys()].some(key => /^(?:code|state|token|access_token|id_token|refresh_token)$/i.test(key))
     && path !== '/api' && !path.startsWith('/api/') && !path.startsWith('/admin')
     && path !== '/app-updates' && !path.startsWith('/app-updates/')
+    && !/^\/(?:pages\/)?(?:professional\/|analytics(?:\/|$)|data-science(?:\/|$)|tourism(?:\/|$))/.test(path)
+    && !['analytics','data-science','tourism'].includes(url.searchParams.get('audience'))
+    && !['analytics','professional','career','work'].includes(url.searchParams.get('mode'))
     && !HARD_DOCUMENT_PATHS.has(path)
     && !HARD_DOCUMENT_PATHS.has(path.replace(/^\/pages\//, '/tools/'));
 }

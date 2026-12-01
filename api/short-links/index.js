@@ -8,11 +8,14 @@ const { serializeLink, normalizeTags, normalizeQrDesign, buildAnalyticsReport } 
 
 const {
   isSlugConflictError,
+  getGeneratedBatch,
+  getLink,
   getLinkWithLegacyFallback,
   findLinkByLowerSlug,
   listLinks,
   listLinksPage,
   listAnalyticsEvents,
+  listClickHistory,
   upsertLink
 } = require('../_lib/short-links-store');
 const {
@@ -35,6 +38,7 @@ const RANDOM_SLUG_RETRY_LIMIT = 40;
 function buildMetadata(body){
   return {
     label: body?.label,
+    target: body?.target,
     tags: typeof body?.tags === 'undefined' ? undefined : normalizeTags(body.tags),
     qrDesign: typeof body?.qrDesign === 'undefined' ? undefined : normalizeQrDesign(body.qrDesign),
     templateId: body?.templateId,
@@ -271,6 +275,34 @@ async function handler(req, res){
 
   if (req.method === 'GET') {
     const params = getRequestUrl(req).searchParams;
+    if (params.has('batchId')) {
+      const batchId = getQueryValue(params, 'batchId');
+      if (!/^[a-z0-9-]{1,64}$/i.test(batchId)) {
+        sendJson(res, 400, { ok: false, error: 'Invalid batch ID.' });
+        return;
+      }
+      try {
+        const batch = await getGeneratedBatch(batchId);
+        const records = await Promise.all((batch?.links || []).map(link => getLink(link.slug)));
+        const links = await Promise.all(records.filter(record => record?.batchId === batchId).map(async record => {
+          const link = serializeLink(record);
+          link.lastClickedAt = '';
+          if (link.clicks) {
+            try {
+              const history = await listClickHistory({ slug: link.slug, limit: 1 });
+              link.lastClickedAt = history.find(event => event.clickedAt && event.entityType !== 'clickBaseline')?.clickedAt || '';
+            } catch (err) {
+              if (err.code !== 'DDB_CLICKS_ENV_MISSING') throw err;
+            }
+          }
+          return link;
+        }));
+        sendJson(res, 200, { ok: true, batchId, basePath: 'go', links });
+      } catch (err) {
+        sendJson(res, err.code === 'DDB_ENV_MISSING' ? 503 : 502, { ok: false, error: 'Resume activity is unavailable.' });
+      }
+      return;
+    }
     if (getQueryValue(params, 'view') === 'analytics') {
       await handleAnalytics(req, res, params);
       return;
@@ -380,9 +412,13 @@ async function handler(req, res){
     let slug = requestedSlug.slug;
     let metadata;
     try {
+      if (body.target != null) {
+        const { catalogForRequest } = require('../_lib/short-links-destinations');
+        Object.assign(body, await catalogForRequest().resolve(body.target, undefined, body));
+      }
       metadata = buildMetadata(body);
     } catch (err) {
-      sendJson(res, 400, { ok: false, error: err.message });
+      sendJson(res, err.statusCode || 400, { ok: false, error: err.message });
       return;
     }
     const destination = normalizeDestination(body.destination, { absolutizeInternalPath: true });

@@ -89,6 +89,7 @@ async function testHandlerRouting() {
         { route: '/api/short-links/health?check=retention', handler: 'router', query: { slug: ['health'], check: 'retention' } },
         { route: '/api/short-links/sets?setId=hostile&search=company+share', handler: 'router', query: { slug: ['sets'], setId: 'hostile', search: 'company share' } },
         { route: '/api/short-links/sets/', handler: 'router', query: { slug: ['sets'] } },
+        { route: '/api/short-links/sets/_destinations', handler: 'router', query: { slug: ['sets', '_destinations'] } },
         { route: '/api/short-links/sets/campaign%2D2026?setId=hostile&keep=yes', handler: 'router', query: { slug: ['sets', 'campaign-2026'], setId: 'hostile', keep: 'yes' } },
         { route: '/api/short-links/sets/campaign%2D2026/generate?setId=hostile', handler: 'router', query: { slug: ['sets', 'campaign-2026', 'generate'], setId: 'hostile' }, method: 'POST', body: payload },
         { route: '/api/short-links/clicks/campaign%2Dlaunch/print%5Fqr?slug=hostile&limit=25', handler: 'router', query: { slug: ['clicks', 'campaign-launch', 'print_qr'], limit: '25' } },
@@ -187,6 +188,7 @@ async function testUnauthenticatedRealHandlers() {
         ['/api/short-links', 'GET'],
         ['/api/short-links?view=analytics&days=30', 'GET'],
         ['/api/short-links/sets', 'GET'],
+        ['/api/short-links/sets/_destinations', 'GET'],
         ['/api/short-links/health', 'GET'],
         ['/api/short-links/clicks/example', 'GET'],
         ['/api/short-links/test/example', 'POST'],
@@ -220,6 +222,7 @@ async function testAuthenticatedMethodGuards() {
         ['/api/short-links/health', 'POST', 'GET'],
         ['/api/short-links/clicks/example', 'POST', 'GET'],
         ['/api/short-links/sets', 'PATCH', 'GET, POST'],
+        ['/api/short-links/sets/_destinations', 'POST', 'GET'],
         ['/api/short-links/example', 'POST', 'GET, PATCH, DELETE']
       ]) {
         const result = await readJsonResponse(await nativeFetch(origin + route, {

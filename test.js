@@ -39177,10 +39177,8 @@ try {
     assert((html.match(/id="privacy-settings-link-footer"/g) || []).length === 1, 'pages/short-links.html should include one footer cookie settings control');
     assert(!html.includes('data-cookie-settings="true"'), 'pages/short-links.html should not include a floating cookie settings widget');
     assert(!html.includes('data-speed-dial="true"'), 'pages/short-links.html should use tabs without a floating speed dial');
-    assert(!html.includes('Website version') &&
-      !html.includes('Site version') &&
-      !html.includes('projects-shortcut-mode'),
-      'short links should offer only canonical website destinations and project shortcuts');
+    assert(html.includes('data-shortlinks="template-edition"') && html.includes('data-shortlinks="batch-edition"') &&
+      !html.includes('projects-shortcut-mode'), 'Resume templates should support edition selection beside canonical project sync.');
     assert(html.includes('<option value="company-share">Company share</option>') &&
       html.includes('Company share uses random codes and recommends a temporary expiration.'),
       'short links templates should offer an explicit company-share preset');
@@ -39350,12 +39348,10 @@ try {
       shortLinksAdmin.includes("setSystemHealth('System degraded'") &&
       !shortLinksAdmin.includes("setSystemHealth('System healthy', 'All services operational'"),
       'short links admin should explain aggregate versus detailed clicks and never hide click-history degradation');
-    assert(shortLinksAdmin.includes("const FALLBACK_AUDIENCE_ORDER = ['personal']") &&
-      !shortLinksAdmin.includes("resumePath: '/resume-analytics'"),
-      'short links should use only the canonical personal site');
-    assert((shortLinksAdmin.match(/params\.delete\('mode'\)/g) || []).length >= 3 &&
-      /function buildShareShortUrl[\s\S]*?return baseShortUrl \|\| '';/.test(shortLinksAdmin),
-      'new short-link destinations should remove legacy mode and keep the public short URL opaque');
+    assert(shortLinksAdmin.includes('batch-activity-links') && shortLinksAdmin.includes('batch-edition'),
+      'Short Links should support managed edition destinations and per-resume activity.');
+    assert(/function buildShareShortUrl[\s\S]*?return baseShortUrl \|\| '';/.test(shortLinksAdmin),
+      'Generated short URLs must stay opaque.');
     assert(shortLinksAdmin.includes("type: 'company-share'") &&
       shortLinksAdmin.includes('company,') &&
       shortLinksAdmin.includes('title') &&
@@ -41694,10 +41690,7 @@ try {
     assert(hasProjectRewrite, 'project rewrite missing (/portfolio/:project)');
     assert(hasIndexRedirect, '/index.html redirect to / missing');
     assert(hasDshortRootRedirect, 'dshort.me root redirect to personal homepage missing');
-    ['/analytics', '/data-science', '/tourism', '/resume', '/resume-pdf',
-      '/resume-analytics', '/resume-analytics-pdf', '/resume-data-science', '/resume-data-science-pdf',
-      '/resume-tourism', '/resume-tourism-pdf', '/destination-analytics'
-    ].forEach((source) => {
+    ['/resume', '/resume-pdf', '/destination-analytics'].forEach((source) => {
       assert(!rewrites.some((rule) => rule.source === source), `${source} should not rewrite to a retired variant`);
       assert(redirects.some((rule) => rule.source === source && rule.destination === '/' && rule.permanent === true),
         `${source} should redirect to the canonical homepage`);
@@ -41707,12 +41700,16 @@ try {
       assert(redirects.some((rule) => rule.source === source && rule.destination === destination && rule.permanent === true),
         source + ' should permanently redirect to ' + destination);
     });
-    ['/analytics/:path*', '/data-science/:path*', '/tourism/:path*',
-      '/professional/:audience/:path*', '/pages/professional/:audience/:path*'
-    ].forEach((source) => {
-      assert(redirects.some((rule) => rule.source === source && rule.destination === '/:path*' && rule.permanent === true),
-        `${source} should preserve nested canonical destinations`);
-    });
+    const { compileRoutes, matchRule } = require('./build/dev');
+    const professionalRedirects = compileRoutes(redirects);
+    for (const edition of ['analytics','tourism','data-science']) {
+      for (const prefix of ['', '/professional', '/pages/professional']) {
+        const address = prefix + '/' + edition + '/portfolio/sample';
+        const hit = matchRule(address,professionalRedirects,{headers:{host:'www.danielshort.me'}},new URL(address,'https://www.danielshort.me'));
+        assert(hit?.params.edition === edition && hit.rule.destination === 'https://danielshort.me/:edition/:path*',
+          address + ' should preserve the edition and nested destination');
+      }
+    }
     const hasGames = rewrites.some(r => r.source === '/games' && r.destination === '/pages/games');
     const hasProjectStarfall = rewrites.some(r => r.source === '/games/project-starfall' && r.destination === '/pages/games/project-starfall');
     const hasProjectStarfallHtml = rewrites.some(r => r.source === '/games/project-starfall.html' && r.destination === '/pages/games/project-starfall');

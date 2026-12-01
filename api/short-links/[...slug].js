@@ -111,6 +111,10 @@ module.exports = async (req, res) => {
         return;
       }
       now = nextLinkTimestamp(current);
+      if (body?.target != null) {
+        const { catalogForRequest } = require('../_lib/short-links-destinations');
+        Object.assign(body, await catalogForRequest().resolve(body.target, undefined, body));
+      }
       const patch = buildLinkPatch(body, current, now);
       updated = await updateLink({
         slug: current.slug, patch, updatedAt: now, expectedUpdatedAt: current.updatedAt ?? null
@@ -124,7 +128,7 @@ module.exports = async (req, res) => {
         sendJson(res, 409, { ok: false, error: 'This link changed. Reload it and try again.' });
         return;
       }
-      if (err.statusCode === 400 || err.statusCode === 409) {
+      if (err.statusCode === 400 || err.statusCode === 409 || err.statusCode === 503) {
         sendJson(res, err.statusCode, { ok: false, error: err.message });
         return;
       }

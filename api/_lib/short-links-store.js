@@ -394,11 +394,15 @@ async function upsertLink({ slug, destination, permanent, expiresAt, updatedAt, 
     }
   });
 
-  ['tags', 'qrDesign'].forEach(field => {
+  if (metadata?.target === undefined && currentIsLink && currentLink.target && destination !== currentLink.destination) {
+    removeExpressions.push('#target');
+  }
+  ['tags', 'qrDesign', 'target'].forEach(field => {
     if (typeof metadata?.[field] === 'undefined') return;
-    if (metadata[field] === null) removeExpressions.push(field);
+    const name = field === 'target' ? '#target' : field;
+    if (metadata[field] === null) removeExpressions.push(name);
     else {
-      setExpressions.push(`${field} = :${field}`);
+      setExpressions.push(`${name} = :${field}`);
       values[`:${field}`] = metadata[field];
     }
   });
@@ -420,6 +424,7 @@ async function upsertLink({ slug, destination, permanent, expiresAt, updatedAt, 
         ExpressionAttributeNames: { '#slug': 'slug' }
       };
   if (currentClicksPresent) values[':priorClicks'] = currentClicks;
+  if (updateExpression.includes('#target')) linkCondition.ExpressionAttributeNames['#target'] = 'target';
   if (currentIsLink) {
     linkCondition.ExpressionAttributeNames['#priorUpdatedAt'] = 'updatedAt';
     if (typeof currentLink.updatedAt === 'string') {
@@ -505,7 +510,7 @@ function buildLinkUpdate({ tableName, slug, patch, updatedAt, expectedUpdatedAt 
   const values = { ':linkType': 'link', ':updatedAt': updatedAt };
   const sets = ['#updatedAt = :updatedAt'];
   const removes = [];
-  const allowed = new Set(['destination', 'destinationHistory', 'placements', 'label', 'tags', 'expiresAt', 'permanent', 'disabled', 'qrDesign']);
+  const allowed = new Set(['destination', 'destinationHistory', 'target', 'placements', 'label', 'tags', 'expiresAt', 'permanent', 'disabled', 'qrDesign']);
   Object.entries(patch).forEach(([key, value]) => {
     if (!allowed.has(key)) return;
     names[`#${key}`] = key;
@@ -695,8 +700,31 @@ async function deleteSetTemplate(setId){
   return deleteLink(buildSetRecordKey(setId));
 }
 
-async function saveGeneratedBatch(batch){
-  return putItem(batch);
+async function getGeneratedBatch(batchId){
+  const record = await getLink(buildBatchRecordKey(batchId));
+  return isGeneratedBatchEntity(record) ? record : null;
+}
+
+async function commitGeneratedBatch(batch, links){
+  const { tableName } = getRequiredEnv();
+  // A deleted code can still have click history. A new resume starts with fresh codes.
+  const histories = await Promise.all(links.map(link => getClickHistoryState(link.slug)));
+  if (histories.some(history => history.hasRows)) throw createSlugConflictError('previously used code');
+  const putNew = Item => ({
+    Put: {
+      TableName: tableName, Item, ConditionExpression: 'attribute_not_exists(#slug)',
+      ExpressionAttributeNames: { '#slug': 'slug' }
+    }
+  });
+  // Up to 40 entries require 81 writes, within DynamoDB's 100-operation transaction limit.
+  const items = [putNew(batch)];
+  for (const link of links) {
+    items.push(putNew({
+      slug: buildSlugReservationKey(link.slug), entityType: 'slugReservation', slugLower: link.slugLower,
+      canonicalSlug: link.slug, createdAt: link.createdAt, updatedAt: link.updatedAt
+    }), putNew(link));
+  }
+  await getDocClient().send(new TransactWriteCommand({ TransactItems: items }));
 }
 
 function buildClickEventItem(event){
@@ -905,7 +933,8 @@ module.exports = {
   listSetTemplatesPage,
   saveSetTemplate,
   deleteSetTemplate,
-  saveGeneratedBatch,
+  getGeneratedBatch,
+  commitGeneratedBatch,
   isSetTemplateEntity,
   isGeneratedBatchEntity,
   buildClickEventItem,

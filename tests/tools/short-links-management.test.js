@@ -142,6 +142,13 @@ async function run(){
     const atomicCreate = lastTransaction.TransactItems[1].Update;
     assert.equal(atomicCreate.ConditionExpression, 'attribute_not_exists(#slug)');
     assert(!atomicCreate.UpdateExpression.includes('REMOVE label'), 'Legacy metadata omitted from a request must be preserved');
+    const generated = Array.from({ length: 40 }, (_, i) => ({ slug: 'New' + i, slugLower: 'new' + i, createdAt: editTime, updatedAt: editTime }));
+    await isolatedStore.commitGeneratedBatch({ slug: '__batch__/sample' }, generated);
+    assert.equal(lastTransaction.TransactItems.length, 81);
+    assert.equal(lastTransaction.TransactItems[0].Put.Item.slug, '__batch__/sample');
+    assert.equal(new Set(lastTransaction.TransactItems.map(op => op.Put.Item.slug)).size, 81);
+    assert(lastTransaction.TransactItems.every(op => op.Put.ConditionExpression === 'attribute_not_exists(#slug)'));
+    assert.equal(lastTransaction.TransactItems[1].Put.Item.slug, '__slug_lower__/new0');
     collide = true;
     await assert.rejects(isolatedStore.upsertLink({ slug: 'new-link', destination: 'https://example.test/new', createOnly: true, updatedAt: 'now' }), error => error.code === 'SLUG_CONFLICT');
 
@@ -275,6 +282,34 @@ async function run(){
     recorded = null;
     await call(redirectHandler, 'HEAD', '/go/Portfolio?__qr=1');
     assert.equal(recorded, null, 'Health probes must not count as QR visits');
+    const batchId = 'batch-1';
+    const siblings = [
+      { slug: 'One', destination: 'https://www.danielshort.me/portfolio', batchId, clicks: 0 },
+      { slug: 'Two', destination: 'https://www.danielshort.me/portfolio', batchId, clicks: 0 }
+    ];
+    let lastClickedAt = '';
+    const batchStore = {
+      getGeneratedBatch: async id => id === batchId ? { links: siblings } : null,
+      getLink: async slug => siblings.find(link => link.slug === slug),
+      getLinkWithLegacyFallback: async slug => siblings.find(link => link.slug === slug),
+      listClickHistory: async ({ slug }) => slug === 'One' ? [{ entityType: 'clickEvent', clickedAt: lastClickedAt }] : [],
+      recordClick: async event => { siblings.find(link => link.slug === event.slug).clicks++; lastClickedAt = event.clickedAt; }
+    };
+    const resumeRedirect = loadModule('api/go/[...slug].js', { '../_lib/short-links-store': batchStore });
+    const resumeActivity = loadModule('api/short-links/index.js', { '../_lib/short-links-store': batchStore });
+    await call(resumeRedirect, 'HEAD', '/go/Two');
+    await call(resumeRedirect, 'GET', '/go/One');
+    res = await call(resumeActivity, 'GET', '/api/short-links?batchId=' + batchId);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.body.links.map(link => link.clicks), [1, 0]);
+    assert.equal(res.body.links[0].lastClickedAt, lastClickedAt);
+    assert.equal(res.body.links[1].lastClickedAt, '');
+
+    const managedTarget = { id: 'portfolio', edition: 'personal' };
+    const rawPatch = management.buildLinkPatch({ destination: 'https://example.test/free' }, { ...existing, target: managedTarget }, editTime);
+    assert.equal(rawPatch.target, null, 'Editing the destination as a literal clears a stale edition selection');
+    assert.deepEqual(management.serializeLink({ ...existing, target: managedTarget }).target, managedTarget);
+    await require('./short-links-editions.test')();
     process.stdout.write('Short links management tests passed\n');
   } finally {
     Object.entries(priorEnv).forEach(([key, value]) => { if (typeof value === 'undefined') delete process.env[key]; else process.env[key] = value; });

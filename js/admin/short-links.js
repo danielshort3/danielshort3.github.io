@@ -73,8 +73,6 @@
   const randomLengthFieldEl = editorForm.querySelector('[data-shortlinks="random-length-field"]');
   const randomLengthInput = editorForm.querySelector('[data-shortlinks="random-length"]');
   const destinationInput = editorForm.querySelector('[data-shortlinks="destination"]');
-  const audienceFieldEl = editorForm.querySelector('[data-shortlinks="audience-field"]');
-  const audienceSelect = editorForm.querySelector('[data-shortlinks="audience"]');
   const expirationModeSelect = editorForm.querySelector('[data-shortlinks="expiration-mode"]');
   const expirationDurationFields = editorForm.querySelector('[data-shortlinks="expiration-duration-fields"]');
   const expirationDurationValueInput = editorForm.querySelector('[data-shortlinks="expiration-duration-value"]');
@@ -98,7 +96,7 @@
   let lastDestinationChange = null;
   let detailTab = new URLSearchParams(window.location.search).get('section') || 'overview';
   let clickHistoryRequestId = 0;
-  let editorAudienceExplicit = false;
+  let editorTarget = null;
   let workspaceEpoch = 0;
   let accessRefreshPromise = null;
 
@@ -108,6 +106,13 @@
   const setsStatusEl = document.querySelector('[data-shortlinks="sets-status"]');
   const setsListEl = document.querySelector('[data-shortlinks="sets-list"]');
   const setEditorForm = document.querySelector('[data-shortlinks="set-editor"]');
+  const templateEdition = document.querySelector('[data-shortlinks="template-edition"]');
+  const batchEdition = document.querySelector('[data-shortlinks="batch-edition"]');
+  const batchPreview = document.querySelector('[data-shortlinks="batch-preview"]');
+  const activityPanel = document.querySelector('[data-shortlinks="resume-activity"]');
+  const activityBatches = document.querySelector('[data-shortlinks="activity-batch"]');
+  const activityStatus = document.querySelector('[data-shortlinks="batch-activity-status"]');
+  const activityLinks = document.querySelector('[data-shortlinks="batch-activity-links"]');
   const setTitleInput = document.querySelector('[data-shortlinks="set-title"]');
   const setDefaultRandomLengthInput = document.querySelector('[data-shortlinks="set-default-random-length"]');
   const setDefaultExpirationModeSelect = document.querySelector('[data-shortlinks="set-default-expiration-mode"]');
@@ -200,20 +205,17 @@
   const EXPORT_MODE_WITH_CLICKS = 'with-clicks';
   const EXPORT_DEFAULT_CLICK_LIMIT = 100;
   const EXPORT_MAX_CLICK_LIMIT = 500;
-  const FALLBACK_AUDIENCES = {
-    personal: {
-      key: 'personal',
-      label: 'Personal Site',
-      shortLabel: 'Personal',
-      homePath: '/',
-      portfolioPath: '/portfolio',
-      resumePath: '',
-      resumePreviewPath: '',
-      resumeDownloadPath: ''
-    }
-  };
-  const FALLBACK_AUDIENCE_ORDER = ['personal'];
-  const FALLBACK_AUDIENCE_DEFAULT = 'personal';
+  const EDITIONS = { personal: 'Personal', tourism: 'Tourism', analytics: 'Analytics', 'data-science': 'Data Science' };
+  const PENDING_GENERATION_KEY = 'shortlinks_pending_generation';
+  let editionCatalog = null;
+  let editionCatalogRequest = null;
+  let templateDirty = false;
+  let generatingBatch = false;
+  let pendingGeneration = null;
+  let activityBatchId = new URLSearchParams(window.location.search).get('batch') || '';
+  let activityRequest = 0;
+  let pickerRow = null;
+  let pickerPlaceholder = null;
 
   const markSessionDirty = () => {
     try {
@@ -349,6 +351,7 @@
     workspaceEpoch += 1;
 
     clickHistoryRequestId += 1;
+    if (destinationModal?.classList.contains('active')) closeDestinationPicker();
     closeEditorOverlay();
     window.clearTimeout(accessCardAttentionTimer);
   });
@@ -508,6 +511,7 @@
   }
 
   function getInitialMode(){
+    if (activityBatchId) return 'templates';
     return pendingInitialDetailSlug ? 'links' : getSavedMode() || 'links';
   }
 
@@ -1794,47 +1798,78 @@
 
   }
 
-  function getAudienceApi(){
-    return window.SITE_AUDIENCE_CONFIG || null;
-  }
-
-  function getAudienceOrder(){
-    const order = Array.isArray(window.SITE_AUDIENCE_ORDER) && window.SITE_AUDIENCE_ORDER.length
-      ? window.SITE_AUDIENCE_ORDER
-      : FALLBACK_AUDIENCE_ORDER;
-    return order
-      .map((value) => String(value || '').trim().toLowerCase())
-      .filter((value) => value && (FALLBACK_AUDIENCES[value] || (window.SITE_AUDIENCES && window.SITE_AUDIENCES[value])));
-  }
-
-  function normalizeAudienceKey(value){
+  function editionFromUrl(value){
+    try {
+      const url = new URL(value, 'https://www.danielshort.me');
+      if (isProdHost(url.hostname)) {
+        const first = url.pathname.split('/')[1];
+        if (Object.hasOwn(EDITIONS, first)) return first;
+      }
+    } catch {}
     return 'personal';
   }
 
-  function getAudienceConfig(value){
-    const key = normalizeAudienceKey(value);
-    const api = getAudienceApi();
-    if (api && typeof api.getAudience === 'function') {
-      return api.getAudience(key);
+  function editionOf(target, defaultEdition = 'personal'){
+    return target.edition === 'inherit' ? defaultEdition : target.edition;
+  }
+
+  function editionPage(target, defaultEdition){
+    return editionCatalog?.editions[editionOf(target, defaultEdition)]?.find(page => page.id === target.id);
+  }
+
+  function pageUrl(page, edition){
+    const origin = edition === 'personal' ? 'https://www.danielshort.me' : 'https://danielshort.me';
+    return new URL(page.path, origin);
+  }
+
+  function targetUrl(target, defaultEdition){
+    const page = editionPage(target, defaultEdition);
+    if (!page) return '';
+    const url = pageUrl(page, editionOf(target, defaultEdition));
+    if (target.search) url.search = target.search;
+    if (target.hash) url.hash = target.hash;
+    return url.href;
+  }
+
+  // Typing a different page makes this a fixed URL. Query and fragment edits keep the chosen page.
+  function editedTarget(target, destination, defaultEdition){
+    if (!target) return null;
+    const page = editionPage(target, defaultEdition);
+    if (!page) return null;
+    const base = pageUrl(page, editionOf(target, defaultEdition));
+    try {
+      const typed = new URL(destination, base.origin);
+      if (typed.origin !== base.origin || typed.pathname !== base.pathname) return null;
+      if ((base.hash && !typed.hash) || (base.search && !typed.search)) return null;
+      const result = { id: target.id, edition: target.edition };
+      if (typed.search && typed.search !== base.search) result.search = typed.search;
+      if (typed.hash && typed.hash !== base.hash) result.hash = typed.hash;
+      return result;
+    } catch { return null; }
+  }
+
+  function editionProblem(target, defaultEdition){
+    const edition = editionOf(target, defaultEdition);
+    if (!editionCatalog || editionCatalog.unavailableEditions?.includes(edition)) {
+      return 'The ' + EDITIONS[edition] + ' page list is unavailable. Reopen the picker to retry.';
     }
-    return FALLBACK_AUDIENCES[key] || FALLBACK_AUDIENCES[FALLBACK_AUDIENCE_DEFAULT];
+    return editionPage(target, defaultEdition) ? '' : 'This page is unavailable on ' + EDITIONS[edition] + '. Choose another page or omit this row.';
   }
 
-  function getSelectedAudienceKey(){
-    return normalizeAudienceKey(audienceSelect ? audienceSelect.value : FALLBACK_AUDIENCE_DEFAULT);
-  }
-
-  function getDestinationAudienceKey(){
-    return normalizeAudienceKey(destinationAudienceSelect?.value || getSelectedAudienceKey());
-  }
-
-  function setAudienceControlsValue(value){
-    const key = normalizeAudienceKey(value);
-    [audienceSelect, destinationAudienceSelect].forEach((control) => {
-      if (!control) return;
-      control.value = key;
-    });
-    return key;
+  async function loadEditionCatalog(refresh = false){
+    if (!refresh && editionCatalog && !editionCatalog.unavailableEditions?.length) return editionCatalog;
+    if (editionCatalogRequest) return editionCatalogRequest;
+    const epoch = workspaceEpoch;
+    editionCatalogRequest = api('/api/short-links/sets/_destinations').then(data => {
+      if (workspaceEpoch !== epoch) throw new Error('Workspace access changed.');
+      if (data.version !== 1 || !data.editions || !Array.isArray(data.editions.personal)) {
+        throw new Error('Could not read the website page list.');
+      }
+      editionCatalog = data;
+      refreshTemplateTargets();
+      return data;
+    }).finally(() => { if (epoch === workspaceEpoch) editionCatalogRequest = null; });
+    return editionCatalogRequest;
   }
 
   function normalizeProjectShortcutMode(value){
@@ -1877,170 +1912,7 @@
     return normalized || '/';
   }
 
-  function isManagedSiteHost(hostname){
-    const host = String(hostname || '').trim().toLowerCase();
-    if (!host) return false;
-    return isProdHost(host) || isPreviewHost(host) || isDevHost(host);
-  }
-
-  function parseInternalSiteDestination(value){
-    const raw = String(value || '').trim();
-    if (!raw) return null;
-
-    const base = getCanonicalSiteOrigin() || window.location.origin;
-    try {
-      const url = raw.startsWith('/')
-        ? new URL(raw, base)
-        : new URL(raw);
-      if (!raw.startsWith('/') && !isManagedSiteHost(url.hostname)) return null;
-      return {
-        raw,
-        url,
-        pathname: normalizeSitePath(url.pathname),
-        searchParams: new URLSearchParams(url.search || ''),
-        hash: url.hash || ''
-      };
-    } catch {
-      return null;
-    }
-  }
-
-  function buildAbsoluteSiteUrl(pathname, searchParams, hash){
-    const base = getCanonicalSiteOrigin() || window.location.origin;
-    const url = new URL(String(pathname || '/'), base);
-    const params = searchParams instanceof URLSearchParams
-      ? new URLSearchParams(searchParams)
-      : new URLSearchParams();
-    url.search = params.toString();
-    url.hash = hash || '';
-    return url.toString();
-  }
-
-  function getAudienceConfigPaths(field){
-    return getAudienceOrder()
-      .map((key) => {
-        const config = getAudienceConfig(key);
-        const raw = config && config[field];
-        return raw ? normalizeSitePath(raw) : '';
-      })
-      .filter(Boolean);
-  }
-
-  function isAudienceHomePath(pathname){
-    return getAudienceConfigPaths('homePath').includes(normalizeSitePath(pathname));
-  }
-
-  function isAudienceResumePath(pathname){
-    return getAudienceConfigPaths('resumePath').includes(normalizeSitePath(pathname));
-  }
-
-  function isAudienceResumePreviewPath(pathname){
-    return getAudienceConfigPaths('resumePreviewPath').includes(normalizeSitePath(pathname));
-  }
-
-  function isAudienceResumeDownloadPath(pathname){
-    return getAudienceConfigPaths('resumeDownloadPath').includes(normalizeSitePath(pathname));
-  }
-
-  function isPortfolioPath(pathname){
-    const path = normalizeSitePath(pathname);
-    return path === '/portfolio' || path.startsWith('/portfolio/');
-  }
-
-  function isAudienceAwarePath(pathname){
-    const path = normalizeSitePath(pathname);
-    return path === '/'
-      || isAudienceHomePath(path)
-      || path === '/resume'
-      || isAudienceResumePath(path)
-      || path === '/resume-pdf'
-      || isAudienceResumePreviewPath(path)
-      || path === '/documents/Resume.pdf'
-      || isAudienceResumeDownloadPath(path)
-      || isPortfolioPath(path);
-  }
-
-  function shouldShowAudienceFieldForValue(value){
-    const info = parseInternalSiteDestination(value);
-    if (!info) return false;
-    return isAudienceAwarePath(info.pathname);
-  }
-
-  function isPortfolioProjectPath(pathname){
-    const path = normalizeSitePath(pathname);
-    return path.startsWith('/portfolio/') && path !== '/portfolio';
-  }
-
-  function buildDisplayDestination(value, audienceKey){
-    const info = parseInternalSiteDestination(value);
-    if (!info) return normalizeDestinationForSave(value);
-
-    const audience = getAudienceConfig(audienceKey);
-    const path = normalizeSitePath(info.pathname);
-    const params = new URLSearchParams(info.searchParams);
-    params.delete('mode');
-
-    if (path === '/' || isAudienceHomePath(path)) {
-      return buildAbsoluteSiteUrl(audience.homePath);
-    }
-    if (path === '/resume' || isAudienceResumePath(path)) {
-      return buildAbsoluteSiteUrl(audience.resumePath || path);
-    }
-    if (path === '/resume-pdf' || isAudienceResumePreviewPath(path)) {
-      return buildAbsoluteSiteUrl(audience.resumePreviewPath || path);
-    }
-    if (path === '/documents/Resume.pdf' || isAudienceResumeDownloadPath(path)) {
-      return buildAbsoluteSiteUrl(audience.resumeDownloadPath || path);
-    }
-    if (isPortfolioPath(path)) {
-      params.delete('audience');
-      if (audience.key !== 'personal') params.set('audience', audience.key);
-      return buildAbsoluteSiteUrl(path, params, info.hash);
-    }
-
-    return buildAbsoluteSiteUrl(path, params, info.hash);
-  }
-
-  function buildStoredDestination(value, audienceKey){
-    const info = parseInternalSiteDestination(value);
-    if (!info) return normalizeDestinationForSave(value);
-
-    const audience = getAudienceConfig(audienceKey);
-    const path = normalizeSitePath(info.pathname);
-    const params = new URLSearchParams(info.searchParams);
-    params.delete('mode');
-
-    if (path === '/' || isAudienceHomePath(path)) {
-      return buildAbsoluteSiteUrl(audience.homePath);
-    }
-    if (path === '/resume' || isAudienceResumePath(path)) {
-      return buildAbsoluteSiteUrl(audience.resumePath || path);
-    }
-    if (path === '/resume-pdf' || isAudienceResumePreviewPath(path)) {
-      return buildAbsoluteSiteUrl(audience.resumePreviewPath || path);
-    }
-    if (path === '/documents/Resume.pdf' || isAudienceResumeDownloadPath(path)) {
-      return buildAbsoluteSiteUrl(audience.resumeDownloadPath || path);
-    }
-    if (isPortfolioPath(path)) {
-      params.delete('audience');
-      if (audience.key !== 'personal') params.set('audience', audience.key);
-      return buildAbsoluteSiteUrl(path, params, info.hash);
-    }
-
-    return buildAbsoluteSiteUrl(path, params, info.hash);
-  }
-
-  function buildDisplayPath(value, audienceKey){
-    const resolved = buildDisplayDestination(value, audienceKey);
-    const info = parseInternalSiteDestination(resolved);
-    if (!info) return String(value || '').trim();
-    const search = info.url.search || '';
-    const hash = info.url.hash || '';
-    return `${info.pathname}${search}${hash}`;
-  }
-
-  function buildShareShortUrl(slug, destination, audienceKey){
+  function buildShareShortUrl(slug){
     const baseShortUrl = buildShortUrl(slug);
     return baseShortUrl || '';
   }
@@ -2050,85 +1922,6 @@
     if (!clean) return 'home';
     const last = clean.split('/').filter(Boolean).slice(-1)[0] || '';
     return last.toLowerCase();
-  }
-
-  function buildSuggestedSlugFromPath(pathname, audienceKey){
-    const path = normalizeSitePath(pathname);
-    const audience = getAudienceConfig(audienceKey);
-
-    if (path === '/' || isAudienceHomePath(path)) {
-      return normalizeSlugInput(audience.key);
-    }
-    if (path === '/resume' || isAudienceResumePath(path)) {
-      return normalizeSlugInput(`resume/${audience.key}`);
-    }
-    if (path === '/resume-pdf' || isAudienceResumePreviewPath(path)) {
-      return normalizeSlugInput(`resume/${audience.key}/pdf`);
-    }
-    if (path === '/documents/Resume.pdf' || isAudienceResumeDownloadPath(path)) {
-      return normalizeSlugInput(`resume/${audience.key}/download`);
-    }
-    if (path === '/portfolio') {
-      return 'portfolio';
-    }
-    return buildBaseSlugFromPath(path);
-  }
-
-  function setSuggestedSlug(value){
-    // A suggested ending must never turn a paste-only action into a custom-link conflict.
-    if (!editingLink && slugInput && !slugInput.value.trim()) return;
-    if (!slugInput) return;
-    const suggestion = normalizeSlugInput(value);
-    const current = normalizeSlugKey(slugInput.value);
-    const prior = normalizeSlugKey(slugInput.dataset.autoSuggested || '');
-
-    if (!current || current === prior) {
-      if (!editingLink) slugInput.value = suggestion;
-    }
-
-    if (suggestion) slugInput.dataset.autoSuggested = suggestion;
-    else delete slugInput.dataset.autoSuggested;
-  }
-
-  function syncAudienceFieldVisibility(){
-    const showAudienceField = shouldShowAudienceFieldForValue(destinationInput?.value);
-    if (audienceFieldEl) audienceFieldEl.hidden = !showAudienceField;
-    if (audienceSelect) audienceSelect.disabled = !showAudienceField;
-    return showAudienceField;
-  }
-
-  function syncEditorAudienceState(options = {}){
-    if (!destinationInput) return;
-    const raw = String(destinationInput.value || '').trim();
-    const showAudienceField = syncAudienceFieldVisibility();
-    if (!raw) return;
-
-    if (!editorAudienceExplicit) {
-      const internal = parseInternalSiteDestination(raw);
-      if (internal) {
-        const inferredAudience = internal.searchParams.get('audience') || getAudienceOrder().find(key => {
-          const config = getAudienceConfig(key);
-          return [config.homePath, config.resumePath, config.resumePreviewPath].includes(internal.pathname);
-        }) || 'personal';
-        setAudienceControlsValue(inferredAudience);
-      }
-      return;
-    }
-
-    const audienceKey = getSelectedAudienceKey();
-    const nextDestination = buildDisplayDestination(raw, audienceKey);
-    if (nextDestination) {
-      destinationInput.value = nextDestination;
-      const info = parseInternalSiteDestination(nextDestination);
-      if (info) {
-        setSuggestedSlug(buildSuggestedSlugFromPath(info.pathname, audienceKey));
-      }
-    }
-
-    if (options.announce && showAudienceField) {
-      const audience = getAudienceConfig(audienceKey);
-      setStatus(editorStatusEl, `Using ${audience.shortLabel || audience.label || audience.key} destinations where supported.`, 'success');
-    }
   }
 
   function isDevHost(hostname){
@@ -2193,6 +1986,9 @@
   function closeDestinationPicker(){
     if (!destinationModal) return;
     destinationModal.classList.remove('active');
+    if (pickerPlaceholder?.parentNode) pickerPlaceholder.replaceWith(destinationModal);
+    pickerPlaceholder = null;
+    pickerRow = null;
     destinationModal.setAttribute('aria-hidden', 'true');
     syncModalOpenState();
     if (destinationSearch) destinationSearch.value = '';
@@ -2225,17 +2021,11 @@
   }
 
   function getFilteredDestinations(){
-    const manifest = destinationsManifest;
-    if (!manifest || !Array.isArray(manifest.pages)) return [];
+    const edition = destinationAudienceSelect.value === 'inherit' ? templateEdition.value : destinationAudienceSelect.value;
+    const pages = editionCatalog?.editions[edition] || [];
     const query = getDestinationQuery();
-    const audienceKey = getDestinationAudienceKey();
-    const pages = manifest.pages.filter(item => item && typeof item.path === 'string' && typeof item.label === 'string');
-    if (!query) return pages;
-    return pages.filter(item => {
-      const displayPath = buildDisplayPath(item.path, audienceKey);
-      const hay = `${item.label} ${item.path} ${displayPath}`.toLowerCase();
-      return hay.includes(query);
-    });
+    return pages.filter(page => page && typeof page.path === 'string' && typeof page.label === 'string'
+      && (!query || (page.label + ' ' + page.path).toLowerCase().includes(query)));
   }
 
   function setProjectsMeta(text){
@@ -2264,18 +2054,8 @@
     return prefix ? `${prefix}/${suffix}` : suffix;
   }
 
-  function buildProjectDestinationFromPath(pathname, shortcutMode){
-    const config = getProjectShortcutConfig(shortcutMode);
-    const origin = getCanonicalSiteOrigin();
-    if (!config.audienceKey) return joinOriginAndPath(origin, pathname);
-
-    const info = parseInternalSiteDestination(pathname);
-    const path = info ? info.pathname : normalizeSitePath(pathname);
-    const params = info ? new URLSearchParams(info.searchParams) : new URLSearchParams();
-    params.delete('mode');
-    params.delete('audience');
-    if (config.audienceKey !== 'personal') params.set('audience', config.audienceKey);
-    return buildAbsoluteSiteUrl(path, params, info ? info.hash : '');
+  function buildProjectDestinationFromPath(pathname){
+    return joinOriginAndPath(getCanonicalSiteOrigin(), pathname);
   }
 
   function getPortfolioProjectsFromManifest(){
@@ -2727,26 +2507,26 @@
 
     const pages = getFilteredDestinations();
     const query = getDestinationQuery();
-    const audienceKey = getDestinationAudienceKey();
+    const scope = destinationAudienceSelect.value;
+    const edition = scope === 'inherit' ? templateEdition.value : scope;
     if (!pages.length) {
       const empty = document.createElement('p');
       empty.className = 'shortlinks-picker-empty';
-      empty.textContent = query ? `No matches for "${query}".` : 'No destinations found.';
+      empty.textContent = editionCatalog?.unavailableEditions?.includes(edition)
+        ? 'The ' + EDITIONS[edition] + ' page list is unavailable. Reopen the picker to retry.'
+        : query ? `No matches for "${query}".` : 'No pages in this edition.';
       destinationResults.appendChild(empty);
       return;
     }
 
-    const groupOrder = ['Pages', 'Tools', 'Portfolio', 'Demos'];
     const grouped = new Map();
     pages.forEach(item => {
-      const group = item.group && groupOrder.includes(item.group) ? item.group : 'Pages';
+      const group = item.group || 'Pages';
       if (!grouped.has(group)) grouped.set(group, []);
       grouped.get(group).push(item);
     });
 
-    groupOrder.forEach(group => {
-      const items = grouped.get(group);
-      if (!items || !items.length) return;
+    grouped.forEach((items, group) => {
 
       const section = document.createElement('section');
       section.className = 'shortlinks-picker-group';
@@ -2763,7 +2543,7 @@
         const button = document.createElement('button');
         button.type = 'button';
         button.className = 'shortlinks-picker-item';
-        const displayPath = buildDisplayPath(item.path, audienceKey);
+        const displayPath = item.path;
 
         const label = document.createElement('span');
         label.className = 'shortlinks-picker-item-label';
@@ -2777,14 +2557,24 @@
         button.appendChild(pathCode);
 
         button.addEventListener('click', () => {
-          const absolute = buildDisplayDestination(item.path, audienceKey);
-          setAudienceControlsValue(audienceKey);
-          destinationInput.value = absolute;
-          editorAudienceExplicit = false;
-          syncEditorAudienceState({ announce: false });
-          setStatus(editorStatusEl, `Selected ${displayPath}`, 'success');
+          const row = pickerRow;
+          const current = row ? row.managedTarget : editorTarget;
+          const target = current?.id === item.id ? { ...current, edition: scope } : { id: item.id, edition: scope };
+          const absolute = targetUrl(target, edition);
+          if (row) {
+            row.managedTarget = target;
+            row.querySelector('[data-set-row-field="destination"]').value = absolute;
+            const label = row.querySelector('[data-set-row-field="label"]');
+            if (!label.value.trim()) label.value = item.label;
+            markTemplateChanged();
+            refreshRowTarget(row);
+          } else {
+            editorTarget = target;
+            destinationInput.value = absolute;
+            setStatus(editorStatusEl, 'Selected ' + EDITIONS[edition] + ' · ' + item.label, 'success');
+            markSessionDirty();
+          }
           closeDestinationPicker();
-          destinationInput.focus();
         });
 
         list.appendChild(button);
@@ -2795,19 +2585,36 @@
     });
   }
 
-  async function openDestinationPicker(){
-    if (!destinationModal) return;
+  async function openDestinationPicker(row = null){
+    if (!destinationModal || destinationModal.classList.contains('active')) return;
+    if (!requireToken(row ? setEditorStatusEl : editorStatusEl)) return;
+    pickerRow = row;
     destinationModalPrevFocus = document.activeElement;
+    pickerPlaceholder = document.createComment('destination-picker');
+    destinationModal.before(pickerPlaceholder);
+    document.body.appendChild(destinationModal);
     destinationModal.classList.add('active');
     destinationModal.setAttribute('aria-hidden', 'false');
     document.body.classList.add('modal-open');
-    setAudienceControlsValue(getSelectedAudienceKey());
-
-    await loadDestinationsManifest();
-    renderDestinations();
-
-    if (destinationSearch) {
-      destinationSearch.focus({ preventScroll: true });
+    const scope = row ? row.managedTarget?.edition || 'inherit' : editorTarget?.edition || editionFromUrl(destinationInput.value);
+    destinationAudienceSelect.replaceChildren();
+    if (row) destinationAudienceSelect.add(new Option('Resume edition (' + EDITIONS[templateEdition.value] + ')', 'inherit'));
+    Object.entries(EDITIONS).forEach(([key, name]) => destinationAudienceSelect.add(new Option(name, key)));
+    destinationAudienceSelect.value = scope;
+    destinationResults.textContent = 'Loading pages…';
+    destinationModalClose.focus({ preventScroll: true });
+    destinationAudienceSelect.disabled = true;
+    destinationSearch.disabled = true;
+    try {
+      await loadEditionCatalog(true);
+      if (destinationModal.classList.contains('active')) {
+        destinationAudienceSelect.disabled = false;
+        destinationSearch.disabled = false;
+        renderDestinations();
+        destinationAudienceSelect.focus({ preventScroll: true });
+      }
+    } catch (error) {
+      if (destinationModal.classList.contains('active')) destinationResults.textContent = error.message || 'Could not load pages.';
     }
   }
 
@@ -3721,13 +3528,8 @@
     if (heading) heading.textContent = existing ? 'Edit link' : 'Create a link';
     syncSlugModeState();
     syncCreateTimingVisibility();
-    const internal = parseInternalSiteDestination(destination);
-    const inferredAudience = internal?.searchParams?.get('audience') || getAudienceOrder().find(key => {
-      const config = getAudienceConfig(key);
-      return internal && [config.homePath, config.resumePath, config.resumePreviewPath].includes(internal.pathname);
-    }) || 'personal';
-    setAudienceControlsValue(inferredAudience);
-    syncAudienceFieldVisibility();
+    editorTarget = editingLink?.target ? { ...editingLink.target } : null;
+    if (editorTarget) void loadEditionCatalog().catch(() => {});
     setActiveMode('single');
     destinationInput.focus();
     if (editingLink) document.querySelector('[data-shortlinks="customize-link"] summary').textContent = 'Link settings';
@@ -4304,6 +4106,8 @@
       basePath = typeof data.basePath === 'string' && data.basePath.trim() ? data.basePath.trim() : DEFAULT_BASE_PATH;
       allLinks = Array.isArray(data.links) ? data.links : [];
       linksLoaded = true;
+      renderActivityChoices();
+      if (activityBatchId) void refreshBatchActivity();
       if (pendingInitialDetailSlug) {
         activeDetailSlug = pendingInitialDetailSlug;
         pendingInitialDetailSlug = '';
@@ -4410,7 +4214,6 @@
   }
 
   function getEditorPayload(){
-    const audienceKey = getSelectedAudienceKey();
     const slugMode = getSelectedSlugMode();
     const slug = normalizeSlugInput(slugInput.value);
     const randomLength = clampRandomLength(randomLengthInput?.value, DEFAULT_RANDOM_LENGTH);
@@ -4424,7 +4227,7 @@
     if (rawDestination && !rawDestination.startsWith('/') && !/^[a-z][a-z0-9+.-]*:/i.test(rawDestination)) {
       rawDestination = `https://${rawDestination}`;
     }
-    let destination = editorAudienceExplicit ? buildStoredDestination(rawDestination, audienceKey) : rawDestination;
+    let destination = rawDestination;
 
     if (slugMode === 'custom' && !slug) {
       setStatus(editorStatusEl, 'Enter a valid link ending or leave it blank for an automatic one.', 'error');
@@ -4443,7 +4246,7 @@
         if (value) parsed.searchParams.set(`utm_${key}`, value);
       });
       const hasCampaignEdits = ['source', 'medium', 'campaign'].some(key => editorForm.querySelector(`[data-shortlinks="utm-${key}"]`)?.value.trim());
-      destination = editingLink && rawDestination === editingLink.destination && !editorAudienceExplicit && !hasCampaignEdits
+      destination = editingLink && rawDestination === editingLink.destination && !hasCampaignEdits
         ? editingLink.destination : parsed.toString();
     } catch {
       setStatus(editorStatusEl, 'Enter a valid website URL.', 'error');
@@ -4455,7 +4258,9 @@
       return null;
     }
 
-    return { slug, slugMode, randomLength, destination, audienceKey,
+    let target = editorTarget;
+    if (target && editionCatalog) target = editedTarget(target, destination, 'personal');
+    return { slug, slugMode, randomLength, destination, target,
       label: labelInput?.value.trim() || '',
       tags: (tagsInput?.value || '').split(',').map(tag => tag.trim()).filter(Boolean) };
   }
@@ -4471,7 +4276,6 @@
       clearButton,
       editorCloseButton,
       destinationPickerOpen,
-      audienceSelect,
       slugModeSelect,
       slugInput,
       randomLengthInput,
@@ -4489,7 +4293,7 @@
     });
   }
 
-  async function createOrUpdateLink({ slug, slugMode, randomLength, destination, permanent, expiresAt, statusEl, audienceKey, label, tags }){
+  async function createOrUpdateLink({ slug, slugMode, randomLength, destination, permanent, expiresAt, statusEl, target, label, tags }){
     const targetStatus = statusEl || editorStatusEl;
 
     if (createLinkButton?.dataset.saving === 'true') return null;
@@ -4507,6 +4311,7 @@
         slug: creatingRandom ? suggestedEnding : slug,
         slugMode: 'custom'
       };
+      if (target || (isEditing && editingLink.target)) body.target = target || null;
       if (typeof expiresAt !== 'undefined') body.expiresAt = expiresAt;
       if (!isEditing) body.intent = 'create';
       if (isEditing) {
@@ -4514,6 +4319,7 @@
         delete body.slug;
         delete body.slugMode;
         if (destination === editingLink.destination) delete body.destination;
+        if (JSON.stringify(body.target) === JSON.stringify(editingLink.target)) delete body.target;
         if (body.label === (editingLink.label || '')) delete body.label;
         if (JSON.stringify(body.tags) === JSON.stringify(editingLink.tags || [])) delete body.tags;
         body.expectedUpdatedAt = editingLink.updatedAt;
@@ -4533,10 +4339,7 @@
       if (savedLink && savedLink.slug) upsertLinkInMemory(savedLink);
 
       const resolvedSlug = normalizeSlugInput(savedLink?.slug || slug);
-      const resolvedDestination = typeof savedLink?.destination === 'string' && savedLink.destination.trim()
-        ? savedLink.destination
-        : destination;
-      const shortUrl = buildShareShortUrl(resolvedSlug, resolvedDestination, audienceKey);
+      const shortUrl = buildShareShortUrl(resolvedSlug);
       let copied = false;
       if (!isEditing) {
         try {
@@ -4583,7 +4386,7 @@
 
   function clearEditor(){
     editingLink = null;
-    editorAudienceExplicit = false;
+    editorTarget = null;
     resultLink = null;
     editorForm.querySelector('[data-shortlinks="customize-link"] summary').textContent = 'Customize link';
     editorForm.hidden = false;
@@ -4608,7 +4411,6 @@
     if (slugInput) delete slugInput.dataset.autoSuggested;
     syncSlugModeState();
     syncCreateTimingVisibility();
-    syncAudienceFieldVisibility();
     setEditorMeta('New short link');
     setStatus(editorStatusEl, '');
     markSessionDirty();
@@ -4664,7 +4466,11 @@
   function createSetRow(entry = {}){
     if (!setRowsEl) return null;
     setRowCounter += 1;
-    const rowId = String(entry.rowId || `entry-${setRowCounter}`);
+    let rowId = entry.rowId || 'entry-' + setRowCounter;
+    while (!entry.rowId && Array.from(setRowsEl.children).some(item => item.dataset.setRowId === rowId)) {
+      setRowCounter += 1;
+      rowId = 'entry-' + setRowCounter;
+    }
     const labelId = `shortlinks-set-row-label-${setRowCounter}`;
     const destinationId = `shortlinks-set-row-destination-${setRowCounter}`;
     const enabledId = `shortlinks-set-row-enabled-${setRowCounter}`;
@@ -4672,6 +4478,7 @@
     const row = document.createElement('article');
     row.className = 'shortlinks-set-row';
     row.dataset.setRowId = rowId;
+    row.managedTarget = entry.target?.id ? { ...entry.target } : null;
 
     const fields = document.createElement('div');
     fields.className = 'shortlinks-inline-grid shortlinks-set-row-grid';
@@ -4707,6 +4514,16 @@
     destinationEntry.dataset.setRowField = 'destination';
     destinationField.appendChild(destinationLabel);
     destinationField.appendChild(destinationEntry);
+    const targetInfo = document.createElement('small');
+    targetInfo.id = destinationId + '-scope';
+    targetInfo.dataset.setRowScope = '';
+    targetInfo.className = 'shortlinks-row-scope';
+    destinationEntry.setAttribute('aria-describedby', targetInfo.id);
+    destinationField.appendChild(targetInfo);
+    destinationEntry.addEventListener('input', () => {
+      row.managedTarget = editedTarget(row.managedTarget, destinationEntry.value, templateEdition.value);
+      refreshRowTarget(row, false);
+    });
 
     fields.appendChild(labelField);
     fields.appendChild(destinationField);
@@ -4724,14 +4541,24 @@
     enabledInput.dataset.setRowField = 'enabled';
     enabledWrap.appendChild(enabledInput);
     enabledWrap.appendChild(document.createTextNode(' Include in generated batches'));
+    enabledInput.addEventListener('change', () => refreshRowTarget(row));
     actions.appendChild(enabledWrap);
 
+    const choose = document.createElement('button');
+    choose.type = 'button';
+    choose.className = 'btn-secondary';
+    choose.textContent = 'Choose a website page';
+    choose.setAttribute('aria-haspopup', 'dialog');
+    choose.dataset.setRowPicker = '';
+    choose.addEventListener('click', () => { void openDestinationPicker(row); });
+    actions.appendChild(choose);
     const removeButton = document.createElement('button');
     removeButton.type = 'button';
     removeButton.className = 'btn-ghost';
     removeButton.textContent = 'Remove row';
     removeButton.addEventListener('click', () => {
       row.remove();
+      markTemplateChanged();
       if (!setRowsEl.querySelector('[data-set-row-id]')) {
         const blank = createSetRow();
         if (blank) setRowsEl.appendChild(blank);
@@ -4740,7 +4567,80 @@
     actions.appendChild(removeButton);
 
     row.appendChild(actions);
+    refreshRowTarget(row);
     return row;
+  }
+
+  function markTemplateChanged(){
+    templateDirty = true;
+    markSessionDirty();
+    updateBatchPreview();
+  }
+
+  function refreshRowTarget(row, updateUrl = true){
+    const input = row.querySelector('[data-set-row-field="destination"]');
+    const info = row.querySelector('[data-set-row-scope]');
+    const target = row.managedTarget;
+    let problem = '';
+    if (target) {
+      const edition = editionOf(target, templateEdition.value);
+      problem = editionProblem(target, templateEdition.value);
+      const address = targetUrl(target, templateEdition.value);
+      if (address && updateUrl) input.value = address;
+      const scope = target.edition === 'inherit' ? 'Resume edition (' + EDITIONS[edition] + ')' : 'Fixed edition (' + EDITIONS[edition] + ')';
+      info.textContent = problem || scope;
+    } else {
+      info.textContent = input.value.trim() ? 'Fixed URL' : '';
+    }
+    const invalid = !!problem && row.querySelector('[data-set-row-field="enabled"]').checked;
+    info.dataset.tone = invalid ? 'error' : '';
+    input.setCustomValidity(invalid ? problem : '');
+    input.setAttribute('aria-invalid', String(invalid));
+  }
+
+  function refreshTemplateTargets(){
+    setRowsEl?.querySelectorAll('[data-set-row-id]').forEach(row => refreshRowTarget(row));
+    updateBatchPreview();
+  }
+
+  function updateBatchPreview(){
+    if (!batchPreview || !setGenerateForm) return;
+    const set = getSetById(activeSetId);
+    const entries = (set?.entries || []).filter(entry => entry.enabled !== false);
+    let invalid = !entries.length || templateDirty;
+    batchPreview.replaceChildren();
+    if (set && templateDirty) {
+      batchPreview.textContent = 'Save your template changes to generate links.';
+    } else if (set && entries.length) {
+      const list = document.createElement('ul');
+      list.setAttribute('aria-label', 'Destinations for this resume');
+      entries.forEach(entry => {
+        const item = document.createElement('li');
+        const target = entry.target;
+        let problem = target ? editionProblem(target, batchEdition.value) : '';
+        let destination = '';
+        if (target) destination = targetUrl(target, batchEdition.value);
+        else {
+          try {
+            const url = new URL(entry.destination, 'https://www.danielshort.me');
+            if (['http:', 'https:'].includes(url.protocol)) destination = url.href;
+          } catch {}
+          if (!destination) problem = 'Enter a valid website URL for this row.';
+        }
+        if (problem) {
+          invalid = true;
+          item.dataset.tone = 'error';
+        }
+        const name = document.createElement('strong');
+        name.textContent = entry.label;
+        const address = document.createElement('span');
+        address.textContent = problem || destination;
+        item.append(name, address);
+        list.appendChild(item);
+      });
+      batchPreview.appendChild(list);
+    }
+    setGenerateForm.querySelector('[data-shortlinks="batch-generate"]').disabled = invalid || generatingBatch;
   }
 
   function renderSetRows(entries){
@@ -4760,13 +4660,17 @@
         rowId: String(row.dataset.setRowId || `entry-${index + 1}`),
         label: String(row.querySelector('[data-set-row-field="label"]')?.value || '').trim(),
         destination: String(row.querySelector('[data-set-row-field="destination"]')?.value || '').trim(),
-        enabled: !!row.querySelector('[data-set-row-field="enabled"]')?.checked
+        enabled: !!row.querySelector('[data-set-row-field="enabled"]')?.checked,
+        ...(row.managedTarget ? { target: { ...row.managedTarget } } : {})
       }))
       .filter((entry) => entry.label && entry.destination);
   }
 
   function resetSetEditor(options = {}){
     activeSetId = '';
+    templateDirty = false;
+    templateEdition.value = 'personal';
+    batchEdition.value = templateEdition.value;
     if (setTitleInput) setTitleInput.value = '';
     if (setDefaultRandomLengthInput) setDefaultRandomLengthInput.value = String(DEFAULT_RANDOM_LENGTH);
     if (setDefaultExpirationModeSelect) setDefaultExpirationModeSelect.value = 'permanent';
@@ -4782,6 +4686,7 @@
     if (batchDurationUnitSelect) batchDurationUnitSelect.value = DEFAULT_SET_DURATION_UNIT;
     if (setDeleteButton) setDeleteButton.disabled = true;
     renderSetRows([{}]);
+    updateBatchPreview();
     syncSetDefaultTimingVisibility();
     syncBatchTimingVisibility();
     renderSetLibrary();
@@ -4797,6 +4702,9 @@
       return;
     }
     activeSetId = String(item.setId || '').trim();
+    templateDirty = false;
+    templateEdition.value = EDITIONS[item.defaultEdition] ? item.defaultEdition : 'personal';
+    batchEdition.value = templateEdition.value;
     if (setTitleInput) setTitleInput.value = String(item.title || '');
     if (setDefaultRandomLengthInput) setDefaultRandomLengthInput.value = String(clampRandomLength(item.defaultRandomLength, DEFAULT_RANDOM_LENGTH));
     if (setDefaultExpirationModeSelect) setDefaultExpirationModeSelect.value = normalizeExpirationMode(item.defaultExpirationMode);
@@ -4812,6 +4720,8 @@
     if (batchDurationUnitSelect) batchDurationUnitSelect.value = normalizeDurationUnit(item.defaultDurationUnit);
     if (setDeleteButton) setDeleteButton.disabled = false;
     renderSetRows(item.entries);
+    updateBatchPreview();
+    if (item.entries?.some(entry => entry.target)) void loadEditionCatalog().catch(() => {});
     syncSetDefaultTimingVisibility();
     syncBatchTimingVisibility();
     renderSetLibrary();
@@ -4895,6 +4805,67 @@
     });
   }
 
+  function renderActivityChoices(extraId, extraTitle){
+    if (!activityPanel) return;
+    const options = new Map();
+    const newest = allLinks.filter(link => link.batchId).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    newest.forEach(link => {
+      if (options.has(link.batchId)) return;
+      const label = [link.batchTitle || link.templateTitle || 'Resume', formatTimestamp(link.createdAt), link.batchId.slice(-6)].filter(Boolean).join(' · ');
+      options.set(link.batchId, label);
+    });
+    if (extraId && !options.has(extraId)) options.set(extraId, extraTitle || extraId);
+    if (activityBatchId && !options.has(activityBatchId)) options.set(activityBatchId, activityBatchId);
+    activityBatches.replaceChildren(new Option('Choose a generated resume', ''));
+    options.forEach((label, id) => activityBatches.add(new Option(label, id)));
+    activityBatches.value = activityBatchId;
+    activityPanel.hidden = !options.size || !hasWorkspaceAccess();
+    activityPanel.querySelector('[data-shortlinks="activity-refresh"]').disabled = !activityBatchId;
+  }
+
+  function viewBatchActivity(id, title){
+    activityBatchId = id;
+    const url = new URL(location.href);
+    if (id) url.searchParams.set('batch', id);
+    else url.searchParams.delete('batch');
+    window.history.replaceState(window.history.state, '', url);
+    renderActivityChoices(id, title);
+    void refreshBatchActivity();
+    if (id) activityPanel.querySelector('h3').focus();
+  }
+
+  async function refreshBatchActivity(){
+    const request = ++activityRequest;
+    activityLinks.replaceChildren();
+    setStatus(activityStatus, '');
+    if (!activityBatchId || !hasWorkspaceAccess()) return;
+    setStatus(activityStatus, 'Loading resume activity…');
+    try {
+      const data = await api('/api/short-links?batchId=' + encodeURIComponent(activityBatchId));
+      if (request !== activityRequest || workspaceDisposed) return;
+      const list = document.createElement('ul');
+      list.className = 'shortlinks-resume-links';
+      (data.links || []).filter(link => link.batchId === activityBatchId).forEach(link => {
+        const item = document.createElement('li');
+        const label = document.createElement('strong');
+        label.textContent = (link.label || link.slug) + ' · ' + buildShortUrl(link.slug);
+        const address = document.createElement('span');
+        address.textContent = link.destination;
+        const count = document.createElement('span');
+        const clicks = Number(link.clicks) || 0;
+        const latest = link.lastClickedAt ? 'Last clicked ' + formatTimestamp(link.lastClickedAt)
+          : (clicks ? 'Latest time unavailable' : 'Never opened');
+        count.textContent = formatCount(clicks) + (clicks === 1 ? ' click' : ' clicks') + ' · ' + latest;
+        item.append(label, address, count);
+        list.appendChild(item);
+      });
+      activityLinks.appendChild(list);
+      setStatus(activityStatus, list.children.length ? '' : 'No links in this resume.');
+    } catch (error) {
+      if (request === activityRequest) setStatus(activityStatus, error.message || 'Unable to load resume activity.', 'error');
+    }
+  }
+
   function clearBatchResults(){
     if (!batchResultsEl) return;
     batchResultsEl.replaceChildren();
@@ -4953,6 +4924,12 @@
       });
     });
     actions.appendChild(copyAllButton);
+    if (payload.batch?.batchId) {
+      const view = makeLinkAction('View this resume’s activity', () => {
+        viewBatchActivity(payload.batch.batchId, payload.batch.batchTitle);
+      });
+      actions.appendChild(view);
+    }
 
     head.appendChild(copy);
     head.appendChild(actions);
@@ -5057,6 +5034,7 @@
     const defaultExpirationMode = normalizeExpirationMode(setDefaultExpirationModeSelect?.value);
     const payload = {
       title,
+      defaultEdition: templateEdition.value,
       defaultRandomLength,
       defaultExpirationMode,
       defaultDurationValue: normalizeDurationValue(setDefaultDurationValueInput?.value, DEFAULT_SET_DURATION_VALUE),
@@ -5069,6 +5047,16 @@
   async function saveSetFromEditor(){
     if (!requireToken(setEditorStatusEl)) return;
     if (!setEditorForm) return;
+    if (!setEditorForm.reportValidity()) return;
+    for (const row of setRowsEl.querySelectorAll('[data-set-row-id]')) {
+      const label = row.querySelector('[data-set-row-field="label"]');
+      const url = row.querySelector('[data-set-row-field="destination"]');
+      if (!!label.value.trim() !== !!url.value.trim()) {
+        setStatus(setEditorStatusEl, 'Give each URL row a label and a destination.', 'error');
+        (label.value.trim() ? url : label).focus();
+        return;
+      }
+    }
     const payload = buildSetEditorPayload();
     if (!payload.title) {
       setStatus(setEditorStatusEl, 'Template title is required.', 'error');
@@ -5125,6 +5113,7 @@
 
   async function generateBatchFromEditor(){
     if (!requireToken(batchStatusEl)) return;
+    if (generatingBatch) return;
     if (!activeSetId) {
       setStatus(batchStatusEl, 'Select a template before generating links.', 'error');
       return;
@@ -5139,7 +5128,18 @@
       return;
     }
 
+    if (templateDirty) {
+      setStatus(batchStatusEl, 'Save your template changes to generate links.', 'error');
+      return;
+    }
+    const saved = getSetById(activeSetId);
+    const invalid = saved?.entries?.find(entry => entry.enabled !== false && entry.target && editionProblem(entry.target, batchEdition.value));
+    if (invalid) {
+      setStatus(batchStatusEl, invalid.label + ' · ' + editionProblem(invalid.target, batchEdition.value), 'error');
+      return;
+    }
     const payload = {
+      edition: batchEdition.value,
       batchTitle: String(batchTitleInput?.value || '').trim(),
       randomLength: clampRandomLength(batchRandomLengthInput?.value, DEFAULT_RANDOM_LENGTH),
       expirationMode: normalizeExpirationMode(batchExpirationModeSelect?.value),
@@ -5152,20 +5152,57 @@
       } : {}
     };
 
-    setStatus(batchStatusEl, 'Generating short links...');
+    const setId = activeSetId;
+    const epoch = workspaceEpoch;
+    generatingBatch = true;
+    updateBatchPreview();
+    setStatus(batchStatusEl, 'Generating short links…');
     try {
-      const data = await api(`/api/short-links/sets/${encodeURIComponent(activeSetId)}/generate`, {
+      const input = JSON.stringify([setId, saved?.updatedAt, payload]);
+      payload.requestId = await generationId(input);
+      if (workspaceDisposed || epoch !== workspaceEpoch) return;
+      const data = await api(`/api/short-links/sets/${encodeURIComponent(setId)}/generate`, {
         method: 'POST',
         body: JSON.stringify(payload)
       });
+      if (epoch !== workspaceEpoch || workspaceDisposed) return;
+      clearPendingGeneration();
+      if (setId !== activeSetId) {
+        await refreshLinks();
+        return;
+      }
       renderBatchResults(data);
       setStatus(batchStatusEl, `Generated ${Array.isArray(data?.links) ? data.links.length : 0} short link(s).`, 'success');
       await refreshLinks();
       markSessionDirty();
     } catch (err) {
-      clearBatchResults();
-      setStatus(batchStatusEl, err.message || 'Unable to generate short links.', 'error');
+      if (epoch === workspaceEpoch && setId === activeSetId) {
+        setStatus(batchStatusEl, err.message || 'Unable to generate short links. Retry to recover this batch.', 'error');
+      }
+    } finally {
+      if (epoch === workspaceEpoch) {
+        generatingBatch = false;
+        updateBatchPreview();
+      }
     }
+  }
+
+  async function generationId(input){
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
+    const signature = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+    if (!pendingGeneration) {
+      try { pendingGeneration = JSON.parse(sessionTokenStorage?.getItem(PENDING_GENERATION_KEY) || 'null'); } catch {}
+    }
+    if (pendingGeneration?.signature !== signature || !pendingGeneration.id) {
+      pendingGeneration = { signature, id: crypto.randomUUID() };
+      try { sessionTokenStorage?.setItem(PENDING_GENERATION_KEY, JSON.stringify(pendingGeneration)); } catch {}
+    }
+    return pendingGeneration.id;
+  }
+
+  function clearPendingGeneration(){
+    pendingGeneration = null;
+    try { sessionTokenStorage?.removeItem(PENDING_GENERATION_KEY); } catch {}
   }
 
   authForm.addEventListener('submit', async (event) => {
@@ -5315,6 +5352,15 @@
   if (destinationModal) {
     destinationModal.addEventListener('click', (event) => {
       if (event.target === destinationModal) closeDestinationPicker();
+    });
+    destinationModal.addEventListener('keydown', event => {
+      if (event.key !== 'Tab') return;
+      const controls = destinationModal.querySelectorAll('button:not(:disabled), select:not(:disabled), input:not(:disabled)');
+      const edge = event.shiftKey ? controls[0] : controls[controls.length - 1];
+      if (document.activeElement === edge) {
+        event.preventDefault();
+        (event.shiftKey ? controls[controls.length - 1] : controls[0]).focus();
+      }
     });
   }
 
@@ -5526,15 +5572,11 @@
   }
 
   updateAccessMeta();
-  if (audienceSelect) {
-    setAudienceControlsValue(getSelectedAudienceKey());
-  }
   if (projectsShortcutModeSelect) {
     projectsShortcutModeSelect.value = getSavedProjectShortcutMode();
   }
   syncSlugModeState();
   syncCreateTimingVisibility();
-  syncAudienceFieldVisibility();
   setActiveMode(getInitialMode(), { skipPersist: true });
   setEditorMeta('New short link');
   syncExportControls();
@@ -5575,6 +5617,15 @@
     workspaceEpoch += 1;
 
     accessRefreshPromise = null;
+    editionCatalog = null;
+    editionCatalogRequest = null;
+    activityRequest += 1;
+    activityBatches.replaceChildren();
+    activityLinks.replaceChildren();
+    setStatus(activityStatus, '');
+    activityPanel.hidden = true;
+    generatingBatch = false;
+    if (destinationModal?.classList.contains('active')) closeDestinationPicker();
     analyticsContent?.replaceChildren();
 
     linksLoaded = false;
@@ -5736,16 +5787,6 @@
     });
   }
 
-  if (audienceSelect) {
-    audienceSelect.addEventListener('change', () => {
-      editorAudienceExplicit = true;
-      setAudienceControlsValue(audienceSelect.value);
-      syncEditorAudienceState({ announce: !!String(destinationInput?.value || '').trim() });
-      renderDestinations();
-      markSessionDirty();
-    });
-  }
-
   if (slugModeSelect) {
     slugModeSelect.addEventListener('change', () => {
       syncSlugModeState();
@@ -5762,12 +5803,7 @@
 
   if (destinationInput) {
     destinationInput.addEventListener('input', () => {
-      editorAudienceExplicit = false;
-      syncAudienceFieldVisibility();
-      markSessionDirty();
-    });
-    destinationInput.addEventListener('change', () => {
-      syncEditorAudienceState();
+      if (editorTarget) editorTarget = editedTarget(editorTarget, destinationInput.value, 'personal');
       markSessionDirty();
     });
   }
@@ -5844,26 +5880,21 @@
     setAddRowButton.addEventListener('click', () => {
       const row = createSetRow();
       if (row && setRowsEl) setRowsEl.appendChild(row);
-      markSessionDirty();
+      markTemplateChanged();
     });
   }
 
-  if (setRowsEl) {
-    setRowsEl.addEventListener('input', () => {
-      markSessionDirty();
-    });
-    setRowsEl.addEventListener('change', () => {
-      markSessionDirty();
-    });
-  }
+  templateEdition.addEventListener('change', () => {
+    batchEdition.value = templateEdition.value;
+    refreshTemplateTargets();
+  });
+  batchEdition.addEventListener('change', updateBatchPreview);
+  activityBatches.addEventListener('change', () => viewBatchActivity(activityBatches.value));
+  activityPanel.querySelector('[data-shortlinks="activity-refresh"]').addEventListener('click', refreshBatchActivity);
 
   if (setEditorForm) {
-    setEditorForm.addEventListener('input', () => {
-      markSessionDirty();
-    });
-    setEditorForm.addEventListener('change', () => {
-      markSessionDirty();
-    });
+    setEditorForm.addEventListener('input', markTemplateChanged);
+    setEditorForm.addEventListener('change', markTemplateChanged);
     setEditorForm.addEventListener('submit', (event) => {
       event.preventDefault();
       void saveSetFromEditor();
@@ -5896,18 +5927,14 @@
     const payload = detail.payload;
     if (!payload || typeof payload !== 'object') return;
 
-    const audienceKey = getSelectedAudienceKey();
-    const audience = getAudienceConfig(audienceKey);
     const slugMode = getSelectedSlugMode();
     const slug = normalizeSlugInput(slugInput?.value);
-    const displayDestination = buildDisplayDestination(destinationInput?.value, audienceKey);
-    const destination = buildStoredDestination(destinationInput?.value, audienceKey);
-    const showAudienceField = shouldShowAudienceFieldForValue(destinationInput?.value);
+    const destination = normalizeDestinationForSave(destinationInput?.value);
     const expirationMode = getCreateExpirationMode();
     const expirationSummary = expirationMode === 'temporary'
       ? `Temporary (${normalizeDurationValue(expirationDurationValueInput?.value, DEFAULT_SET_DURATION_VALUE)} ${String(expirationDurationUnitSelect?.value || DEFAULT_SET_DURATION_UNIT)})`
       : 'Permanent';
-    const shortUrl = slugMode === 'custom' && slug ? buildShareShortUrl(slug, destination, audienceKey) : '';
+    const shortUrl = slugMode === 'custom' && slug ? buildShareShortUrl(slug) : '';
     const activeSet = getSetById(activeSetId);
 
     const outputSummary = (() => {
@@ -5918,11 +5945,11 @@
     })();
 
     payload.inputs = {
-      ...(showAudienceField ? { 'Audience target': audience.shortLabel || audience.label || audience.key } : {}),
+      ...(editorTarget ? { 'Website edition': EDITIONS[editorTarget.edition] } : {}),
       'Short code type': slugMode === 'random' ? `Random (${clampRandomLength(randomLengthInput?.value)} chars)` : 'Custom',
       Expiration: expirationSummary,
       ...(slugMode === 'custom' && slug ? { Slug: slug } : {}),
-      ...(displayDestination ? { Destination: displayDestination } : {})
+      ...(destination ? { Destination: destination } : {})
     };
     if (activeSet) payload.inputs['Active template'] = activeSet.title || activeSet.setId;
 
@@ -5930,8 +5957,7 @@
 
     const lines = [];
     if (shortUrl) lines.push(`Short URL: ${shortUrl}`);
-    if (displayDestination) lines.push(`Destination: ${displayDestination}`);
-    if (destination && destination !== displayDestination) lines.push(`Stored destination: ${destination}`);
+    if (destination) lines.push(`Destination: ${destination}`);
     if (activeSet) {
       lines.push('');
       lines.push(`Active template: ${activeSet.title}`);
