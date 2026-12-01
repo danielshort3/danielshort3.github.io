@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none" stroke-linecap="round" stroke-linejoin="round">
   <title>Resume Suite</title>
-  <rect x="43" y="51" width="135" height="166" rx="14" fill="#b1d7d3" stroke="#19464d" stroke-width="7" transform="rotate(-8 110 134)"/>
+  <rect x="43" y="51" width="135" height="166" rx="14" fill="#b1d7d3" stroke="#19464d" stroke-width="7"/>
   <path d="M76 32h84l32 33v122a12 12 0 0 1-12 12H76a12 12 0 0 1-12-12V44a12 12 0 0 1 12-12Z" fill="#fff" stroke="#153845" stroke-width="8"/>
   <path d="M158 34v31h31" fill="#cfece7" stroke="#153845" stroke-width="7"/>
   <circle cx="100" cy="80" r="12" fill="#23767a"/>

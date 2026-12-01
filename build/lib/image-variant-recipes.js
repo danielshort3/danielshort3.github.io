@@ -65,6 +65,10 @@ function outputPathFor(source, output) {
 function catalogJob(source) {
   const directory = path.posix.dirname(source);
   if (!catalogDirectories.includes(directory) || !/^[a-z0-9_-]+\.png$/i.test(path.posix.basename(source))) return null;
+  if (source === 'img/tools/icons/resume-suite.png') {
+    // The flat, indexed artwork is smaller at full resolution with lossless WebP.
+    return { source, outputs: [{ extension: '.webp', format: 'webp', options: { lossless: true, effort: 6 } }] };
+  }
   const compact = directory === 'img/games/icons' || directory === 'img/ui/site-icons';
   return { source, outputs: [{ extension: '.webp', format: 'webp', width: compact ? 128 : null,
     options: { quality: compact ? 80 : 90, effort: 6, smartSubsample: true } }] };

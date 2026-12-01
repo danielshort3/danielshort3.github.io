@@ -17,6 +17,28 @@ const {
   getRequiredEnv
 } = require('../short-links-store');
 const { authorizeAdminRequest, sendJson } = require('../short-links');
+const { getExpiringTable } = require('../tools-store-ddb');
+
+async function inspectLocationTtl(getTable){
+  let configuredAttribute = '';
+  try {
+    const { client, tableName, ttlAttribute } = getTable();
+    configuredAttribute = ttlAttribute || '';
+    const result = await client.send(new DescribeTimeToLiveCommand({ TableName: tableName }), {
+      abortSignal: AbortSignal.timeout(2500)
+    });
+    const ttl = result.TimeToLiveDescription || {};
+    const status = ['ENABLED', 'ENABLING', 'DISABLING', 'DISABLED'].includes(ttl.TimeToLiveStatus) ? ttl.TimeToLiveStatus : 'UNKNOWN';
+    const attribute = typeof ttl.AttributeName === 'string' ? ttl.AttributeName : '';
+    return { status, attribute, configuredAttribute, ready: status === 'ENABLED' && Boolean(attribute) &&
+      (!configuredAttribute || attribute === configuredAttribute) };
+  } catch (error) {
+    let reason = 'unavailable';
+    if (error?.name === 'AccessDeniedException' || error?.$metadata?.httpStatusCode === 403) reason = 'access-denied';
+    if (error?.code === 'DDB_ENV_MISSING') reason = 'unconfigured';
+    return { status: 'UNKNOWN', attribute: '', configuredAttribute, ready: false, reason };
+  }
+}
 
 function maskAccessKeyId(value){
   const raw = typeof value === 'string' ? value.trim() : '';
@@ -76,6 +98,11 @@ module.exports = async (req, res) => {
   try {
     const result = await client.send(new DescribeTableCommand({ TableName: env.tableName }));
     const table = result && result.Table ? result.Table : null;
+    // Retention probes read table metadata only. Keep operational click health independent.
+    const locationChecks = Promise.all([
+      inspectLocationTtl(getExpiringTable),
+      inspectLocationTtl(() => ({ client, tableName: env.tableName }))
+    ]);
     const clicksTableName = process.env.SHORTLINKS_DDB_CLICKS_TABLE
       ? String(process.env.SHORTLINKS_DDB_CLICKS_TABLE).trim()
       : '';
@@ -137,11 +164,13 @@ module.exports = async (req, res) => {
       );
     }
 
+    const [toolsTable, primaryLinksTable] = await locationChecks;
     sendJson(res, 200, {
       ok: true,
       degraded: !clicksHealthy,
       status: clicksHealthy ? 'healthy' : 'degraded',
       degradedReasons,
+      locationRetention: { activeStore: 'tools', ready: toolsTable.ready, toolsTable, primaryLinksTable },
       aws: {
         region: env.region,
         ...creds

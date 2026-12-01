@@ -646,7 +646,7 @@ window.DIRECTORY_WORKBENCH = {
       "outputs": [
         "Tracked resume links, QR codes and application click history"
       ],
-      "iconImage": "img/tools/icons/resume-suite.png?v=8f4e95fbbf7c",
+      "iconImage": "img/tools/icons/resume-suite.png?v=4caff9f8580c",
       "iconHtml": "",
       "visibility": "authed",
       "hidden": true,

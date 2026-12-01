@@ -155,28 +155,33 @@
     }
     function statBar(host, summary) {
       const metrics = text('div', '', 'suite-metrics');
-      for (const [label, count] of [['Link clicks', summary.linkOpens], ['QR scans', summary.qrOpens]]) {
-        const item = text('div'); item.append(text('strong', Number(count || 0).toLocaleString()), text('span', label)); metrics.append(item);
+      for (const [label, count] of [['Link clicks', summary?.linkOpens], ['QR scans', summary?.qrOpens]]) {
+        const known = summary?.activityAvailable !== false && Number.isSafeInteger(count) && count >= 0;
+        const item = text('div'); item.append(text('strong', known ? count.toLocaleString() : 'Unavailable'), text('span', label)); metrics.append(item);
       }
-      if (summary.lastOpenedAt) {
+      if (summary?.lastOpenedAt) {
         const item = text('div'); item.append(text('strong', when(summary.lastOpenedAt)), text('span', 'Last opened')); metrics.append(item);
       }
-      host.append(metrics);
+      host.replaceChildren(metrics);
+      if (!summary) return;
       const notes = [];
       if (summary.sharedOpens) notes.push(countLabel(summary.sharedOpens, 'shared visit', 'shared visits'));
       if (summary.beforeAttachmentOpens) notes.push(countLabel(summary.beforeAttachmentOpens, 'visit before attachment', 'visits before attachment'));
+      if (summary.unclassifiedOpens) notes.push(countLabel(summary.unclassifiedOpens, 'open with an unknown channel', 'opens with an unknown channel'));
       if (summary.unavailableOpens) notes.push(countLabel(summary.unavailableOpens, 'earlier open without attributable detail', 'earlier opens without attributable detail'));
       if (notes.length) host.append(text('p', notes.join(' · '), 'suite-status'));
     }
     function historyView(host) {
       if (!record.resumes.length) { host.append(text('p', 'Attach a resume to see visits for this application.', 'suite-status')); return; }
-      statBar(host, record.summary);
+      const stats = text('div');
+      const jobId = entry.applicationId, token = epoch;
       const controls = text('div', '', 'suite-filter-grid');
       const log = text('div');
       const options = pendingHistory || { resumeId: '', slug: '', channel: '' };
       pendingHistory = options;
       function refresh() {
         controls.replaceChildren();
+        stats.replaceChildren();
         const versions = record.resumes.filter(r => !options.resumeId || r.id === options.resumeId);
         const pages = new Map();
         for (const r of versions) for (const p of r.pages || []) pages.set(p.slug, p.label + ' · ' + p.slug);
@@ -186,10 +191,17 @@
           select('Visit type', [['', 'All visits'], ['link', 'Link clicks'], ['qr', 'QR scans']], options.channel, v => { options.channel = v; refresh(); })
         );
         viewer?.destroy();
-        viewer = window.ShortLinksHistory.mount(log, { title: '', endpoint: resource(entry.applicationId) + '/clicks',
-          filters: Object.fromEntries(Object.entries(options).filter(([,value]) => value)), request: client.applicationRequest });
+        const filters = Object.fromEntries(Object.entries(options).filter(([,value]) => value));
+        viewer = window.ShortLinksHistory.mount(log, { title: '', endpoint: resource(jobId) + '/clicks',
+          filters, request: client.applicationRequest, onSummary: summary => {
+            if (entry?.applicationId !== jobId || tab !== 'clicks' || !isCurrent(token)) return;
+            statBar(stats, summary);
+            if (!summary || Object.keys(filters).length) return;
+            const complete = summary.activityAvailable !== false && Number.isSafeInteger(summary.totalOpens);
+            setRecord({ ...record, summary:{ ...record.summary, ...summary, activityAvailable:complete } });
+          } });
       }
-      host.append(controls, log); refresh();
+      host.append(stats, controls, log); refresh();
     }
     function notify(host, value) { const status = text('p', value, 'suite-status'); status.setAttribute('role','status'); host.append(status); }
     async function editAssociation(action, resumeId, host, controls) {
@@ -344,7 +356,7 @@
       const host = panels.get(tab); host.replaceChildren();
       if (!record || force) notify(host, 'Loading application links…');
       try {
-        await getDetail(force);
+        await getDetail(force || (tab === 'clicks' && record?.resumes.length === 0));
         if (run !== task || !isCurrent(token)) return;
         host.replaceChildren();
         if (tab === 'clicks') historyView(host); else resumeView(host);

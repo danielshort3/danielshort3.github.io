@@ -82,7 +82,7 @@
     return row;
   }
 
-  function mount(host, { resumeId, slug, request, endpoint, filters, title = 'Click history' }) {
+  function mount(host, { resumeId, slug, request, endpoint, filters, onSummary, title = 'Click history' }) {
     const base = endpoint || (resumeId
       ? '/api/short-links/_resumes/' + encodeURIComponent(resumeId) + '/clicks'
       : '/api/short-links/clicks/' + encodeURIComponent(slug));
@@ -153,6 +153,9 @@
         shown += data.clicks.length;
         next = data.nextCursor || null;
         showTotals(data.summary || {});
+        // The first page starts a snapshot. Loading older visits continues its
+        // cursor even when a new visit arrives between requests.
+        if (!older) onSummary?.(data.summary || null);
         const message = count(data.summary?.aggregateClicks) === 0 ? 'No clicks yet.' : 'No individual click details are available.';
         status.textContent = shown ? '' : message;
         const followPage = returnToOlderEvents && !next && document.activeElement === more;
@@ -167,6 +170,7 @@
         failed = true;
         status.dataset.tone = 'error';
         status.textContent = error?.message || 'Could not load click history.';
+        if (!older) onSummary?.(null);
         more.hidden = false;
         more.textContent = 'Try again';
         more.dataset.retry = older ? 'older' : 'first';

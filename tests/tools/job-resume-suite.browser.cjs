@@ -23,6 +23,78 @@ function wordSource() {
   }).map(([k,v])=>[k,Buffer.from(v)])));
 }
 
+async function verifyHistoryRefresh(page, base, path, phone) {
+  const events = [];
+  const summaries = [
+    ['application','link','other'], ['application','qr','other'], ['shared','qr','other'], ['application','link','second-page']
+  ];
+  const add = ([attribution,channel,slug]) => {
+    const n = events.length + 1;
+    events.unshift({ clickId:'visit-' + n, clickedAt:new Date(Date.UTC(2026,10,30,12,n)).toISOString(),
+      resumeId:'draft', resumeTitle:'November revision', attribution, channel, slug, label:'Activity fixture' });
+  };
+  let responseMode = 'complete';
+  await page.route(base + '/api/short-links/_applications/unopened/clicks*', async route => {
+    const params = new URL(route.request().url()).searchParams;
+    const filtered = events.filter(row => ['resumeId','channel','slug'].every(key => !params.get(key) || params.get(key) === row[key]));
+    const owned = filtered.filter(row => row.attribution === 'application');
+    const cursor = params.get('cursor');
+    const index = cursor ? filtered.findIndex(row => row.clickId === cursor) + 1 : 0;
+    const summary = { totalOpens:owned.length, linkOpens:owned.filter(row => row.channel === 'link').length,
+      qrOpens:owned.filter(row => row.channel === 'qr').length, sharedOpens:filtered.filter(row => row.attribution === 'shared').length,
+      beforeAttachmentOpens:0, unclassifiedOpens:0, unavailableOpens:0, lastOpenedAt:owned[0]?.clickedAt || '',
+      aggregateClicks:filtered.length, recordedEventCount:filtered.length, historicalClicks:0 };
+    if (responseMode === 'older totals') return route.fulfill({json:{ok:true,clicks:[],nextCursor:null,
+      summary:{aggregateClicks:8,historicalClicks:8,recordedEventCount:0}}});
+    if (responseMode === 'unavailable') Object.assign(summary,{ activityAvailable:false,linkOpens:null,qrOpens:null });
+    return route.fulfill({json:{ok:true,clicks:filtered.slice(index,index+1),
+      nextCursor:index+1 < filtered.length ? filtered[index].clickId : null,summary}});
+  });
+  await page.goto(base + path + '?job=unopened&panel=resumes&resume=draft');
+  const record = page.locator('.suite-record');
+  await expect(record.getByRole('button',{name:'Copy link for Analytics home'})).toBeVisible();
+  add(summaries[0]); add(summaries[1]); // The open job still has its previously loaded zero summary.
+  await record.getByRole('button',{name:'Click history',exact:true}).click();
+  const stats = record.locator('.suite-metrics');
+  const values = stats.locator('strong');
+  async function counts(links, qr){
+    await expect(values.nth(0)).toHaveText(String(links));
+    await expect(values.nth(1)).toHaveText(String(qr));
+  }
+  const rows = record.locator('.shortlinks-history-event');
+  await expect(rows).toHaveCount(1);
+  await counts(1,1);
+  add(summaries[2]); add(summaries[3]);
+  await record.getByRole('button',{name:'Refresh',exact:true}).click();
+  await counts(2,1);
+  await expect(record).toContainText('1 shared visit');
+  add(summaries[0]); // A newer visit must not change the current paged snapshot.
+  await record.getByRole('button',{name:'Load older clicks'}).click();
+  await expect(rows).toHaveCount(2);
+  await counts(2,1);
+  await record.getByRole('button',{name:'Refresh',exact:true}).click();
+  await counts(3,1);
+  if (process.env.SUITE_EVIDENCE) await page.screenshot({path:require('node:path').join(process.env.SUITE_EVIDENCE,'current-history-'+(phone?'phone':'desktop')+'.png')});
+  await record.getByLabel('Resume version').selectOption('draft');
+  await record.getByLabel('Page',{exact:true}).selectOption('other');
+  await counts(2,1);
+  await record.getByLabel('Visit type').selectOption('qr');
+  await counts(0,1);
+  await expect(record).toContainText('1 shared visit');
+  await record.getByLabel('Visit type').selectOption('link');
+  await counts(2,0);
+  await expect(record).not.toContainText('1 shared visit');
+  responseMode = 'unavailable';
+  await record.getByRole('button',{name:'Refresh',exact:true}).click();
+  await counts('Unavailable','Unavailable');
+  responseMode = 'older totals';
+  await record.getByRole('button',{name:'Refresh',exact:true}).click();
+  await expect(record).toContainText('8 earlier clicks');
+  await counts('Unavailable','Unavailable');
+  await record.getByRole('button',{name:'Back to applications',exact:false}).click();
+  await expect(page.locator('[data-jobtrack-row]').filter({hasText:'Data Analyst'}).first()).toContainText('4 opens');
+}
+
 async function exercise(browser, base, phone) {
   const context = await browser.newContext({viewport:phone?{width:390,height:844}:{width:1370,height:880}, hasTouch:phone,serviceWorkers:'block'});
   await fixtureAuth(context);
@@ -33,6 +105,7 @@ async function exercise(browser, base, phone) {
   page.on('pageerror',error=>errors.push(error.message));
   const path = phone?'/tools/job-application-tracker':'/tools/resume-suite';
   try {
+    await verifyHistoryRefresh(page,base,path,phone);
     const record = await openHistory(page,base,path);
     await record.getByLabel('Visit type').selectOption('qr');
     await expect(record.locator('.shortlinks-history-event')).toHaveCount(1);
