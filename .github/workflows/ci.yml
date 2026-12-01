@@ -30,7 +30,8 @@ jobs:
 
   build-and-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Pinned browser provisioning can take 20 minutes before the rendered checks begin.
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v4
