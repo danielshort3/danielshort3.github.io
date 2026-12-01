@@ -104,7 +104,7 @@ async function checkAccessChanges(browser, base){
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
     const field = name => page.locator('[data-shortlinks="' + name + '"]');
-    await page.goto(base + '/tools/short-links');
+    await page.goto(base + '/tools/short-links?mode=links');
     const reject = page.locator('#pcz-reject');
     if (await reject.isVisible()) await reject.click();
     await field('new-link-from-list').click();
@@ -150,7 +150,7 @@ async function checkAccessChanges(browser, base){
     const templateResponse = new Promise(resolve => { releaseTemplates = resolve; });
     await page.route('**/api/short-links/sets', async route => { await templateResponse; return mock.respond(route); });
     try {
-      await page.goto(base + '/tools/short-links?restore=1');
+      await page.goto(base + '/tools/short-links?restore=1&mode=links');
       await field('signed-out').waitFor();
       const loading = page.waitForRequest(request => new URL(request.url()).pathname === '/api/short-links/sets');
       await page.evaluate(() => window.simulateAccount('restored-account', '', false));
@@ -197,7 +197,7 @@ async function check(browser, base, width){
     page.setDefaultTimeout(8000);
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto(base + '/tools/short-links');
+    await page.goto(base + '/tools/short-links?mode=links');
     const field = name => page.locator('[data-shortlinks="' + name + '"]');
     const reject = page.locator('#pcz-reject');
     if (await reject.isVisible()) await reject.click();

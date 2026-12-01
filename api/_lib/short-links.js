@@ -11,6 +11,7 @@ const SHORTLINKS_PREFIX = 'shortlinks';
 const SLUG_SET_KEY = `${SHORTLINKS_PREFIX}:slugs`;
 const SET_KEY_PREFIX = '__set__/';
 const BATCH_KEY_PREFIX = '__batch__/';
+const RESUME_KEY_PREFIX = '__resume__/';
 const CANONICAL_SITE_ORIGIN = 'https://www.danielshort.me';
 const DEFAULT_RANDOM_LENGTH = 6;
 const MIN_RANDOM_LENGTH = 4;
@@ -36,7 +37,7 @@ function buildBatchRecordKey(batchId){
 function isInternalRecordSlug(slug){
   const raw = String(slug || '').trim();
   if (!raw) return false;
-  return raw.startsWith(SET_KEY_PREFIX) || raw.startsWith(BATCH_KEY_PREFIX);
+  return raw.startsWith(SET_KEY_PREFIX) || raw.startsWith(BATCH_KEY_PREFIX) || raw.startsWith(RESUME_KEY_PREFIX);
 }
 
 function getAdminToken(){
@@ -253,6 +254,7 @@ module.exports = {
   SLUG_SET_KEY,
   SET_KEY_PREFIX,
   BATCH_KEY_PREFIX,
+  RESUME_KEY_PREFIX,
   DEFAULT_RANDOM_LENGTH,
   MIN_RANDOM_LENGTH,
   MAX_RANDOM_LENGTH,

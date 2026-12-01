@@ -39086,6 +39086,9 @@ try {
       'data-shortlinks="system-health-summary"',
       'data-shortlinks="mode-tab"',
       'data-shortlinks-mode-panel="single"',
+      'data-shortlinks-mode-panel="resumes"',
+      'data-resumes-root',
+      'data-shortlinks="workspace-tools"',
       'data-shortlinks-mode-panel="projects"',
       'data-shortlinks="editor"',
       'data-shortlinks="slug-mode"',
@@ -39156,7 +39159,8 @@ try {
       'short links JavaScript should not retain removed command-bar shortcut listeners');
     assert(!adminJs.includes('â€¦'),
       'short links status copy should not contain a mojibake ellipsis');
-    assert(adminJs.includes('shortlinks_active_mode'), 'short links should remember the active workspace mode');
+    assert(adminJs.includes("const fallbackMode = 'resumes'") && adminJs.includes("url.searchParams.set('mode', nextMode)"),
+      'short links should start on My resumes and preserve explicitly selected tools in their URLs');
     assert(adminJs.includes('shortlinks_saved_views'), 'short links should store saved filter views');
     assert(adminJs.includes('testSelectedLinks'), 'short links should support bulk health checks');
     assert(adminJs.includes('shortlinks-icon-button'), 'short links should render icon quick actions');
@@ -39166,7 +39170,7 @@ try {
       adminJs.includes("setAttribute('aria-controls', 'shortlinks-detail-panel')") &&
       adminJs.includes("classList.toggle('is-showing-link', !!link)"),
       'short links should keep row selection synchronized with the focused detail view');
-    assert(adminJs.includes("mode !== 'single'") && adminJs.includes("clean === 'single'") &&
+    assert(adminJs.includes("panelMode !== 'single'") && adminJs.includes("requestedMode === 'single'") &&
       adminJs.includes('closeEditorOverlay({ restoreFocus: true })'),
       'short links should keep a visible workspace tab selected while the editor overlay is open');
     assert(adminJs.includes('getDetailTriggerForSlug(link.slug)?.focus()') &&

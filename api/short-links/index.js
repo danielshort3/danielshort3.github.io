@@ -9,6 +9,7 @@ const { serializeLink, normalizeTags, normalizeQrDesign, buildAnalyticsReport } 
 const {
   isSlugConflictError,
   getGeneratedBatch,
+  getResumeRecord,
   getLink,
   getLinkWithLegacyFallback,
   findLinkByLowerSlug,
@@ -282,8 +283,9 @@ async function handler(req, res){
         return;
       }
       try {
-        const batch = await getGeneratedBatch(batchId);
-        const records = await Promise.all((batch?.links || []).map(link => getLink(link.slug)));
+        const resume = await getResumeRecord(batchId);
+        const refs = resume ? resume.issued : ((await getGeneratedBatch(batchId))?.links || []).map(link => link.slug);
+        const records = await Promise.all(refs.map(slug => getLink(slug)));
         const links = await Promise.all(records.filter(record => record?.batchId === batchId).map(async record => {
           const link = serializeLink(record);
           link.lastClickedAt = '';

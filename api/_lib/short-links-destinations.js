@@ -19,6 +19,16 @@ function editionName(value, allowInherit = false){
   throw inputError('Choose a valid website edition.');
 }
 
+// Fixed links predate structured targets. Only established website paths identify
+// a professional edition; unrelated saved URLs keep the personal default.
+function editionOfSavedUrl(value){
+  if (typeof value !== 'string' || !URL.canParse(value, PERSONAL_ORIGIN)) return 'personal';
+  const url = new URL(value, PERSONAL_ORIGIN);
+  if (![PERSONAL_ORIGIN, PROFESSIONAL_ORIGIN].includes(url.origin)) return 'personal';
+  const firstSegment = url.pathname.split('/')[1];
+  return PROFESSIONAL_EDITIONS.includes(firstSegment) ? firstSegment : 'personal';
+}
+
 function normalizeTarget(target, allowInherit = false){
   if (!target || typeof target !== 'object' || Array.isArray(target) ||
       typeof target.id !== 'string' || !target.id || target.id.length > 256) {
@@ -133,7 +143,7 @@ function catalogForRequest({ personal = loadPersonalPages, professional = loadPr
     if (!destination) throw inputError('The selected destination is too long.');
     return { destination, target: { ...selection, edition } };
   }
-  return { catalog, resolve };
+  return { catalog, pagesFor, resolve };
 }
 
-module.exports = { catalogForRequest, editionName, inputError, normalizeTarget };
+module.exports = { catalogForRequest, editionName, editionOfSavedUrl, inputError, normalizeTarget };

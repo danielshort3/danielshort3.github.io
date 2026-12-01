@@ -101,4 +101,4 @@ async function generateBatch(setId, body, storage = store, catalog = catalogForR
   throw inputError('Unable to reserve a new set of short codes. Retry this request.', 409);
 }
 
-module.exports = { generateBatch };
+module.exports = { generateBatch, newCode };

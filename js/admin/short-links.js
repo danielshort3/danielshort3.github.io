@@ -3,7 +3,6 @@
   'use strict';
 
   const STORAGE_KEY = 'shortlinks_admin_token';
-  const MODE_STORAGE_KEY = 'shortlinks_active_mode';
   const PROJECT_SHORTCUT_MODE_STORAGE_KEY = 'shortlinks_project_shortcut_mode';
   const VIEWS_STORAGE_KEY = 'shortlinks_saved_views';
   const DEFAULT_BASE_PATH = 'go';
@@ -56,6 +55,7 @@
   const editorHomeSibling = editorPanelEl?.nextSibling || null;
   let editorPortalPlaceholder = null;
   let workspaceDisposed = false;
+  let resumeWorkspace;
   const editorCloseButton = document.querySelector('[data-shortlinks="editor-close"]');
   const modeSummaryEl = document.querySelector('[data-shortlinks="mode-summary"]');
 
@@ -349,6 +349,7 @@
   window.SiteRoutes?.addCleanup?.(() => {
     workspaceDisposed = true;
     workspaceEpoch += 1;
+    resumeWorkspace?.dispose();
 
     clickHistoryRequestId += 1;
     if (destinationModal?.classList.contains('active')) closeDestinationPicker();
@@ -365,7 +366,8 @@
     }
 
     closeEditorOverlay({ restoreFocus: false });
-    const fallbackMode = getModePanel('links') ? 'links' : String(modeTabEls[0]?.dataset?.shortlinksMode || 'links');
+    const fallbackMode = 'resumes';
+    const previousMode = document.body.dataset.shortlinksMode;
     const nextMode = getModePanel(mode)
       ? requestedMode
       : fallbackMode;
@@ -390,7 +392,27 @@
       modeSummaryEl.textContent = activeTab?.textContent?.trim() || 'Single link';
     }
     document.body.dataset.shortlinksMode = nextMode;
-    if (!options.skipPersist) saveActiveMode(nextMode);
+    if (!options.initial) {
+      const url = new URL(window.location.href);
+      if (nextMode === 'resumes') url.searchParams.delete('mode');
+      else {
+        url.searchParams.set('mode', nextMode);
+        url.searchParams.delete('resume');
+        url.searchParams.delete('view');
+      }
+      if (nextMode !== 'templates') url.searchParams.delete('batch');
+      if (nextMode !== 'links') {
+        url.searchParams.delete('link');
+        url.searchParams.delete('section');
+      }
+      if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
+    }
+    if (nextMode === 'resumes') {
+      if (!options.initial && hasWorkspaceAccess()) resumeWorkspace?.activate();
+    } else if (previousMode === 'resumes') {
+      resumeWorkspace?.deactivate();
+      if (hasWorkspaceAccess()) void refreshWorkspaceAccess();
+    }
     if (nextMode === 'qr') renderQrLibrary();
     if (nextMode === 'analytics' && !options.skipAnalytics) void refreshAnalytics();
 
@@ -508,21 +530,13 @@
     return !!getWorkspaceCredential();
   }
 
-  function getSavedMode(){
-    const mode = sessionTokenStorage ? String(sessionTokenStorage.getItem(MODE_STORAGE_KEY) || '').trim().toLowerCase() : '';
-    return mode !== 'single' && getModePanel(mode) ? mode : '';
-  }
-
-  function saveActiveMode(mode){
-    if (!sessionTokenStorage) return;
-    const clean = String(mode || '').trim().toLowerCase();
-    if (clean === 'single' || !getModePanel(clean)) return;
-    sessionTokenStorage.setItem(MODE_STORAGE_KEY, clean);
-  }
-
   function getInitialMode(){
-    if (activityBatchId) return 'templates';
-    return pendingInitialDetailSlug ? 'links' : getSavedMode() || 'links';
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('resume')) return 'resumes';
+    if (params.get('batch')) return 'templates';
+    if (params.get('link')) return 'links';
+    const mode = params.get('mode');
+    return mode && mode !== 'single' && getModePanel(mode) ? mode : 'resumes';
   }
 
   function getSavedViews(){
@@ -635,9 +649,9 @@
     const signedOut = document.querySelector('[data-shortlinks="signed-out"]');
     if (workspace) workspace.hidden = !hasToken;
     if (signedOut) signedOut.hidden = hasToken;
-    document.querySelectorAll('[data-shortlinks="new-link-from-list"]').forEach((button) => {
-      button.hidden = !hasToken;
-    });
+    const menu = document.querySelector('[data-shortlinks="workspace-tools"]');
+    if (menu) menu.hidden = !hasToken;
+    if (newLinkFromListButton) newLinkFromListButton.hidden = !hasToken;
     if (accessMetaEl) {
       accessMetaEl.textContent = hasToken
         ? (getSavedToken() ? 'Workspace access connected' : 'Signed in')
@@ -2979,7 +2993,7 @@
 
   function flashButtonText(button, text){
     if (!button) return;
-    if (button.classList && button.classList.contains('shortlinks-icon-button')) {
+    if (button.classList && (button.classList.contains('shortlinks-icon-button') || button.querySelector('svg'))) {
       const originalLabel = button.getAttribute('aria-label') || '';
       const originalTitle = button.title || '';
       button.setAttribute('aria-label', text);
@@ -5237,9 +5251,10 @@
     tokenInput.value = '';
     setStatus(statusEl, remember ? 'Token remembered. Loading links...' : 'Token saved for this session. Loading links...');
     if (accessCard) accessCard.classList.remove('is-attention');
-    setActiveMode('links');
-    await refreshLinks();
-    await refreshSets({ preserveSelection: true, silent: true });
+    const accountMenu = authForm.closest('.shortlinks-account-menu');
+    if (accountMenu) accountMenu.open = false;
+    setActiveMode(getInitialMode(), { initial: true });
+    await refreshWorkspaceAccess();
   });
 
   refreshButton.addEventListener('click', async () => {
@@ -5247,6 +5262,10 @@
       setStatus(statusEl, 'Admin token required.', 'error');
       setStatus(listStatusEl, 'Admin token required.', 'error');
       revealAccessCard({ focusInput: true });
+      return;
+    }
+    if (document.body.dataset.shortlinksMode === 'resumes') {
+      await resumeWorkspace?.refresh();
       return;
     }
     await refreshLinks();
@@ -5586,6 +5605,15 @@
     temporaryForm.addEventListener('submit', submitTemporary);
   }
 
+  const resumeRoot = document.querySelector('[data-resumes-root]');
+  if (resumeRoot) {
+    resumeWorkspace = window.ShortLinksResumes?.mount({
+      root: resumeRoot, request: api, loadCatalog: loadEditionCatalog, pageUrl,
+      drawQr: drawBasicQr, copy: copyTextToClipboard,
+      hasAccess: hasWorkspaceAccess, getCredential: getWorkspaceCredential
+    });
+    if (!resumeWorkspace) resumeRoot.textContent = 'The resume workspace could not load. Reload this page to try again.';
+  }
   let activeCredential = getWorkspaceCredential();
   updateAccessMeta();
   if (projectsShortcutModeSelect) {
@@ -5593,13 +5621,12 @@
   }
   syncSlugModeState();
   syncCreateTimingVisibility();
-  setActiveMode(getInitialMode(), { skipPersist: true });
+  setActiveMode(getInitialMode(), { initial: true });
   setEditorMeta('New short link');
   syncExportControls();
   renderSavedViewOptions('');
   renderHealthStrip();
   updateSelectionControls();
-  void refreshProjectsSection();
   resetSetEditor({ keepStatus: true });
   async function refreshWorkspaceAccess(){
     if (workspaceDisposed || !editorForm.isConnected) return;
@@ -5617,6 +5644,10 @@
       }
       updateAccessMeta();
       if (hasWorkspaceAccess()) {
+        if (document.body.dataset.shortlinksMode === 'resumes') {
+          resumeWorkspace?.activate();
+          return;
+        }
         await refreshLinks();
         if (epoch !== workspaceEpoch) return;
         await refreshSets({ preserveSelection: true, preserveDraft: true, silent: true });
@@ -5643,6 +5674,7 @@
       return;
     }
     workspaceEpoch += 1;
+    resumeWorkspace?.resetAccess();
     accessRefreshPromise = null;
     editionCatalog = null;
     editionCatalogRequest = null;
@@ -5666,7 +5698,7 @@
     pendingInitialDetailSlug = '';
     activeDetailSlug = '';
     const url = new URL(window.location.href);
-    for (const key of ['batch', 'link', 'section']) url.searchParams.delete(key);
+    for (const key of ['batch', 'link', 'section', 'resume', 'view']) url.searchParams.delete(key);
     if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
     renderDetailPanel(null);
     clearList();
@@ -5712,10 +5744,16 @@
       setActiveMode(nextTab.dataset.shortlinksMode, { focusTab: true });
     };
 
-    orderedTabs.forEach((tab, index) => {
-      tab.addEventListener('click', () => {
-        setActiveMode(tab.dataset.shortlinksMode);
-      });
+    const chooseMode = (tab) => {
+      setActiveMode(tab.dataset.shortlinksMode);
+      const menu = tab.closest('details');
+      if (menu) {
+        menu.open = false;
+        menu.querySelector('summary')?.focus({ preventScroll: true });
+      }
+    };
+    orderedTabs.forEach((tab) => {
+      tab.addEventListener('click', () => chooseMode(tab));
       tab.addEventListener('keydown', (event) => {
         switch (event.key) {
           case 'ArrowLeft':
@@ -5739,7 +5777,7 @@
           case 'Enter':
           case ' ':
             event.preventDefault();
-            setActiveMode(tab.dataset.shortlinksMode, { focusTab: true });
+            chooseMode(tab);
             break;
           default:
             break;

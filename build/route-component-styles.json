@@ -51,14 +51,16 @@
   ],
   "/short-links": [
     "css/components/short-links.css",
-    "css/components/short-links-activity.css"
+    "css/components/short-links-activity.css",
+    "css/components/short-links-resumes.css"
   ],
   "/tools/system-status": [
     "css/components/aws-status.css"
   ],
   "/tools/short-links": [
     "css/components/short-links.css",
-    "css/components/short-links-activity.css"
+    "css/components/short-links-activity.css",
+    "css/components/short-links-resumes.css"
   ],
   "/games/ocean-wave-simulation": [
     "css/components/games.css",

@@ -884,20 +884,52 @@ async function qr({ page, base, item }) {
 }
 
 async function shortLinks({ context, page, base, item }) {
+  const collection = '/api/short-links/_resumes';
+  const destination = { id: 'home', label: 'Tourism home', path: '/tourism', group: 'Pages' };
+  const target = { id: 'home', edition: 'tourism' };
+  let resume;
   await context.route(base + '/api/short-links/**', (route) => {
-    assert.equal(route.request().method(), 'GET');
-    return route.fulfill({ json: { ok: true, links: [], sets: [], recentSessions: [], tools: [] } });
+    const request = route.request();
+    const pathname = new URL(request.url()).pathname;
+    const ok = (data) => route.fulfill({ json: { ok: true, ...data } });
+    if (pathname.endsWith('/sets/_destinations')) {
+      return ok({ version: 1, editions: { personal: [], tourism: [destination], analytics: [], 'data-science': [] } });
+    }
+    if (pathname === collection && request.method() === 'POST') {
+      const body = request.postDataJSON();
+      assert.equal(body.title, 'Fixture resume');
+      assert.deepEqual(body.pages, [{ target }]);
+      const counts = { totalOpens: 0, linkOpens: 0, qrOpens: 0, unclassifiedOpens: 0, lastOpenedAt: null };
+      resume = { id: 'fixture-resume', title: body.title, defaultEdition: 'tourism', revision: 1,
+        summary: { ...counts, linkCount: 1, selectedCount: 1, openedLinks: 0 },
+        pages: [{ ...counts, slug: 'fixture-code', target, destination: 'https://danielshort.me/tourism',
+          label: destination.label, selected: true, opens: 0 }] };
+      return ok({ resume });
+    }
+    assert.equal(request.method(), 'GET');
+    if (pathname === collection) return ok({ resumes: resume ? [resume] : [] });
+    if (resume && pathname === collection + '/' + resume.id) return ok({ resume });
+    return ok({ links: [], sets: [] });
   });
   await visit(page, base, item.route);
   await visible(page, '[data-shortlinks="signed-out"]');
   await page.locator('[data-shortlinks="connect-access"]').click();
   await page.locator('[data-shortlinks="token"]').fill('fixture-workspace-key');
   await page.locator('[data-shortlinks="auth"] button[type="submit"]').click();
-  await visible(page, '[data-shortlinks="workspace"]');
-  await page.locator('.shortlinks-account-menu > summary').click();
-  await page.locator('[data-shortlinks-mode="qr"]').click();
-  await visible(page, '#shortlinks-mode-qr');
-  return local('A read-only workspace fixture verified sign-in gating and the QR view.');
+  const workspace = page.locator('[data-resumes-root]');
+  await workspace.getByRole('link', { name: 'New resume' }).click();
+  await workspace.getByLabel('Resume name').fill('Fixture resume');
+  await workspace.getByLabel('Default website').selectOption('tourism');
+  await workspace.getByRole('checkbox', { name: 'Tourism home', exact: true }).check();
+  await workspace.getByRole('button', { name: 'Use 1 page' }).click();
+  await workspace.getByRole('button', { name: 'QR code for Tourism home' }).click();
+  await visible(page, '.resume-qr-tray canvas');
+  await expect(workspace.getByRole('button', { name: 'Save QR image' })).toBeEnabled();
+  await workspace.getByRole('link', { name: 'Performance' }).click();
+  const row = workspace.getByRole('row', { name: /Tourism home/ });
+  await expect(row).toContainText('Never opened');
+  await expect(row.locator('[data-label="Opens"]')).toHaveText('0');
+  return local('A fixture resume generated a Tourism link, displayed its QR code and reported zero opens.');
 }
 
 async function compare({ page, base, item }) {

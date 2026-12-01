@@ -226,6 +226,7 @@ module.exports = async (req, res) => {
       clickedAt: now.toISOString(),
       channel,
       placementId,
+      currentLastOpenedAt: link.lastOpenedAt || '',
       currentAggregateClicks: Number.isFinite(Number(link.clicks))
         ? Math.max(0, Math.floor(Number(link.clicks)))
         : 0,

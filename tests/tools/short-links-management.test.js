@@ -149,6 +149,10 @@ async function run(){
     assert.equal(new Set(lastTransaction.TransactItems.map(op => op.Put.Item.slug)).size, 81);
     assert(lastTransaction.TransactItems.every(op => op.Put.ConditionExpression === 'attribute_not_exists(#slug)'));
     assert.equal(lastTransaction.TransactItems[1].Put.Item.slug, '__slug_lower__/new0');
+    await isolatedStore.commitLinkGroup({ slug: '__resume__/example', revision: 2 }, [], 1);
+    assert.equal(lastTransaction.TransactItems.length, 1, 'editing a resume never overwrites its existing link rows');
+    assert.equal(lastTransaction.TransactItems[0].Put.ConditionExpression, '#revision = :revision');
+    assert.equal(lastTransaction.TransactItems[0].Put.ExpressionAttributeValues[':revision'], 1);
     collide = true;
     await assert.rejects(isolatedStore.upsertLink({ slug: 'new-link', destination: 'https://example.test/new', createOnly: true, updatedAt: 'now' }), error => error.code === 'SLUG_CONFLICT');
 
@@ -290,6 +294,7 @@ async function run(){
     let lastClickedAt = '';
     const batchStore = {
       getGeneratedBatch: async id => id === batchId ? { links: siblings } : null,
+      getResumeRecord: async () => null,
       getLink: async slug => siblings.find(link => link.slug === slug),
       getLinkWithLegacyFallback: async slug => siblings.find(link => link.slug === slug),
       listClickHistory: async ({ slug }) => slug === 'One' ? [{ entityType: 'clickEvent', clickedAt: lastClickedAt }] : [],
@@ -310,6 +315,7 @@ async function run(){
     assert.equal(rawPatch.target, null, 'Editing the destination as a literal clears a stale edition selection');
     assert.deepEqual(management.serializeLink({ ...existing, target: managedTarget }).target, managedTarget);
     await require('./short-links-editions.test')();
+    await require('./resume-records.test')();
     process.stdout.write('Short links management tests passed\n');
   } finally {
     Object.entries(priorEnv).forEach(([key, value]) => { if (typeof value === 'undefined') delete process.env[key]; else process.env[key] = value; });

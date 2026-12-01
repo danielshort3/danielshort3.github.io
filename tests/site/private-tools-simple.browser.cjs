@@ -15,7 +15,7 @@ async function setup(browser, width) {
     if (request.url().includes('/api/ga4/report')) {
       return route.fulfill({ json: { ok: true, rows: [{ pageLocation: 'https://example.test/?utm_source=newsletter&utm_medium=email&utm_campaign=autumn', sessions: 12, totalUsers: 10, eventCount: 20 }], returnedRows: 1, rowCount: 1 } });
     }
-    return route.fulfill({ json: { ok: true, authenticated: false, links: [], sets: [], recentSessions: [], tools: [] } });
+    return route.fulfill({ json: { ok: true, authenticated: false, links: [], sets: [], resumes: [], recentSessions: [], tools: [] } });
   });
   await context.addInitScript(() => {
     const auth = {
@@ -120,12 +120,14 @@ async function shortLinks(options, width) {
     await page.locator('[data-shortlinks="auth"] button[type="submit"]').click();
     await page.locator('[data-shortlinks="workspace"]').waitFor();
     assert(!await page.locator('[data-shortlinks="signed-out"]').isVisible());
-    assert(await page.locator('[data-shortlinks="new-link-from-list"]').isVisible());
-    await page.locator('.shortlinks-account-menu > summary').click();
+    await page.getByRole('heading', { name: 'My resumes' }).waitFor();
+    assert(await page.locator('[data-shortlinks="new-link-from-list"]').isHidden());
     for (const mode of ['qr', 'analytics', 'links']) {
+      await page.locator('[data-shortlinks="workspace-tools"] > summary').click();
       await page.locator(`[data-shortlinks-mode="${mode}"]`).click();
       assert(await page.locator(`#shortlinks-mode-${mode}`).isVisible());
     }
+    assert(await page.locator('[data-shortlinks="new-link-from-list"]').isVisible());
     await assertLayout(page, width);
     await page.evaluate(() => window.ShortLinksClient.setToken(''));
     await page.locator('[data-shortlinks="signed-out"]').waitFor();

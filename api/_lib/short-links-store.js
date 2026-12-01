@@ -30,6 +30,7 @@ const { nextLinkTimestamp, revisedDestinations } = require('./short-links-manage
 const {
   SET_KEY_PREFIX,
   BATCH_KEY_PREFIX,
+  RESUME_KEY_PREFIX,
   buildSetRecordKey,
   buildBatchRecordKey,
   isInternalRecordSlug,
@@ -593,7 +594,7 @@ async function deleteLink(slug){
   }));
 }
 
-async function listAllItems(){
+async function listAllItems({ consistentRead = false } = {}){
   const { tableName } = getRequiredEnv();
   const client = getDocClient();
 
@@ -602,6 +603,7 @@ async function listAllItems(){
   do {
     const result = await client.send(new ScanCommand({
       TableName: tableName,
+      ...(consistentRead ? { ConsistentRead: true } : {}),
       ExclusiveStartKey: startKey
     }));
     if (result && Array.isArray(result.Items)) items.push(...result.Items);
@@ -706,6 +708,27 @@ async function getGeneratedBatch(batchId){
 }
 
 async function commitGeneratedBatch(batch, links){
+  return commitLinkGroup(batch, links, null);
+}
+
+async function getResumeRecord(id){
+  const record = await getLink(RESUME_KEY_PREFIX + id);
+  return record?.entityType === 'resume' ? record : null;
+}
+
+async function deleteResumeRecord(id, revision){
+  const { tableName } = getRequiredEnv();
+  await getDocClient().send(new DeleteCommand({
+    TableName: tableName, Key: { slug: RESUME_KEY_PREFIX + id },
+    ConditionExpression: '#type = :type AND #revision = :revision',
+    ExpressionAttributeNames: { '#type': 'entityType', '#revision': 'revision' },
+    ExpressionAttributeValues: { ':type': 'resume', ':revision': revision }
+  }));
+}
+
+// The group revision and all new codes/reservations must succeed together. Previously
+// issued link rows keep their destinations and concurrently incremented click counters.
+async function commitLinkGroup(record, links, expectedRevision){
   const { tableName } = getRequiredEnv();
   // A deleted code can still have click history. A new resume starts with fresh codes.
   const histories = await Promise.all(links.map(link => getClickHistoryState(link.slug)));
@@ -717,7 +740,13 @@ async function commitGeneratedBatch(batch, links){
     }
   });
   // Up to 40 entries require 81 writes, within DynamoDB's 100-operation transaction limit.
-  const items = [putNew(batch)];
+  const first = putNew(record);
+  if (expectedRevision !== null) {
+    first.Put.ConditionExpression = '#revision = :revision';
+    first.Put.ExpressionAttributeNames = { '#revision': 'revision' };
+    first.Put.ExpressionAttributeValues = { ':revision': expectedRevision };
+  }
+  const items = [first];
   for (const link of links) {
     items.push(putNew({
       slug: buildSlugReservationKey(link.slug), entityType: 'slugReservation', slugLower: link.slugLower,
@@ -738,6 +767,7 @@ function buildClickEventItem(event){
     clickId,
     entityType: 'clickEvent',
     channel: ['qr', 'link'].includes(event.channel) ? event.channel : 'unknown',
+    channelCounted: true,
     ...(event.placementId ? { placementId: event.placementId } : {}),
     clickedAt,
     destination: sanitizeValue(event.destination, 2048),
@@ -749,7 +779,7 @@ function buildClickEventItem(event){
   };
 }
 
-function buildClickTransaction({ tableName, clicksTableName, item, currentAggregateClicks }){
+function buildClickTransaction({ tableName, clicksTableName, item, currentAggregateClicks, currentLastOpenedAt = '' }){
   const crypto = require('crypto');
   const aggregateBeforeClick = Number.isFinite(Number(currentAggregateClicks))
     ? Math.max(0, Math.floor(Number(currentAggregateClicks)))
@@ -768,17 +798,20 @@ function buildClickTransaction({ tableName, clicksTableName, item, currentAggreg
           TableName: tableName,
           Key: { slug: item.slug },
           ConditionExpression: 'attribute_exists(#slug) AND (attribute_not_exists(#entityType) OR #entityType = :linkType) AND ((attribute_not_exists(#clicks) AND :aggregateBeforeClick = :zero) OR #clicks = :aggregateBeforeClick)',
-          UpdateExpression: 'SET clicks = if_not_exists(clicks, :zero) + :one',
+          UpdateExpression: 'SET clicks = if_not_exists(clicks, :zero) + :one, #channel = if_not_exists(#channel, :zero) + :one, #lastOpenedAt = :lastOpenedAt',
           ExpressionAttributeNames: {
             '#slug': 'slug',
             '#entityType': 'entityType',
-            '#clicks': 'clicks'
+            '#clicks': 'clicks',
+            '#channel': item.channel === 'qr' ? 'qrOpens' : item.channel === 'link' ? 'linkOpens' : 'unclassifiedOpens',
+            '#lastOpenedAt': 'lastOpenedAt'
           },
           ExpressionAttributeValues: {
             ':zero': 0,
             ':one': 1,
             ':linkType': 'link',
-            ':aggregateBeforeClick': aggregateBeforeClick
+            ':aggregateBeforeClick': aggregateBeforeClick,
+            ':lastOpenedAt': currentLastOpenedAt > item.clickedAt ? currentLastOpenedAt : item.clickedAt
           }
         }
       },
@@ -841,6 +874,7 @@ async function recordClick(event){
   let currentAggregateClicks = Number.isFinite(Number(event.currentAggregateClicks))
     ? Math.max(0, Math.floor(Number(event.currentAggregateClicks)))
     : 0;
+  let currentLastOpenedAt = event.currentLastOpenedAt || '';
 
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
@@ -848,7 +882,7 @@ async function recordClick(event){
         tableName,
         clicksTableName,
         item,
-        currentAggregateClicks
+        currentAggregateClicks, currentLastOpenedAt
       })));
       return true;
     } catch (err) {
@@ -858,6 +892,7 @@ async function recordClick(event){
       currentAggregateClicks = Number.isFinite(Number(latestLink.clicks))
         ? Math.max(0, Math.floor(Number(latestLink.clicks)))
         : 0;
+      currentLastOpenedAt = latestLink.lastOpenedAt || '';
     }
   }
 
@@ -935,6 +970,10 @@ module.exports = {
   deleteSetTemplate,
   getGeneratedBatch,
   commitGeneratedBatch,
+  commitLinkGroup,
+  getResumeRecord,
+  deleteResumeRecord,
+  isLinkEntity,
   isSetTemplateEntity,
   isGeneratedBatchEntity,
   buildClickEventItem,
