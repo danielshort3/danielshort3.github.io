@@ -2349,9 +2349,34 @@
       deleteBtn.type = 'button';
       deleteBtn.className = 'btn-ghost';
       deleteBtn.textContent = 'Delete entry';
-      deleteBtn.addEventListener('click', async () => {
-        await deleteEntry(entry.applicationId);
-        closeDetailModal();
+      deleteBtn.dataset.jobtrack = 'delete-entry';
+      deleteBtn.disabled = pendingDeletes.has(trackerOwner() + '/' + entry.applicationId);
+      deleteBtn.addEventListener('click', () => {
+        const label = [entry.title, entry.company].filter(Boolean).join(' · ') || 'this entry';
+        const question = document.createElement('p');
+        question.textContent = `Delete ${label} from your tracker?`;
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.className = 'btn-ghost';
+        cancel.textContent = 'Cancel';
+        cancel.addEventListener('click', () => {
+          actionRow.replaceChildren(editBtn, deleteBtn);
+          setStatus(els.detailModalStatus, '', 'info');
+          deleteBtn.focus();
+        });
+        const confirm = document.createElement('button');
+        confirm.type = 'button';
+        confirm.className = 'btn-ghost';
+        confirm.textContent = entryType === 'prospect' ? 'Delete prospect' : 'Delete application';
+        confirm.addEventListener('click', async () => {
+          if (confirm.disabled) return;
+          cancel.disabled = confirm.disabled = true;
+          const deleted = await deleteEntry(entry.applicationId, els.detailModalStatus);
+          if (deleted && state.detailModalEntryId === entry.applicationId) await closeDetailModal();
+          if (confirm.isConnected) cancel.disabled = confirm.disabled = false;
+        });
+        actionRow.replaceChildren(question, cancel, confirm);
+        cancel.focus();
       });
       actionRow.appendChild(deleteBtn);
     }
@@ -2537,6 +2562,7 @@
   let suite;
   let listOwner = '';
   let listRequest = 0;
+  const pendingDeletes = new Set();
   let scrollBeforeRecord = null;
 
   const trackerOwner = () => {
@@ -2576,7 +2602,8 @@
     els.detailModalSubtitle.textContent = '';
     const previous = state.detailModalPrevFocus;
     const row = id && els.entryList?.querySelector('[data-jobtrack-row="' + CSS.escape(id) + '"]');
-    (previous?.isConnected ? previous : row)?.focus({ preventScroll: true });
+    const returnTo = previous !== document.body && previous?.getClientRects().length ? previous : row || els.entryFilterQuery;
+    returnTo?.focus({ preventScroll: true });
     if (scrollBeforeRecord) {
       if (scrollBeforeRecord.panel) scrollBeforeRecord.panel.scrollTop = scrollBeforeRecord.top;
       window.scrollTo(window.scrollX, scrollBeforeRecord.y);
@@ -2861,6 +2888,7 @@
       if (listOwner !== owner) {
         listOwner = owner;
         listRequest++;
+        hideUndoBanner();
         state.entriesLoaded = false;
         state.selectedEntryIds.clear();
         storeEntries([]);
@@ -6139,7 +6167,11 @@
             return;
           }
           if (action === 'delete') {
-            deleteEntry(entryId);
+            const item = state.entryItems.get(entryId);
+            if (item) {
+              openDetailModal(item);
+              els.detailModalBody.querySelector('[data-jobtrack="delete-entry"]')?.click();
+            }
           }
           return;
         }
@@ -6298,19 +6330,20 @@
   };
 
   const hideUndoBanner = () => {
-    if (!els.entryUndoBanner) return;
-    els.entryUndoBanner.dataset.state = 'hidden';
     state.lastDeletedEntry = null;
+    if (els.entryUndoBanner) els.entryUndoBanner.dataset.state = 'hidden';
+    if (els.entryUndoMessage) els.entryUndoMessage.textContent = '';
     if (state.entryUndoTimer) {
       window.clearTimeout(state.entryUndoTimer);
       state.entryUndoTimer = null;
     }
   };
 
-  const showUndoBanner = (entry) => {
+  const showUndoBanner = (entry, owner) => {
     if (!els.entryUndoBanner || !els.entryUndoMessage || !els.entryUndoAction) return;
     if (!entry) return;
-    state.lastDeletedEntry = entry;
+    state.lastDeletedEntry = { entry, owner };
+    els.entryUndoAction.disabled = false;
     const label = getEntryLabel(entry);
     const hasAttachments = Array.isArray(entry.attachments) && entry.attachments.length;
     els.entryUndoMessage.textContent = hasAttachments
@@ -6322,12 +6355,10 @@
   };
 
   const restoreDeletedEntry = async () => {
-    const entry = state.lastDeletedEntry;
-    if (!entry) return;
-    if (!authIsValid(state.auth)) {
-      setStatus(els.entryListStatus, 'Sign in to restore entries.', 'error');
-      return;
-    }
+    const deleted = state.lastDeletedEntry;
+    if (!deleted || els.entryUndoAction.disabled) return;
+    const { entry, owner } = deleted;
+    if (!owner || owner !== trackerOwner()) return hideUndoBanner();
     if (!config.apiBase) {
       setStatus(els.entryListStatus, 'Set the API base URL to restore entries.', 'error');
       return;
@@ -6369,35 +6400,43 @@
       if (entry.captureDate) payload.captureDate = entry.captureDate;
     }
     try {
+      els.entryUndoAction.disabled = true;
       setStatus(els.entryListStatus, 'Restoring entry...', 'info');
       const endpoint = entryType === 'prospect' ? '/api/prospects' : '/api/applications';
       await requestJson(endpoint, { method: 'POST', body: payload });
-      hideUndoBanner();
+      if (owner !== trackerOwner()) return;
+      if (state.lastDeletedEntry === deleted) hideUndoBanner();
       setStatus(els.entryListStatus, 'Entry restored.', 'success');
       await Promise.all([refreshEntries(), refreshDashboard()]);
     } catch (err) {
+      if (owner !== trackerOwner()) return;
       reportRequestError('Entry restore failed', err);
       setStatus(els.entryListStatus, err?.message || 'Unable to restore entry.', 'error');
+    } finally {
+      if (state.lastDeletedEntry === deleted) els.entryUndoAction.disabled = false;
     }
   };
 
-  const deleteEntry = async (entryId) => {
-    if (!entryId) return;
+  const deleteEntry = async (entryId, status) => {
+    if (!entryId) return false;
     if (!config.apiBase) {
-      setStatus(els.entryListStatus, 'Set the API base URL to delete entries.', 'error');
-      return;
+      setStatus(status, 'Set the API base URL to delete entries.', 'error');
+      return false;
     }
-    if (!authIsValid(state.auth)) {
-      setStatus(els.entryListStatus, 'Sign in to delete entries.', 'error');
-      return;
+    const owner = trackerOwner();
+    if (!owner) {
+      setStatus(status, 'Sign in to delete entries.', 'error');
+      return false;
     }
     const item = state.entryItems.get(entryId);
-    const label = [item?.title, item?.company].filter(Boolean).join(' · ') || 'this entry';
-    if (!confirmAction(`Delete ${label}? This cannot be undone.`)) return;
+    const operation = owner + '/' + entryId;
+    if (!item || pendingDeletes.has(operation)) return false;
+    pendingDeletes.add(operation);
     try {
-      setStatus(els.entryListStatus, 'Deleting entry...', 'info');
+      setStatus(status, 'Deleting entry…', 'info');
       const deleteCollection = getEntryType(item) === 'prospect' ? 'prospects' : 'applications';
       await requestJson(`/api/${deleteCollection}/${encodeURIComponent(entryId)}`, { method: 'DELETE' });
+      if (owner !== trackerOwner()) return false;
       if (state.editingEntryId === entryId) {
         clearEntryEditMode('Ready to save entries.', 'info');
         if (els.entryForm) {
@@ -6413,11 +6452,20 @@
         updateEntrySelectionUI();
       }
       setStatus(els.entryListStatus, 'Entry deleted.', 'success');
-      showUndoBanner(item);
+      showUndoBanner(item, owner);
       await Promise.all([refreshEntries(), refreshDashboard()]);
+      return true;
     } catch (err) {
+      if (owner !== trackerOwner()) return false;
       reportRequestError('Entry delete failed', err);
-      setStatus(els.entryListStatus, err?.message || 'Unable to delete entry.', 'error');
+      if (state.detailModalEntryId === entryId) setStatus(status, err?.message || 'Unable to delete entry.', 'error');
+      return false;
+    } finally {
+      pendingDeletes.delete(operation);
+      if (state.detailModalEntryId === entryId && trackerOwner() === owner) {
+        const button = els.detailModalBody.querySelector('[data-jobtrack="delete-entry"]');
+        if (button) button.disabled = false;
+      }
     }
   };
 

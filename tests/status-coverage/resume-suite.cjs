@@ -17,10 +17,11 @@ function setupSuite(context, base) {
     recordType: 'application', status: 'Applied', createdAt: timestamp, updatedAt: timestamp, attachments: [] };
   const second = { ...app, applicationId: 'empty', title: 'Operations Analyst' };
   const third = { ...app, applicationId: 'unopened', company:'Valley Research', title:'Data Analyst' };
+  const entries = new Map([app, second, third].map(entry => [entry.applicationId, entry]));
   const sums = { ...blank, totalOpens: 2, linkOpens: 1, qrOpens: 1, lastOpenedAt: timestamp };
   const page = { label: 'Analytics home', target, slug: 'aC971r', destination, selected: true, status: 'active', opens: 2 };
   const issued = { id: 'issued', title: 'Submitted resume', defaultEdition: 'analytics', revision: 1, updatedAt: timestamp,
-    active: true, pages: [page], createdAt: timestamp, summary: sums };
+    active: true, pages: [page], createdAt: timestamp, summary: { ...sums, linkCount:1 } };
   const draft = { ...issued, id: 'draft', title: 'November revision', pages: [{...page, slug: 'other'}], summary: blank };
   const rows = new Map([['issued',issued], ['draft',draft]]);
   const jobs = new Map([[jobId,[issued]], ['unopened',[draft]], ['empty',[]]]);
@@ -28,19 +29,27 @@ function setupSuite(context, base) {
     attribution:'application', clickId:'fixture-' + i, label:page.label, clickedAt:i ? '2026-11-17T09:37:00Z' : timestamp,
     city:i ? 'Grand Junction' : '', region:i ? 'CO' : '', country:'US', refererHost:'example.test', destination }));
   const calls = [];
-  const model = { app, jobs, rows, calls, denied:false };
+  const model = { app, jobs, rows, calls, denied:false, deletes:[] };
   const detail = id => {
     const resumes = jobs.get(id) || [];
     return { applicationId:id, revision:'rev-' + calls.filter(c => c.method === 'POST').length, resumes,
       summary: { ...(id === jobId ? sums : blank), resumeCount:resumes.length } };
   };
   model.ready = Promise.all([
-    context.route('**/api/job-tracker/**', route => {
+    context.route('**/api/job-tracker/**', async route => {
       const url = new URL(route.request().url());
-      const items = url.pathname.endsWith('/api/applications') ? [app, second, third] : [];
+      if (route.request().method() === 'DELETE') {
+        const id = decodeURIComponent(url.pathname.split('/').pop());
+        model.deletes.push(id);
+        if (model.deleteDelay) await model.deleteDelay;
+        if (model.failDeletion) return route.fulfill({status:409,json:{error:'Entry changed. Try again.'}});
+        if (!entries.delete(id)) return route.fulfill({status:404,json:{error:'Entry missing'}});
+        return route.fulfill({json:{ok:true}});
+      }
+      const items = url.pathname.endsWith('/api/applications') ? [...entries.values()] : [];
       return route.fulfill({ json:{ items, applications:items, series:[], statusBreakdown:{} } });
     }),
-    context.route(base + rootPath + '**', route => {
+    context.route(base + rootPath + '**', async route => {
       const req = route.request(), url = new URL(req.url()), method = req.method();
       const path = decodeURIComponent(url.pathname);
       const body = method === 'POST' || method === 'PATCH' ? req.postDataJSON() : {};
@@ -71,7 +80,10 @@ function setupSuite(context, base) {
         return ok({application:detail(id)});
       }
       if (path === resumePath) return ok({resumes:[...rows.values()]});
-      if (path.startsWith(resumePath+'/')) return ok({resume:rows.get(path.slice(resumePath.length+1))});
+      if (path.startsWith(resumePath+'/')) {
+        if (model.resumeDelay) await model.resumeDelay;
+        return ok({resume:rows.get(path.slice(resumePath.length+1))});
+      }
       if (path === rootPath+'/sets/_destinations') return ok({version:1,editions:{
         personal:[], tourism:[], analytics:[{...target,label:page.label,group:'Pages',path:'/analytics'}], 'data-science':[]
       }});

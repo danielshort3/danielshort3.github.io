@@ -95,6 +95,60 @@ async function verifyHistoryRefresh(page, base, path, phone) {
   await expect(page.locator('[data-jobtrack-row]').filter({hasText:'Data Analyst'}).first()).toContainText('4 opens');
 }
 
+async function verifyResumeControls(page, base, path, model) {
+  let allowLoad;
+  model.resumeDelay = new Promise(resolve => { allowLoad = resolve; });
+  await page.goto(base + path + '?job=' + encodeURIComponent(jobId) + '&panel=resumes&resume=issued');
+  const panel = page.getByRole('region', {name:'Resume and links'});
+  await expect(panel).toContainText('Loading resumes');
+  const remove = panel.getByRole('button', {name:'Remove Submitted resume',exact:true});
+  await expect(remove).toHaveCount(0);
+  allowLoad();
+  model.resumeDelay = null;
+  await panel.getByRole('button', {name:'Edit resume details'}).click();
+  await expect(panel.getByLabel('Resume name')).toHaveValue('Submitted resume');
+  await panel.getByRole('button', {name:'Cancel',exact:true}).click();
+  await remove.click();
+  await expect(panel).toContainText('1 issued link belongs to this resume');
+  await panel.getByRole('radio', {name:'Delete all issued links'}).check();
+  await expect(panel.getByRole('button', {name:'Remove resume and delete links'})).toBeEnabled();
+  await panel.getByRole('button', {name:'Cancel',exact:true}).click();
+  await expect(remove).toBeFocused();
+}
+
+async function verifyEntryDeletion(page, model) {
+  const list = page.locator('[data-jobtrack="entry-list"]');
+  const row = list.getByRole('row',{name:/View Operations Analyst/});
+  await row.click();
+  const record = page.locator('.suite-record');
+  const remove = record.getByRole('button', {name:'Delete entry'});
+  await remove.click();
+  await expect(record).toContainText('Delete Operations Analyst · Mesa Research from your tracker?');
+  const cancel = record.getByRole('button', {name:'Cancel',exact:true});
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  await expect(remove).toBeFocused();
+  model.failDeletion = true;
+  await remove.click();
+  const confirm = record.getByRole('button', {name:'Delete application',exact:true});
+  await confirm.click();
+  await expect(confirm).toBeEnabled();
+  await expect(record.locator('[role="status"]').filter({hasText:/Entry changed|409/}).first()).toBeVisible();
+  model.failDeletion = false;
+  await confirm.dblclick();
+  await expect(record).toBeHidden();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByRole('searchbox',{name:'Search',exact:true})).toBeFocused();
+  await expect(list.getByRole('row',{name:/View Reporting Analyst/})).toBeVisible();
+  assert.deepEqual(model.deletes, ['empty','empty']);
+  const undo = page.locator('[data-jobtrack="entry-undo-message"]');
+  await expect(undo).toContainText('Operations Analyst');
+  await page.evaluate(() => { window.fixtureRole = 'guest'; document.dispatchEvent(new CustomEvent('tools:auth-changed')); });
+  await expect(undo).toBeEmpty();
+  await page.evaluate(() => { window.fixtureRole = 'admin'; document.dispatchEvent(new CustomEvent('tools:auth-changed')); });
+  await expect(list.getByRole('row',{name:/View Reporting Analyst/})).toBeVisible();
+}
+
 async function exercise(browser, base, phone) {
   const context = await browser.newContext({viewport:phone?{width:390,height:844}:{width:1370,height:880}, hasTouch:phone,serviceWorkers:'block'});
   await fixtureAuth(context);
@@ -105,6 +159,7 @@ async function exercise(browser, base, phone) {
   page.on('pageerror',error=>errors.push(error.message));
   const path = phone?'/tools/job-application-tracker':'/tools/resume-suite';
   try {
+    await verifyResumeControls(page,base,path,model);
     await verifyHistoryRefresh(page,base,path,phone);
     const record = await openHistory(page,base,path);
     await record.getByLabel('Visit type').selectOption('qr');
@@ -159,6 +214,7 @@ async function exercise(browser, base, phone) {
     const table = page.locator('[data-jobtrack="entry-list"]');
     await expect(table).toContainText('No opens yet');
     await expect(table).toContainText('No linked resume');
+    await verifyEntryDeletion(page,model);
     await page.getByLabel('With link activity').check();
     await expect(table).not.toContainText('Operations Analyst');
     await expect(table).toContainText('Reporting Analyst');
@@ -171,8 +227,20 @@ async function exercise(browser, base, phone) {
     await expect(record.getByRole('button',{name:'Connect link access'})).toBeVisible();
     await record.getByRole('button',{name:'Application details'}).click();
     await expect(record.getByRole('button',{name:'Edit entry'})).toBeVisible();
+    let finishDelete;
+    model.deleteDelay = new Promise(resolve => { finishDelete = resolve; });
+    await record.getByRole('button',{name:'Delete entry'}).click();
+    await record.getByRole('button',{name:'Delete application',exact:true}).click();
+    await expect.poll(() => model.deletes.at(-1)).toBe(jobId);
+    await record.getByRole('button',{name:'Back to applications',exact:false}).click();
+    await table.getByRole('row',{name:/View Reporting Analyst/}).click();
+    await expect(record.getByRole('button',{name:'Delete entry'})).toBeDisabled();
     await page.evaluate(()=>{ window.fixtureRole='guest'; document.dispatchEvent(new CustomEvent('tools:auth-changed')); });
     await expect(record).toBeHidden();
+    const deleted = page.waitForResponse(response => response.request().method() === 'DELETE');
+    finishDelete();
+    await deleted;
+    await expect(page.locator('[data-jobtrack="entry-undo-message"]')).toBeEmpty();
     await expect(table).not.toContainText('Mesa Research');
     assert.deepEqual(errors,[]);
   } finally {

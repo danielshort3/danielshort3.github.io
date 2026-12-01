@@ -876,8 +876,9 @@
 
     function manageActions(item, inList){
       const group = element('div', inList ? 'resume-list-actions' : 'resume-manage');
-      const edit = button('Edit', () => void editResume(item), 'is-quiet');
-      const remove = button(item.removalPending ? 'Retry removal' : 'Remove', () => askRemove(item, remove.dataset.resumeFocus), 'is-quiet');
+      const edit = button(embedded ? 'Edit resume' : 'Edit', () => void editResume(item), 'is-quiet');
+      const removeLabel = item.removalPending ? 'Retry removal' : embedded ? 'Remove resume…' : 'Remove';
+      const remove = button(removeLabel, () => askRemove(item, remove.dataset.resumeFocus), 'is-quiet');
       edit.setAttribute('aria-label', inList ? 'Edit ' + item.title : 'Edit resume details');
       remove.setAttribute('aria-label', (item.removalPending ? 'Retry removal of ' : 'Remove ') + item.title);
       edit.dataset.resumeFocus = inList ? 'edit-' + item.id : 'edit-details';
@@ -1017,16 +1018,16 @@
 
     function detailHead(section){
       if (embedded) {
-        if (removal) section.append(removeConfirmation());
-        return;
+        section.append(manageActions(record, false));
+      } else {
+        const head = heading(draft.title, backLink('My resumes', '', 'list'), newButton());
+        head.querySelector('.resume-actions').prepend(manageActions(record, false));
+        const applications = element('nav', 'resume-application-links');
+        applications.setAttribute('aria-label', 'Linked job applications');
+        showApplicationLinks(applications);
+        head.querySelector('.resume-heading').append(applications);
+        section.append(head);
       }
-      const head = heading(draft.title, backLink('My resumes', '', 'list'), newButton());
-      head.querySelector('.resume-actions').prepend(manageActions(record, false));
-      const applications = element('nav', 'resume-application-links');
-      applications.setAttribute('aria-label', 'Linked job applications');
-      showApplicationLinks(applications);
-      head.querySelector('.resume-heading').append(applications);
-      section.append(head);
       if (removal) section.append(removeConfirmation());
       if (settings) {
         const form = element('form', 'resume-form resume-settings');
@@ -1060,6 +1061,7 @@
         });
         section.append(form);
       }
+      if (embedded) return;
       const tabs = element('nav', 'resume-tabs');
       tabs.setAttribute('aria-label', 'Resume sections');
       for (const [target, label] of [['links', 'Links'], ['performance', 'Performance']]) {
@@ -1696,13 +1698,6 @@
       root.replaceChildren();
     }
     return { activate, deactivate, refresh, refreshApplicationLinks, resetAccess, dispose, flush,
-      async removeCurrent(){
-        const target = record;
-        const trigger = document.activeElement;
-        if (!active || !target || !hasAccess() || !await flush() || record?.id !== target.id) return false;
-        askRemove(record, trigger);
-        return true;
-      },
       open(nextId, nextView = nextId === 'new' ? 'new' : 'links'){
         if (!hasAccess()) return Promise.resolve();
         active = true;

@@ -254,7 +254,6 @@
           const confirm = button('Unlink resume', () => editAssociation('detach', chosen.id, actions, [confirm]));
           actions.append(confirm, button('Cancel', () => paint()));
         }));
-        actions.append(button('Remove resume\u2026', () => void editor?.removeCurrent()));
         host.append(actions);
       }
       if (chosen.active && !chosen.removed) {
