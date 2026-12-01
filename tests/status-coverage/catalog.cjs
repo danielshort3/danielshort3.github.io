@@ -16,7 +16,7 @@ const actions = {
   'tool:point-of-view-checker': 'Analyze a fixed passage and verify its first- and second-person counts.',
   'tool:qr-code-generator': 'Generate a QR code for a fixture URL and verify the downloadable image.',
   'tool:screen-recorder': 'Start and stop a synthetic capture, then verify a playable browser export.',
-  'tool:short-links': 'Create a fixture resume, select a website page, open its QR code and check recorded activity.',
+  'tool:short-links': 'Create and remove a fixture resume, open its QR code, and inspect earlier visits in Performance and the link library.',
   'tool:text-compare': 'Compare two fixed texts and verify the rendered addition and removal.',
   'tool:transcribe': 'Select synthetic audio and verify that it is queued in the browser.',
   'tool:utm-batch-builder': 'Generate one tagged URL and verify its fields and export control.',

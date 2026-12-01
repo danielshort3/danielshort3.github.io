@@ -284,6 +284,7 @@ async function handler(req, res){
       }
       try {
         const resume = await getResumeRecord(batchId);
+        if (resume?.removedAt) return sendJson(res, 404, { ok: false, error: 'Resume not found.' });
         const refs = resume ? resume.issued : ((await getGeneratedBatch(batchId))?.links || []).map(link => link.slug);
         const records = await Promise.all(refs.map(slug => getLink(slug)));
         const links = await Promise.all(records.filter(record => record?.batchId === batchId).map(async record => {

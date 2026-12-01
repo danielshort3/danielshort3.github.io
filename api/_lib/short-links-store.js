@@ -716,19 +716,9 @@ async function getResumeRecord(id){
   return record?.entityType === 'resume' ? record : null;
 }
 
-async function deleteResumeRecord(id, revision){
-  const { tableName } = getRequiredEnv();
-  await getDocClient().send(new DeleteCommand({
-    TableName: tableName, Key: { slug: RESUME_KEY_PREFIX + id },
-    ConditionExpression: '#type = :type AND #revision = :revision',
-    ExpressionAttributeNames: { '#type': 'entityType', '#revision': 'revision' },
-    ExpressionAttributeValues: { ':type': 'resume', ':revision': revision }
-  }));
-}
-
 // The group revision and all new codes/reservations must succeed together. Previously
 // issued link rows keep their destinations and concurrently incremented click counters.
-async function commitLinkGroup(record, links, expectedRevision){
+async function commitLinkGroup(record, links, expectedRevision, sourceResumeId){
   const { tableName } = getRequiredEnv();
   // A deleted code can still have click history. A new resume starts with fresh codes.
   const histories = await Promise.all(links.map(link => getClickHistoryState(link.slug)));
@@ -739,7 +729,7 @@ async function commitLinkGroup(record, links, expectedRevision){
       ExpressionAttributeNames: { '#slug': 'slug' }
     }
   });
-  // Up to 40 entries require 81 writes, within DynamoDB's 100-operation transaction limit.
+  // A source check and 40 entries fit within DynamoDB's 100-operation limit.
   const first = putNew(record);
   if (expectedRevision !== null) {
     first.Put.ConditionExpression = '#revision = :revision';
@@ -747,6 +737,12 @@ async function commitLinkGroup(record, links, expectedRevision){
     first.Put.ExpressionAttributeValues = { ':revision': expectedRevision };
   }
   const items = [first];
+  if (sourceResumeId) {
+    items.push({ ConditionCheck: {
+      TableName: tableName, Key: { slug: RESUME_KEY_PREFIX + sourceResumeId },
+      ConditionExpression: 'attribute_not_exists(#removedAt)', ExpressionAttributeNames: { '#removedAt': 'removedAt' }
+    } });
+  }
   for (const link of links) {
     items.push(putNew({
       slug: buildSlugReservationKey(link.slug), entityType: 'slugReservation', slugLower: link.slugLower,
@@ -899,13 +895,56 @@ async function recordClick(event){
   return false;
 }
 
-async function listClickHistory({ slug, limit }){
+function requiredClicksTable(){
   const clicksTableName = getClicksTableName();
   if (!clicksTableName) {
     const err = new Error('SHORTLINKS_DDB_CLICKS_TABLE is not configured');
     err.code = 'DDB_CLICKS_ENV_MISSING';
     throw err;
   }
+  return clicksTableName;
+}
+
+function isHistoricalBaseline(item){
+  return item.clickId === CLICK_BASELINE_ID || item.entityType === 'clickBaseline' || /baseline/i.test(item.eventType || '');
+}
+
+async function getClickBaseline(slug){
+  const TableName = requiredClicksTable();
+  const { Item } = await getDocClient().send(new GetCommand({
+    TableName, Key: { slug, clickId: CLICK_BASELINE_ID }, ConsistentRead: true
+  }));
+  return Item || null;
+}
+
+async function readClickHistoryChunk({ slug, beforeId, inclusive, limit }){
+  const TableName = requiredClicksTable();
+  const input = {
+    TableName, ConsistentRead: true, ScanIndexForward: false,
+    KeyConditionExpression: 'slug = :slug',
+    ExpressionAttributeValues: { ':slug': slug }
+  };
+  if (beforeId) {
+    input.KeyConditionExpression += inclusive ? ' AND #clickId <= :id' : ' AND #clickId < :id';
+    input.ExpressionAttributeNames = { '#clickId': 'clickId' };
+    input.ExpressionAttributeValues[':id'] = beforeId;
+  }
+  const items = [];
+  let cursor;
+  do {
+    const page = await getDocClient().send(new QueryCommand({
+      ...input, Limit: limit - items.length, ExclusiveStartKey: cursor
+    }));
+    for (const item of page.Items || []) {
+      if (!isHistoricalBaseline(item)) items.push(item);
+    }
+    cursor = page.LastEvaluatedKey;
+  } while (cursor && items.length < limit);
+  return { items, more: Boolean(cursor) };
+}
+
+async function listClickHistory({ slug, limit }){
+  const clicksTableName = requiredClicksTable();
   const client = getDocClient();
   const safeLimit = Number.isFinite(Number(limit)) ? Math.max(1, Math.min(500, Number(limit))) : 100;
 
@@ -972,13 +1011,14 @@ module.exports = {
   commitGeneratedBatch,
   commitLinkGroup,
   getResumeRecord,
-  deleteResumeRecord,
   isLinkEntity,
   isSetTemplateEntity,
   isGeneratedBatchEntity,
   buildClickEventItem,
   buildClickTransaction,
   recordClick,
+  getClickBaseline,
+  readClickHistoryChunk,
   listClickHistory,
   listAnalyticsEvents,
   CLICK_TTL_ATTRIBUTE,

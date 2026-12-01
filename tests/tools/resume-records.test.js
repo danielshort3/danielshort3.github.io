@@ -14,21 +14,27 @@ function fixture(){
   const get = async slug => structuredClone(data.get(slug) || null);
   const storage = {
     getLink: get,
+    getLinkWithLegacyFallback: get,
     getResumeRecord: id => get('__resume__/' + id),
     getGeneratedBatch: id => get('__batch__/' + id),
     listAllItems: async () => [...data.values()].map(row => structuredClone(row)),
     listLinks: async () => [...data.values()].filter(row => row.entityType === 'link'),
-    async commitLinkGroup(record, links, expectedRevision){
+    async commitLinkGroup(record, links, expectedRevision, sourceResumeId){
       const existing = data.get(record.slug);
-      if ((existing?.revision ?? null) !== expectedRevision || links.some(link => data.has(link.slug))) {
+      if ((existing?.revision ?? null) !== expectedRevision || links.some(link => data.has(link.slug)) ||
+          (sourceResumeId && data.get('__resume__/' + sourceResumeId)?.removedAt)) {
         throw Object.assign(new Error('conflict'), { code: 'SLUG_CONFLICT' });
       }
       for (const row of [record, ...links]) data.set(row.slug, structuredClone(row));
     },
-    async deleteResumeRecord(id, revision){
-      const key = '__resume__/' + id;
-      if (data.get(key)?.revision !== revision) throw Object.assign(new Error('Changed'), { name: 'ConditionalCheckFailedException' });
-      data.delete(key);
+    async getClickBaseline(slug){
+      return (events.get(slug) || []).find(item => item.clickId === '__historical_baseline__') || null;
+    },
+    async readClickHistoryChunk({ slug, beforeId, inclusive, limit }){
+      const rows = (events.get(slug) || []).filter(item => item.entityType !== 'clickBaseline' &&
+        (!beforeId || item.clickId < beforeId || (inclusive && item.clickId === beforeId)))
+        .sort((a, b) => a.clickId < b.clickId ? 1 : a.clickId > b.clickId ? -1 : 0);
+      return { items: rows.slice(0, limit), more: rows.length > limit };
     },
     async listClickHistory({slug,limit}){
       assert.equal(limit, 1);
@@ -55,7 +61,7 @@ function fixture(){
 
 async function checkHandler(){
   const store = require('../../api/_lib/short-links-store');
-  const { data, storage } = fixture();
+  const { data, events, storage } = fixture();
   const originals = Object.fromEntries(Object.keys(storage).map(name => [name, store[name]]));
   const oldToken = process.env.SHORTLINKS_ADMIN_TOKEN;
   const token = 'resume-route-fixture';
@@ -63,6 +69,7 @@ async function checkHandler(){
   const rules = require('../../vercel.json').rewrites;
   assert(rules.some(rule => rule.source === base && rule.destination === base + '%2F__collection__'));
   assert(rules.some(rule => rule.source === base + '/:resumeId' && rule.destination === base + '%2F:resumeId'));
+  assert(rules.some(rule => rule.source === base + '/:resumeId/clicks' && rule.destination === base + '%2F:resumeId%2Fclicks'));
   async function request(method, url, body, authorized = true){
     const headers = { host: 'example.test' };
     if (authorized) headers['x-admin-token'] = token;
@@ -73,10 +80,11 @@ async function checkHandler(){
   try {
     process.env.SHORTLINKS_ADMIN_TOKEN = token;
     Object.assign(store, storage);
-    for (const [method, path] of [['GET', ''], ['POST', '%2F__collection__'], ['PATCH', '/cafe1234'], ['DELETE', '/cafe1234']]) {
+    for (const [method, path] of [['GET', ''], ['POST', '%2F__collection__'], ['PATCH', '/cafe1234'], ['DELETE', '/cafe1234'], ['GET', '/cafe1234/clicks']]) {
       const denied = await request(method, base + path, {}, false);
       assert([401,403].includes(denied.statusCode), method + ' requires administrator access');
     }
+    assert.equal((await request('GET', '/api/short-links/clicks/old', null, false)).statusCode, 401);
     const payload = {
       requestId: randomUUID(), title: 'HTTP fixture', defaultEdition: 'personal',
       pages: [{ target: { id: 'contact', edition: 'personal' } }]
@@ -94,19 +102,140 @@ async function checkHandler(){
     assert.equal(detail.body.resume.pages[0].slug, pages[0].slug);
     const oldSlug = await request('POST', '/api/short-links/resumes', {});
     assert.equal(oldSlug.statusCode, 405, 'the existing public code still uses its own admin route');
-    assert.equal((await request('DELETE', base + '/' + id, { revision: 2 })).statusCode, 409);
-    assert(data.has(pages[0].slug), 'removing a resume record can never delete a printed link');
-    data.delete(pages[0].slug);
+    const link = data.get(pages[0].slug);
+    link.clicks = 4;
+    const time = '2026-01-03T08:23:10.000Z';
+    const click = { clickId: time + '#a', clickedAt: time, channel: 'qr', country: 'US', refererHost: 'example.test' };
+    const older = { ...click, clickId:time + '#0', channel:'link' };
+    events.set(link.slug, [click, older]);
+    const historyPath = base + '%2F' + id + '%2Fclicks';
+    const before = await request('GET', historyPath + '?limit=50&slug=other');
+    assert.equal(before.statusCode, 200);
+    assert.equal(before.headers['Cache-Control'], 'no-store');
+    assert.deepEqual(before.body.clicks.map(item => [item.slug, item.channel, item.country]), [[link.slug, 'qr', 'US'], [link.slug, 'link', 'US']]);
+    assert.deepEqual([before.body.summary.historicalClicks, before.body.summary.recordedEventCount], [2, 2]);
+    const linkHistoryPath = '/api/short-links/clicks/' + link.slug;
+    for (const path of [historyPath, linkHistoryPath]) {
+      const newest = await request('GET', path + '?limit=1');
+      assert.deepEqual(newest.body.clicks.map(row => row.clickId), [click.clickId]);
+      assert.ok(newest.body.nextCursor);
+      const tail = await request('GET', path + '?limit=1&cursor=' + encodeURIComponent(newest.body.nextCursor));
+      assert.deepEqual(tail.body.clicks.map(row => row.clickId), [older.clickId]);
+      assert.equal(tail.body.nextCursor, null);
+    }
+    assert.equal((await request('DELETE', historyPath, {revision:2})).statusCode, 405);
+    assert.equal((await request('GET', historyPath + '?cursor=garbage')).statusCode, 400);
     assert.equal((await request('DELETE', base + '/' + id, { revision: 1 })).statusCode, 409);
     assert.equal((await request('DELETE', base + '/' + id, { revision: 2 })).statusCode, 200);
+    assert.equal((await request('DELETE', base + '/' + id, { revision: 2 })).statusCode, 200, 'lost deletion response can be retried');
     assert.equal((await request('GET', base + '/' + id)).statusCode, 404);
+    assert.equal((await request('GET', historyPath)).statusCode, 404);
+    assert.equal((await request('PATCH', base + '/' + id, { revision:2, requestId:randomUUID(), title:'Restored' })).statusCode, 404);
+    assert.equal((await request('POST', base, payload)).statusCode, 404, 'a delayed creation retry cannot restore the group');
+    assert.equal((await request('POST', base, { ...payload, requestId:randomUUID(), sourceResumeId:id })).statusCode, 404);
     assert.equal((await request('GET', base)).body.resumes.length, 0);
+    const retained = await request('GET', linkHistoryPath);
+    assert.equal(retained.statusCode, 200);
+    assert.deepEqual(retained.body.clicks, before.body.clicks);
+    assert.deepEqual(await storage.listLinks(), [link], 'the library retains the original issued shortcut');
+    assert.deepEqual(events.get(link.slug), [click, older]);
+    store.readClickHistoryChunk = async () => { throw Object.assign(new Error('unavailable'), { code:'DDB_CLICKS_ENV_MISSING' }); };
+    assert.equal((await request('GET', linkHistoryPath)).statusCode, 503);
     assert.equal((await request('PUT', base)).statusCode, 405);
   } finally {
     Object.assign(store, originals);
     if (oldToken === undefined) delete process.env.SHORTLINKS_ADMIN_TOKEN;
     else process.env.SHORTLINKS_ADMIN_TOKEN = oldToken;
   }
+}
+
+async function checkPagedHistory(){
+  const {data, events, storage, service} = fixture();
+  const id = 'activity';
+  const firstSlug = 'Alpha';
+  const secondSlug = 'Zed';
+  const retained = 603;
+  const time = '2026-04-03T09:15:00.000Z';
+  const baseline = {
+    clickId: '__historical_baseline__', entityType: 'clickBaseline',
+    aggregateClicks: retained + 4, historicalClicks: 4, recordedEventCount: retained, reconciledAt: time
+  };
+  const info = { placementId: 'qrcode', destination: 'https://danielshort.me/analytics', statusCode: 302,
+    host: 'dshort.me', path: '/code', referer: 'https://older.example/link', refererHost: 'older.example',
+    userAgent: 'Historical browser', country: 'US', region: 'CO', city: 'Grand Junction', timezone: 'America/Denver',
+    latitude: '39', longitude: '-108' };
+  for (const slug of [firstSlug, secondSlug]) {
+    data.set(slug, { entityType: 'link', slug, label: slug + ' page', batchId: id, clicks: retained + 4,
+      placements: [{id:'qrcode',name:'Printed resume',channel:'qr'}] });
+    events.set(slug, [baseline, ...Array.from({length:retained}, (_, i) => ({
+      slug, clickId: time + '#' + i.toString(16).padStart(8, '0'), clickedAt: time, channel:'qr',
+      ...(i === retained - 1 ? { ...info, ip:'ignored', email:'ignored' } : {})
+    }))]);
+  }
+  data.set('__resume__/' + id, { slug:'__resume__/' + id, resumeId:id, entityType:'resume', revision:1,
+    title:'Activity', issued:[firstSlug, secondSlug, 'Missing', 'Reassigned'], selected:[firstSlug] });
+  data.set('Reassigned', { slug:'Reassigned', entityType:'link', batchId:'someone-else', clicks:5 });
+  events.set('Reassigned', [{ clickId:'z', clickedAt:time }]);
+  const group = await service.history(id, { limit:51 });
+  assert.equal(group.clicks.length, 51);
+  assert.equal(group.clicks[0].slug, secondSlug, 'deselected, previously issued links remain in the feed');
+  assert.equal(group.clicks[0].clickId, group.clicks[1].clickId, 'click IDs may also coincide across slugs');
+  assert.equal(group.clicks[0].label, secondSlug + ' page');
+  assert.equal(group.clicks[0].placementName, 'Printed resume');
+  for (const [key, value] of Object.entries(info)) assert.equal(group.clicks[0][key], value);
+  assert(!('ip' in group.clicks[0]) && !('email' in group.clicks[0]));
+  assert.deepEqual([group.summary.aggregateClicks, group.summary.historicalClicks, group.summary.recordedEventCount],
+    [2 * retained + 8, 8, 2 * retained]);
+  assert.equal(group.summary.detailedEventsReturned, 51);
+  const { readClickHistory } = require('../../api/_lib/short-links-history');
+  const linkHistory = options => readClickHistory('link:' + firstSlug, [data.get(firstSlug)], options, storage);
+  const single = await linkHistory({ limit:500 });
+  assert.equal(single.clicks.length, 500);
+  assert(single.nextCursor && group.nextCursor);
+  await assert.rejects(linkHistory({ cursor:group.nextCursor }), err => err.statusCode === 400);
+  await assert.rejects(service.history(id, { cursor:single.nextCursor }), err => err.statusCode === 400);
+
+  const expectedKeys = [];
+  const eventKey = item => item.clickId + '/' + item.slug;
+  for (let i = retained - 1; i >= 0; i--) {
+    for (const slug of [secondSlug, firstSlug]) expectedKeys.push(time + '#' + i.toString(16).padStart(8, '0') + '/' + slug);
+  }
+  // New events arrive both above the cursor's timestamp and within that
+  // timestamp with a later range key. Repeating a continuation stays stable.
+  events.get(firstSlug).push({ slug:firstSlug, clickedAt:time, clickId:time + '#ffffffff' });
+  events.get(secondSlug).push({ slug:secondSlug, clickedAt:'2026-05-01T07:00:00.000Z', clickId:'2026-05-01T07:00:00.000Z#00000001' });
+  for (const slug of [firstSlug, secondSlug]) {
+    events.get(slug)[0] = { ...baseline, aggregateClicks:baseline.aggregateClicks + 1, recordedEventCount:retained + 1 };
+    data.get(slug).clicks++;
+  }
+  const singleTail = await linkHistory({ limit:500, cursor:single.nextCursor });
+  assert.equal(singleTail.nextCursor, null);
+  assert.equal(singleTail.clicks.length, retained - 500);
+  assert.deepEqual([...single.clicks, ...singleTail.clicks].map(eventKey), expectedKeys.filter(key => key.endsWith('/' + firstSlug)));
+  const rows = group.clicks.map(eventKey);
+  let page = await service.history(id, {cursor:group.nextCursor, limit:51});
+  assert.deepEqual(page, await service.history(id, {cursor:group.nextCursor, limit:51}));
+  for (;;) {
+    rows.push(...page.clicks.map(eventKey));
+    assert.equal(page.summary.aggregateClicks, 2 * retained + 8);
+    assert.equal(page.summary.recordedEventCount, 2 * retained);
+    if (!page.nextCursor) break;
+    page = await service.history(id, {cursor:page.nextCursor, limit:500});
+  }
+  assert.deepEqual(rows, expectedKeys, 'every preexisting retained event, ordered by time and stable tie-breaks');
+  const refreshed = await service.history(id, {limit:2});
+  assert.deepEqual(refreshed.clicks.map(eventKey), [
+    '2026-05-01T07:00:00.000Z#00000001/' + secondSlug, time + '#ffffffff/' + firstSlug
+  ]);
+  assert.equal(refreshed.summary.aggregateClicks, group.summary.aggregateClicks + 2);
+  data.get(secondSlug).batchId = 'moved';
+  await assert.rejects(service.history(id, {cursor:group.nextCursor}), err => err.statusCode === 400);
+  for (const click of (await service.history(id, {limit:3})).clicks) assert.equal(click.slug, firstSlug);
+
+  const onlyAggregate = await readClickHistory('link:Old', [{slug:'Old', clicks:19}], {}, storage);
+  assert.deepEqual(onlyAggregate.clicks, []);
+  assert.deepEqual([onlyAggregate.nextCursor, onlyAggregate.summary.historicalClicks, onlyAggregate.summary.recordedEventCount], [null,19,0]);
+  assert.equal(onlyAggregate.summary.baselineAvailable, false);
 }
 
 async function run(){
@@ -230,9 +359,66 @@ async function run(){
     'https://danielshort.me/analytics', 'https://danielshort.me/tourism#contact'
   ]);
 
+  await assert.rejects(service.remove(historical.batchId, 0), status(409));
+  await service.remove(historical.batchId, wrapped.revision);
+  assert.deepEqual(data.get(historical.slug), historical);
+  assert.deepEqual(data.get('OldFixed'), oldCode);
+  await assert.rejects(service.detail(historical.batchId), status(404));
+  await assert.rejects(service.save('', { ...body, requestId:randomUUID(), sourceResumeId:historical.batchId }), status(404));
+  assert(!(await service.list()).some(row => row.id === historical.batchId));
+
+  for (const [id, withReceipt] of [['older-links', false], ['older-receipt', true]]) {
+    const slug = 'issued-' + id;
+    const printed = { slug, batchId:id, entityType:'link', clicks:7, destination:'https://danielshort.me/tourism' };
+    data.set(slug, printed);
+    if (withReceipt) data.set('__batch__/' + id, { slug:'__batch__/' + id, entityType:'generatedBatch', batchId:id, links:[{slug}] });
+    assert.equal((await service.detail(id)).revision, 0);
+    await Promise.all([service.remove(id, 0), service.remove(id, 0)]);
+    await assert.rejects(service.detail(id), status(404));
+    assert(!(await service.list()).some(row => row.id === id));
+    assert.deepEqual(data.get(slug), printed);
+    await assert.rejects(service.history(id, {limit:1}), status(404));
+  }
+  const removeRace = await Promise.allSettled([
+    service.remove(first.id, 4),
+    service.save(first.id, { revision:4, requestId:randomUUID(), title:'Concurrent edit' })
+  ]);
+  assert.equal(removeRace.filter(result => result.status === 'fulfilled').length, 1);
+  const rejected = removeRace.find(result => result.status === 'rejected');
+  assert([404,409].includes(rejected.reason.statusCode));
+  if (removeRace[1].status === 'fulfilled') await service.remove(first.id, 5);
+  assert(data.has(homeSlug));
+  await assert.rejects(service.detail(first.id), status(404));
+
+  // Pause a new copy after it reads its source but before its atomic write.
+  // Removing the source during that window must leave no new links or group.
+  let beginCopy;
+  let finishCopy;
+  const pending = new Promise(resolve => { beginCopy = resolve; });
+  const release = new Promise(resolve => { finishCopy = resolve; });
+  const commit = storage.commitLinkGroup;
+  storage.commitLinkGroup = async (next, links, revision, sourceId) => {
+    if (sourceId === copied.id) { beginCopy(); await release; }
+    return commit(next, links, revision, sourceId);
+  };
+  const copyRequest = { title:'Late copy', requestId:randomUUID(), sourceResumeId:copied.id, pages:[{slug:copied.pages[0].slug}] };
+  const pendingCopy = service.save('', copyRequest);
+  await pending;
+  const beforeRemoval = (await storage.listLinks()).length;
+  await service.remove(copied.id, copied.revision);
+  finishCopy();
+  await assert.rejects(pendingCopy, status(404));
+  assert.equal((await storage.listLinks()).length, beforeRemoval);
+  assert(!data.has('__resume__/r-' + copyRequest.requestId));
+  await service.remove(draft.id, draft.revision);
+  await assert.rejects(service.detail(draft.id), status(404), 'empty QA groups remain removable');
+  assert.deepEqual(Object.keys(data.get('__resume__/' + draft.id)).sort(),
+    ['slug','entityType','resumeId','revision','removedAt'].sort(), 'the marker retains no resume title, destinations or encoded requests');
+
   const command=buildClickTransaction({tableName:'links',clicksTableName:'events',item:event('x','qr','2026-02-01T00:00:00Z'),currentAggregateClicks:3,currentLastOpenedAt:'2026-02-02T00:00:00Z'});
   assert.equal(command.TransactItems[0].Update.ExpressionAttributeNames['#channel'],'qrOpens');
   assert.equal(command.TransactItems[0].Update.ExpressionAttributeValues[':lastOpenedAt'],'2026-02-02T00:00:00Z');
+  await checkPagedHistory();
   await checkHandler();
   return true;
 }

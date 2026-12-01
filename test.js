@@ -39142,16 +39142,13 @@ try {
     assert(css.includes('.shortlinks-detail-panel'), 'short links CSS should style the detail panel');
     assert(css.includes('.shortlinks-master-detail') && css.includes('.shortlinks-table tbody tr.is-active'),
       'short links CSS should style the master-detail workbench and selected link row');
-    assert(css.includes('@media (max-width: 768px)') &&
-      css.includes('body[data-page="short-links"] .shortlinks-command-popover') &&
-      css.includes('position:fixed;') &&
-      css.includes('right:max(12px, env(safe-area-inset-right, 0px));') &&
-      css.includes('left:max(12px, env(safe-area-inset-left, 0px));') &&
-      css.includes('overflow-y:auto;') &&
-      css.includes('@media (max-width: 560px)'),
-      'short links mobile command popovers should stay inside the viewport and scroll internally');
-    assert(css.includes('.shortlinks-editor-overlay') && html.includes('role="dialog"') && html.includes('aria-modal="true"'),
-      'short links should open the single-link editor as an accessible overlay');
+    const panelCss = readFile('css/components/short-links-history.css');
+    assert(panelCss.includes('.shortlinks-account-menu > .shortlinks-command-popover') &&
+      panelCss.includes('position: absolute;') && panelCss.includes('max-height:'),
+      'short link account popovers should be anchored within the tools panel at phone widths');
+    assert(css.includes('.shortlinks-editor-overlay') && panelCss.includes('.shortlinks-panel-dialog') &&
+      html.includes('role="dialog"') && html.includes('aria-modal="true"'),
+      'short links should open the single-link editor as an accessible dialog inside its panel');
     assert(html.includes('id="shortlinks-detail-panel"') && html.includes('aria-label="Selected link details"'),
       'short links detail inspector should have a persistent accessible region');
     const adminJs = readFile('js/admin/short-links.js');
@@ -39300,6 +39297,9 @@ try {
     const shortLinksSets = readFile('api/_lib/short-links-endpoints/sets.js');
     const shortLinksRedirect = readFile('api/go/[...slug].js');
     const shortLinksClicks = readFile('api/_lib/short-links-endpoints/clicks.js');
+    const shortLinksHistory = readFile('api/_lib/short-links-history.js');
+    const shortLinksResumesEndpoint = readFile('api/_lib/short-links-endpoints/resumes.js');
+    const historyViewer = readFile('js/admin/short-links-history.js');
     const shortLinksHealth = readFile('api/_lib/short-links-endpoints/health.js');
     const shortLinksAdmin = readFile('js/admin/short-links.js');
     const shortLinksManifest = JSON.parse(readFile('dist/shortlinks-destinations.json'));
@@ -39338,20 +39338,22 @@ try {
       shortLinksHealth.includes('degraded: !clicksHealthy') &&
       shortLinksHealth.includes('Disable DynamoDB TTL'),
       'short links health should require disabled TTL for indefinite click retention and report degradation otherwise');
-    assert(shortLinksClicks.includes('listClickHistory') &&
-      shortLinksClicks.includes('summary: buildHistorySummary') &&
-      shortLinksClicks.includes('historicalClicks') &&
-      shortLinksClicks.includes("retentionMode: 'indefinite-target'") &&
-      shortLinksClicks.includes('retentionVerified: false') &&
+    assert(shortLinksClicks.includes('readClickHistory(') &&
+      shortLinksResumesEndpoint.includes('service.history(id, historyOptions(req))') &&
+      readFile('api/_lib/short-links-resumes.js').includes("readClickHistory('resume:' + id") &&
+      shortLinksHistory.includes('buildHistorySummary(') &&
+      shortLinksHistory.includes('historicalClicks') &&
+      shortLinksHistory.includes('nextCursor') &&
+      shortLinksHistory.includes("retentionMode: 'indefinite-target'") &&
+      shortLinksHistory.includes('retentionVerified: false') &&
       shortLinksStore.includes('ConsistentRead: true') &&
-      shortLinksStore.includes('Limit: safeLimit + 1'),
-      'short link click history should separate the historical aggregate baseline from detailed events');
-    assert(shortLinksAdmin.includes('Historical baseline') &&
-      shortLinksAdmin.includes('Retention target: indefinite.') &&
-      shortLinksAdmin.includes('clickRetentionDurable') &&
+      shortLinksStore.includes('readClickHistoryChunk'),
+      'link and resume history should share pagination and distinguish aggregate-only opens from recorded events');
+    assert(historyViewer.includes('Historical baseline') &&
+      historyViewer.includes('Load older clicks') &&
       shortLinksAdmin.includes("setSystemHealth('System degraded'") &&
       !shortLinksAdmin.includes("setSystemHealth('System healthy', 'All services operational'"),
-      'short links admin should explain aggregate versus detailed clicks and never hide click-history degradation');
+      'short links should expose earlier event details, explain missing records and report storage degradation');
     assert(shortLinksAdmin.includes('batch-activity-links') && shortLinksAdmin.includes('batch-edition'),
       'Short Links should support managed edition destinations and per-resume activity.');
     assert(/function buildShareShortUrl[\s\S]*?return baseShortUrl \|\| '';/.test(shortLinksAdmin),

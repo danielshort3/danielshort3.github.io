@@ -27,6 +27,9 @@ function fixture(){
     requests.push({ path: url.pathname + url.search, method: req.method(), body });
     const ok = data => route.fulfill({ json: { ok: true, ...data } });
     if (url.pathname.endsWith('/sets/_destinations')) return ok({ version: 1, editions });
+    if (url.pathname.endsWith('/_resumes')) {
+      return ok({ resumes: [...batches.values()].map(({ batch }) => ({ id: batch.batchId, title: batch.batchTitle })) });
+    }
     if (url.pathname.endsWith('/sets')) {
       if (req.method() === 'GET') return ok({ sets: saved ? [saved] : [] });
       saved = { ...body, setId: 'resume', updatedAt: '2026-11-30T12:00:00Z' };

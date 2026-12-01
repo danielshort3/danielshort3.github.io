@@ -887,10 +887,17 @@ async function shortLinks({ context, page, base, item }) {
   const collection = '/api/short-links/_resumes';
   const destination = { id: 'home', label: 'Tourism home', path: '/tourism', group: 'Pages' };
   const target = { id: 'home', edition: 'tourism' };
+  const slug = 'fixture-code';
+  const events = ['qr', 'link'].map((channel, index) => ({
+    slug, label: destination.label, clickId: 'event-' + (2 - index), channel,
+    clickedAt: '2026-11-29T12:0' + (2 - index) + ':00Z', country: 'US',
+    destination: 'https://danielshort.me/tourism', refererHost: 'example.org', statusCode: 302
+  }));
   let resume;
-  await context.route(base + '/api/short-links/**', (route) => {
+  let issued;
+  await context.route(url => url.origin === base && (url.pathname === '/api/short-links' || url.pathname.startsWith('/api/short-links/')), (route) => {
     const request = route.request();
-    const pathname = new URL(request.url()).pathname;
+    const { pathname, searchParams } = new URL(request.url());
     const ok = (data) => route.fulfill({ json: { ok: true, ...data } });
     if (pathname.endsWith('/sets/_destinations')) {
       return ok({ version: 1, editions: { personal: [], tourism: [destination], analytics: [], 'data-science': [] } });
@@ -899,14 +906,26 @@ async function shortLinks({ context, page, base, item }) {
       const body = request.postDataJSON();
       assert.equal(body.title, 'Fixture resume');
       assert.deepEqual(body.pages, [{ target }]);
-      const counts = { totalOpens: 0, linkOpens: 0, qrOpens: 0, unclassifiedOpens: 0, lastOpenedAt: null };
+      const counts = { totalOpens: 2, linkOpens: 1, qrOpens: 1, unclassifiedOpens: 0, lastOpenedAt: events[0].clickedAt };
+      issued = { ...counts, slug, label: destination.label, destination: events[0].destination, clicks: 2, batchId: 'fixture-resume' };
       resume = { id: 'fixture-resume', title: body.title, defaultEdition: 'tourism', revision: 1,
-        summary: { ...counts, linkCount: 1, selectedCount: 1, openedLinks: 0 },
-        pages: [{ ...counts, slug: 'fixture-code', target, destination: 'https://danielshort.me/tourism',
-          label: destination.label, selected: true, opens: 0 }] };
+        summary: { ...counts, linkCount: 1, selectedCount: 1, openedLinks: 1 },
+        pages: [{ ...counts, slug, target, destination: 'https://danielshort.me/tourism',
+          label: destination.label, selected: true, opens: 2 }] };
       return ok({ resume });
     }
+    if (resume && pathname === collection + '/' + resume.id && request.method() === 'DELETE') {
+      assert.equal(request.postDataJSON().revision, resume.revision);
+      resume = null;
+      return ok({});
+    }
     assert.equal(request.method(), 'GET');
+    if (pathname === '/api/short-links') return ok({ links: issued ? [issued] : [], nextCursor: null });
+    if ((resume && pathname === collection + '/' + resume.id + '/clicks') || pathname === '/api/short-links/clicks/' + slug) {
+      const older = searchParams.get('cursor') === 'older';
+      return ok({ clicks: [events[older ? 1 : 0]], nextCursor: older ? null : 'older',
+        summary: { aggregateClicks: 2, historicalClicks: 0, recordedEventCount: 2 } });
+    }
     if (pathname === collection) return ok({ resumes: resume ? [resume] : [] });
     if (resume && pathname === collection + '/' + resume.id) return ok({ resume });
     return ok({ links: [], sets: [] });
@@ -927,9 +946,20 @@ async function shortLinks({ context, page, base, item }) {
   await expect(workspace.getByRole('button', { name: 'Save QR image' })).toBeEnabled();
   await workspace.getByRole('link', { name: 'Performance' }).click();
   const row = workspace.getByRole('row', { name: /Tourism home/ });
-  await expect(row).toContainText('Never opened');
-  await expect(row.locator('[data-label="Opens"]')).toHaveText('0');
-  return local('A fixture resume generated a Tourism link, displayed its QR code and reported zero opens.');
+  await expect(row.locator('[data-label="Opens"]')).toHaveText('2');
+  await workspace.getByRole('button', { name: 'Load older clicks' }).click();
+  await expect(workspace.locator('.shortlinks-history-event')).toHaveCount(2);
+  const earlier = workspace.locator('.shortlinks-history-event').last();
+  await earlier.locator('summary').click();
+  await expect(earlier.getByText('example.org', { exact: true })).toBeVisible();
+  await workspace.getByRole('button', { name: 'Remove Fixture resume' }).click();
+  await workspace.getByRole('button', { name: 'Remove resume', exact: true }).click();
+  await expect(workspace.getByRole('heading', { name: 'My resumes' })).toBeVisible();
+  await page.getByRole('tab', { name: 'All links & QR codes' }).click();
+  await page.locator('[data-shortlinks="link-history"]:visible').first().click();
+  const history = page.locator('[data-shortlinks="clicks-modal"]');
+  await expect(history.getByText(/QR scan/).first()).toBeVisible();
+  return local('A fixture resume generated a Tourism QR code and displayed two individual visits. Its link history remained in the library after resume removal.');
 }
 
 async function compare({ page, base, item }) {

@@ -613,9 +613,9 @@ window.DIRECTORY_WORKBENCH = {
     },
     {
       "id": "short-links",
-      "title": "Resume links",
+      "title": "Short links & QR codes",
       "subtitle": "Cloud-backed workflows",
-      "summary": "Choose pages for each resume and see which links were opened.",
+      "summary": "Build a set of resume links or review individual visits to any link or QR code.",
       "href": "tools/short-links",
       "type": "Cloud Tool",
       "availability": "Cloud",
@@ -638,15 +638,15 @@ window.DIRECTORY_WORKBENCH = {
         "Cloud Tool"
       ],
       "results": [
-        "Choose pages for each resume and see which links were opened."
+        "Build a set of resume links or review individual visits to any link or QR code."
       ],
       "actions": [],
       "privacy": "Uses an administrator-only cloud workflow and private credentials.",
       "inputs": [
-        "Resume name and selected website pages"
+        "Resume name and selected pages, or a standalone destination"
       ],
       "outputs": [
-        "Resume-specific short links, QR codes, and recorded opens"
+        "Masked short links, QR images, and click history"
       ],
       "iconImage": "img/tools/icons/short-links.png?v=937cba0bac5e",
       "iconHtml": "",

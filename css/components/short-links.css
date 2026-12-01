@@ -2050,7 +2050,7 @@
 
   .shortlinks-access-card.is-attention > summary{
     border-radius:8px;
-    box-shadow:0 0 0 3px color-mix(in srgb, var(--brand-signal-blue) 20%, transparent);
+    box-shadow:0 0 0 3px color-mix(in srgb, var(--shortlinks-accent, #087f8c) 20%, transparent);
   }
 
   .shortlinks-command-popover{
@@ -2184,15 +2184,15 @@
   }
 
   .shortlinks-mode-tab:hover{
-    border-bottom-color:color-mix(in srgb, var(--brand-signal-blue) 34%, transparent);
+    border-bottom-color:color-mix(in srgb, var(--shortlinks-accent, #087f8c) 34%, transparent);
     background:transparent;
     color:var(--brand-midnight);
   }
 
   .shortlinks-mode-tab.is-active{
-    border-color:var(--brand-signal-blue);
+    border-color:var(--shortlinks-accent, #087f8c);
     background:transparent;
-    color:var(--brand-signal-blue);
+    color:var(--shortlinks-accent, #087f8c);
     box-shadow:none;
   }
 
@@ -2344,9 +2344,9 @@
   .shortlinks-form input:focus,
   .shortlinks-form select:focus,
   .shortlinks-picker-search input:focus{
-    border-color:color-mix(in srgb, var(--brand-signal-blue) 54%, transparent);
+    border-color:color-mix(in srgb, var(--shortlinks-accent, #087f8c) 54%, transparent);
     background:#fff;
-    box-shadow:0 0 0 3px color-mix(in srgb, var(--brand-signal-blue) 12%, transparent);
+    box-shadow:0 0 0 3px color-mix(in srgb, var(--shortlinks-accent, #087f8c) 12%, transparent);
   }
 
   .shortlinks-advanced-controls{
@@ -2443,12 +2443,12 @@
   }
 
   .shortlinks-table tbody tr:hover{
-    background:color-mix(in srgb, var(--brand-signal-blue) 4%, #fff 96%);
+    background:color-mix(in srgb, var(--shortlinks-accent, #087f8c) 4%, #fff 96%);
   }
 
   .shortlinks-table tbody tr.is-active{
-    background:color-mix(in srgb, var(--brand-signal-blue) 7%, #fff 93%);
-    box-shadow:inset 3px 0 0 var(--brand-signal-blue);
+    background:color-mix(in srgb, var(--shortlinks-accent, #087f8c) 7%, #fff 93%);
+    box-shadow:inset 3px 0 0 var(--shortlinks-accent, #087f8c);
   }
 
   .shortlinks-table-cell-select{
@@ -2484,7 +2484,7 @@
   .shortlinks-detail-trigger:hover,
   .shortlinks-detail-trigger:focus-visible,
   .shortlinks-detail-trigger[aria-current="true"]{
-    color:var(--brand-signal-blue);
+    color:var(--shortlinks-accent, #087f8c);
   }
 
   .shortlinks-table-slug-code,
@@ -2601,7 +2601,7 @@
     padding:0;
     border:0;
     background:transparent;
-    color:var(--brand-signal-blue);
+    color:var(--shortlinks-accent, #087f8c);
     font-size:.8rem;
     font-weight:600;
     cursor:pointer;
@@ -2702,7 +2702,7 @@
   }
 
   .shortlinks-detail-destination{
-    color:var(--brand-signal-blue);
+    color:var(--shortlinks-accent, #087f8c);
     text-decoration:none;
   }
 
@@ -2711,8 +2711,8 @@
     padding:5px 8px;
     border:0;
     border-radius:5px;
-    background:color-mix(in srgb, var(--brand-signal-blue) 7%, #fff 93%);
-    color:var(--brand-signal-blue);
+    background:color-mix(in srgb, var(--shortlinks-accent, #087f8c) 7%, #fff 93%);
+    color:var(--shortlinks-accent, #087f8c);
     font-size:.72rem;
     font-weight:700;
     cursor:pointer;
@@ -2768,14 +2768,14 @@
 
   .shortlinks-detail-chart-line{
     fill:none;
-    stroke:var(--brand-signal-blue);
+    stroke:var(--shortlinks-accent, #087f8c);
     stroke-width:2;
     stroke-linecap:round;
     stroke-linejoin:round;
   }
 
   .shortlinks-detail-chart-area{
-    fill:color-mix(in srgb, var(--brand-signal-blue) 9%, transparent);
+    fill:color-mix(in srgb, var(--shortlinks-accent, #087f8c) 9%, transparent);
   }
 
   .shortlinks-detail-chart-grid{
@@ -4267,8 +4267,6 @@ body.personal-accordion-page[data-personal-item="short-links"] :is(
 
   .shortlinks-form.is-reviewing > :is(.shortlinks-create-fields, details, .shortlinks-editor-actions),
   .shortlinks-review[hidden],
-  body[data-page="short-links"]:has(.is-showing-link #shortlinks-mode-links.is-active) .shortlinks-command-header,
-  body[data-page="short-links"] .shortlinks-workspace.is-showing-link:has(#shortlinks-mode-links.is-active) .shortlinks-workspace-navigation,
   body[data-page="short-links"] .shortlinks-master-detail.has-selection .shortlinks-master-pane {
     display: none;
   }

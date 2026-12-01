@@ -51,10 +51,16 @@
   const modeTabEls = Array.from(document.querySelectorAll('[data-shortlinks="mode-tab"]'));
   const modePanelEls = Array.from(document.querySelectorAll('[data-shortlinks-mode-panel]'));
   const editorPanelEl = document.querySelector('[data-shortlinks-mode-panel="single"]');
-  const editorHomeParent = editorPanelEl?.parentNode || null;
-  const editorHomeSibling = editorPanelEl?.nextSibling || null;
-  let editorPortalPlaceholder = null;
+  const panelDialogs = new Map();
+  const accountMenu = authForm.closest('.shortlinks-account-menu');
+  const dialogViewport = window.visualViewport || window;
+  let clickViewer = null;
+  let detailHistory = null;
+  let detailHistoryHost = null;
+  let detailHistorySlug = '';
+  let panelTitleId = 0;
   let workspaceDisposed = false;
+  const workspacePath = window.location.pathname;
   let resumeWorkspace;
   const editorCloseButton = document.querySelector('[data-shortlinks="editor-close"]');
   const modeSummaryEl = document.querySelector('[data-shortlinks="mode-summary"]');
@@ -95,7 +101,6 @@
   let pendingDestinationChange = null;
   let lastDestinationChange = null;
   let detailTab = new URLSearchParams(window.location.search).get('section') || 'overview';
-  let clickHistoryRequestId = 0;
   let editorTarget = null;
   let workspaceEpoch = 0;
   let accessRefreshPromise = null;
@@ -158,19 +163,9 @@
   const clicksSlugEl = clicksModal
     ? clicksModal.querySelector('[data-shortlinks="clicks-slug"]')
     : null;
-  const clicksStatusEl = clicksModal
-    ? clicksModal.querySelector('[data-shortlinks="clicks-status"]')
-    : null;
   const clicksListEl = clicksModal
     ? clicksModal.querySelector('[data-shortlinks="clicks-list"]')
     : null;
-  const clicksMetaEl = clicksModal
-    ? clicksModal.querySelector('[data-shortlinks="clicks-meta"]')
-    : null;
-  const clicksRefreshButton = clicksModal
-    ? clicksModal.querySelector('[data-shortlinks="clicks-refresh"]')
-    : null;
-
   const temporaryModal = document.querySelector('[data-shortlinks="temporary-modal"]');
   const temporaryModalClose = temporaryModal
     ? temporaryModal.querySelector('[data-shortlinks="temporary-modal-close"]')
@@ -192,7 +187,6 @@
     : null;
 
   const DESTINATIONS_MANIFEST_PATH = 'dist/shortlinks-destinations.json';
-  const CLICK_HISTORY_LIMIT = 250;
   const TOOL_ID = 'short-links';
   const MAX_SAVED_LINK_LINES = 120;
   const PROJECT_SLUG_PREFIX = 'p';
@@ -214,8 +208,8 @@
   let pendingGeneration = null;
   let activityBatchId = new URLSearchParams(window.location.search).get('batch') || '';
   let activityRequest = 0;
+  let activityChoicesRequest = 0;
   let pickerRow = null;
-  let pickerPlaceholder = null;
 
   const markSessionDirty = () => {
     try {
@@ -231,15 +225,10 @@
   ];
 
   let destinationsManifest = null;
-  let destinationModalPrevFocus = null;
-  let clicksModalPrevFocus = null;
-  let temporaryModalPrevFocus = null;
-  let activeClicksSlug = '';
   let pendingTemporaryPayload = null;
   let projectCatalog = [];
   let ensuringProjectLinks = false;
   let accessCardAttentionTimer = 0;
-  let editorPreviousFocus = null;
 
   let basePath = DEFAULT_BASE_PATH;
   let allLinks = [];
@@ -248,7 +237,6 @@
   let visibleLinkSlugs = [];
   let selectedSlugs = new Set();
   let linkHealth = new Map();
-  let clickRetentionDurable = false;
   let memorySavedViews = [];
   let pendingInitialDetailSlug = normalizeSlugInput(new URLSearchParams(window.location.search).get('link'));
   let activeDetailSlug = pendingInitialDetailSlug;
@@ -309,51 +297,180 @@
     return modePanelEls.find((panel) => String(panel?.dataset?.shortlinksModePanel || '').trim().toLowerCase() === target) || null;
   }
 
+  function sizeAccountMenu(){
+    if (!accountMenu?.open) return;
+    const panel = accountMenu.closest('.site-frame__slot-content') || accountMenu.closest('main');
+    if (!panel) return;
+    const slot = panel.getBoundingClientRect();
+    const trigger = accountMenu.querySelector('summary').getBoundingClientRect();
+    const top = Math.max(slot.top, window.visualViewport?.offsetTop || 0, document.querySelector('.mobile-site-masthead')?.getBoundingClientRect().bottom || 0);
+    const bottom = Math.min(slot.bottom, (window.visualViewport?.offsetTop || 0) + (window.visualViewport?.height || window.innerHeight));
+    const below = bottom - trigger.bottom - 8;
+    const above = trigger.top - top - 8;
+    const up = below < 150 && above > below;
+    accountMenu.toggleAttribute('data-open-above', up);
+    accountMenu.style.setProperty('--shortlinks-menu-room', Math.max(0, up ? above : below) + 'px');
+    accountMenu.style.setProperty('--shortlinks-menu-width', Math.max(0, trigger.right - slot.left - 8) + 'px');
+  }
+
+  function watchAccountMenu(){
+    sizeAccountMenu();
+    const listen = accountMenu.open ? 'addEventListener' : 'removeEventListener';
+    window[listen]('scroll', sizeAccountMenu, true);
+    dialogViewport[listen]('resize', sizeAccountMenu);
+  }
+
+  accountMenu?.addEventListener('toggle', watchAccountMenu);
+
+  function sizePanelDialogs(){
+    const viewportTop = window.visualViewport?.offsetTop || 0;
+    const viewportBottom = viewportTop + (window.visualViewport?.height || window.innerHeight);
+    const masthead = document.querySelector('.mobile-site-masthead')?.getBoundingClientRect();
+    for (const dialog of panelDialogs.keys()) {
+      const rect = dialog.parentElement.getBoundingClientRect();
+      const top = Math.min(rect.bottom, Math.max(rect.top, viewportTop, masthead?.bottom || 0));
+      dialog.style.setProperty('--shortlinks-dialog-top', Math.max(0, top - rect.top) + 'px');
+      dialog.style.setProperty('--shortlinks-dialog-height', Math.max(0, Math.min(rect.bottom, viewportBottom) - top) + 'px');
+    }
+  }
+
+  function trapDialogFocus(event){
+    if (event.key !== 'Tab' || event.defaultPrevented) return;
+    const dialog = Array.from(panelDialogs.keys()).pop();
+    if (!dialog || event.currentTarget !== dialog) return;
+    const controls = Array.from(dialog.querySelectorAll('button, input, select, textarea, summary, a[href], [tabindex]'))
+      .filter(control => !control.disabled && control.tabIndex >= 0 && control.getClientRects().length);
+    const edge = event.shiftKey ? controls[0] : controls[controls.length - 1];
+    if (edge && document.activeElement === edge) {
+      event.preventDefault();
+      (event.shiftKey ? controls[controls.length - 1] : controls[0]).focus({ preventScroll: true });
+    }
+  }
+
+  function mountPanelDialog(dialog, close){
+    if (!dialog || workspaceDisposed || panelDialogs.has(dialog)) return;
+    const panel = authForm.closest('.site-frame__slot-content') || authForm.closest('.personal-accordion__panel') || authForm.closest('main');
+    if (!panel) return;
+    const original = document.createComment('shortlinks-dialog');
+    if (dialog.parentNode) dialog.before(original);
+    panelDialogs.set(dialog, { original, trigger: document.activeElement, close });
+    panel.append(dialog);
+    dialog.classList.add('shortlinks-panel-dialog');
+    dialog.addEventListener('keydown', trapDialogFocus);
+    sizePanelDialogs();
+    if (panelDialogs.size === 1) {
+      window.addEventListener('scroll', sizePanelDialogs, { passive: true });
+      dialogViewport.addEventListener('resize', sizePanelDialogs);
+      if (dialogViewport !== window) dialogViewport.addEventListener('scroll', sizePanelDialogs);
+    }
+  }
+
+  function restorePanelDialog(dialog, restoreFocus = true){
+    const entry = panelDialogs.get(dialog);
+    if (!entry) return;
+    panelDialogs.delete(dialog);
+    dialog.removeEventListener('keydown', trapDialogFocus);
+    dialog.classList.remove('shortlinks-panel-dialog');
+    dialog.style.removeProperty('--shortlinks-dialog-top');
+    dialog.style.removeProperty('--shortlinks-dialog-height');
+    if (entry.original.parentNode) entry.original.replaceWith(dialog);
+    else dialog.remove();
+    if (restoreFocus && entry.trigger?.isConnected && !workspaceDisposed) {
+      const button = entry.trigger.getClientRects().length ? entry.trigger : entry.trigger.closest('details')?.querySelector('summary');
+      button?.focus({ preventScroll: true });
+    }
+    if (!panelDialogs.size) {
+      window.removeEventListener('scroll', sizePanelDialogs);
+      dialogViewport.removeEventListener('resize', sizePanelDialogs);
+      if (dialogViewport !== window) dialogViewport.removeEventListener('scroll', sizePanelDialogs);
+    }
+  }
+
+  function closePanelDialogs(){
+    Array.from(panelDialogs.values()).reverse().forEach(entry => entry.close());
+  }
+
+  function showPanelWindow(title, onClose){
+    const dialog = detailText('div', '', 'modal shortlinks-modal active');
+    const card = detailText('div', '', 'modal-content');
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+    const heading = detailText('h3', title, 'modal-title');
+    heading.id = 'shortlinks-panel-title-' + (++panelTitleId);
+    card.setAttribute('aria-labelledby', heading.id);
+    const header = detailText('div', '', 'modal-title-strip');
+    header.append(heading);
+    const close = () => {
+      restorePanelDialog(dialog);
+      onClose?.();
+    };
+    const dismiss = makeLinkAction('×', close);
+    dismiss.className = 'modal-close';
+    dismiss.setAttribute('aria-label', 'Close dialog');
+    const body = detailText('div', '', 'modal-body shortlinks-panel-window-body');
+    card.append(dismiss, header, body);
+    dialog.append(card);
+    dialog.addEventListener('click', event => { if (event.target === dialog) close(); });
+    mountPanelDialog(dialog, close);
+    dismiss.focus({ preventScroll: true });
+    return { body, close };
+  }
+
+  function askInPanel(title, submitLabel, defaultValue){
+    return new Promise(resolve => {
+      const { body, close } = showPanelWindow(title, () => resolve(null));
+      const form = detailText('form', '', 'shortlinks-panel-form');
+      let input = null;
+      if (defaultValue !== undefined) {
+        const label = detailText('label', 'View name', 'form-field');
+        input = document.createElement('input');
+        input.value = defaultValue;
+        input.required = true;
+        label.append(input);
+        form.append(label);
+      }
+      const actions = detailText('div', '', 'shortlinks-panel-actions');
+      const cancel = makeLinkAction('Cancel', close);
+      const submit = detailText('button', submitLabel, 'btn-primary');
+      submit.type = 'submit';
+      actions.append(cancel, submit);
+      form.append(actions);
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        if (input && !input.value.trim()) { input.focus(); return; }
+        resolve(input ? input.value.trim() : true);
+        close();
+      });
+      body.append(form);
+      (input || cancel).focus({ preventScroll: true });
+      input?.select();
+    });
+  }
+
   function closeEditorOverlay(options = {}){
     if (!editorPanelEl) return;
     editorPanelEl.hidden = true;
     editorPanelEl.classList.remove('is-active');
-    editorPanelEl.classList.remove('shortlinks-editor-portal');
-    document.body.classList.remove('shortlinks-editor-open');
-    if (editorPortalPlaceholder?.parentNode) {
-      editorPortalPlaceholder.replaceWith(editorPanelEl);
-    } else if (editorPanelEl.parentNode === document.body) {
-      if (editorHomeParent) {
-        editorHomeParent.insertBefore(editorPanelEl, editorHomeSibling?.parentNode === editorHomeParent ? editorHomeSibling : null);
-      } else {
-        editorPanelEl.remove();
-      }
-    }
-    editorPortalPlaceholder = null;
-    const returnFocus = editorPreviousFocus;
-    editorPreviousFocus = null;
-    if (options.restoreFocus && returnFocus && returnFocus.isConnected && typeof returnFocus.focus === 'function') {
-      returnFocus.focus();
-    }
+    restorePanelDialog(editorPanelEl, !!options.restoreFocus);
   }
 
   function openEditorOverlay(){
     if (!editorPanelEl || workspaceDisposed) return;
-    if (editorPanelEl.hidden) editorPreviousFocus = document.activeElement;
-    if (editorPanelEl.parentNode !== document.body) {
-      editorPortalPlaceholder = document.createComment('shortlinks-editor-location');
-      editorPanelEl.before(editorPortalPlaceholder);
-      document.body.appendChild(editorPanelEl);
-    }
-    editorPanelEl.classList.add('shortlinks-editor-portal');
+    mountPanelDialog(editorPanelEl, () => closeEditorOverlay({ restoreFocus: true }));
     editorPanelEl.hidden = false;
     editorPanelEl.classList.add('is-active');
-    document.body.classList.add('shortlinks-editor-open');
   }
 
   window.SiteRoutes?.addCleanup?.(() => {
     workspaceDisposed = true;
     workspaceEpoch += 1;
     resumeWorkspace?.dispose();
-
-    clickHistoryRequestId += 1;
-    if (destinationModal?.classList.contains('active')) closeDestinationPicker();
-    closeEditorOverlay();
+    detailHistory?.destroy();
+    closePanelDialogs();
+    window.removeEventListener('popstate', restoreWorkspaceRoute);
+    accountMenu?.removeEventListener('toggle', watchAccountMenu);
+    window.removeEventListener('scroll', sizeAccountMenu, true);
+    dialogViewport.removeEventListener('resize', sizeAccountMenu);
     window.clearTimeout(accessCardAttentionTimer);
   });
 
@@ -376,7 +493,8 @@
       const isActive = String(tab?.dataset?.shortlinksMode || '').trim().toLowerCase() === nextMode;
       tab.classList.toggle('is-active', isActive);
       tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
-      tab.tabIndex = isActive || tab.closest('.shortlinks-tools-menu') ? 0 : -1;
+      const secondaryMode = nextMode !== 'resumes' && nextMode !== 'links';
+      tab.tabIndex = isActive || secondaryMode || tab.closest('[data-shortlinks="workspace-tools"]') ? 0 : -1;
     });
 
     modePanelEls.forEach((panel) => {
@@ -392,20 +510,38 @@
       modeSummaryEl.textContent = activeTab?.textContent?.trim() || 'Single link';
     }
     document.body.dataset.shortlinksMode = nextMode;
-    if (!options.initial) {
+    if (nextMode !== 'templates') {
+      activityChoicesRequest++;
+      activityRequest++;
+      activityBatchId = '';
+    }
+    if (!options.initial && !options.restoring) {
       const url = new URL(window.location.href);
-      if (nextMode === 'resumes') url.searchParams.delete('mode');
-      else {
+      if (nextMode === 'resumes') {
+        url.searchParams.delete('mode');
+        if (options.reset) {
+          url.searchParams.delete('resume');
+          url.searchParams.delete('view');
+        }
+      } else {
         url.searchParams.set('mode', nextMode);
         url.searchParams.delete('resume');
         url.searchParams.delete('view');
       }
       if (nextMode !== 'templates') url.searchParams.delete('batch');
-      if (nextMode !== 'links') {
+      if (options.slug) {
+        url.searchParams.set('link', options.slug);
+        url.searchParams.delete('section');
+      } else if (nextMode !== 'links' || options.reset) {
         url.searchParams.delete('link');
         url.searchParams.delete('section');
       }
-      if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
+      if (url.href !== window.location.href) window.history.pushState(window.history.state, '', url);
+    }
+    if (nextMode !== 'links' || options.reset) {
+      pendingInitialDetailSlug = '';
+      detailTab = 'overview';
+      renderDetailPanel(null);
     }
     if (nextMode === 'resumes') {
       if (!options.initial && hasWorkspaceAccess()) resumeWorkspace?.activate();
@@ -413,11 +549,31 @@
       resumeWorkspace?.deactivate();
       if (hasWorkspaceAccess()) void refreshWorkspaceAccess();
     }
+    if (nextMode === 'templates' && !options.initial && previousMode !== 'resumes') void refreshActivityChoices();
     if (nextMode === 'qr') renderQrLibrary();
     if (nextMode === 'analytics' && !options.skipAnalytics) void refreshAnalytics();
 
     if (options.focusTab) {
       if (activeTab && typeof activeTab.focus === 'function') activeTab.focus();
+    }
+  }
+
+  function restoreWorkspaceRoute(){
+    if (workspaceDisposed || window.location.pathname !== workspacePath) return;
+    closePanelDialogs();
+    const params = new URLSearchParams(window.location.search);
+    const mode = getInitialMode();
+    const changed = document.body.dataset.shortlinksMode !== mode;
+    if (changed) setActiveMode(mode, { restoring: true });
+    if (mode === 'links') {
+      const slug = normalizeSlugInput(params.get('link'));
+      detailTab = params.get('section') || 'overview';
+      pendingInitialDetailSlug = linksLoaded ? '' : slug;
+      activeDetailSlug = slug;
+      renderDetailPanel(linksLoaded && slug ? getLinkBySlug(slug) : null, { restoring: true });
+    } else if (mode === 'templates') {
+      activityBatchId = params.get('batch') || '';
+      if (!changed) void refreshActivityChoices();
     }
   }
 
@@ -621,10 +777,10 @@
     markSessionDirty();
   }
 
-  function saveCurrentView(){
+  async function saveCurrentView(){
     if (!savedViewSelect) return;
     const defaultName = savedViewSelect.value || getFilterQuery() || getStatusFilter() || 'Link view';
-    const raw = window.prompt('Save current filter view as:', defaultName);
+    const raw = await askInPanel('Save a filter view', 'Save view', defaultName);
     const name = String(raw || '').trim();
     if (!name) return;
     const views = getSavedViews().filter(view => view.name.toLowerCase() !== name.toLowerCase());
@@ -856,11 +1012,11 @@
     return download ? path + '#export' : path;
   }
 
-  function drawBasicQr(canvas, link, size = 256){
+  function drawBasicQr(canvas, link, size = 256, placement = ''){
     if (!canvas || !window.qrcode || !link?.slug) return false;
     try {
       const code = window.qrcode(0, 'H');
-      code.addData(window.ShortLinksClient.publicUrl(link.slug, { qr: true }));
+      code.addData(window.ShortLinksClient.publicUrl(link.slug, { qr: true, placement }));
       code.make();
       const count = code.getModuleCount();
       const cell = Math.max(1, Math.floor(size / (count + 8)));
@@ -897,8 +1053,48 @@
     return canvas;
   }
 
-  function downloadQr(link){
-    window.location.assign(qrEditorUrl(link, true));
+  function qrPng(link, placement){
+    const canvas = document.createElement('canvas');
+    if (!drawBasicQr(canvas, link, 1024, placement)) return null;
+    return canvas.toDataURL('image/png');
+  }
+
+  function openQrPreview(link, placement = ''){
+    const { body } = showPanelWindow('QR code');
+    const saved = !placement && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(link.qrDesign?.previewDataUrl || '');
+    const imageUrl = saved ? link.qrDesign.previewDataUrl : qrPng(link, placement);
+    const label = detailText('h4', getLinkTitle(link), 'shortlinks-panel-qr-label');
+    const address = window.ShortLinksClient.publicUrl(link.slug, { qr: true, placement });
+    body.classList.add('shortlinks-panel-qr');
+    body.append(label);
+    if (imageUrl) {
+      const preview = document.createElement('img');
+      preview.className = 'shortlinks-panel-qr-image';
+      preview.alt = 'QR code for ' + getLinkTitle(link);
+      preview.src = imageUrl;
+      body.append(preview);
+    } else {
+      body.append(detailText('p', 'This QR code could not be previewed.'));
+    }
+    body.append(detailText('code', address, 'shortlinks-panel-qr-address'));
+    const actions = detailText('div', '', 'shortlinks-panel-actions');
+    if (imageUrl) {
+      const save = makeLinkAction(saved ? 'Save preview PNG' : 'Download PNG', null, imageUrl);
+      save.download = link.slug.replace(/[^a-z0-9_-]/gi, '-') + (placement ? '-' + placement : '') + '.png';
+      actions.append(save);
+    }
+    actions.append(makeLinkAction(link.qrDesign ? 'Export saved design' : 'Customize QR', null, qrEditorUrl(link, !!link.qrDesign, placement)));
+    body.append(actions);
+  }
+
+  function makeHistoryButton(link){
+    const clicks = Number(link.clicks) || 0;
+    const button = makeLinkAction(clicks.toLocaleString() + (clicks === 1 ? ' click' : ' clicks'), () => openClicksModal(link.slug));
+    button.className = 'shortlinks-history-link';
+    button.dataset.shortlinks = 'link-history';
+    button.setAttribute('aria-label', 'Click history for ' + getLinkTitle(link) + ' (' + button.textContent + ')');
+    button.title = 'View click history';
+    return button;
   }
 
   function makeLinkAction(label, onClick, href){
@@ -918,7 +1114,7 @@
       text: buildShortUrl(link.slug), button: copy, statusTarget: listStatusEl, successMessage: 'Link copied.'
     }));
     copy.setAttribute('aria-label', `Copy link for ${getLinkTitle(link)}`);
-    const qr = makeLinkAction('QR code', null, qrEditorUrl(link));
+    const qr = makeLinkAction('QR code', () => openQrPreview(link));
     qr.setAttribute('aria-label', `QR code for ${getLinkTitle(link)}`);
     host.append(copy, qr);
   }
@@ -977,10 +1173,11 @@
       copy.append(title, url, state);
       const actions = document.createElement('div');
       actions.className = 'shortlinks-qr-card-actions';
-      actions.append(makeLinkAction('Download QR', () => downloadQr(link)), makeLinkAction('Customize', null, qrEditorUrl(link)));
+      appendQuickActions(actions, link);
+      actions.append(makeHistoryButton(link));
       const details = makeLinkAction('Link details', () => {
-        activeDetailSlug = link.slug;
-        setActiveMode('links');
+        detailTab = 'overview';
+        setActiveMode('links', { slug: link.slug });
         renderDetailPanel(link);
       });
       actions.appendChild(details);
@@ -1441,13 +1638,6 @@
     };
   }
 
-  function getHistoricalBaselineCopy(history){
-    const normalized = normalizeClickHistoryPayload(history);
-    const count = normalized.summary.historicalClicks;
-    if (!normalized.summary.baselineAvailable || count === null || count <= 0) return '';
-    return `${formatCount(count)} earlier aggregate click${count === 1 ? '' : 's'} preserved as a historical baseline.`;
-  }
-
   function detailText(tag, value, className){
     const element = document.createElement(tag);
     element.textContent = value;
@@ -1504,7 +1694,7 @@
     else url.searchParams.delete('link');
     if (slug && tab !== 'overview') url.searchParams.set('section', tab);
     else url.searchParams.delete('section');
-    if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
+    if (url.href !== window.location.href) window.history.pushState(window.history.state, '', url);
   }
 
   function renderPlacements(host, link){
@@ -1522,7 +1712,7 @@
         button: copy, statusTarget: feedback, successMessage: 'Placement link copied.'
       }));
       actions.appendChild(copy);
-      if (placement.channel === 'qr') actions.appendChild(makeLinkAction('Download QR', null, qrEditorUrl(link, true, placement.id)));
+      if (placement.channel === 'qr') actions.appendChild(makeLinkAction('QR code', () => openQrPreview(link, placement.id)));
       row.append(info, actions);
       host.appendChild(row);
     });
@@ -1635,9 +1825,15 @@
     host.appendChild(metadata);
   }
 
-  function renderDetailPanel(link){
+  function renderDetailPanel(link, options = {}){
     if (!detailPanelEl) return;
     const entering = !!link && lastAnnouncedDetailSlug !== link.slug;
+    if (detailHistory && (!link || detailHistorySlug !== link.slug || detailTab !== 'activity')) {
+      detailHistory.destroy();
+      detailHistory = null;
+      detailHistoryHost = null;
+      detailHistorySlug = '';
+    }
     const priorFeedback = !entering && detailPanelEl.querySelector('[data-shortlinks="detail-feedback"]');
     detailPanelEl.replaceChildren();
     detailPanelEl.hidden = !link;
@@ -1649,11 +1845,11 @@
       syncActiveDetailRows();
       return;
     }
-    if (entering && lastAnnouncedDetailSlug) detailTab = 'overview';
+    if (entering && lastAnnouncedDetailSlug && !options.restoring) detailTab = 'overview';
     if (!['overview', 'placements', 'activity'].includes(detailTab)) detailTab = 'overview';
     activeDetailSlug = link.slug;
     lastAnnouncedDetailSlug = link.slug;
-    setDetailLocation(link.slug, detailTab);
+    if (options.navigate) setDetailLocation(link.slug, detailTab);
     const back = makeLinkAction('← All links', () => {
       detailSelectionDismissed = true;
       detailTab = 'overview';
@@ -1682,11 +1878,11 @@
     const copyLink = button => copyTextToClipboard({ text: url, button, statusTarget: feedback, successMessage: 'Link copied.' });
     if (detailTab === 'overview') {
       const copy = makeLinkAction('Copy link', () => copyLink(copy));
-      actions.append(copy, makeLinkAction('Download QR', null, qrEditorUrl(link, true)));
+      actions.append(copy, makeLinkAction('QR code', () => openQrPreview(link)));
     } else if (detailTab === 'activity') {
       actions.appendChild(buildActionMenu([
         { label: 'Copy link', onSelect: () => copyLink(null) },
-        { label: 'Download QR', href: qrEditorUrl(link, true), target: '_self' }
+        { label: 'QR code', onSelect: () => openQrPreview(link) }
       ], { label: 'Share' }));
     }
     head.append(titleRow, actions);
@@ -1700,7 +1896,7 @@
       const tab = makeLinkAction(label, () => {
         if (detailTab !== key) {
           detailTab = key;
-          renderDetailPanel(link);
+          renderDetailPanel(link, { navigate: true });
           document.getElementById('shortlinks-detail-tab-' + key)?.focus();
         }
       });
@@ -1724,7 +1920,16 @@
     host.setAttribute('role', 'tabpanel');
     host.setAttribute('aria-labelledby', 'shortlinks-detail-tab-' + detailTab);
     detailPanelEl.append(back, head, feedback, tabs, host);
-    if (detailTab === 'activity') mountActivity(host, link.slug);
+    if (detailTab === 'activity') {
+      const chart = document.createElement('div');
+      if (!detailHistoryHost) {
+        detailHistoryHost = detailText('div', '', 'shortlinks-history-host');
+        detailHistorySlug = link.slug;
+        detailHistory = window.ShortLinksHistory.mount(detailHistoryHost, { slug: link.slug, request: api });
+      }
+      host.append(chart, detailHistoryHost);
+      mountActivity(chart, link.slug);
+    }
     else if (detailTab === 'placements') renderPlacements(host, link);
     else renderLinkOverview(host, link, feedback);
     if (entering && !editorPanelEl.classList.contains('is-active')) title.focus({ preventScroll: true });
@@ -2000,27 +2205,14 @@
     }
   }
 
-  function syncModalOpenState(){
-    if (!document || !document.body) return;
-    if (!document.querySelector('.modal.active')) {
-      document.body.classList.remove('modal-open');
-    }
-  }
-
   function closeDestinationPicker(){
     if (!destinationModal) return;
     destinationModal.classList.remove('active');
-    if (pickerPlaceholder?.parentNode) pickerPlaceholder.replaceWith(destinationModal);
-    pickerPlaceholder = null;
-    pickerRow = null;
     destinationModal.setAttribute('aria-hidden', 'true');
-    syncModalOpenState();
+    restorePanelDialog(destinationModal);
+    pickerRow = null;
     if (destinationSearch) destinationSearch.value = '';
     if (destinationResults) destinationResults.replaceChildren();
-    if (destinationModalPrevFocus && document.contains(destinationModalPrevFocus)) {
-      destinationModalPrevFocus.focus();
-    }
-    destinationModalPrevFocus = null;
   }
 
   async function loadDestinationsManifest(){
@@ -2614,13 +2806,9 @@
     if (!requireToken(row ? setEditorStatusEl : editorStatusEl)) return;
     const epoch = workspaceEpoch;
     pickerRow = row;
-    destinationModalPrevFocus = document.activeElement;
-    pickerPlaceholder = document.createComment('destination-picker');
-    destinationModal.before(pickerPlaceholder);
-    document.body.appendChild(destinationModal);
+    mountPanelDialog(destinationModal, closeDestinationPicker);
     destinationModal.classList.add('active');
     destinationModal.setAttribute('aria-hidden', 'false');
-    document.body.classList.add('modal-open');
     const scope = row ? row.managedTarget?.edition || 'inherit' : editorTarget?.edition || editionFromUrl(destinationInput.value);
     destinationAudienceSelect.replaceChildren();
     if (row) destinationAudienceSelect.add(new Option('Resume edition (' + EDITIONS[templateEdition.value] + ')', 'inherit'));
@@ -2644,42 +2832,29 @@
   }
 
   function closeClicksModal(){
-    clickHistoryRequestId += 1;
     if (!clicksModal) return;
     clicksModal.classList.remove('active');
     clicksModal.setAttribute('aria-hidden', 'true');
-    syncModalOpenState();
-    if (clicksSlugEl) clicksSlugEl.textContent = '';
-    if (clicksListEl) clicksListEl.replaceChildren();
-    if (clicksMetaEl) clicksMetaEl.textContent = '';
-    setStatus(clicksStatusEl, '');
-    activeClicksSlug = '';
-    if (clicksModalPrevFocus && document.contains(clicksModalPrevFocus)) {
-      clicksModalPrevFocus.focus();
-    }
-    clicksModalPrevFocus = null;
+    clickViewer?.destroy();
+    clickViewer = null;
+    restorePanelDialog(clicksModal);
   }
 
   function closeTemporaryModal(){
     if (!temporaryModal) return;
     temporaryModal.classList.remove('active');
     temporaryModal.setAttribute('aria-hidden', 'true');
-    syncModalOpenState();
+    restorePanelDialog(temporaryModal);
     pendingTemporaryPayload = null;
     setStatus(temporaryStatusEl, '');
-    if (temporaryModalPrevFocus && document.contains(temporaryModalPrevFocus)) {
-      temporaryModalPrevFocus.focus();
-    }
-    temporaryModalPrevFocus = null;
   }
 
   function openTemporaryModal(payload){
     if (!temporaryModal) return;
     pendingTemporaryPayload = payload || null;
-    temporaryModalPrevFocus = document.activeElement;
+    mountPanelDialog(temporaryModal, closeTemporaryModal);
     temporaryModal.classList.add('active');
     temporaryModal.setAttribute('aria-hidden', 'false');
-    document.body.classList.add('modal-open');
     setStatus(temporaryStatusEl, '');
     if (temporaryValueInput) {
       temporaryValueInput.focus({ preventScroll: true });
@@ -2702,250 +2877,16 @@
     });
   }
 
-  function getClickString(item, field){
-    return item && typeof item[field] === 'string' ? item[field].trim() : '';
-  }
-
-  function formatClickLocation(item){
-    return ['city', 'region', 'country']
-      .map((field) => getClickString(item, field))
-      .filter(Boolean)
-      .join(', ');
-  }
-
-  function formatClickCoordinates(item){
-    const latitude = getClickString(item, 'latitude');
-    const longitude = getClickString(item, 'longitude');
-    return latitude && longitude ? `${latitude}, ${longitude}` : '';
-  }
-
-  function summarizeUserAgent(userAgent){
-    const raw = String(userAgent || '');
-    if (!raw) return { browser: '', os: '' };
-
-    let browser = '';
-    if (/Edg\//.test(raw)) browser = 'Microsoft Edge';
-    else if (/Chrome\//.test(raw) && !/Chromium\//.test(raw)) browser = 'Chrome';
-    else if (/Firefox\//.test(raw)) browser = 'Firefox';
-    else if (/Safari\//.test(raw) && /Version\//.test(raw)) browser = 'Safari';
-    else if (/Chromium\//.test(raw)) browser = 'Chromium';
-
-    let os = '';
-    if (/Windows NT/.test(raw)) os = 'Windows';
-    else if (/Android/.test(raw)) os = 'Android';
-    else if (/(iPhone|iPad|iPod)/.test(raw)) os = 'iOS';
-    else if (/Mac OS X/.test(raw)) os = 'macOS';
-    else if (/Linux/.test(raw)) os = 'Linux';
-
-    return { browser, os };
-  }
-
-  function renderClickHistory(history){
-    if (!clicksListEl) return;
-    clicksListEl.replaceChildren();
-    const normalized = normalizeClickHistoryPayload(history);
-    const items = normalized.events;
-    const historicalClicks = normalized.summary.historicalClicks;
-
-    if (normalized.summary.baselineAvailable && historicalClicks !== null && historicalClicks > 0) {
-      const baselineCard = document.createElement('article');
-      baselineCard.className = 'shortlinks-click';
-      const top = document.createElement('div');
-      top.className = 'shortlinks-click-top';
-      const title = document.createElement('strong');
-      title.className = 'shortlinks-click-when';
-      title.textContent = 'Historical baseline';
-      const pills = document.createElement('div');
-      pills.className = 'shortlinks-click-pills';
-      const countPill = document.createElement('span');
-      countPill.className = 'tool-pill shortlinks-click-pill-muted';
-      countPill.textContent = `${formatCount(historicalClicks)} click${historicalClicks === 1 ? '' : 's'}`;
-      pills.appendChild(countPill);
-      top.appendChild(title);
-      top.appendChild(pills);
-      const explanation = document.createElement('p');
-      explanation.className = 'shortlinks-clicks-meta';
-      explanation.textContent = 'This is an aggregate carried forward from before detailed per-visit logging. It is not an individual visit.';
-      baselineCard.appendChild(top);
-      baselineCard.appendChild(explanation);
-      clicksListEl.appendChild(baselineCard);
-    }
-
-    if (items.length === 0) {
-      const empty = document.createElement('p');
-      empty.className = 'shortlinks-clicks-empty';
-      empty.textContent = normalized.summary.baselineAvailable
-        ? 'No detailed click events have been recorded since the historical baseline was reconciled.'
-        : 'No detailed click events found. Detailed history begins when event logging is enabled.';
-      clicksListEl.appendChild(empty);
-      return;
-    }
-
-    items.forEach(item => {
-      const card = document.createElement('article');
-      card.className = 'shortlinks-click';
-
-      const top = document.createElement('div');
-      top.className = 'shortlinks-click-top';
-
-      const when = document.createElement('time');
-      const clickedAt = typeof item.clickedAt === 'string' ? item.clickedAt : '';
-      when.className = 'shortlinks-click-when';
-      if (clickedAt) when.dateTime = clickedAt;
-      when.textContent = formatTimestamp(clickedAt) || clickedAt || 'Unknown time';
-
-      const pills = document.createElement('div');
-      pills.className = 'shortlinks-click-pills';
-
-      const statusCode = Number.isFinite(Number(item.statusCode)) ? Number(item.statusCode) : 0;
-      if (statusCode) {
-        const statusPill = document.createElement('span');
-        statusPill.className = 'tool-pill';
-        statusPill.textContent = String(statusCode);
-        pills.appendChild(statusPill);
-      }
-
-      const host = getClickString(item, 'host');
-      if (host) {
-        const hostPill = document.createElement('span');
-        hostPill.className = 'tool-pill shortlinks-click-pill-muted';
-        hostPill.textContent = host;
-        pills.appendChild(hostPill);
-      }
-
-      const location = formatClickLocation(item);
-      if (location) {
-        const geoPill = document.createElement('span');
-        geoPill.className = 'tool-pill shortlinks-click-pill-muted';
-        geoPill.textContent = location;
-        pills.appendChild(geoPill);
-      }
-
-      top.appendChild(when);
-      top.appendChild(pills);
-
-      const rows = document.createElement('div');
-      rows.className = 'shortlinks-click-rows';
-
-      function addRow(label, value, url){
-        if (!value) return;
-        const row = document.createElement('div');
-        row.className = 'shortlinks-click-row';
-
-        const labelEl = document.createElement('span');
-        labelEl.className = 'shortlinks-click-label';
-        labelEl.textContent = label;
-
-        let valueEl;
-        if (url) {
-          const anchor = document.createElement('a');
-          anchor.className = 'shortlinks-click-value';
-          anchor.href = url;
-          anchor.target = '_blank';
-          anchor.rel = 'noopener noreferrer';
-          anchor.textContent = value;
-          valueEl = anchor;
-        } else {
-          const text = document.createElement('span');
-          text.className = 'shortlinks-click-value';
-          text.textContent = value;
-          valueEl = text;
-        }
-
-        row.appendChild(labelEl);
-        row.appendChild(valueEl);
-        rows.appendChild(row);
-      }
-
-      const destination = getClickString(item, 'destination');
-      const referer = getClickString(item, 'referer');
-      const refererHost = getClickString(item, 'refererHost');
-      const userAgent = getClickString(item, 'userAgent');
-      const userAgentSummary = summarizeUserAgent(userAgent);
-      const requestPath = getClickString(item, 'path');
-      const timezone = getClickString(item, 'timezone');
-      const coordinates = formatClickCoordinates(item);
-      const clickId = getClickString(item, 'clickId');
-
-      addRow('Click ID', clickId);
-      addRow('Short host', host);
-      addRow('Path', requestPath);
-      addRow('Redirect', statusCode ? `${statusCode}` : '');
-      addRow('To', destination, destination);
-      addRow('Referrer host', refererHost);
-      addRow('From', referer, referer);
-      addRow('Location', location);
-      addRow('Timezone', timezone);
-      addRow('Coordinates', coordinates);
-      addRow('Browser', userAgentSummary.browser);
-      addRow('OS', userAgentSummary.os);
-      addRow('User agent', userAgent);
-
-      card.appendChild(top);
-      card.appendChild(rows);
-
-      clicksListEl.appendChild(card);
-    });
-  }
-
-  async function refreshClickHistory(slug){
-    if (!slug) return;
-    if (!clicksModal) return;
-    const requestId = ++clickHistoryRequestId;
-    const epoch = workspaceEpoch;
-    setStatus(clicksStatusEl, 'Loading click history…');
-    if (clicksMetaEl) clicksMetaEl.textContent = '';
-
-    try {
-      const data = await api(`/api/short-links/clicks/${encodeURIComponent(slug)}?limit=${CLICK_HISTORY_LIMIT}`, { method: 'GET' });
-      if (epoch !== workspaceEpoch || requestId !== clickHistoryRequestId || activeClicksSlug !== slug) return;
-      const history = normalizeClickHistoryPayload(data);
-      const events = history.events;
-      renderClickHistory(history);
-      const bits = [];
-      const recordedTotal = history.summary.recordedEventCount;
-      const countLabel = events.length === 1 ? 'detailed event' : 'detailed events';
-      bits.push(`Showing ${formatCount(events.length)} ${countLabel}${recordedTotal !== null && recordedTotal > events.length ? ` of ${formatCount(recordedTotal)}` : ''}.`);
-      const baselineCopy = getHistoricalBaselineCopy(history);
-      if (baselineCopy) bits.push(baselineCopy);
-      if (history.summary.aggregateClicks !== null) {
-        bits.push(`${formatCount(history.summary.aggregateClicks)} all-time aggregate click${history.summary.aggregateClicks === 1 ? '' : 's'}.`);
-      }
-      bits.push(
-        clickRetentionDurable
-          ? 'Detailed click events are retained indefinitely; automatic expiration is disabled.'
-          : 'Retention target: indefinite. System health will warn until automatic expiration is disabled.'
-      );
-      if (clicksMetaEl) clicksMetaEl.textContent = bits.join(' ');
-      if (events.length) {
-        setStatus(clicksStatusEl, '');
-      } else {
-        setStatus(
-          clicksStatusEl,
-          baselineCopy ? 'Historical total preserved; no detailed events yet.' : 'No detailed events yet.',
-          'success'
-        );
-      }
-    } catch (err) {
-      if (epoch !== workspaceEpoch || requestId !== clickHistoryRequestId || activeClicksSlug !== slug) return;
-      if (clicksListEl) clicksListEl.replaceChildren();
-      setStatus(clicksStatusEl, err.message, 'error');
-    }
-  }
-
-  async function openClicksModal(slug){
-    if (!clicksModal) return;
+  function openClicksModal(slug){
     const cleanSlug = normalizeSlugInput(slug);
-    if (!cleanSlug) return;
-    clicksModalPrevFocus = document.activeElement;
-    activeClicksSlug = cleanSlug;
-    if (clicksSlugEl) clicksSlugEl.textContent = buildPublicPath(cleanSlug) || cleanSlug;
-
+    if (!clicksModal || !cleanSlug) return;
+    mountPanelDialog(clicksModal, closeClicksModal);
+    clicksSlugEl.textContent = buildShortUrl(cleanSlug);
     clicksModal.classList.add('active');
     clicksModal.setAttribute('aria-hidden', 'false');
-    document.body.classList.add('modal-open');
-
-    await refreshClickHistory(cleanSlug);
+    clickViewer?.destroy();
+    clickViewer = window.ShortLinksHistory.mount(clicksListEl, { slug: cleanSlug, request: api, title: '' });
+    clicksModalClose.focus({ preventScroll: true });
   }
 
   function makeIcon(name){
@@ -3574,7 +3515,7 @@
   async function setLinkDisabled(link, nextDisabled, statusTarget){
     if (!link || !normalizeSlugInput(link.slug)) return;
     if (nextDisabled) {
-      const ok = window.confirm(`Disable ${buildPublicPath(link.slug)}?`);
+      const ok = await askInPanel(`Disable ${buildPublicPath(link.slug)}?`, 'Disable link');
       if (!ok) return;
     }
     try {
@@ -3591,7 +3532,7 @@
 
   async function deleteLinkEntry(link, statusTarget){
     if (!link || !normalizeSlugInput(link.slug)) return;
-    const ok = window.confirm(`Delete ${buildPublicPath(link.slug)}?`);
+    const ok = await askInPanel(`Delete ${buildPublicPath(link.slug)}?`, 'Delete link');
     if (!ok) return;
     try {
       await api(`/api/short-links/${encodeURIComponent(link.slug)}`, { method: 'DELETE' });
@@ -3684,7 +3625,7 @@
       { key: 'select', label: '' },
       { key: 'slug', label: 'Link' },
       { key: 'destination', label: 'Destination' },
-      { key: 'clicks', label: 'Visits' },
+      { key: 'clicks', label: 'Click history' },
       { key: 'status', label: 'Status' },
       { key: 'actions', label: 'Actions' }
     ].forEach(col => {
@@ -3730,7 +3671,7 @@
       slugAnchor.title = `Show details for ${shortUrl}`;
       slugAnchor.addEventListener('click', () => {
         detailSelectionDismissed = false;
-        renderDetailPanel(link);
+        renderDetailPanel(link, { navigate: true });
       });
 
       const slugCode = document.createElement('code');
@@ -3794,14 +3735,7 @@
 
       const clicksCell = document.createElement('td');
       clicksCell.className = 'shortlinks-table-cell-clicks';
-      const clicksPill = document.createElement('button');
-      clicksPill.type = 'button';
-      clicksPill.className = 'tool-pill shortlinks-pill-button';
-      clicksPill.textContent = String(Number(link.clicks) || 0);
-      clicksPill.addEventListener('click', () => {
-        openClicksModal(link.slug);
-      });
-      clicksCell.appendChild(clicksPill);
+      clicksCell.appendChild(makeHistoryButton(link));
       row.appendChild(clicksCell);
 
       const statusCell = document.createElement('td');
@@ -3820,7 +3754,7 @@
           label: 'View details',
           onSelect: async () => {
             detailSelectionDismissed = false;
-            renderDetailPanel(link);
+            renderDetailPanel(link, { navigate: true });
           }
         },
         {
@@ -3921,7 +3855,7 @@
       detailButton.setAttribute('aria-label', `Show details for ${buildPublicPath(link.slug)}`);
       detailButton.addEventListener('click', () => {
         detailSelectionDismissed = false;
-        renderDetailPanel(link);
+        renderDetailPanel(link, { navigate: true });
       });
       const slugCode = document.createElement('code');
       slugCode.className = 'shortlinks-slug';
@@ -3946,13 +3880,7 @@
         meta.appendChild(expiresPill);
       }
 
-      const clicksPill = document.createElement('button');
-      clicksPill.type = 'button';
-      clicksPill.className = 'tool-pill shortlinks-pill-button';
-      clicksPill.textContent = `${Number(link.clicks) || 0} visits`;
-      clicksPill.addEventListener('click', () => {
-        openClicksModal(link.slug);
-      });
+      const clicksPill = makeHistoryButton(link);
 
       if (link.disabled) {
         const disabledPill = document.createElement('span');
@@ -4009,7 +3937,7 @@
           label: 'View details',
           onSelect: async () => {
             detailSelectionDismissed = false;
-            renderDetailPanel(link);
+            renderDetailPanel(link, { navigate: true });
           }
         },
         {
@@ -4113,7 +4041,7 @@
     setCount(filtered.length, allLinks.length);
     renderHealthStrip();
     updateSelectionControls();
-    renderDetailPanel(activeDetailSlug ? getLinkBySlug(activeDetailSlug) : null);
+    if (document.body.dataset.shortlinksMode === 'links') renderDetailPanel(activeDetailSlug ? getLinkBySlug(activeDetailSlug) : null);
     renderQrLibrary();
     renderDashboardSummary();
   }
@@ -4131,8 +4059,7 @@
       basePath = typeof data.basePath === 'string' && data.basePath.trim() ? data.basePath.trim() : DEFAULT_BASE_PATH;
       allLinks = Array.isArray(data.links) ? data.links : [];
       linksLoaded = true;
-      renderActivityChoices();
-      if (activityBatchId) void refreshBatchActivity();
+      if (document.body.dataset.shortlinksMode === 'templates') void refreshActivityChoices();
       if (pendingInitialDetailSlug) {
         activeDetailSlug = pendingInitialDetailSlug;
         pendingInitialDetailSlug = '';
@@ -4164,20 +4091,11 @@
   }
 
   async function refreshHealth(){
-    clickRetentionDurable = false;
     setSystemHealth('Checking system', 'Running backend health check', '');
     setStatus(healthStatusEl, 'Checking backend…');
     try {
       const result = await apiInspect('/api/short-links/health');
       const payload = result.data || {};
-      const retention = payload?.clicks?.retention;
-      clickRetentionDurable = Boolean(
-        payload.ok === true &&
-        retention &&
-        retention.mode === 'indefinite' &&
-        retention.durable === true &&
-        retention.ttlDisabled === true
-      );
       const msg = formatHealthPayload(payload) || `Backend check failed (${result.status})`;
       if (payload.ok === true) {
         if (isHealthPayloadDegraded(payload)) {
@@ -4195,7 +4113,6 @@
       setStatus(healthStatusEl, hint ? `${msg} ${hint}` : msg, 'error');
       setSystemHealth('System issue', hint || msg, 'error');
     } catch (err) {
-      clickRetentionDurable = false;
       setStatus(healthStatusEl, err.message || 'Backend check failed.', 'error');
       setSystemHealth('System issue', err.message || 'Backend check failed', 'error');
     }
@@ -4382,7 +4299,7 @@
         cancelDestinationReview();
         detailTab = 'overview';
         activeDetailSlug = savedLink.slug;
-        setActiveMode('links');
+        setActiveMode('links', { slug: savedLink.slug });
         applyFilterAndRender();
       } else {
         showCreateResult(savedLink, false);
@@ -4830,32 +4747,56 @@
     });
   }
 
-  function renderActivityChoices(extraId, extraTitle){
-    if (!activityPanel) return;
-    const options = new Map();
-    const newest = allLinks.filter(link => link.batchId).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
-    newest.forEach(link => {
-      if (options.has(link.batchId)) return;
-      const label = [link.batchTitle || link.templateTitle || 'Resume', formatTimestamp(link.createdAt), link.batchId.slice(-6)].filter(Boolean).join(' · ');
-      options.set(link.batchId, label);
-    });
-    if (extraId && !options.has(extraId)) options.set(extraId, extraTitle || extraId);
-    if (activityBatchId && !options.has(activityBatchId)) options.set(activityBatchId, activityBatchId);
-    activityBatches.replaceChildren(new Option('Choose a generated resume', ''));
-    options.forEach((label, id) => activityBatches.add(new Option(label, id)));
-    activityBatches.value = activityBatchId;
-    activityPanel.hidden = !options.size || !hasWorkspaceAccess();
-    activityPanel.querySelector('[data-shortlinks="activity-refresh"]').disabled = !activityBatchId;
+  function clearUnavailableBatch(){
+    activityBatchId = '';
+    const url = new URL(location.href);
+    url.searchParams.delete('batch');
+    // A legacy ?batch= link should still reopen Templates after its resume is removed.
+    url.searchParams.set('mode', 'templates');
+    window.history.replaceState(window.history.state, '', url);
   }
 
-  function viewBatchActivity(id, title){
+  async function refreshActivityChoices(){
+    if (!activityPanel || !hasWorkspaceAccess() || document.body.dataset.shortlinksMode !== 'templates') return;
+    const seq = ++activityChoicesRequest;
+    const epoch = workspaceEpoch;
+    const refresh = activityPanel.querySelector('[data-shortlinks="activity-refresh"]');
+    try {
+      const data = await api('/api/short-links/_resumes');
+      if (seq !== activityChoicesRequest || epoch !== workspaceEpoch || workspaceDisposed) return;
+      if (!Array.isArray(data.resumes)) throw new Error('Resume list is unavailable.');
+      const choices = data.resumes.map(resume => new Option(resume.title || resume.id, resume.id));
+      if (activityBatchId && !choices.some(option => option.value === activityBatchId)) clearUnavailableBatch();
+      activityBatches.replaceChildren(new Option('Choose a resume', ''), ...choices);
+      activityBatches.value = activityBatchId;
+      activityBatches.disabled = false;
+      refresh.disabled = !activityBatchId;
+      activityPanel.hidden = choices.length === 0;
+      void refreshBatchActivity();
+    } catch (error) {
+      if (seq !== activityChoicesRequest || epoch !== workspaceEpoch || workspaceDisposed) return;
+      activityRequest++;
+      activityLinks.replaceChildren();
+      activityBatches.disabled = true;
+      refresh.disabled = false;
+      activityPanel.hidden = false;
+      setStatus(activityStatus, error.message || 'Could not load resumes.', 'error');
+    }
+  }
+
+  function viewBatchActivity(id){
     activityBatchId = id;
     const url = new URL(location.href);
     if (id) url.searchParams.set('batch', id);
     else url.searchParams.delete('batch');
-    window.history.replaceState(window.history.state, '', url);
-    renderActivityChoices(id, title);
-    void refreshBatchActivity();
+    if (url.href !== window.location.href) window.history.pushState(window.history.state, '', url);
+    if (id && !Array.from(activityBatches.options).some(option => option.value === id)) {
+      void refreshActivityChoices();
+    } else {
+      activityBatches.value = id;
+      activityPanel.querySelector('[data-shortlinks="activity-refresh"]').disabled = !id;
+      void refreshBatchActivity();
+    }
     if (id) activityPanel.querySelector('h3').focus();
   }
 
@@ -4881,13 +4822,17 @@
         const latest = link.lastClickedAt ? 'Last clicked ' + formatTimestamp(link.lastClickedAt)
           : (clicks ? 'Latest time unavailable' : 'Never opened');
         count.textContent = formatCount(clicks) + (clicks === 1 ? ' click' : ' clicks') + ' · ' + latest;
-        item.append(label, address, count);
+        item.append(label, address, count, makeHistoryButton(link));
         list.appendChild(item);
       });
       activityLinks.appendChild(list);
       setStatus(activityStatus, list.children.length ? '' : 'No links in this resume.');
     } catch (error) {
-      if (request === activityRequest) setStatus(activityStatus, error.message || 'Unable to load resume activity.', 'error');
+      if (request !== activityRequest || workspaceDisposed) return;
+      if (error.status === 404) {
+        clearUnavailableBatch();
+        void refreshActivityChoices();
+      } else setStatus(activityStatus, error.message || 'Unable to load resume activity.', 'error');
     }
   }
 
@@ -4951,7 +4896,7 @@
     actions.appendChild(copyAllButton);
     if (payload.batch?.batchId) {
       const view = makeLinkAction('View this resume’s activity', () => {
-        viewBatchActivity(payload.batch.batchId, payload.batch.batchTitle);
+        viewBatchActivity(payload.batch.batchId);
       });
       actions.appendChild(view);
     }
@@ -5123,12 +5068,12 @@
       setStatus(setEditorStatusEl, 'Select a template first.', 'error');
       return;
     }
-    const current = getSetById(activeSetId);
-    const ok = window.confirm(`Delete template "${current?.title || activeSetId}"?`);
+    const deletedId = activeSetId;
+    const current = getSetById(deletedId);
+    const ok = await askInPanel(`Delete template “${current?.title || deletedId}”?`, 'Delete template');
     if (!ok) return;
     try {
-      await api(`/api/short-links/sets/${encodeURIComponent(activeSetId)}`, { method: 'DELETE' });
-      const deletedId = activeSetId;
+      await api(`/api/short-links/sets/${encodeURIComponent(deletedId)}`, { method: 'DELETE' });
       resetSetEditor({ keepStatus: true });
       await refreshSets({ preserveSelection: false, silent: true });
       setStatus(setEditorStatusEl, `Deleted template "${current?.title || deletedId}".`, 'success');
@@ -5355,19 +5300,6 @@
         closeEditorOverlay({ restoreFocus: true });
         return;
       }
-      if (event.key !== 'Tab') return;
-      const focusable = Array.from(editorPanelEl.querySelectorAll('button, input, select, textarea, summary, a[href], [tabindex]:not([tabindex="-1"])'))
-        .filter((control) => !control.disabled && control.getClientRects().length > 0);
-      if (!focusable.length) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
     });
   }
 
@@ -5387,15 +5319,6 @@
     destinationModal.addEventListener('click', (event) => {
       if (event.target === destinationModal) closeDestinationPicker();
     });
-    destinationModal.addEventListener('keydown', event => {
-      if (event.key !== 'Tab') return;
-      const controls = destinationModal.querySelectorAll('button:not(:disabled), select:not(:disabled), input:not(:disabled)');
-      const edge = event.shiftKey ? controls[0] : controls[controls.length - 1];
-      if (document.activeElement === edge) {
-        event.preventDefault();
-        (event.shiftKey ? controls[controls.length - 1] : controls[0]).focus();
-      }
-    });
   }
 
   if (destinationSearch) {
@@ -5413,16 +5336,6 @@
   if (clicksModalClose) {
     clicksModalClose.addEventListener('click', () => {
       closeClicksModal();
-    });
-  }
-
-  if (clicksRefreshButton) {
-    clicksRefreshButton.addEventListener('click', () => {
-      if (!activeClicksSlug) {
-        setStatus(clicksStatusEl, 'No link selected.', 'error');
-        return;
-      }
-      refreshClickHistory(activeClicksSlug);
     });
   }
 
@@ -5451,24 +5364,19 @@
   }
 
   document.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape') return;
+    if (event.key !== 'Escape' || event.defaultPrevented || workspaceDisposed) return;
     document.querySelectorAll('.shortlinks-menu[open]').forEach((menu) => {
       menu.open = false;
     });
-    if (temporaryModal && temporaryModal.classList.contains('active')) {
-      closeTemporaryModal();
-      return;
-    }
-    if (destinationModal && destinationModal.classList.contains('active')) {
-      closeDestinationPicker();
-      return;
-    }
-    if (clicksModal && clicksModal.classList.contains('active')) {
-      closeClicksModal();
+    const top = Array.from(panelDialogs.values()).pop();
+    if (top) {
+      event.preventDefault();
+      top.close();
     }
   });
 
   document.addEventListener('click', (event) => {
+    if (workspaceDisposed) return;
     document.querySelectorAll('.shortlinks-menu[open]').forEach((menu) => {
       if (!menu.contains(event.target)) menu.open = false;
     });
@@ -5605,6 +5513,7 @@
     temporaryForm.addEventListener('submit', submitTemporary);
   }
 
+  window.addEventListener('popstate', restoreWorkspaceRoute);
   const resumeRoot = document.querySelector('[data-resumes-root]');
   if (resumeRoot) {
     resumeWorkspace = window.ShortLinksResumes?.mount({
@@ -5679,6 +5588,7 @@
     editionCatalog = null;
     editionCatalogRequest = null;
     activityRequest += 1;
+    activityChoicesRequest += 1;
     activityBatchId = '';
     activityBatches.replaceChildren();
     activityLinks.replaceChildren();
@@ -5686,7 +5596,7 @@
     activityPanel.hidden = true;
     generatingBatch = false;
     clearPendingGeneration();
-    if (destinationModal?.classList.contains('active')) closeDestinationPicker();
+    closePanelDialogs();
     analyticsContent?.replaceChildren();
 
     linksLoaded = false;
@@ -5725,7 +5635,7 @@
     if (resultLink) void copyTextToClipboard({ text: buildShortUrl(resultLink.slug), button: event.currentTarget, statusTarget: resultEl.querySelector('[data-shortlinks="result-status"]'), successMessage: 'Link copied.' });
   });
   resultEl?.querySelector('[data-shortlinks="result-download"]')?.addEventListener('click', () => {
-    if (resultLink) downloadQr(resultLink);
+    if (resultLink) openQrPreview(resultLink);
   });
   resultEl?.querySelector('[data-shortlinks="result-new"]')?.addEventListener('click', startNewLinkFromList);
 
@@ -5745,11 +5655,11 @@
     };
 
     const chooseMode = (tab) => {
-      setActiveMode(tab.dataset.shortlinksMode);
+      setActiveMode(tab.dataset.shortlinksMode, { reset: true });
       const menu = tab.closest('details');
       if (menu) {
-        menu.open = false;
         menu.querySelector('summary')?.focus({ preventScroll: true });
+        menu.open = false;
       }
     };
     orderedTabs.forEach((tab) => {
@@ -5962,7 +5872,7 @@
   });
   batchEdition.addEventListener('change', updateBatchPreview);
   activityBatches.addEventListener('change', () => viewBatchActivity(activityBatches.value));
-  activityPanel.querySelector('[data-shortlinks="activity-refresh"]').addEventListener('click', refreshBatchActivity);
+  activityPanel.querySelector('[data-shortlinks="activity-refresh"]').addEventListener('click', refreshActivityChoices);
 
   if (setEditorForm) {
     setEditorForm.addEventListener('input', markTemplateChanged);

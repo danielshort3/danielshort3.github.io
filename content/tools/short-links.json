@@ -1,13 +1,13 @@
 {
   "slug": "short-links",
-  "title": "Resume links",
+  "title": "Short links & QR codes",
   "href": "tools/short-links",
   "iconImage": "img/tools/icons/short-links.png",
   "categoryId": "tools-cloud",
   "privacy": "Uses an administrator-only cloud workflow and private credentials.",
-  "inputs": ["Resume name and selected website pages"],
-  "outputs": ["Resume-specific short links, QR codes, and recorded opens"],
-  "summary": "Choose pages for each resume and see which links were opened.",
+  "inputs": ["Resume name and selected pages, or a standalone destination"],
+  "outputs": ["Masked short links, QR images, and click history"],
+  "summary": "Build a set of resume links or review individual visits to any link or QR code.",
   "iconHtml": "<svg viewBox=\"0 0 24 24\" role=\"presentation\">\n                      <circle cx=\"12\" cy=\"12\" r=\"9\" class=\"icon-fill\" opacity=\".12\"></circle>\n                      <path d=\"M10.5 13.5l-1 1a3 3 0 0 1-4.2 0 3 3 0 0 1 0-4.2l1-1\"></path>\n                      <path d=\"M13.5 10.5l1-1a3 3 0 0 1 4.2 0 3 3 0 0 1 0 4.2l-1 1\"></path>\n                      <path d=\"M9 12h6\"></path>\n                    </svg>",
   "pills": [
     {

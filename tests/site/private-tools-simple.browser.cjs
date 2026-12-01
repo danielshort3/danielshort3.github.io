@@ -122,11 +122,17 @@ async function shortLinks(options, width) {
     assert(!await page.locator('[data-shortlinks="signed-out"]').isVisible());
     await page.getByRole('heading', { name: 'My resumes' }).waitFor();
     assert(await page.locator('[data-shortlinks="new-link-from-list"]').isHidden());
-    for (const mode of ['qr', 'analytics', 'links']) {
+    const mainTabs = page.getByRole('tablist', { name: 'Workspace sections' });
+    assert(await mainTabs.getByRole('tab', { name: 'My resumes' }).isVisible());
+    const library = mainTabs.getByRole('tab', { name: 'All links & QR codes' });
+    assert(await library.isVisible());
+    for (const mode of ['qr', 'analytics']) {
       await page.locator('[data-shortlinks="workspace-tools"] > summary').click();
       await page.locator(`[data-shortlinks-mode="${mode}"]`).click();
       assert(await page.locator(`#shortlinks-mode-${mode}`).isVisible());
     }
+    await library.click();
+    assert(await page.locator('#shortlinks-mode-links').isVisible());
     assert(await page.locator('[data-shortlinks="new-link-from-list"]').isVisible());
     await assertLayout(page, width);
     await page.evaluate(() => window.ShortLinksClient.setToken(''));

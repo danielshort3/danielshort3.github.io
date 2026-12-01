@@ -7,6 +7,7 @@ const { MAX_SET_ENTRIES } = require('./short-links-sets');
 const { newCode } = require('./short-links-generate');
 const { catalogForRequest, editionName, normalizeTarget, inputError } = require('./short-links-destinations');
 const { describeResume, mapInGroups, resumeInfo } = require('./short-links-resume-activity');
+const { readClickHistory } = require('./short-links-history');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -66,6 +67,7 @@ function groupLinks(record, batch, owned){
 
 async function readGroup(id, storage, record){
   if (record === undefined) record = await storage.getResumeRecord(id);
+  if (record?.removedAt) throw inputError('Resume not found.', 404);
   const batch = !record && !nativeId(id) ? await storage.getGeneratedBatch(id) : null;
   const refs = record?.issued || batch?.links?.map(link => link.slug);
   let links;
@@ -134,6 +136,11 @@ function checkReplay(record, change, signature, creating){
   return true;
 }
 
+function transactionConflict(error){
+  return error.name === 'TransactionConflictException' ||
+    error.CancellationReasons?.some(reason => reason.Code === 'TransactionConflict');
+}
+
 function resumeService(storage = store, catalog = catalogForRequest()){
   async function list(){
     const items = await storage.listAllItems({ consistentRead: true });
@@ -152,6 +159,7 @@ function resumeService(storage = store, catalog = catalogForRequest()){
     }
     const resumes = [];
     for (const group of groups.values()) {
+      if (group.record?.removedAt) continue;
       group.links = groupLinks(group.record, group.batch, group.links);
       // Named records remain editable after individual links are deleted. An old
       // batch receipt without any surviving links has no dashboard activity.
@@ -166,19 +174,37 @@ function resumeService(storage = store, catalog = catalogForRequest()){
     return describeResume(await readGroup(resumeId(id), storage), storage, true);
   }
 
+  async function history(rawId, options){
+    const id = resumeId(rawId);
+    const group = await readGroup(id, storage);
+    return readClickHistory('resume:' + id, group.links, options, storage);
+  }
+
   async function remove(rawId, revision){
     const id = resumeId(rawId);
-    if (!Number.isSafeInteger(revision) || revision < 1) throw inputError('A valid resume revision is required.');
-    if (!nativeId(id)) throw inputError('Historical generation records are retained.', 409);
-    const group = await readGroup(id, storage);
-    if (group.record?.revision !== revision) throw inputError('This resume changed. Refresh it and try again.', 409);
-    if (group.links.length) throw inputError('This resume still owns issued links. Delete its links separately before removing the record.', 409);
-    try {
-      await storage.deleteResumeRecord(id, revision);
-    } catch (error) {
-      if (error.name === 'ConditionalCheckFailedException') throw inputError('This resume changed. Refresh it and try again.', 409);
-      throw error;
+    if (!Number.isSafeInteger(revision) || revision < 0) throw inputError('A valid resume revision is required.');
+    const conflict = () => inputError('This resume changed. Refresh it and try again.', 409);
+    // Keep only the ID and removal revision. Legacy links and batch receipts can
+    // otherwise recreate a removed group, as can a delayed retry of its creation.
+    const marker = {
+      slug: RESUME_KEY_PREFIX + id, entityType: 'resume', resumeId: id,
+      revision: revision + 1, removedAt: new Date().toISOString()
+    };
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const record = await storage.getResumeRecord(id);
+      if (record?.removedAt && record.revision === marker.revision) return;
+      if (record?.removedAt || (record?.revision ?? 0) !== revision) throw conflict();
+      if (!record) await readGroup(id, storage, null);
+      try {
+        await storage.commitLinkGroup(marker, [], record?.revision ?? null);
+        return;
+      } catch (error) {
+        if (transactionConflict(error)) await new Promise(resolve => setTimeout(resolve, (attempt + 1) * 25));
+        else if (!store.isSlugConflictError(error)) throw error;
+      }
     }
+    const latest = await storage.getResumeRecord(id);
+    if (!latest?.removedAt || latest.revision !== marker.revision) throw conflict();
   }
 
   async function save(rawId, body){
@@ -187,6 +213,7 @@ function resumeService(storage = store, catalog = catalogForRequest()){
     const id = creating ? 'r-' + change.requestId : resumeId(rawId);
     const signature = createHash('sha256').update(JSON.stringify(change)).digest('hex');
     const record = await storage.getResumeRecord(id);
+    if (record?.removedAt) throw inputError('Resume not found.', 404);
     if (checkReplay(record, change, signature, creating)) return detail(id);
     if (creating && record) throw inputError('This resume already exists.', 409);
     if (!creating && change.revision !== (record?.revision || 0)) throw inputError('This resume changed. Refresh it and try again.', 409);
@@ -221,13 +248,15 @@ function resumeService(storage = store, catalog = catalogForRequest()){
         issued: [...new Set([...oldSlugs, ...newLinks.map(link => link.slug)])], selected: selectedSlugs
       };
       try {
-        await storage.commitLinkGroup(next, newLinks, record?.revision ?? null);
+        await storage.commitLinkGroup(next, newLinks, record?.revision ?? null, source?.id);
       } catch (error) {
-        const transient = error.name === 'TransactionConflictException' || error.CancellationReasons?.some(reason => reason.Code === 'TransactionConflict');
+        const transient = transactionConflict(error);
         if (!transient && !store.isSlugConflictError(error)) throw error;
         const latest = await storage.getResumeRecord(id);
+        if (latest?.removedAt) throw inputError('Resume not found.', 404);
         if (checkReplay(latest, change, signature, creating)) return detail(id);
         if (latest?.revision !== record?.revision) throw inputError('This resume changed. Refresh it and try again.', 409);
+        if (source && (await storage.getResumeRecord(source.id))?.removedAt) throw inputError('Source resume not found.', 404);
         if (transient) await new Promise(resolve => setTimeout(resolve, (attempt + 1) * 25));
         continue;
       }
@@ -236,7 +265,7 @@ function resumeService(storage = store, catalog = catalogForRequest()){
     throw inputError('Could not reserve the resume links. Retry this request.', 409);
   }
 
-  return { list, detail, save, remove };
+  return { list, detail, history, save, remove };
 }
 
 module.exports = { resumeService };

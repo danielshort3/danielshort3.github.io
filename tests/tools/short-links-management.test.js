@@ -109,12 +109,32 @@ async function run(){
     let storedRecord = existing;
     let lastTransaction;
     let collide = false;
+    let historyRows = [];
+    const historyQueries = [];
     const awsDocument = require('@aws-sdk/lib-dynamodb');
     const isolatedStore = loadModule('api/_lib/short-links-store.js', {
       './aws-credentials': { resolveAwsCredentials: () => ({ cacheKey: 'test', credentials: { accessKeyId: 'test', secretAccessKey: 'test' } }) },
       '@aws-sdk/lib-dynamodb': {
         ...awsDocument,
         DynamoDBDocumentClient: { from: () => ({ send: async command => {
+          if (command.input.TableName === 'history-fixture') {
+            const input = command.input;
+            assert.equal(input.ConsistentRead, true);
+            if (command instanceof awsDocument.GetCommand) {
+              return { Item:historyRows.find(row => row.slug === input.Key.slug && row.clickId === input.Key.clickId) };
+            }
+            assert(command instanceof awsDocument.QueryCommand, 'history reads are scoped queries');
+            assert.equal(input.ScanIndexForward, false);
+            historyQueries.push(input);
+            const slug = input.ExpressionAttributeValues[':slug'];
+            const before = input.ExpressionAttributeValues[':id'];
+            const rows = historyRows.filter(row => row.slug === slug &&
+              (!before || row.clickId < before || (input.KeyConditionExpression.includes('<=') && row.clickId === before)) &&
+              (!input.ExclusiveStartKey || row.clickId < input.ExclusiveStartKey.clickId));
+            const Items = rows.slice(0, Math.min(2, input.Limit)); // simulate DynamoDB's byte ceiling
+            const last = Items[Items.length - 1];
+            return { Items, LastEvaluatedKey:rows.length > Items.length ? {slug,clickId:last.clickId} : undefined };
+          }
           if (command instanceof awsDocument.GetCommand) return { Item: storedRecord };
           if (command instanceof awsDocument.TransactWriteCommand) {
             lastTransaction = command.input;
@@ -153,6 +173,29 @@ async function run(){
     assert.equal(lastTransaction.TransactItems.length, 1, 'editing a resume never overwrites its existing link rows');
     assert.equal(lastTransaction.TransactItems[0].Put.ConditionExpression, '#revision = :revision');
     assert.equal(lastTransaction.TransactItems[0].Put.ExpressionAttributeValues[':revision'], 1);
+    await isolatedStore.commitLinkGroup({slug:'__resume__/copy', revision:1}, [], null, 'example');
+    const checkSource = lastTransaction.TransactItems[1].ConditionCheck;
+    assert.equal(checkSource.Key.slug, '__resume__/example');
+    assert.equal(checkSource.ConditionExpression, 'attribute_not_exists(#removedAt)');
+    await assert.rejects(isolatedStore.readClickHistoryChunk({slug:'A', limit:4}), err => err.code === 'DDB_CLICKS_ENV_MISSING');
+    process.env.SHORTLINKS_DDB_CLICKS_TABLE = 'history-fixture';
+    historyRows = [
+      { slug:'A', clickId:store.CLICK_BASELINE_ID, entityType:'clickBaseline', historicalClicks:4 },
+      { slug:'A', clickId:'5' }, { slug:'A', clickId:'4', eventType:'historicalBaseline' },
+      { slug:'A', clickId:'3' }, { slug:'A', clickId:'2' }, { slug:'A', clickId:'1' },
+      { slug:'B', clickId:'5' }
+    ];
+    assert.equal((await isolatedStore.getClickBaseline('A')).historicalClicks, 4);
+    const firstHistory = await isolatedStore.readClickHistoryChunk({ slug:'A', limit:3 });
+    assert.deepEqual(Array.from(firstHistory.items, row => row.clickId), ['5','3','2']);
+    assert.equal(firstHistory.more, true);
+    assert(historyQueries.some(input => input.ExclusiveStartKey), 'partial DynamoDB pages are followed');
+    const remaining = await isolatedStore.readClickHistoryChunk({ slug:'A', beforeId:'2', inclusive:false, limit:3 });
+    assert.deepEqual(Array.from(remaining.items, row => row.clickId), ['1']);
+    assert.equal(remaining.more, false);
+    const tied = await isolatedStore.readClickHistoryChunk({slug:'A', beforeId:'2', inclusive:true, limit:3});
+    assert.deepEqual(Array.from(tied.items, row => row.clickId), ['2','1']);
+    delete process.env.SHORTLINKS_DDB_CLICKS_TABLE;
     collide = true;
     await assert.rejects(isolatedStore.upsertLink({ slug: 'new-link', destination: 'https://example.test/new', createOnly: true, updatedAt: 'now' }), error => error.code === 'SLUG_CONFLICT');
 
@@ -292,11 +335,19 @@ async function run(){
       { slug: 'Two', destination: 'https://www.danielshort.me/portfolio', batchId, clicks: 0 }
     ];
     let lastClickedAt = '';
+    let resumeRecord = null;
     const batchStore = {
       getGeneratedBatch: async id => id === batchId ? { links: siblings } : null,
-      getResumeRecord: async () => null,
+      getResumeRecord: async () => resumeRecord,
+      listLinks: async () => siblings,
       getLink: async slug => siblings.find(link => link.slug === slug),
       getLinkWithLegacyFallback: async slug => siblings.find(link => link.slug === slug),
+      commitLinkGroup: async (record, links, revision) => {
+        assert.equal(revision, null);
+        assert.equal(links.length, 0);
+        resumeRecord = record;
+      },
+      updateLink: async ({slug, patch}) => Object.assign(siblings.find(link => link.slug === slug), patch),
       listClickHistory: async ({ slug }) => slug === 'One' ? [{ entityType: 'clickEvent', clickedAt: lastClickedAt }] : [],
       recordClick: async event => { siblings.find(link => link.slug === event.slug).clicks++; lastClickedAt = event.clickedAt; }
     };
@@ -309,6 +360,19 @@ async function run(){
     assert.deepEqual(res.body.links.map(link => link.clicks), [1, 0]);
     assert.equal(res.body.links[0].lastClickedAt, lastClickedAt);
     assert.equal(res.body.links[1].lastClickedAt, '');
+    await require('../../api/_lib/short-links-resumes').resumeService(batchStore).remove(batchId, 0);
+    assert.equal((await call(resumeActivity, 'GET', '/api/short-links?batchId=' + batchId)).statusCode, 404);
+    const printed = await call(resumeRedirect, 'GET', '/go/One?__qr=1');
+    assert.equal(printed.statusCode, 302);
+    assert.equal(printed.headers.Location, siblings[0].destination);
+    const globalLinks = await call(resumeActivity, 'GET', '/api/short-links?limit=20');
+    assert.equal(globalLinks.statusCode, 200);
+    assert.equal(globalLinks.body.links.find(link => link.slug === 'One').clicks, 2);
+    const globalManager = loadModule('api/short-links/[...slug].js', { '../_lib/short-links-store':batchStore });
+    const libraryEdit = await call(globalManager, 'PATCH', '/api/short-links/One', {label:'Printed portfolio'});
+    assert.equal(libraryEdit.statusCode, 200);
+    assert.equal(libraryEdit.body.link.label, 'Printed portfolio');
+    assert.equal(libraryEdit.body.link.clicks, 2);
 
     const managedTarget = { id: 'portfolio', edition: 'personal' };
     const rawPatch = management.buildLinkPatch({ destination: 'https://example.test/free' }, { ...existing, target: managedTarget }, editTime);

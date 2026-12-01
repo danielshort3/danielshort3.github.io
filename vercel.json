@@ -42,6 +42,7 @@
     { "source": "/api/short-links/test/:slug*", "destination": "/api/short-links/test%2F:slug*" },
     { "source": "/api/short-links/sets", "destination": "/api/short-links/sets%2F__collection__" },
     { "source": "/api/short-links/_resumes", "destination": "/api/short-links/_resumes%2F__collection__" },
+    { "source": "/api/short-links/_resumes/:resumeId/clicks", "destination": "/api/short-links/_resumes%2F:resumeId%2Fclicks" },
     { "source": "/api/short-links/_resumes/:resumeId", "destination": "/api/short-links/_resumes%2F:resumeId" },
     { "source": "/api/short-links/sets/:setId/generate", "destination": "/api/short-links/sets%2F:setId%2Fgenerate" },
     { "source": "/api/short-links/sets/:setId", "destination": "/api/short-links/sets%2F:setId" },

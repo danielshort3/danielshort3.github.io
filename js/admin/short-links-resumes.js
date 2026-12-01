@@ -86,6 +86,10 @@
     return page.slug ? { slug: page.slug } : { target: page.target };
   }
 
+  function targetKey(target){
+    return target && JSON.stringify([target.edition, target.id, target.search || '', target.hash || '']);
+  }
+
   function samePage(a, b){
     if (a.slug && b.slug) return a.slug === b.slug;
     return !!a.target && !!b.target && a.target.id === b.target.id && a.target.edition === b.target.edition &&
@@ -171,6 +175,14 @@
     let feedbackTone = '';
     let manualCopy = '';
     let latestRoute = '';
+    let routeIntent = 0;
+    let removal = null;
+    let historySlug = '';
+    let historyKey = '';
+    let historyHost = null;
+    let historyViewer = null;
+    let displayedRoute = '';
+    const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     function editableResume(resume){
       return {
@@ -238,22 +250,29 @@
     }
 
     function choose(page, checked){
+      if (removal?.busy) { render(); return; }
+      if (checked === !!selected(page)) return;
       if (checked && draft.pages.length >= 40) {
         notify('A resume can include up to 40 selected pages.', 'error');
         render();
         return;
       }
-      if (checked && !selected(page)) draft.pages.push(page);
-      if (!checked) draft.pages = draft.pages.filter(entry => !samePage(entry, page));
+      if (checked) draft.pages.push(page);
+      else draft.pages = draft.pages.filter(entry => !samePage(entry, page));
+      const focusKey = document.activeElement?.dataset.resumeFocus;
       change();
+      if (focusKey) {
+        const control = focusControl(focusKey) || focusControl('browse-pages');
+        if (control?.type === 'checkbox') animate(control, [{ transform: 'scale(.84)' }, { transform: 'none' }], 'resume-check');
+      }
     }
 
     function change(){
       version++;
       feedback = '';
       if (pending) journal();
-      if (id !== 'new' && !saveError) void save();
-      render();
+      if (id !== 'new' && !saveError && !flight) void save();
+      else render();
     }
 
     function changeUrl(nextId, nextView, replace){
@@ -264,21 +283,29 @@
     }
 
     async function go(nextId, nextView = 'links', replace = false){
+      const intent = ++routeIntent;
       if (id !== nextId && (flight || pending || (record && savedVersion !== version))) {
         if (!flight && !saveError) void save();
-        while (flight) await flight;
+        while (flight && intent === routeIntent) await flight;
         if (pending || (record && savedVersion !== version)) return;
       }
+      if (!active || intent !== routeIntent) return;
       changeUrl(nextId, nextView, replace);
       await openRoute();
-      focusHeading();
+      if (intent === routeIntent && id === nextId && view === nextView) focusHeading();
     }
 
     function focusHeading(){
       if (!active) return;
       const title = root.querySelector('.resume-title');
       title?.focus({ preventScroll: true });
-      if (title && title.getBoundingClientRect().bottom < 0) root.scrollIntoView({ block: 'start' });
+      if (!title) return;
+      const { top, bottom } = title.getBoundingClientRect();
+      const port = root.closest('.site-frame__viewport')?.getBoundingClientRect();
+      const header = document.querySelector('header.site-header, [data-site-shell-header]')?.getBoundingClientRect();
+      if (top < Math.max(0, port?.top || 0, header?.bottom || 0) || bottom > Math.min(innerHeight, port?.bottom ?? innerHeight)) {
+        title.scrollIntoView({ block: 'center' });
+      }
     }
 
     function routeLink(text, nextId, nextView, classes = ''){
@@ -407,6 +434,9 @@
       view = route.view;
       id = route.id;
       settings = null;
+      removal = null;
+      historySlug = '';
+      if (view !== 'performance' || !sameRecord) releaseHistory();
       qrSlug = '';
       feedback = '';
       manualCopy = '';
@@ -480,6 +510,49 @@
       } catch (err) {
         if (current(token) && seq === navigation) notify(err.message || 'Could not refresh activity.', 'error');
       }
+    }
+
+    function releaseHistory(){
+      historyViewer?.destroy();
+      historyViewer = historyHost = null;
+      historyKey = '';
+    }
+
+    function selectHistory(slug, jump = false){
+      historySlug = slug;
+      render();
+      if (jump) {
+        const selector = focusControl('history-destination', false);
+        selector?.closest('.resume-history-section')?.scrollIntoView({ block: 'nearest' });
+      }
+    }
+
+    function renderHistory(section){
+      if (historySlug && !record.pages.some(page => page.slug === historySlug)) historySlug = '';
+      const area = element('section', 'resume-history-section');
+      area.setAttribute('aria-label', 'Click history');
+      const controls = element('div', 'resume-history-controls');
+      const choices = [['', 'All resume links'], ...record.pages.map(page => [page.slug, pageLabel(page, record.pages)])];
+      controls.append(selectField('Show clicks for', choices, historySlug, slug => selectHistory(slug), 'history-destination'));
+      const key = JSON.stringify([id, historySlug]);
+      if (key !== historyKey) {
+        releaseHistory();
+        historyKey = key;
+        historyHost = element('div', 'resume-history-host');
+      }
+      area.append(controls, historyHost);
+      section.append(area);
+    }
+
+    function mountHistory(){
+      if (!historyHost?.isConnected || historyViewer) return;
+      if (!window.ShortLinksHistory) {
+        historyHost.textContent = 'Click history could not load. Refresh the page to try again.';
+        return;
+      }
+      historyViewer = window.ShortLinksHistory.mount(historyHost, {
+        ...(historySlug ? { slug: historySlug } : { resumeId: id }), request, title: 'Click history'
+      });
     }
 
     function titleNode(text){
@@ -573,6 +646,131 @@
       return item;
     }
 
+    async function editResume(item){
+      if (id !== item.id || view !== 'links') await go(item.id, 'links');
+      if (!active || id !== item.id || view !== 'links' || !draft || removal?.busy) return;
+      removal = null;
+      settings = { title: draft.title, defaultEdition: draft.defaultEdition };
+      render();
+      focusControl('rename', false);
+    }
+
+    function askRemove(item, origin){
+      if (removal?.busy || (record?.id === item.id && (flight || pending || saveError))) return;
+      settings = null;
+      removal = { id: item.id, title: item.title, revision: item.revision, origin, busy: false, error: '', conflict: false };
+      render();
+      focusControl('remove-cancel', false);
+    }
+
+    function cancelRemove(){
+      if (!removal || removal.busy) return;
+      const origin = removal.origin;
+      removal = null;
+      render();
+      focusControl(origin);
+    }
+
+    async function removeResume(job){
+      if (removal !== job || job.busy || job.conflict) return;
+      const token = epoch;
+      job.busy = true;
+      job.error = '';
+      render();
+      try {
+        await request(endpoint(job.id), { method: 'DELETE', body: { revision: job.revision } });
+      } catch (err) {
+        if (!current(token)) return;
+        // Retrying after an interrupted successful removal also completes the action.
+        if (err.status !== 404) {
+          job.busy = false;
+          job.conflict = err.status === 409;
+          job.error = job.conflict ? 'This resume has changed. Review its latest details before removing it.' : err.message || 'Could not remove this resume. Try again.';
+          if (removal === job) { render(); focusControl(job.conflict ? 'remove-review' : 'confirm-remove'); }
+          return;
+        }
+      }
+      if (!current(token)) return;
+      list = list.filter(item => item.id !== job.id);
+      if (removal === job) removal = null;
+      if (!active) {
+        if (id === job.id) { latestRoute = ''; record = draft = null; }
+        return;
+      }
+      if (id === job.id) {
+        changeUrl('', 'list', true);
+        await openRoute(true);
+        if (!id) focusHeading();
+      } else if (view === 'list') {
+        render();
+        focusHeading();
+      }
+      if (current(token) && active && !id) notify('Resume removed.', 'success');
+    }
+
+    function removeConfirmation(){
+      const job = removal;
+      const box = element('section', 'resume-remove-confirm');
+      box.dataset.resumeMotion = 'confirm-' + job.id;
+      box.setAttribute('aria-labelledby', 'resume-remove-title');
+      const title = element('h3', 'resume-card-head', 'Remove “' + job.title + '”?');
+      title.id = 'resume-remove-title';
+      const note = element('p', '', 'You can still find its working links, QR codes and click history in All links & QR codes.');
+      const actions = element('div', 'resume-confirm-actions');
+      const cancel = button('Cancel', cancelRemove, 'is-quiet');
+      cancel.dataset.resumeFocus = 'remove-cancel';
+      cancel.disabled = job.busy;
+      actions.append(cancel);
+      if (job.conflict) {
+        const review = button('Review updated resume', async () => {
+          removal = null;
+          if (id === job.id) await openRoute(true);
+          await editResume(job);
+        });
+        review.dataset.resumeFocus = 'remove-review';
+        actions.append(review);
+      } else {
+        const confirm = button(job.busy ? 'Removing…' : 'Remove resume', () => void removeResume(job), 'is-danger');
+        confirm.dataset.resumeFocus = 'confirm-remove';
+        confirm.disabled = job.busy;
+        actions.append(confirm);
+      }
+      box.append(title, note, actions);
+      if (job.error) {
+        const message = element('p', 'resume-remove-message', job.error);
+        message.setAttribute('role', 'alert');
+        box.append(message);
+      }
+      box.addEventListener('keydown', event => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          cancelRemove();
+        }
+      });
+      return box;
+    }
+
+    function manageActions(item, inList){
+      const group = element('div', inList ? 'resume-list-actions' : 'resume-manage');
+      const edit = button('Edit', () => void editResume(item), 'is-quiet');
+      const remove = button('Remove', () => askRemove(item, remove.dataset.resumeFocus), 'is-quiet');
+      edit.setAttribute('aria-label', inList ? 'Edit ' + item.title : 'Edit resume details');
+      remove.setAttribute('aria-label', 'Remove ' + item.title);
+      edit.dataset.resumeFocus = inList ? 'edit-' + item.id : 'edit-details';
+      edit.disabled = !!removal?.busy;
+      remove.dataset.resumeFocus = 'remove-' + item.id;
+      remove.setAttribute('aria-expanded', String(removal?.id === item.id));
+      remove.disabled = !!removal?.busy || (!inList && !!(flight || pending || saveError));
+      if (inList) {
+        const copyLinks = button('Copy links', e => void copyListed(item, e.currentTarget), 'is-quiet', 'copy');
+        copyLinks.setAttribute('aria-label', 'Copy links for ' + item.title);
+        copyLinks.disabled = !item.summary?.selectedCount;
+        group.append(copyLinks);
+      }
+      group.append(edit, remove);
+      return group;
+    }
+
     function renderList(host){
       const body = host.tBodies[0];
       body.replaceChildren();
@@ -582,6 +780,7 @@
         const summary = item.summary || {};
         const row = body.insertRow();
         row.className = 'resume-list-row';
+        row.dataset.resumeMotion = 'resume-' + item.id;
         const name = element('th', 'resume-name');
         name.scope = 'row';
         const link = routeLink(item.title, item.id, 'links', 'resume-list-link');
@@ -600,12 +799,20 @@
         bar.setAttribute('aria-label', 'Links opened');
         opened.append(bar);
         cell(row, 'Links opened', opened);
-        cell(row, 'Total opens', element('span', '', String(summary.totalOpens || 0)));
+        const countOpens = summary.totalOpens || 0;
+        const activity = routeLink(String(countOpens), item.id, 'performance', 'resume-list-link');
+        activity.setAttribute('aria-label', 'View performance for ' + item.title + ' (' + countOpens + ' total opens)');
+        activity.append(icon('next'));
+        cell(row, 'Total opens', activity);
         cell(row, 'Last opened', lastOpen(summary));
-        const copyLinks = button('Copy links', e => void copyListed(item, e.currentTarget), 'is-quiet', 'copy');
-        copyLinks.setAttribute('aria-label', 'Copy links for ' + item.title);
-        copyLinks.disabled = !summary.selectedCount;
-        cell(row, 'Copy links', copyLinks);
+        cell(row, 'Actions', manageActions(item, true));
+        if (removal?.id === item.id) {
+          const confirmRow = body.insertRow();
+          confirmRow.className = 'resume-confirm-row';
+          const confirmCell = confirmRow.insertCell();
+          confirmCell.colSpan = 5;
+          confirmCell.append(removeConfirmation());
+        }
       }
       if (!matches.length) {
         const message = body.insertRow().insertCell();
@@ -617,7 +824,7 @@
     function listView(section){
       section.append(heading('My resumes', null, newButton()));
       const wrap = element('div', 'resume-table-wrap');
-      const grid = table(['Resume', 'Links opened', 'Total opens', 'Last opened', ''], 'My resumes');
+      const grid = table(['Resume', 'Links opened', 'Total opens', 'Last opened', 'Actions'], 'My resumes');
       grid.classList.add('resume-list');
       const search = searchField('Find a resume', listQuery, value => { listQuery = value; renderList(grid); }, 'resume-filter');
       wrap.append(grid);
@@ -640,18 +847,12 @@
 
     function detailHead(section){
       const head = heading(draft.title, backLink('My resumes', '', 'list'), newButton());
-      const title = head.querySelector('.resume-title');
-      const edit = button('Edit resume details', () => {
-        settings = settings ? null : { title: draft.title, defaultEdition: draft.defaultEdition };
-        render();
-        focusControl(settings ? 'rename' : 'edit-details');
-      }, 'is-icon is-quiet', 'down');
-      edit.dataset.resumeFocus = 'edit-details';
-      edit.setAttribute('aria-expanded', String(!!settings));
-      title.append(edit);
+      head.querySelector('.resume-actions').prepend(manageActions(record, false));
       section.append(head);
+      if (removal) section.append(removeConfirmation());
       if (settings) {
         const form = element('form', 'resume-form resume-settings');
+        form.dataset.resumeMotion = 'settings';
         const label = element('label', 'resume-field');
         const input = element('input');
         input.required = true;
@@ -667,11 +868,16 @@
         form.append(label, website, apply, cancel);
         form.addEventListener('submit', event => {
           event.preventDefault();
-          if (!input.value.trim()) { input.focus(); return; }
-          draft.title = input.value.trim();
-          draft.defaultEdition = website.querySelector('select').value;
+          if (!settings || !form.isConnected) return;
+          const title = input.value.trim();
+          const defaultEdition = website.querySelector('select').value;
+          if (!title) { input.focus(); return; }
           settings = null;
-          change();
+          if (title !== draft.title || defaultEdition !== draft.defaultEdition) {
+            draft.title = title;
+            draft.defaultEdition = defaultEdition;
+            change();
+          } else render();
           focusControl('edit-details');
         });
         section.append(form);
@@ -692,7 +898,7 @@
       input.type = 'checkbox';
       input.checked = isChecked;
       input.setAttribute('aria-label', editionLabel ? page.label + ', ' + editionLabel : page.label);
-      input.dataset.resumeFocus = (editionLabel ? 'selected-' : 'page-') + (page.target ? JSON.stringify(page.target) : page.slug);
+      input.dataset.resumeFocus = (editionLabel ? 'selected-' : 'page-') + (targetKey(page.target) || page.slug);
       input.addEventListener('change', () => choose(page, input.checked));
       const text = element('span', 'resume-page-copy');
       text.append(element('strong', '', page.label));
@@ -764,6 +970,7 @@
 
     function qrTray(page){
       const tray = element('section', 'resume-qr-tray');
+      tray.dataset.resumeMotion = 'qr-' + page.slug;
       const title = element('div', 'resume-card-head');
       const name = pageLabel(page, draft.pages);
       const label = element('h4', '', 'QR for ' + name);
@@ -794,6 +1001,7 @@
       for (const page of draft.pages) {
         const name = pageLabel(page, draft.pages);
         const row = element('div', 'resume-link-row');
+        row.dataset.resumeMotion = 'link-' + selectionKey(page);
         const text = element('div', 'resume-link-copy');
         const code = page.slug ? shortUrl(page).replace(/^https?:\/\//, '') : 'Saving link…';
         text.append(preview(page, name), element('code', 'resume-code', code));
@@ -832,6 +1040,13 @@
       return label;
     }
 
+    function selectionKey(page){
+      // A newly checked page keeps its visual identity when its issued code arrives.
+      const target = targetKey(page.target);
+      if (target && !draft.pages.some(other => other !== page && targetKey(other.target) === target)) return target;
+      return page.slug;
+    }
+
     function newView(section){
       section.append(heading('New resume', backLink('My resumes', '', 'list')));
       const form = element('form', 'resume-form resume-new');
@@ -844,11 +1059,12 @@
       const choices = [['', 'Start with a blank resume'], ...list.map(item => [item.id, item.title])];
       fields.append(name, website, selectField('Use pages from', choices, draft.sourceId, value => void useSource(value), 'source'));
       const chosen = element('div', 'resume-selected');
-      chosen.append(element('h3', 'resume-card-head', 'Choose pages'));
+      chosen.append(element('h3', 'resume-card-head', 'Selected pages'));
       if (!draft.pages.length) chosen.append(blank('Choose pages from any of your websites.'));
       for (const page of draft.pages) {
         const row = checklistRow(page, true, EDITIONS[page.target?.edition] || 'Saved destination');
         row.classList.add('resume-selected-row');
+        row.dataset.resumeMotion = 'selected-' + selectionKey(page);
         chosen.append(row);
       }
       fields.append(chosen);
@@ -857,10 +1073,12 @@
         if (browsing) root.querySelector('[data-resume-focus="website"]')?.focus();
       }, 'is-quiet resume-browse-toggle');
       browse.setAttribute('aria-expanded', String(browsing));
+      browse.dataset.resumeFocus = 'browse-pages';
       fields.append(browse);
       grid.append(fields);
       if (browsing) {
         const library = chooser();
+        library.dataset.resumeMotion = 'browse';
         library.classList.remove('resume-main');
         library.classList.add('resume-aside');
         grid.append(library);
@@ -885,7 +1103,8 @@
     function performance(section){
       const summary = record.summary || {};
       const actions = element('div', 'resume-period');
-      actions.append(element('span', '', 'All time'), button('Refresh activity', () => void refreshPerformance(), 'is-icon is-quiet', 'refresh'));
+      const historyJump = button('Click history', () => selectHistory('', true), 'is-quiet resume-history-jump');
+      actions.append(historyJump, element('span', '', 'All time'), button('Refresh activity', () => void refresh(), 'is-icon is-quiet', 'refresh'));
       section.append(actions);
       const metrics = element('div', 'resume-metrics');
       for (const [value, label] of [[summary.totalOpens || 0, 'Recorded opens'], [(summary.openedLinks || 0) + ' of ' + (summary.linkCount || 0), 'Links opened']]) {
@@ -928,7 +1147,9 @@
         name.append(preview(page, pageLabel(page, record.pages)));
         if (page.selected === false) name.append(element('small', 'resume-badge', 'Previously issued'));
         row.append(name);
-        cell(row, 'Opens', element('strong', '', String(page.opens || 0)));
+        const opens = button(String(page.opens || 0), () => selectHistory(page.slug, true), 'is-quiet resume-opens');
+        opens.setAttribute('aria-label', 'View click history for ' + pageLabel(page, record.pages));
+        cell(row, 'Opens', opens);
         cell(row, 'Link', element('span', '', String(page.linkOpens || 0)));
         cell(row, 'QR', element('span', '', String(page.qrOpens || 0)));
         if (summary.unclassifiedOpens) cell(row, 'Unclassified', element('span', '', String(page.unclassifiedOpens || 0)));
@@ -939,6 +1160,7 @@
       section.append(wrap);
       if (!record.pages.length) section.append(blank('Activity will appear when this resume has links.'));
       if (summary.unavailableCount) section.append(blank(summary.unavailableCount + ' previously issued ' + (summary.unavailableCount === 1 ? 'link is' : 'links are') + ' unavailable.'));
+      renderHistory(section);
     }
 
     function saveState(section){
@@ -957,17 +1179,94 @@
     }
 
     function focusControl(key, preventScroll = true){
-      const match = Array.from(root.querySelectorAll('[data-resume-focus]')).find(node => node.dataset.resumeFocus === key);
+      const match = Array.from(root.querySelectorAll('.resume-view [data-resume-focus]')).find(node => node.dataset.resumeFocus === key);
       match?.focus({ preventScroll });
       return match;
+    }
+
+    function animate(node, frames, name){
+      if (motionPreference.matches || !node.animate) return null;
+      const durationValue = getComputedStyle(root).getPropertyValue('--motion-fast').trim();
+      const duration = parseFloat(durationValue) * (durationValue.endsWith('ms') ? 1 : 1000) || 160;
+      return node.animate(frames, { id: name, duration, easing: 'cubic-bezier(.2,.7,.3,1)' });
+    }
+
+    function motionItems(section){
+      return new Map(Array.from(section.querySelectorAll('[data-resume-motion]'), node => [node.dataset.resumeMotion, { node, rect: node.getBoundingClientRect() }]));
+    }
+
+    function replaceView(previous, next, routeChange, oldItems){
+      const motion = !motionPreference.matches && !!root.animate;
+      if (!previous) root.prepend(next);
+      else {
+        // Keep a moving row mounted through the autosave response that supplies its code.
+        if (oldItems) for (const row of next.querySelectorAll('.resume-link-row, .resume-selected-row')) {
+          const retained = oldItems.get(row.dataset.resumeMotion)?.node;
+          if (retained) { retained.replaceChildren(...row.childNodes); row.replaceWith(retained); }
+        }
+        previous.dataset.view = next.dataset.view;
+        previous.replaceChildren(...next.childNodes);
+      }
+      const visible = previous || next;
+      if (routeChange) {
+        root.querySelector('.resume-motion-layer')?.remove();
+        visible.getAnimations?.().filter(animation => animation.id === 'resume-view-change').forEach(animation => animation.cancel());
+        animate(visible, [{ opacity: .45, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], 'resume-view-change');
+        return;
+      }
+      if (!motion || !oldItems) return;
+      const items = motionItems(visible);
+      // Reopening a disclosure or rechecking a page supersedes its outgoing visual.
+      const departures = root.querySelector('.resume-motion-layer');
+      if (departures) {
+        for (const node of [...departures.children]) if (items.has(node.dataset.resumeMotion)) {
+          node.getAnimations().forEach(animation => animation.cancel());
+          node.remove();
+        }
+        if (!departures.childElementCount) departures.remove();
+      }
+      for (const [key, { node, rect }] of items) {
+        if (!rect.height || !rect.width) continue;
+        const oldRect = oldItems.get(key)?.rect;
+        if (!oldRect) {
+          animate(node, [{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], 'resume-item-enter');
+        } else if (Math.abs(oldRect.y - rect.y) > 1 && !node.getAnimations().length) {
+          animate(node, [{ transform: `translateY(${oldRect.y - rect.y}px)` }, { transform: 'none' }], 'resume-item-move');
+        }
+      }
+      for (const [key, { node, rect }] of oldItems) {
+        if (items.has(key) || !rect.width || !rect.height) continue;
+        let layer = root.querySelector('.resume-motion-layer');
+        if (!layer) {
+          layer = element('div', 'resume-motion-layer');
+          layer.inert = true;
+          layer.setAttribute('aria-hidden', 'true');
+          root.append(layer);
+        }
+        // Move the departing element, including any painted QR canvas, out of the layout.
+        const origin = layer.getBoundingClientRect();
+        node.classList.add('resume-motion-exit');
+        node.querySelectorAll('[id]').forEach(child => child.removeAttribute('id'));
+        Object.assign(node.style, { top: (rect.top - origin.top) + 'px', left: (rect.left - origin.left) + 'px', width: rect.width + 'px', height: rect.height + 'px' });
+        layer.append(node);
+        const exit = animate(node, [{ opacity: 1 }, { opacity: 0, transform: 'translateY(-4px)' }], 'resume-item-exit');
+        const finish = () => { node.remove(); if (!layer.childElementCount) layer.remove(); };
+        if (exit) exit.finished.then(finish, finish);
+        else finish();
+      }
     }
 
     function render(){
       if (!active || !hasAccess() || !root.isConnected) return;
       const focused = root.contains(document.activeElement) ? document.activeElement : null;
+      const historyFocus = focused && historyHost?.contains(focused) ? focused : null;
       const focusKey = focused?.dataset.resumeFocus;
       const selection = focused?.matches('input[type="search"], input:not([type])') ? [focused.selectionStart, focused.selectionEnd] : null;
       const scrollTop = root.querySelector('.resume-page-list')?.scrollTop || 0;
+      const previous = root.querySelector('.resume-view');
+      const routeKey = id + '/' + view;
+      const routeChange = !loading && displayedRoute !== routeKey;
+      const oldItems = previous && displayedRoute === routeKey && !loading && !motionPreference.matches && root.animate ? motionItems(previous) : null;
       const section = element('div', 'resume-view');
       section.dataset.view = view === 'links' ? 'pages' : view;
       if (loading || loadError) {
@@ -978,7 +1277,11 @@
       else if (view === 'new') newView(section);
       else if (record && draft) {
         if (view === 'ready') {
-          section.append(heading('Ready to paste', backLink(draft.title, id, 'links')), readyPanel(true));
+          const head = heading('Ready to paste', backLink(draft.title, id, 'links'));
+          head.append(manageActions(record, false));
+          section.append(head);
+          if (removal) section.append(removeConfirmation());
+          section.append(readyPanel(true));
           section.append(routeLink('View performance', id, 'performance', 'resume-back'));
         } else {
           detailHead(section);
@@ -1005,10 +1308,13 @@
         fallback.append(element('span', 'resume-field-label', 'Links to copy'), input);
         section.append(fallback);
       }
-      root.replaceChildren(section);
+      replaceView(previous, section, routeChange, oldItems);
+      if (!loading) displayedRoute = routeKey;
+      if (view === 'performance' && !loading && !loadError) mountHistory();
       const pageList = root.querySelector('.resume-page-list');
       if (pageList) pageList.scrollTop = scrollTop;
-      if (focusKey) {
+      if (historyFocus?.isConnected) historyFocus.focus({ preventScroll: true });
+      else if (focusKey) {
         const match = focusControl(focusKey);
         if (match && selection) match.setSelectionRange(...selection);
       }
@@ -1028,20 +1334,27 @@
     async function refresh(){
       if (!active || !hasAccess()) return;
       if (view === 'new') { await loadPages(true); return; }
-      if (view === 'performance') { await refreshPerformance(); return; }
+      if (view === 'performance') { await Promise.all([refreshPerformance(), historyViewer?.refresh()]); return; }
       while (flight) await flight;
       if (!pending && !saveError) await openRoute(true);
     }
 
     function deactivate(){
+      routeIntent++;
       active = false;
+      displayedRoute = '';
+      releaseHistory();
     }
 
     function resetAccess(){
       epoch++;
       navigation++;
+      routeIntent++;
       sourceSequence++;
       clearJournal();
+      releaseHistory();
+      displayedRoute = historySlug = '';
+      removal = null;
       latestRoute = owner = id = listQuery = pageQuery = qrSlug = feedback = catalogError = manualCopy = '';
       draft = record = catalog = pending = flight = saveError = null;
       settings = null;
@@ -1053,13 +1366,16 @@
     }
 
     function onHistory(){
+      routeIntent++;
       if (active && hasAccess()) void openRoute();
     }
     window.addEventListener('popstate', onHistory);
     function dispose(){
       epoch++;
+      routeIntent++;
       active = false;
       window.removeEventListener('popstate', onHistory);
+      releaseHistory();
       root.replaceChildren();
     }
     return { activate, deactivate, refresh, resetAccess, dispose };

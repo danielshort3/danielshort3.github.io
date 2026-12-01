@@ -1466,7 +1466,10 @@
       const url = resolveUrl(window.location.href);
       if (!url || !getPersonalRouteIntent(url) || isHardBoundary(url) || !isCurrentRouteSoft()) return;
       const currentManifest = readRouteManifest(document, url, { strict: false });
-      if (currentManifest?.id === 'home' && getHomepageHistoryIntent(event.state)) {
+      // The dashboard restores its own tab, resume and link from the query string.
+      const withinShortLinks = currentManifest?.id === 'tools:short-links' &&
+        normalizePathname(url.pathname) === normalizePathname(resolveUrl(committedUrl).pathname);
+      if (withinShortLinks || (currentManifest?.id === 'home' && getHomepageHistoryIntent(event.state))) {
         acceptPoppedHistory(url, event.state);
         return;
       }
