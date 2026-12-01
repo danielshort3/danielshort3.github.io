@@ -153,14 +153,12 @@ async function checkAccessChanges(browser, base){
     const templateResponse = new Promise(resolve => { releaseTemplates = resolve; });
     await page.route('**/api/short-links/sets', async route => { await templateResponse; return mock.respond(route); });
     try {
-      await page.goto(base + '/tools/short-links?restore=1&mode=links');
+      await page.goto(base + '/tools/short-links?restore=1&mode=templates');
       await field('signed-out').waitFor();
       const loading = page.waitForRequest(request => new URL(request.url()).pathname === '/api/short-links/sets');
       await page.evaluate(() => window.simulateAccount('restored-account', '', false));
       await field('workspace').waitFor();
       await loading;
-      await page.locator('.shortlinks-tools-menu > summary').click();
-      await page.locator('#shortlinks-tab-templates').click();
       const row = page.locator('[data-set-row-id]').first();
       await row.locator('[data-set-row-picker]').click();
       await field('destination-audience').selectOption('tourism');
@@ -221,8 +219,7 @@ async function check(browser, base, width){
     const single = f.requests.find(req => req.method === 'POST' && req.path === '/api/short-links').body;
     assert.deepEqual(single.target, { id: 'project:filing-review', edition: 'tourism', search: '?utm_source=resume', hash: '#findings' });
     await field('editor-close').click();
-    await page.locator('.shortlinks-tools-menu > summary').click();
-    await page.locator('#shortlinks-tab-templates').click();
+    await page.goto(base + '/tools/short-links?mode=templates');
     await field('set-title').fill('Employer resume');
     await field('template-edition').selectOption('tourism');
     const rows = page.locator('[data-set-row-id]');

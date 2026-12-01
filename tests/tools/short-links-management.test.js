@@ -37,6 +37,44 @@ async function call(handler, method, url, body, headers = { 'x-admin-token': 'sh
   return res;
 }
 
+// Exercise allocation and redirects against the actual storage commands. Honor
+// the exact-key and folded-key admission conditions before applying any writes.
+function applyRetirementTransaction(rows, {TransactItems}){
+  for (const item of TransactItems) {
+    const op = item.Put || item.Update || item.Delete || item.ConditionCheck;
+    const key = (op.Key || op.Item).slug;
+    const current = rows.get(key);
+    const condition = op.ConditionExpression || '';
+    const expected = op.ExpressionAttributeValues;
+    const rejected = (condition === 'attribute_not_exists(#slug)' && current) ||
+      (condition.startsWith('attribute_not_exists(#retired) AND') && current?.retired === true) ||
+      (item.Delete && condition.includes('#type = :link') && current?.entityType && current.entityType !== 'link') ||
+      (condition.includes('#owner = :owner') && current?.batchId !== expected[':owner']);
+    if (rejected) throw Object.assign(new Error('ConditionalCheckFailed'), {
+      name:'TransactionCanceledException', CancellationReasons:[{Code:'ConditionalCheckFailed'}]
+    });
+  }
+  for (const {Put, Update, Delete} of TransactItems) {
+    if (Put) rows.set(Put.Item.slug, {...Put.Item});
+    if (Delete) rows.delete(Delete.Key.slug);
+    if (!Update) continue;
+    const current = rows.get(Update.Key.slug) || {};
+    const values = Update.ExpressionAttributeValues;
+    const row = {...Update.Key, ...current};
+    if (Update.UpdateExpression.includes('#retired = :true')) {
+      assert(Update.UpdateExpression.includes('#canonical = if_not_exists(#canonical, :lower)'));
+      Object.assign(row, {retired:true, entityType:'slugReservation', slugLower:values[':lower'],
+        canonicalSlug:current.canonicalSlug ?? values[':lower']});
+    } else if (values[':reservationType']) {
+      assert(Update.UpdateExpression.includes('#canonicalSlug = if_not_exists(#canonicalSlug, :canonicalSlug)'));
+      Object.assign(row, {entityType:'slugReservation', canonicalSlug:current.canonicalSlug ?? values[':canonicalSlug']});
+    } else if (values[':destination']) {
+      Object.assign(row, {entityType:'link', destination:values[':destination'], updatedAt:values[':updatedAt']});
+    }
+    rows.set(row.slug, row);
+  }
+}
+
 async function run(){
   const priorEnv = {};
   for (const key of ['SHORTLINKS_ADMIN_TOKEN', 'TOOLS_SESSION_SECRET', 'TOOLS_SESSION_SECRETS', 'TOOLS_ADMIN_EMAILS', 'TOOLS_ADMIN_GROUPS', 'SHORTLINKS_DDB_TABLE', 'SHORTLINKS_DDB_CLICKS_TABLE', 'AWS_REGION']) {
@@ -110,6 +148,8 @@ async function run(){
     let lastTransaction;
     let collide = false;
     let historyRows = [];
+    let storedBySlug;
+    let applyTransaction;
     const historyQueries = [];
     const awsDocument = require('@aws-sdk/lib-dynamodb');
     const isolatedStore = loadModule('api/_lib/short-links-store.js', {
@@ -135,9 +175,10 @@ async function run(){
             const last = Items[Items.length - 1];
             return { Items, LastEvaluatedKey:rows.length > Items.length ? {slug,clickId:last.clickId} : undefined };
           }
-          if (command instanceof awsDocument.GetCommand) return { Item: storedRecord };
+          if (command instanceof awsDocument.GetCommand) return { Item: storedBySlug ? storedBySlug.get(command.input.Key.slug) : storedRecord };
           if (command instanceof awsDocument.TransactWriteCommand) {
             lastTransaction = command.input;
+            if (applyTransaction) applyTransaction(storedBySlug, command.input);
             if (collide) {
               const error = new Error('ConditionalCheckFailed');
               error.name = 'TransactionCanceledException';
@@ -176,7 +217,124 @@ async function run(){
     await isolatedStore.commitLinkGroup({slug:'__resume__/copy', revision:1}, [], null, 'example');
     const checkSource = lastTransaction.TransactItems[1].ConditionCheck;
     assert.equal(checkSource.Key.slug, '__resume__/example');
-    assert.equal(checkSource.ConditionExpression, 'attribute_not_exists(#removedAt)');
+    assert.equal(checkSource.ConditionExpression, 'attribute_not_exists(#removedAt) AND attribute_not_exists(#pending)');
+    storedBySlug = new Map([
+      ['case', {slug:'case', batchId:'other', destination:'https://example.test/elsewhere'}],
+      ['__slug_lower__/case', {slug:'__slug_lower__/case', entityType:'slugReservation', canonicalSlug:'case'}]
+    ]);
+    const previous = {slug:'__resume__/example', resumeId:'example', revision:2, issued:['Case','plain','missing','moved']};
+    const ended = {slug:previous.slug, revision:2, removedAt:editTime, deletedLinkCount:2};
+    await isolatedStore.commitResumeRemovalChunk(previous, ended, [{slug:'Case'}, {slug:'plain'}]);
+    const operations = lastTransaction.TransactItems;
+    assert.equal(operations[0].Put.ExpressionAttributeValues[':remaining'], 4);
+    assert(operations[0].Put.ConditionExpression.includes('size(#issued)'));
+    const protectedCase = operations[1].Put;
+    assert.equal(protectedCase.Item.entityType, 'retiredShortLink');
+    assert.deepEqual(Object.keys(protectedCase.Item).sort(), ['entityType','slug']);
+    assert.equal(protectedCase.ExpressionAttributeValues[':owner'], previous.resumeId);
+    assert.equal(operations[2].Put?.Item.entityType, 'retiredShortLink', 'an unclicked printed code must remain unavailable to subsequent allocations');
+    assert(operations[2].Put.ConditionExpression.includes('#owner = :owner'));
+    assert(operations.some(op => op.ConditionCheck?.Key.slug === 'moved' && op.ConditionCheck.ConditionExpression.includes('#owner <> :owner')));
+    const retiredFold = operations.find(op => op.Update?.Key.slug === '__slug_lower__/case').Update;
+    assert(retiredFold.UpdateExpression.includes('#canonical = if_not_exists(#canonical, :lower)'));
+    assert.equal(retiredFold.ExpressionAttributeValues[':true'], true);
+    const keys = Array.from(operations, op => { const action = op.Delete || op.ConditionCheck || op.Put || op.Update; return (action.Key || action.Item).slug; });
+    assert.equal(new Set(keys).size, keys.length, 'DynamoDB forbids two transaction actions targeting the same key');
+    storedBySlug.set('Case', protectedCase.Item);
+    const printedRoutes = loadModule('api/go/[...slug].js', { '../_lib/short-links-store':{
+      getLinkWithLegacyFallback:isolatedStore.getLinkWithLegacyFallback, recordClick:async () => {}
+    } });
+    for (const suffix of ['', '?__qr=1']) {
+      const gone = await call(printedRoutes, 'GET', '/go/Case' + suffix, undefined, {host:'dshort.me'});
+      assert.match(gone.headers.Location, /\/dshort\?/);
+      const live = await call(printedRoutes, 'GET', '/go/case' + suffix, undefined, {host:'dshort.me'});
+      assert.equal(live.headers.Location, 'https://example.test/elsewhere');
+    }
+    assert.equal(await isolatedStore.getLinkWithLegacyFallback('Case'), null);
+    assert.equal((await isolatedStore.getLinkWithLegacyFallback('case')).batchId, 'other');
+    storedBySlug.clear();
+    await isolatedStore.deleteLink('unchanged', editTime);
+    const guarded = lastTransaction.TransactItems[0].Put;
+    assert.equal(guarded.ExpressionAttributeValues[':expected'], editTime);
+    assert(guarded.ConditionExpression.includes('#updated = :expected') && guarded.ConditionExpression.includes('attribute_exists(#slug)'));
+    await isolatedStore.deleteLink('legacy', '');
+    assert(lastTransaction.TransactItems[0].Put.ConditionExpression.includes('attribute_not_exists(#updated) OR #updated = :expected'));
+
+    applyTransaction = applyRetirementTransaction;
+    const retiredSlug = 'Abc123';
+    const otherSpellings = [retiredSlug, 'abc123', 'ABC123', 'aBC123'];
+    const oldId = 'tourism-original';
+    const oldDestination = 'https://danielshort.me/tourism';
+    const newDestination = 'https://danielshort.me/analytics';
+    storedBySlug.set('__resume__/' + oldId, {slug:'__resume__/' + oldId, entityType:'resume', resumeId:oldId,
+      title:'Tourism', revision:1, issued:[retiredSlug], selected:[], defaultEdition:'tourism'});
+    storedBySlug.set(retiredSlug, {slug:retiredSlug, batchId:oldId, entityType:'link', destination:oldDestination, clicks:0});
+    const foldedKey = store.buildSlugReservationKey(retiredSlug);
+    storedBySlug.set(foldedKey, {slug:foldedKey, entityType:'slugReservation', canonicalSlug:retiredSlug, slugLower:'abc123'});
+    const forced = [retiredSlug, 'aBC123', 'Fresh9'];
+    const { resumeService } = loadModule('api/_lib/short-links-resumes.js', { './short-links-generate':{
+      newCode(){ assert(forced.length, 'expected the fresh third candidate to succeed'); return forced.shift(); }
+    } });
+    const page = {id:'home', edition:'analytics', label:'Analytics'};
+    const storage = {...isolatedStore, listLinks:async () => [...storedBySlug.values()].filter(isolatedStore.isLinkEntity)};
+    const service = resumeService(storage, { resolve:async () => ({destination:newDestination, target:page}), pagesFor:async () => [page] });
+    assert.deepEqual(await service.remove(oldId, 1, {deleteLinks:true, expectedLinkCount:1}), {deletedLinkCount:1});
+    assert.equal(storedBySlug.get(foldedKey).retired, true);
+    const fresh = await service.save('', { title:'Analytics', requestId:require('node:crypto').randomUUID(), pages:[{target:{id:'home',edition:'analytics'}}] });
+    assert.equal(fresh.pages[0].slug, 'Fresh9');
+    assert.equal(fresh.pages[0].destination, newDestination);
+    for (const slug of otherSpellings) {
+      for (const createOnly of [true, false]) {
+        await assert.rejects(isolatedStore.upsertLink({slug, destination:newDestination, updatedAt:editTime, createOnly}), error => error.code === 'SLUG_CONFLICT');
+      }
+      await isolatedStore.deleteLink(slug);
+      assert.equal(storedBySlug.get(foldedKey).retired, true, 'legacy unversioned deletion cannot reopen the namespace');
+      for (const suffix of ['', '?__qr=1']) {
+        const gone = await call(printedRoutes, 'GET', '/go/' + slug + suffix, undefined, {host:'dshort.me'});
+        assert.match(gone.headers.Location, /\/dshort\?/);
+      }
+    }
+    assert.deepEqual([...(await storage.listLinks()).map(link => link.slug)], ['Fresh9']);
+    assert.equal((await isolatedStore.getLinkWithLegacyFallback('Fresh9')).destination, newDestination);
+
+    // A legacy case collision can span chunks. Exact siblings outside the
+    // resume keep their routing when both owned spellings retire.
+    const olderId = 'across-chunks';
+    const mixed = Array.from({length:12}, (_, index) => 'later-' + index);
+    mixed[0] = 'CaSe42';
+    mixed[10] = 'casE42';
+    const survivingCase = 'CASE42';
+    for (const slug of mixed) storedBySlug.set(slug, {slug, batchId:olderId, destination:oldDestination, clicks:0});
+    storedBySlug.set(survivingCase, {slug:survivingCase, batchId:'unrelated', destination:newDestination});
+    const mixedKey = store.buildSlugReservationKey(survivingCase);
+    storedBySlug.set(mixedKey, {slug:mixedKey, entityType:'slugReservation', canonicalSlug:survivingCase});
+    storedBySlug.set('__resume__/' + olderId, {slug:'__resume__/' + olderId, resumeId:olderId, entityType:'resume',
+      title:'Older', revision:3, issued:mixed, selected:[mixed[0]]});
+    assert.deepEqual(await service.remove(olderId, 3, {deleteLinks:true, expectedLinkCount:12}), {deletedLinkCount:12});
+    for (const slug of mixed) assert.equal(await isolatedStore.getLinkWithLegacyFallback(slug), null);
+    assert.equal((await isolatedStore.getLinkWithLegacyFallback(survivingCase)).destination, newDestination);
+    assert.equal(storedBySlug.get(mixedKey).canonicalSlug, survivingCase);
+    assert.equal(storedBySlug.get(mixedKey).retired, true);
+
+    const duplicate = 'legacycase';
+    const surviving = 'LegacyCase';
+    const alias = store.buildSlugReservationKey(duplicate);
+    for (const slug of [duplicate, surviving]) storedBySlug.set(slug, {slug, entityType:'link', destination:oldDestination, updatedAt:editTime});
+    storedBySlug.set(alias, {slug:alias, entityType:'slugReservation', canonicalSlug:surviving});
+    await isolatedStore.deleteLink(duplicate, editTime);
+    await isolatedStore.deleteLink(duplicate);
+    assert.equal(await isolatedStore.getLinkWithLegacyFallback(duplicate), null);
+    assert.equal((await isolatedStore.getLinkWithLegacyFallback('LEGACYCASE')).slug, surviving);
+    await isolatedStore.upsertLink({slug:surviving, destination:newDestination, updatedAt:editTime});
+    assert.equal(storedBySlug.get(alias).canonicalSlug, surviving);
+    assert.equal(storedBySlug.get(alias).retired, true);
+    await isolatedStore.deleteLink(surviving);
+    for (const slug of [surviving, duplicate, 'LEGACYCASE']) assert.equal(await isolatedStore.getLinkWithLegacyFallback(slug), null);
+    await assert.rejects(isolatedStore.upsertLink({slug:'LEGACYCASE', destination:newDestination}), error => error.code === 'SLUG_CONFLICT');
+    await assert.rejects(isolatedStore.deleteLink(alias), error => error.code === 'SLUG_CONFLICT');
+    await assert.rejects(isolatedStore.setLinkDisabled({slug:alias, disabled:false}), error => error.code === 'SLUG_CONFLICT');
+    applyTransaction = undefined;
+    storedBySlug = undefined;
     await assert.rejects(isolatedStore.readClickHistoryChunk({slug:'A', limit:4}), err => err.code === 'DDB_CLICKS_ENV_MISSING');
     process.env.SHORTLINKS_DDB_CLICKS_TABLE = 'history-fixture';
     historyRows = [
@@ -263,6 +421,29 @@ async function run(){
     res = await call(single, 'PATCH', '/api/short-links/Portfolio', { label: 'Denied' }, {});
     assert.equal(res.statusCode, 401);
     assert.equal(writes, authorizedWrites);
+    const currentVersions = new Map([['live',editTime], ['legacy','']]);
+    const versionedManager = loadModule('api/short-links/[...slug].js', { '../_lib/short-links-store': {
+      ...memoryStore,
+      async deleteLink(slug, expected){
+        if (expected !== undefined && (!currentVersions.has(slug) || expected !== currentVersions.get(slug))) {
+          throw Object.assign(new Error('conditional write failed'), {code:'SLUG_CONFLICT'});
+        }
+        currentVersions.delete(slug);
+      }
+    } });
+    const removeLink = (slug, body, headers) => call(versionedManager, 'DELETE', '/api/short-links/' + slug, body, headers);
+    assert.equal((await removeLink('live', {expectedUpdatedAt:editTime}, {})).statusCode, 401);
+    for (const invalid of [[editTime], {expectedUpdatedAt:null}, {expectedUpdateAt:editTime}, '{invalid']) {
+      assert.equal((await removeLink('live', invalid)).statusCode, 400);
+    }
+    assert.equal((await removeLink('live', {expectedUpdatedAt:'earlier'})).statusCode, 409);
+    assert.equal((await removeLink('live', {expectedUpdatedAt:editTime})).statusCode, 200);
+    assert.equal((await removeLink('live', {expectedUpdatedAt:editTime})).statusCode, 409);
+    currentVersions.set('live', 'replacement');
+    assert.equal((await removeLink('live', {expectedUpdatedAt:editTime})).statusCode, 409);
+    assert.equal(currentVersions.get('live'), 'replacement');
+    assert.equal((await removeLink('legacy', {expectedUpdatedAt:''})).statusCode, 200);
+    assert.equal((await removeLink('already-absent')).statusCode, 200);
 
     const now = Date.parse('2026-09-05T12:00:00Z');
     const events = [

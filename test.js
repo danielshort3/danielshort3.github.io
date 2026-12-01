@@ -39088,7 +39088,9 @@ try {
       'data-shortlinks-mode-panel="single"',
       'data-shortlinks-mode-panel="resumes"',
       'data-resumes-root',
-      'data-shortlinks="workspace-tools"',
+      'data-shortlinks="selection-bar"',
+      'data-shortlinks="bulk-edit"',
+      'data-shortlinks="export-selected"',
       'data-shortlinks-mode-panel="projects"',
       'data-shortlinks="editor"',
       'data-shortlinks="slug-mode"',
@@ -39131,6 +39133,7 @@ try {
     ].forEach((snippet) => {
       assert(html.includes(snippet), `pages/short-links.html missing expected short-links hook: ${snippet}`);
     });
+    assert(!html.includes('data-shortlinks="workspace-tools"'), 'only the two primary workspace tabs should be presented in the dashboard');
     assert(!html.includes('data-shortlinks="admin-project-summary"') &&
       !html.includes('data-shortlinks="admin-export-summary"') &&
       !html.includes('data-shortlinks="project-sync-shortcut"') &&
@@ -39305,9 +39308,10 @@ try {
     const shortLinksManifest = JSON.parse(readFile('dist/shortlinks-destinations.json'));
     assert(shortLinksStore.includes("const SLUG_RESERVATION_PREFIX = '__slug_lower__/'") &&
       shortLinksStore.includes('new TransactWriteCommand') &&
-      shortLinksStore.includes("ConditionExpression: 'attribute_not_exists(#slug) OR #canonicalSlug = :canonicalSlug'") &&
+      shortLinksStore.includes('attribute_not_exists(#slug) OR #canonicalSlug = :canonicalSlug') &&
+      shortLinksStore.includes('attribute_not_exists(#retired)') &&
       shortLinksStore.includes("Key: { slug: reservationKey }") &&
-      shortLinksStore.includes("ExpressionAttributeValues: { ':canonicalSlug': slug }"),
+      shortLinksStore.includes("':canonicalSlug': slug"),
       'short links should reserve lowercase slugs atomically to prevent case-insensitive write races');
     assert(shortLinksStore.includes("removeExpressions.push('expiresAt')") &&
       shortLinksStore.includes("ConditionExpression: 'attribute_exists(#slug) AND"),

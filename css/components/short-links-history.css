@@ -152,20 +152,6 @@
 
   body[data-page="short-links"] .shortlinks-table-main .shortlinks-table-cell-clicks { width: 110px; }
 
-  .shortlinks-inline-actions:has(> .shortlinks-menu[open]) { flex-wrap: wrap; }
-  .shortlinks-inline-actions > .shortlinks-menu[open] { flex: 1 0 100%; min-width: 0; text-align: right; }
-  .shortlinks-inline-actions > .shortlinks-menu[open] .shortlinks-menu-popover {
-    position: static;
-    box-sizing: border-box;
-    width: min(100%, 14rem);
-    min-width: 0;
-    max-width: 100%;
-    max-height: min(18rem, 40dvh);
-    margin: 4px 0 0 auto;
-    overflow-y: auto;
-    text-align: left;
-  }
-
   .shortlinks-history-action[aria-disabled="true"], .shortlinks-history-action:disabled { cursor: progress; opacity: .65; }
   .shortlinks-history-action[hidden] { display: none; }
   .shortlinks-history-action:hover, .shortlinks-history-link:hover { border-color: var(--resume-accent, #087f8c); }

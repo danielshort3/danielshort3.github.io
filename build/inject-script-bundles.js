@@ -443,7 +443,7 @@ function processHtml(html, relPath) {
   }
   if (relPath === 'pages/short-links.html' || relPath === 'pages/qr-code-generator.html') {
     // These controllers share a placement URL contract and must match their page markup on first reload.
-    next = next.replace(/(\bsrc="\/?)(js\/(?:tools\/(?:short-links-client|qr-code-generator(?:-utils)?)|admin\/short-links(?:-activity|-history|-resumes)?)\.js)(?:\?v=[a-f0-9]+)?"/g,
+    next = next.replace(/(\bsrc="\/?)(js\/(?:tools\/(?:short-links-client|qr-code-generator(?:-utils)?)|admin\/short-links(?:-activity|-bulk|-history|-resumes)?)\.js)(?:\?v=[a-f0-9]+)?"/g,
       (_, prefix, asset) => {
         const version = createHash('sha256').update(fs.readFileSync(path.join(root, asset))).digest('hex').slice(0, 12);
         return `${prefix}${asset}?v=${version}"`;

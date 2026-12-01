@@ -116,9 +116,10 @@
 })();</script>
   <link rel="stylesheet" href="dist/styles.dd1d31f0.css">
   <link rel="stylesheet" href="dist/styles-tools.ec8eac8a.css">
-  <link rel="stylesheet" href="css/components/short-links-history.css?v=1eba5733a20e">
-  <link rel="stylesheet" href="css/components/short-links-resumes.css?v=3b62b29e9b7f">
-  <link rel="stylesheet" href="css/components/short-links.css?v=aba49729854e">
+  <link rel="stylesheet" href="css/components/short-links-library.css?v=41c09336a828">
+  <link rel="stylesheet" href="css/components/short-links-history.css?v=ec821cf1d591">
+  <link rel="stylesheet" href="css/components/short-links-resumes.css?v=663d6699dd32">
+  <link rel="stylesheet" href="css/components/short-links.css?v=5d5dc5877692">
   <link rel="stylesheet" href="css/components/short-links-activity.css?v=17c680dd8a6e">
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/png" sizes="16x16" href="img/ui/logo-16.png?v=c5ae3655697b">
@@ -137,7 +138,7 @@
   <meta name="twitter:creator" content="@danielshort3">
 
 <link rel="stylesheet" href="dist/styles-personal-accordion.8280a83d.css">
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:short-links","path":"/tools/short-links","category":"tools","view":"detail","navigation":"soft","styles":["/dist/styles.dd1d31f0.css","/dist/styles-tools.ec8eac8a.css","/css/components/short-links-history.css?v=1eba5733a20e","/css/components/short-links-resumes.css?v=3b62b29e9b7f","/css/components/short-links.css?v=aba49729854e","/css/components/short-links-activity.css?v=17c680dd8a6e","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.d7e088e7.js","/js/tools/tool-share-link.js","/js/tools/short-links-client.js?v=75020661684e","/js/tools/qr-core.js","/js/admin/short-links-history.js?v=386ef103aafe","/js/admin/short-links-resumes.js?v=29555953cdcf","/js/admin/short-links-activity.js?v=b3203c668076","/js/admin/short-links.js?v=f08facf9dfcb","/dist/site-tools-account.d5c9a3ff.js","/dist/site-consent.a6d261d1.js"],"module":"tools:short-links"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:short-links","path":"/tools/short-links","category":"tools","view":"detail","navigation":"soft","styles":["/dist/styles.dd1d31f0.css","/dist/styles-tools.ec8eac8a.css","/css/components/short-links-library.css?v=41c09336a828","/css/components/short-links-history.css?v=ec821cf1d591","/css/components/short-links-resumes.css?v=663d6699dd32","/css/components/short-links.css?v=5d5dc5877692","/css/components/short-links-activity.css?v=17c680dd8a6e","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.d7e088e7.js","/js/tools/tool-share-link.js","/js/tools/short-links-client.js?v=75020661684e","/js/tools/qr-core.js","/js/admin/short-links-history.js?v=386ef103aafe","/js/admin/short-links-resumes.js?v=8090614c8c6b","/js/admin/short-links-activity.js?v=b3203c668076","/js/admin/short-links-bulk.js?v=9e1a12a07c7b","/js/admin/short-links.js?v=30a2ea175022","/dist/site-tools-account.d5c9a3ff.js","/dist/site-consent.a6d261d1.js"],"module":"tools:short-links"}</script>
 </head>
 <body data-page="short-links" class="short-links-page tools-tool-page site-page personal-accordion-page" data-tools-layout="admin" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="tools" data-personal-item="short-links" data-personal-fit="viewport" data-site-route-id="tools:short-links" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="soft" data-personal-chrome="compact" data-site-route-module="tools:short-links">
   <a href="/tools/short-links#main" class="skip-link">Skip to main content</a>
@@ -303,15 +304,6 @@
               <button id="shortlinks-tab-resumes" type="button" class="shortlinks-mode-tab is-active" role="tab" aria-selected="true" aria-controls="shortlinks-mode-resumes" tabindex="0" data-shortlinks="mode-tab" data-shortlinks-mode="resumes">My resumes</button>
               <button id="shortlinks-tab-links" type="button" class="shortlinks-mode-tab" role="tab" aria-selected="false" aria-controls="shortlinks-mode-links" tabindex="-1" data-shortlinks="mode-tab" data-shortlinks-mode="links">All links &amp; QR codes</button>
             </div>
-            <details class="shortlinks-tools-menu" data-shortlinks="workspace-tools" hidden>
-              <summary aria-label="More link tools"><span>More tools</span><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg></summary>
-              <div class="shortlinks-tools-menu-panel" role="tablist" aria-label="Link tools">
-                  <button id="shortlinks-tab-qr" type="button" class="shortlinks-mode-tab" role="tab" aria-selected="false" aria-controls="shortlinks-mode-qr" tabindex="0" data-shortlinks="mode-tab" data-shortlinks-mode="qr">QR codes</button>
-                  <button id="shortlinks-tab-analytics" type="button" class="shortlinks-mode-tab" role="tab" aria-selected="false" aria-controls="shortlinks-mode-analytics" tabindex="0" data-shortlinks="mode-tab" data-shortlinks-mode="analytics">Link analytics</button>
-                  <button id="shortlinks-tab-templates" type="button" class="shortlinks-mode-tab" role="tab" aria-selected="false" aria-controls="shortlinks-mode-templates" tabindex="0" data-shortlinks="mode-tab" data-shortlinks-mode="templates">Templates</button>
-                  <button id="shortlinks-tab-projects" type="button" class="shortlinks-mode-tab" role="tab" aria-selected="false" aria-controls="shortlinks-mode-projects" tabindex="0" data-shortlinks="mode-tab" data-shortlinks-mode="projects">Project sync &amp; exports</button>
-              </div>
-            </details>
           </nav>
           <section class="shortlinks-main-workflow" aria-label="Short links workflow">
             <section class="shortlinks-mode-panel is-active" id="shortlinks-mode-resumes" data-shortlinks-mode-panel="resumes" role="tabpanel" aria-labelledby="shortlinks-tab-resumes">
@@ -455,7 +447,7 @@
               </section>
             </section>
 
-            <section class="shortlinks-mode-panel shortlinks-library-panel" id="shortlinks-mode-qr" data-shortlinks-mode-panel="qr" role="tabpanel" aria-labelledby="shortlinks-tab-qr" hidden>
+            <section class="shortlinks-mode-panel shortlinks-library-panel" id="shortlinks-mode-qr" data-shortlinks-mode-panel="qr" role="region" aria-label="QR codes" hidden>
               <div class="shortlinks-library-head">
                 <div>
                   <h2>Your QR codes</h2>
@@ -466,7 +458,7 @@
               <div class="shortlinks-qr-library" data-shortlinks="qr-library" aria-live="polite"></div>
             </section>
 
-            <section class="shortlinks-mode-panel shortlinks-library-panel" id="shortlinks-mode-analytics" data-shortlinks-mode-panel="analytics" role="tabpanel" aria-labelledby="shortlinks-tab-analytics" hidden>
+            <section class="shortlinks-mode-panel shortlinks-library-panel" id="shortlinks-mode-analytics" data-shortlinks-mode-panel="analytics" role="region" aria-label="Link activity" hidden>
               <div class="shortlinks-library-head">
                 <div>
                   <h2>Link activity</h2>
@@ -475,7 +467,7 @@
               <div class="shortlinks-analytics-content" data-shortlinks="analytics-content"></div>
             </section>
 
-          <section class="shortlinks-mode-panel" id="shortlinks-mode-templates" data-shortlinks-mode-panel="templates" role="tabpanel" aria-labelledby="shortlinks-tab-templates" hidden>
+          <section class="shortlinks-mode-panel" id="shortlinks-mode-templates" data-shortlinks-mode-panel="templates" role="region" aria-label="Reusable URL templates" hidden>
             <section class="shortlinks-shell-card shortlinks-sets-card" aria-labelledby="shortlinks-sets-title">
               <div class="shortlinks-card-head">
                 <div class="shortlinks-card-copy">
@@ -652,7 +644,7 @@
             </section>
           </section>
 
-            <section class="shortlinks-mode-panel" id="shortlinks-mode-projects" data-shortlinks-mode-panel="projects" role="tabpanel" aria-labelledby="shortlinks-tab-projects" hidden>
+            <section class="shortlinks-mode-panel" id="shortlinks-mode-projects" data-shortlinks-mode-panel="projects" role="region" aria-label="Project mappings and exports" hidden>
               <details class="shortlinks-admin-tools" data-shortlinks="admin-tools" open>
                 <summary class="shortlinks-admin-summary">
                   <div class="shortlinks-admin-summary-copy">
@@ -751,43 +743,47 @@
                     </label>
                   </div>
 
-                  <details class="shortlinks-advanced-controls">
-                    <summary>View and bulk actions</summary>
-                    <div class="shortlinks-ops-panel" aria-label="Link operations">
-                      <div class="shortlinks-health-strip" data-shortlinks="health-strip" aria-live="polite"></div>
-                      <div class="shortlinks-views-row">
-                        <label class="shortlinks-view shortlinks-saved-view-control">
-                          <span class="shortlinks-view-label">Saved view</span>
-                          <select data-shortlinks="saved-view">
-                            <option value="">Current filters</option>
-                          </select>
-                        </label>
-                        <label class="shortlinks-view shortlinks-density-control">
-                          <span class="shortlinks-view-label">Density</span>
-                          <select data-shortlinks="density">
-                            <option value="comfortable" selected>Comfortable</option>
-                            <option value="compact">Compact</option>
-                          </select>
-                        </label>
-                        <div class="shortlinks-action-row shortlinks-action-row-compact shortlinks-view-actions">
-                          <button type="button" class="btn-secondary" data-shortlinks="save-view">Save view</button>
-                          <button type="button" class="btn-ghost" data-shortlinks="delete-view">Delete view</button>
-                        </div>
-                      </div>
-                      <div class="shortlinks-bulk-row">
-                        <label class="shortlinks-select-visible">
-                          <input type="checkbox" data-shortlinks="select-visible">
-                          <span>Select visible</span>
-                        </label>
-                        <p class="shortlinks-output-meta" data-shortlinks="selection-count" aria-live="polite">0 selected</p>
-                        <div class="shortlinks-action-row shortlinks-action-row-compact shortlinks-bulk-actions">
-                          <button type="button" class="btn-secondary" data-shortlinks="test-selected">Test selected</button>
-                          <button type="button" class="btn-secondary" data-shortlinks="export-view">Export view</button>
-                          <button type="button" class="btn-ghost" data-shortlinks="clear-selection">Clear</button>
-                        </div>
+                  <div class="shortlinks-library-controls">
+                    <div class="shortlinks-library-selection">
+                      <label class="shortlinks-select-visible">
+                        <input type="checkbox" data-shortlinks="select-visible">
+                        <span>Select visible</span>
+                      </label>
+                      <div class="shortlinks-selection-bar" data-shortlinks="selection-bar" role="group" aria-label="Selected link actions" hidden>
+                        <span data-shortlinks="selection-count" aria-live="polite">0 selected</span>
+                        <button type="button" class="btn-secondary" data-shortlinks="bulk-edit">Edit selected</button>
+                        <button type="button" class="btn-ghost" data-shortlinks="export-selected">Export selected</button>
+                        <button type="button" class="btn-ghost" data-shortlinks="test-selected">Test selected</button>
+                        <button type="button" class="btn-ghost" data-shortlinks="clear-selection">Clear</button>
                       </div>
                     </div>
-                  </details>
+                    <details class="shortlinks-advanced-controls shortlinks-library-view-options">
+                      <summary>View options</summary>
+                      <div class="shortlinks-ops-panel" aria-label="Link view options">
+                        <div class="shortlinks-health-strip" data-shortlinks="health-strip" aria-live="polite"></div>
+                        <div class="shortlinks-views-row">
+                          <label class="shortlinks-view shortlinks-saved-view-control">
+                            <span class="shortlinks-view-label">Saved view</span>
+                            <select data-shortlinks="saved-view">
+                              <option value="">Current filters</option>
+                            </select>
+                          </label>
+                          <label class="shortlinks-view shortlinks-density-control">
+                            <span class="shortlinks-view-label">Density</span>
+                            <select data-shortlinks="density">
+                              <option value="comfortable" selected>Comfortable</option>
+                              <option value="compact">Compact</option>
+                            </select>
+                          </label>
+                          <div class="shortlinks-action-row shortlinks-action-row-compact shortlinks-view-actions">
+                            <button type="button" class="btn-secondary" data-shortlinks="save-view">Save view</button>
+                            <button type="button" class="btn-ghost" data-shortlinks="delete-view">Delete view</button>
+                          </div>
+                        </div>
+                        <button type="button" class="btn-secondary" data-shortlinks="export-view">Export filtered view</button>
+                      </div>
+                    </details>
+                  </div>
 
                   <div class="contact-form-status" data-shortlinks="list-status" role="status" aria-live="polite"></div>
                   <div class="shortlinks-list shortlinks-results" data-shortlinks="list" aria-live="polite"></div>
@@ -900,9 +896,10 @@
   <script defer src="js/tools/short-links-client.js?v=75020661684e"></script>
   <script defer src="js/tools/qr-core.js"></script>
   <script defer src="js/admin/short-links-history.js?v=386ef103aafe"></script>
-  <script defer src="js/admin/short-links-resumes.js?v=29555953cdcf"></script>
+  <script defer src="js/admin/short-links-resumes.js?v=8090614c8c6b"></script>
   <script defer src="js/admin/short-links-activity.js?v=b3203c668076"></script>
-  <script defer src="js/admin/short-links.js?v=f08facf9dfcb"></script>
+  <script defer src="js/admin/short-links-bulk.js?v=9e1a12a07c7b"></script>
+  <script defer src="js/admin/short-links.js?v=30a2ea175022"></script>
   <script defer src="dist/site-tools-account.d5c9a3ff.js"></script>
   <script defer src="dist/site-consent.a6d261d1.js"></script>
 </body>

@@ -212,7 +212,7 @@ function getDocClient(){
 function isLinkEntity(item){
   if (!item || typeof item !== 'object') return false;
   const slug = typeof item.slug === 'string' ? item.slug : '';
-  if (!slug || isInternalRecordSlug(slug)) return false;
+  if (!slug || isInternalRecordSlug(slug) || slug.startsWith(SLUG_RESERVATION_PREFIX)) return false;
   return !item.entityType || item.entityType === 'link';
 }
 
@@ -279,6 +279,7 @@ async function getSlugReservation(slug){
 async function getLinkWithLegacyFallback(slug){
   const exact = await getLink(slug);
   if (isLinkEntity(exact)) return exact;
+  if (exact?.entityType === 'retiredShortLink') return null;
 
   const lower = normalizeSlugLower(slug);
   if (!lower) return null;
@@ -442,13 +443,18 @@ async function upsertLink({ slug, destination, permanent, expiresAt, updatedAt, 
         Update: {
           TableName: tableName,
           Key: { slug: reservationKey },
-          ConditionExpression: 'attribute_not_exists(#slug) OR #canonicalSlug = :canonicalSlug',
-          UpdateExpression: 'SET #entityType = :reservationType, #slugLower = :slugLower, #canonicalSlug = :canonicalSlug, #createdAt = if_not_exists(#createdAt, :updatedAt), #updatedAt = :updatedAt',
+          // A retired namespace can still contain an older live case variant.
+          // Updating its exact row must preserve the existing canonical routing.
+          ConditionExpression: currentIsLink
+            ? 'attribute_not_exists(#slug) OR #canonicalSlug = :canonicalSlug OR #retired = :true'
+            : 'attribute_not_exists(#retired) AND (attribute_not_exists(#slug) OR #canonicalSlug = :canonicalSlug)',
+          UpdateExpression: 'SET #entityType = :reservationType, #slugLower = :slugLower, #canonicalSlug = if_not_exists(#canonicalSlug, :canonicalSlug), #createdAt = if_not_exists(#createdAt, :updatedAt), #updatedAt = :updatedAt',
           ExpressionAttributeNames: {
             '#slug': 'slug',
             '#entityType': 'entityType',
             '#slugLower': 'slugLower',
             '#canonicalSlug': 'canonicalSlug',
+            '#retired': 'retired',
             '#createdAt': 'createdAt',
             '#updatedAt': 'updatedAt'
           },
@@ -456,6 +462,7 @@ async function upsertLink({ slug, destination, permanent, expiresAt, updatedAt, 
             ':reservationType': 'slugReservation',
             ':slugLower': normalizeSlugLower(slug),
             ':canonicalSlug': slug,
+            ...(currentIsLink ? { ':true':true } : {}),
             ':updatedAt': updatedAt
           }
         }
@@ -542,15 +549,18 @@ async function updateLink(options){
 }
 
 async function setLinkDisabled({ slug, disabled, updatedAt }){
+  if (!buildSlugReservationKey(slug)) throw createSlugConflictError(slug);
   const { tableName } = getRequiredEnv();
   const client = getDocClient();
   const result = await client.send(new UpdateCommand({
     TableName: tableName,
     Key: { slug },
-    ConditionExpression: 'attribute_exists(slug)',
+    ConditionExpression: 'attribute_exists(slug) AND (attribute_not_exists(#type) OR #type = :link)',
+    ExpressionAttributeNames: { '#type':'entityType' },
     UpdateExpression: 'SET disabled = :disabled, updatedAt = :updatedAt',
     ExpressionAttributeValues: {
       ':disabled': !!disabled,
+      ':link':'link',
       ':updatedAt': updatedAt
     },
     ReturnValues: 'ALL_NEW'
@@ -558,39 +568,75 @@ async function setLinkDisabled({ slug, disabled, updatedAt }){
   return result && result.Attributes ? result.Attributes : null;
 }
 
-async function deleteLink(slug){
+// Retire each folded namespace once per transaction without replacing a live
+// legacy canonical mapping. An unreserved legacy variant falls back to lower case.
+function retireReservations(tableName, slugs){
+  const lowers = new Set(slugs.map(normalizeSlugLower).filter(Boolean));
+  return [...lowers].map(lower => ({ Update: {
+    TableName:tableName, Key:{ slug:buildSlugReservationKey(lower) },
+    UpdateExpression:'SET #retired = :true, #type = if_not_exists(#type, :reservation), #lower = if_not_exists(#lower, :lower), #canonical = if_not_exists(#canonical, :lower)',
+    ExpressionAttributeNames:{ '#retired':'retired', '#type':'entityType', '#lower':'slugLower', '#canonical':'canonicalSlug' },
+    ExpressionAttributeValues:{ ':true':true, ':reservation':'slugReservation', ':lower':lower }
+  } }));
+}
+
+function linkDelete(tableName, slug){
+  return {
+    TableName: tableName, Key: { slug },
+    ConditionExpression: 'attribute_exists(#slug) AND (attribute_not_exists(#type) OR #type = :link)',
+    ExpressionAttributeNames: { '#slug':'slug', '#type':'entityType' },
+    ExpressionAttributeValues: { ':link':'link' }
+  };
+}
+
+function retireExact(row){
+  const { Key, ...conditions } = row;
+  // A printed URL stays retired even if a different spelling still resolves.
+  return { Put: { ...conditions, Item:{ slug:Key.slug, entityType:'retiredShortLink' } } };
+}
+
+async function deleteLink(slug, expectedUpdatedAt){
   const { tableName } = getRequiredEnv();
   const client = getDocClient();
   const reservationKey = buildSlugReservationKey(slug);
-  if (!reservationKey || isInternalRecordSlug(slug)) {
-    await client.send(new DeleteCommand({
-      TableName: tableName,
-      Key: { slug }
-    }));
-    return;
+  if (!reservationKey) throw createSlugConflictError(slug);
+  const row = linkDelete(tableName, slug);
+  if (expectedUpdatedAt !== undefined) {
+    row.ExpressionAttributeNames['#updated'] = 'updatedAt';
+    row.ExpressionAttributeValues[':expected'] = expectedUpdatedAt;
+    row.ConditionExpression += expectedUpdatedAt === ''
+      ? ' AND (attribute_not_exists(#updated) OR #updated = :expected)' : ' AND #updated = :expected';
+  } else {
+    // Keep ordinary legacy deletion idempotent while preventing stale requests
+    // from erasing either half of a newer retirement.
+    try {
+      await client.send(new TransactWriteCommand({ TransactItems: [
+        { Delete:{
+          TableName:tableName, Key:{slug}, ConditionExpression:'attribute_not_exists(#type) OR #type = :link',
+          ExpressionAttributeNames:{ '#type':'entityType' }, ExpressionAttributeValues:{ ':link':'link' }
+        } },
+        { Delete:{
+          TableName:tableName, Key:{slug:reservationKey},
+          ConditionExpression:'attribute_not_exists(#retired) AND (attribute_not_exists(#slug) OR #canonicalSlug = :canonicalSlug)',
+          ExpressionAttributeNames:{ '#retired':'retired', '#slug':'slug', '#canonicalSlug':'canonicalSlug' },
+          ExpressionAttributeValues:{ ':canonicalSlug':slug }
+        } }
+      ] }));
+      return;
+    } catch (error) {
+      if (!isSlugConflictError(error)) throw error;
+      const [exact, reservation] = await Promise.all([getLink(slug), getLink(reservationKey)]);
+      if (exact?.entityType === 'retiredShortLink') return;
+      if (reservation?.retired !== true) throw error;
+      if (!isLinkEntity(exact)) return;
+      // This older live sibling shared a previously retired namespace.
+      // Accept simultaneous retirement of this same exact row as a successful retry.
+      row.ConditionExpression = 'attribute_exists(#slug) AND (attribute_not_exists(#type) OR #type IN (:link, :retired))';
+      row.ExpressionAttributeValues[':retired'] = 'retiredShortLink';
+    }
   }
-
   await client.send(new TransactWriteCommand({
-    TransactItems: [
-      {
-        Delete: {
-          TableName: tableName,
-          Key: { slug }
-        }
-      },
-      {
-        Delete: {
-          TableName: tableName,
-          Key: { slug: reservationKey },
-          ConditionExpression: 'attribute_not_exists(#slug) OR #canonicalSlug = :canonicalSlug',
-          ExpressionAttributeNames: {
-            '#slug': 'slug',
-            '#canonicalSlug': 'canonicalSlug'
-          },
-          ExpressionAttributeValues: { ':canonicalSlug': slug }
-        }
-      }
-    ]
+    TransactItems:[retireExact(row), ...retireReservations(tableName, [slug])]
   }));
 }
 
@@ -613,8 +659,8 @@ async function listAllItems({ consistentRead = false } = {}){
   return items;
 }
 
-async function listLinks(){
-  const items = await listAllItems();
+async function listLinks(options){
+  const items = await listAllItems(options);
   return items.filter(isLinkEntity);
 }
 
@@ -650,6 +696,7 @@ async function listLinksPage({ limit, cursor } = {}){
 async function findLinkByLowerSlug(slug){
   const target = normalizeSlugLower(slug);
   if (!target) return null;
+  if ((await getLink(slug))?.entityType === 'retiredShortLink') return null;
   const items = await listLinks();
   return items.find(item => normalizeSlugLower(item.slug) === target) || null;
 }
@@ -699,7 +746,8 @@ async function saveSetTemplate(template){
 }
 
 async function deleteSetTemplate(setId){
-  return deleteLink(buildSetRecordKey(setId));
+  const { tableName } = getRequiredEnv();
+  await getDocClient().send(new DeleteCommand({ TableName:tableName, Key:{ slug:buildSetRecordKey(setId) } }));
 }
 
 async function getGeneratedBatch(batchId){
@@ -714,6 +762,38 @@ async function commitGeneratedBatch(batch, links){
 async function getResumeRecord(id){
   const record = await getLink(RESUME_KEY_PREFIX + id);
   return record?.entityType === 'resume' ? record : null;
+}
+
+// Advance the saved work and delete its owned links in the same transaction.
+// An ownership change or a second worker moving the cursor cancels every write.
+async function commitResumeRemovalChunk(previous, next, links){
+  const { tableName } = getRequiredEnv();
+  const operations = [{ Put: {
+    TableName: tableName, Item: next,
+    ConditionExpression: '#revision = :revision AND #pending = :pending AND size(#issued) = :remaining',
+    ExpressionAttributeNames: { '#revision':'revision', '#pending':'removalPending', '#issued':'issued' },
+    ExpressionAttributeValues: { ':revision':previous.revision, ':pending':true, ':remaining':previous.issued.length }
+  } }];
+  for (const link of links) {
+    const row = linkDelete(tableName, link.slug);
+    row.ConditionExpression += ' AND #owner = :owner';
+    row.ExpressionAttributeNames['#owner'] = 'batchId';
+    row.ExpressionAttributeValues[':owner'] = previous.resumeId;
+    operations.push(retireExact(row));
+  }
+  const owned = new Set(links.map(link => link.slug));
+  const processed = previous.issued.length - (next.issued?.length || 0);
+  for (const slug of previous.issued.slice(0, processed)) {
+    if (owned.has(slug)) continue;
+    operations.push({ ConditionCheck: {
+      TableName:tableName, Key:{ slug },
+      ConditionExpression: 'attribute_not_exists(#owner) OR #owner <> :owner OR (attribute_exists(#type) AND #type <> :link)',
+      ExpressionAttributeNames:{ '#owner':'batchId', '#type':'entityType' },
+      ExpressionAttributeValues:{ ':owner':previous.resumeId, ':link':'link' }
+    } });
+  }
+  operations.push(...retireReservations(tableName, links.map(link => link.slug)));
+  await getDocClient().send(new TransactWriteCommand({ TransactItems:operations }));
 }
 
 // The group revision and all new codes/reservations must succeed together. Previously
@@ -740,7 +820,8 @@ async function commitLinkGroup(record, links, expectedRevision, sourceResumeId){
   if (sourceResumeId) {
     items.push({ ConditionCheck: {
       TableName: tableName, Key: { slug: RESUME_KEY_PREFIX + sourceResumeId },
-      ConditionExpression: 'attribute_not_exists(#removedAt)', ExpressionAttributeNames: { '#removedAt': 'removedAt' }
+      ConditionExpression: 'attribute_not_exists(#removedAt) AND attribute_not_exists(#pending)',
+      ExpressionAttributeNames: { '#removedAt': 'removedAt', '#pending': 'removalPending' }
     } });
   }
   for (const link of links) {
@@ -1010,6 +1091,7 @@ module.exports = {
   getGeneratedBatch,
   commitGeneratedBatch,
   commitLinkGroup,
+  commitResumeRemovalChunk,
   getResumeRecord,
   isLinkEntity,
   isSetTemplateEntity,

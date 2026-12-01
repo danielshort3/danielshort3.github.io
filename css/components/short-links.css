@@ -3337,48 +3337,6 @@ body.personal-accordion-page[data-personal-item="short-links"] :is(
     border-bottom-color:var(--shortlinks-accent);
   }
 
-  .shortlinks-tools-menu{
-    position:relative;
-    flex:0 0 auto;
-  }
-
-  .shortlinks-tools-menu > summary{
-    min-height:44px;
-    padding:11px 8px;
-    color:var(--brand-slate);
-    font-size:.84rem;
-    font-weight:600;
-    cursor:pointer;
-  }
-
-  .shortlinks-tools-menu-panel{
-    position:absolute;
-    top:calc(100% + 6px);
-    right:0;
-    z-index:30;
-    display:grid;
-    gap:2px;
-    min-width:225px;
-    padding:7px;
-    border:1px solid var(--shortlinks-workbench-border);
-    border-radius:10px;
-    background:#fff;
-    box-shadow:0 12px 30px rgba(9, 31, 59, .12);
-  }
-
-  .shortlinks-tools-menu-panel .shortlinks-mode-tab{
-    min-height:44px;
-    padding:10px 12px;
-    border:0;
-    border-radius:6px;
-    text-align:left;
-    white-space:nowrap;
-  }
-
-  .shortlinks-tools-menu-panel .shortlinks-mode-tab:is(:hover, .is-active){
-    background:var(--shortlinks-accent-soft);
-  }
-
   .shortlinks-master-detail{
     grid-template-columns:minmax(0, 1fr);
     min-height:0;
@@ -4179,10 +4137,6 @@ body.personal-accordion-page[data-personal-item="short-links"] :is(
       font-size:.79rem;
     }
 
-    .shortlinks-tools-menu > summary{
-      padding-inline:2px;
-      font-size:.78rem;
-    }
 
     .shortlinks-editor-overlay{
       padding:12px;

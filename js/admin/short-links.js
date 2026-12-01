@@ -7,7 +7,6 @@
   const VIEWS_STORAGE_KEY = 'shortlinks_saved_views';
   const DEFAULT_BASE_PATH = 'go';
   const DEFAULT_PUBLIC_ORIGIN = 'https://dshort.me';
-  const TABLE_LAYOUT_MEDIA_QUERY = '(min-width: 900px)';
 
   const authForm = document.querySelector('[data-shortlinks="auth"]');
   const editorForm = document.querySelector('[data-shortlinks="editor"]');
@@ -37,6 +36,11 @@
   const saveViewButton = document.querySelector('[data-shortlinks="save-view"]');
   const deleteViewButton = document.querySelector('[data-shortlinks="delete-view"]');
   const selectVisibleInput = document.querySelector('[data-shortlinks="select-visible"]');
+  const selectionBar = document.querySelector('[data-shortlinks="selection-bar"]');
+  const bulkEdit = document.querySelector('[data-shortlinks="bulk-edit"]');
+  const exportSelected = document.querySelector('[data-shortlinks="export-selected"]');
+  let floatingMenu = null;
+  let linkLoadRequest = 0;
   const selectionCountEl = document.querySelector('[data-shortlinks="selection-count"]');
   const testSelectedButton = document.querySelector('[data-shortlinks="test-selected"]');
   const exportViewButton = document.querySelector('[data-shortlinks="export-view"]');
@@ -240,7 +244,6 @@
   let memorySavedViews = [];
   let pendingInitialDetailSlug = normalizeSlugInput(new URLSearchParams(window.location.search).get('link'));
   let activeDetailSlug = pendingInitialDetailSlug;
-  let detailSelectionDismissed = true;
   let lastAnnouncedDetailSlug = '';
   let projectHealth = { total: 0, missing: 0, mismatched: 0, checked: false };
   let allSets = [];
@@ -387,10 +390,11 @@
   }
 
   function closePanelDialogs(){
-    Array.from(panelDialogs.values()).reverse().forEach(entry => entry.close());
+    closeFloatingMenu();
+    Array.from(panelDialogs.values()).reverse().forEach(entry => entry.close(true));
   }
 
-  function showPanelWindow(title, onClose){
+  function showPanelWindow(title, onClose, canClose = () => true){
     const dialog = detailText('div', '', 'modal shortlinks-modal active');
     const card = detailText('div', '', 'modal-content');
     card.setAttribute('role', 'dialog');
@@ -400,7 +404,8 @@
     card.setAttribute('aria-labelledby', heading.id);
     const header = detailText('div', '', 'modal-title-strip');
     header.append(heading);
-    const close = () => {
+    const close = force => {
+      if (force !== true && !workspaceDisposed && !canClose()) return;
       restorePanelDialog(dialog);
       onClose?.();
     };
@@ -482,6 +487,7 @@
       return;
     }
 
+    closeFloatingMenu();
     closeEditorOverlay({ restoreFocus: false });
     const fallbackMode = 'resumes';
     const previousMode = document.body.dataset.shortlinksMode;
@@ -494,7 +500,7 @@
       tab.classList.toggle('is-active', isActive);
       tab.setAttribute('aria-selected', isActive ? 'true' : 'false');
       const secondaryMode = nextMode !== 'resumes' && nextMode !== 'links';
-      tab.tabIndex = isActive || secondaryMode || tab.closest('[data-shortlinks="workspace-tools"]') ? 0 : -1;
+      tab.tabIndex = isActive || secondaryMode ? 0 : -1;
     });
 
     modePanelEls.forEach((panel) => {
@@ -614,14 +620,6 @@
   const localTokenStorage = getStorage(true);
   const sessionTokenStorage = getStorage(false);
   let memoryToken = '';
-  const tableLayoutQuery = typeof window.matchMedia === 'function'
-    ? window.matchMedia(TABLE_LAYOUT_MEDIA_QUERY)
-    : null;
-  function prefersTableLayout(){
-    if (tableLayoutQuery) return !!tableLayoutQuery.matches;
-    return typeof window.innerWidth === 'number' ? window.innerWidth >= 900 : true;
-  }
-
   function getSavedToken(){
     if (window.ShortLinksClient) return window.ShortLinksClient.getToken();
     const sessionToken = sessionTokenStorage ? sessionTokenStorage.getItem(STORAGE_KEY) || '' : '';
@@ -805,8 +803,6 @@
     const signedOut = document.querySelector('[data-shortlinks="signed-out"]');
     if (workspace) workspace.hidden = !hasToken;
     if (signedOut) signedOut.hidden = hasToken;
-    const menu = document.querySelector('[data-shortlinks="workspace-tools"]');
-    if (menu) menu.hidden = !hasToken;
     if (newLinkFromListButton) newLinkFromListButton.hidden = !hasToken;
     if (accessMetaEl) {
       accessMetaEl.textContent = hasToken
@@ -908,24 +904,6 @@
     }
 
     return { key: 'active', label: 'Active', tone: 'success', note: 'Not tested this session' };
-  }
-
-  function getLinkHealthClass(health){
-    const tone = String(health && health.tone || '').trim().toLowerCase();
-    if (tone === 'success') return 'shortlinks-health-success';
-    if (tone === 'warning') return 'shortlinks-health-warning';
-    if (tone === 'error') return 'shortlinks-health-error';
-    if (tone === 'muted') return 'shortlinks-health-muted';
-    return 'shortlinks-health-neutral';
-  }
-
-  function makeHealthPill(link){
-    const health = getLinkHealth(link);
-    const pill = document.createElement('span');
-    pill.className = `tool-pill shortlinks-health-pill ${getLinkHealthClass(health)}`;
-    pill.textContent = health.label;
-    if (health.note) pill.title = health.note;
-    return pill;
   }
 
   function matchesStatusFilter(link){
@@ -1114,7 +1092,9 @@
       text: buildShortUrl(link.slug), button: copy, statusTarget: listStatusEl, successMessage: 'Link copied.'
     }));
     copy.setAttribute('aria-label', `Copy link for ${getLinkTitle(link)}`);
+    copy.dataset.shortlinks = 'copy-link';
     const qr = makeLinkAction('QR code', () => openQrPreview(link));
+    qr.dataset.shortlinks = 'preview-qr';
     qr.setAttribute('aria-label', `QR code for ${getLinkTitle(link)}`);
     host.append(copy, qr);
   }
@@ -1541,6 +1521,7 @@
   function updateSelectionControls(){
     pruneSelectedSlugs();
     const selectedCount = selectedSlugs.size;
+    if (selectionBar) selectionBar.hidden = !selectedCount;
     if (selectionCountEl) {
       selectionCountEl.textContent = `${formatCount(selectedCount)} selected`;
     }
@@ -1551,17 +1532,55 @@
       selectVisibleInput.indeterminate = visibleSelected > 0 && visibleSelected < visibleKeys.length;
       selectVisibleInput.disabled = visibleKeys.length === 0;
     }
-    [testSelectedButton, clearSelectionButton].forEach((button) => {
+    [testSelectedButton, clearSelectionButton, bulkEdit, exportSelected].forEach((button) => {
       if (button) button.disabled = selectedCount === 0;
     });
     if (exportViewButton) exportViewButton.disabled = visibleLinkSlugs.length === 0;
   }
 
+  function restoreSelectionFocus(){
+    const target = selectVisibleInput && !selectVisibleInput.disabled ? selectVisibleInput : filterInput;
+    target?.focus({ preventScroll: true });
+  }
+
+  function editSelectedLinks(){
+    if (!hasWorkspaceAccess() || !window.ShortLinksBulk) return;
+    const epoch = workspaceEpoch;
+    const current = () => !workspaceDisposed && epoch === workspaceEpoch && hasWorkspaceAccess();
+    window.ShortLinksBulk.open({
+      links: getSelectedLinks(), visible: new Set(visibleLinkSlugs), request: api, openWindow: showPanelWindow, current,
+      commit(changes, finished){
+        if (!current()) return;
+        // A list request started before the mutations cannot supersede their confirmed versions.
+        linkLoadRequest++;
+        const records = new Map(allLinks.map(link => [link.slug, link]));
+        for (const [slug, link] of changes) {
+          if (link) records.set(slug, link);
+          else { records.delete(slug); linkHealth.delete(slug); }
+        }
+        allLinks = [...records.values()];
+        finished.forEach(slug => selectedSlugs.delete(slug));
+        linksLoaded = true;
+        applyFilterAndRender();
+        markSessionDirty();
+      },
+      onClose(){
+        if (current() && !bulkEdit?.getClientRects().length) restoreSelectionFocus();
+      }
+    });
+  }
+
+  bulkEdit?.addEventListener('click', editSelectedLinks);
+  exportSelected?.addEventListener('click', () => {
+    const selected = getSelectedLinks();
+    if (selected.length) void exportRedirectsOnly(selected);
+  });
+
   function makeSelectionControl(link){
     const slug = normalizeSlugInput(link && link.slug);
     const label = buildPublicPath(slug);
     const wrap = document.createElement('label');
-    wrap.className = 'shortlinks-select-link';
+    wrap.className = 'shortlinks-select-link shortlinks-library-check';
     const input = document.createElement('input');
     input.type = 'checkbox';
     input.checked = selectedSlugs.has(slug);
@@ -1569,6 +1588,7 @@
     input.addEventListener('change', () => {
       if (input.checked) selectedSlugs.add(slug);
       else selectedSlugs.delete(slug);
+      wrap.closest('[data-shortlinks-link-slug]')?.classList.toggle('is-selected', input.checked);
       updateSelectionControls();
     });
     const text = document.createElement('span');
@@ -1851,7 +1871,6 @@
     lastAnnouncedDetailSlug = link.slug;
     if (options.navigate) setDetailLocation(link.slug, detailTab);
     const back = makeLinkAction('← All links', () => {
-      detailSelectionDismissed = true;
       detailTab = 'overview';
       setDetailLocation('', 'overview');
       renderDetailPanel(null);
@@ -2889,49 +2908,6 @@
     clicksModalClose.focus({ preventScroll: true });
   }
 
-  function makeIcon(name){
-    const paths = {
-      copy: [
-        '<rect x="9" y="9" width="10" height="10" rx="2"></rect>',
-        '<path d="M5 15V5a2 2 0 0 1 2-2h10"></path>'
-      ],
-      test: [
-        '<path d="M4 12h4l2-6 4 12 2-6h4"></path>'
-      ],
-      open: [
-        '<path d="M14 3h7v7"></path>',
-        '<path d="M10 14 21 3"></path>',
-        '<path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"></path>'
-      ]
-    };
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('aria-hidden', 'true');
-    svg.innerHTML = (paths[name] || paths.open).join('');
-    return svg;
-  }
-
-  function makeIconButton({ icon, label, href, onClick }){
-    const control = href ? document.createElement('a') : document.createElement('button');
-    control.className = 'shortlinks-icon-button';
-    control.setAttribute('aria-label', label);
-    control.title = label;
-    if (href) {
-      control.href = href;
-      control.target = '_blank';
-      control.rel = 'noopener noreferrer';
-    } else {
-      control.type = 'button';
-      if (typeof onClick === 'function') control.addEventListener('click', onClick);
-    }
-    control.appendChild(makeIcon(icon));
-    const text = document.createElement('span');
-    text.className = 'visually-hidden';
-    text.textContent = label;
-    control.appendChild(text);
-    return control;
-  }
-
   function flashButtonText(button, text){
     if (!button) return;
     if (button.classList && (button.classList.contains('shortlinks-icon-button') || button.querySelector('svg'))) {
@@ -3303,7 +3279,8 @@
   }
 
   function clearList(){
-    while (listEl.firstChild) listEl.removeChild(listEl.firstChild);
+    if (floatingMenu && listEl.contains(floatingMenu.trigger)) closeFloatingMenu();
+    listEl.replaceChildren();
   }
 
   function normalizeOrigin(origin){
@@ -3521,7 +3498,7 @@
     try {
       await api(`/api/short-links/${encodeURIComponent(link.slug)}`, {
         method: 'PATCH',
-        body: JSON.stringify({ disabled: nextDisabled })
+        body: JSON.stringify({ disabled: nextDisabled, expectedUpdatedAt: link.updatedAt || '' })
       });
       setStatus(statusTarget || listStatusEl, `${nextDisabled ? 'Disabled' : 'Enabled'} ${link.slug}`, 'success');
       await refreshLinks();
@@ -3535,7 +3512,9 @@
     const ok = await askInPanel(`Delete ${buildPublicPath(link.slug)}?`, 'Delete link');
     if (!ok) return;
     try {
-      await api(`/api/short-links/${encodeURIComponent(link.slug)}`, { method: 'DELETE' });
+      await api(`/api/short-links/${encodeURIComponent(link.slug)}`, {
+        method: 'DELETE', body: JSON.stringify({ expectedUpdatedAt: link.updatedAt || '' })
+      });
       setStatus(statusTarget || listStatusEl, `Deleted ${link.slug}`, 'success');
       await refreshLinks();
     } catch (err) {
@@ -3543,500 +3522,191 @@
     }
   }
 
-  function buildActionMenu(items, options = {}){
-    const entries = Array.isArray(items) ? items.filter(Boolean) : [];
-    if (!entries.length) return null;
+  function positionFloatingMenu(){
+    if (!floatingMenu) return;
+    const { trigger, menu, panel } = floatingMenu;
+    const slot = panel.getBoundingClientRect();
+    const anchor = trigger.getBoundingClientRect();
+    const view = window.visualViewport;
+    const left = Math.max(slot.left, view?.offsetLeft || 0) + 5;
+    const right = Math.min(slot.right, (view?.offsetLeft || 0) + (view?.width || innerWidth)) - 5;
+    const top = Math.max(slot.top, view?.offsetTop || 0, document.querySelector('.mobile-site-masthead')?.getBoundingClientRect().bottom || 0) + 5;
+    const bottom = Math.min(slot.bottom, (view?.offsetTop || 0) + (view?.height || innerHeight)) - 5;
+    if (!trigger.isConnected || anchor.bottom < top || anchor.top > bottom || anchor.right < left || anchor.left > right) {
+      closeFloatingMenu();
+      return;
+    }
+    menu.style.width = Math.min(216, right - left) + 'px';
+    const below = bottom - anchor.bottom - 4;
+    const above = anchor.top - top - 4;
+    const desired = menu.scrollHeight + 2;
+    const up = below < desired && above > below;
+    const height = Math.min(desired, Math.max(0, up ? above : below));
+    menu.style.maxHeight = height + 'px';
+    menu.style.left = Math.max(left, Math.min(anchor.right, right) - menu.offsetWidth) - slot.left + 'px';
+    menu.style.top = (up ? Math.max(top, anchor.top - height - 4) : anchor.bottom + 4) - slot.top + 'px';
+    menu.dataset.placement = up ? 'above' : 'below';
+  }
 
-    const details = document.createElement('details');
-    details.className = 'shortlinks-menu';
+  function closeFloatingMenu(focus = false){
+    if (!floatingMenu) return;
+    const { trigger, menu, events, observer } = floatingMenu;
+    floatingMenu = null;
+    events.abort();
+    observer?.disconnect();
+    menu.remove();
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.removeAttribute('aria-controls');
+    if (focus && trigger.isConnected) trigger.focus({ preventScroll: true });
+  }
 
-    const summary = document.createElement('summary');
-    summary.className = 'shortlinks-menu-trigger';
-    summary.textContent = options.label || 'More';
-    if (options.ariaLabel) summary.setAttribute('aria-label', options.ariaLabel);
-    details.appendChild(summary);
-
-    const popover = document.createElement('div');
-    popover.className = 'shortlinks-menu-popover';
-
-    entries.forEach((item) => {
-      let control;
+  function openActionMenu(trigger, items, last = false){
+    if (floatingMenu?.trigger === trigger) { closeFloatingMenu(true); return; }
+    closeFloatingMenu();
+    const panel = trigger.closest('.site-frame__slot-content') || trigger.closest('.personal-accordion__panel') || trigger.closest('main');
+    if (!panel) return;
+    const menu = detailText('div', '', 'shortlinks-menu-popover shortlinks-floating-menu');
+    Object.assign(menu.style, { position: 'absolute', inset: 'auto', margin: '0', overflowY: 'auto' });
+    menu.id = 'shortlinks-actions-' + (++panelTitleId);
+    menu.setAttribute('role', 'menu');
+    menu.setAttribute('aria-label', trigger.getAttribute('aria-label') || trigger.textContent);
+    trigger.setAttribute('aria-controls', menu.id);
+    trigger.setAttribute('aria-expanded', 'true');
+    for (const item of items) {
+      const control = item.href ? document.createElement('a') : document.createElement('button');
       if (item.href) {
-        control = document.createElement('a');
         control.href = item.href;
         control.target = item.target || '_blank';
         control.rel = item.rel || 'noopener noreferrer';
-        control.addEventListener('click', () => {
-          details.open = false;
-        });
-      } else {
-        control = document.createElement('button');
-        control.type = 'button';
-        control.disabled = !!item.disabled;
-        control.addEventListener('click', async () => {
-          details.open = false;
-          if (typeof item.onSelect === 'function') await item.onSelect();
-        });
-      }
-      control.className = `shortlinks-menu-item${item.danger ? ' shortlinks-menu-item-danger' : ''}`;
+      } else control.type = 'button';
+      control.className = item.danger ? 'shortlinks-menu-item shortlinks-menu-item-danger' : 'shortlinks-menu-item';
+      control.setAttribute('role', 'menuitem');
+      control.tabIndex = -1;
       control.textContent = item.label;
       if (item.title) control.title = item.title;
-      popover.appendChild(control);
-    });
-
-    details.addEventListener('toggle', () => {
-      if (!details.open) return;
-      document.querySelectorAll('.shortlinks-menu[open]').forEach((menu) => {
-        if (menu !== details) menu.open = false;
+      if (item.disabled) control.setAttribute('aria-disabled', 'true');
+      control.addEventListener('click', event => {
+        if (item.disabled) { event.preventDefault(); return; }
+        // Let links perform their default navigation after dismissal.
+        closeFloatingMenu(true);
+        item.onSelect?.();
       });
+      menu.append(control);
+    }
+    panel.append(menu);
+    const events = new AbortController();
+    const watch = { signal: events.signal };
+    const observer = window.ResizeObserver && new ResizeObserver(positionFloatingMenu);
+    floatingMenu = { trigger, menu, panel, events, observer };
+    observer?.observe(panel);
+    observer?.observe(trigger);
+    positionFloatingMenu();
+    if (!menu.isConnected) return;
+    const controls = Array.from(menu.querySelectorAll('[role="menuitem"]:not([aria-disabled="true"])'));
+    (last ? controls.at(-1) : controls[0])?.focus({ preventScroll: true });
+    menu.addEventListener('keydown', event => {
+      const index = controls.indexOf(document.activeElement);
+      if (event.key === 'Tab') { closeFloatingMenu(true); return; }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        closeFloatingMenu(true);
+        return;
+      }
+      const target = { ArrowDown: (index + 1) % controls.length, ArrowUp: (index + controls.length - 1) % controls.length, Home: 0, End: controls.length - 1 }[event.key];
+      if (target !== undefined) {
+        event.preventDefault();
+        controls[target]?.focus();
+      }
     });
-
-    details.appendChild(popover);
-    return details;
+    const dismissOutside = event => {
+      if (!menu.contains(event.target) && !trigger.contains(event.target)) closeFloatingMenu();
+    };
+    document.addEventListener('pointerdown', dismissOutside, { ...watch, capture: true });
+    document.addEventListener('focusin', dismissOutside, watch);
+    window.addEventListener('scroll', positionFloatingMenu, { ...watch, capture: true, passive: true });
+    dialogViewport.addEventListener('resize', positionFloatingMenu, watch);
+    if (dialogViewport !== window) dialogViewport.addEventListener('scroll', positionFloatingMenu, watch);
   }
 
-  function renderLinksTable(links){
-    clearList();
-    listEl.classList.add('shortlinks-list-table');
-
-    if (!Array.isArray(links) || links.length === 0) {
-      const empty = document.createElement('p');
-      const query = getFilterQuery();
-      empty.className = 'shortlinks-empty shortlinks-empty-state';
-      empty.textContent = query ? `No matches for "${query}".` : 'No short links yet.';
-      listEl.appendChild(empty);
-      return;
-    }
-
-    const wrap = document.createElement('div');
-    wrap.className = 'shortlinks-table-wrap shortlinks-table-wrap-main';
-
-    const table = document.createElement('table');
-    table.className = 'shortlinks-table shortlinks-table-main';
-
-    const caption = document.createElement('caption');
-    caption.className = 'shortlinks-table-caption';
-    caption.textContent = 'Short links list';
-    table.appendChild(caption);
-
-    const thead = document.createElement('thead');
-    const headRow = document.createElement('tr');
-    [
-      { key: 'select', label: '' },
-      { key: 'slug', label: 'Link' },
-      { key: 'destination', label: 'Destination' },
-      { key: 'clicks', label: 'Click history' },
-      { key: 'status', label: 'Status' },
-      { key: 'actions', label: 'Actions' }
-    ].forEach(col => {
-      const th = document.createElement('th');
-      th.scope = 'col';
-      th.textContent = col.label;
-      if (col.key === 'select') th.className = 'shortlinks-table-cell-select';
-      if (col.key === 'clicks') th.className = 'shortlinks-table-cell-clicks';
-      if (col.key === 'status') th.className = 'shortlinks-table-cell-status';
-      if (col.key === 'actions') th.className = 'shortlinks-table-cell-actions';
-      headRow.appendChild(th);
+  function buildActionMenu(items, options = {}){
+    const button = detailText('button', options.label || 'More', 'shortlinks-menu-trigger');
+    button.type = 'button';
+    button.setAttribute('aria-haspopup', 'menu');
+    button.setAttribute('aria-expanded', 'false');
+    if (options.ariaLabel) button.setAttribute('aria-label', options.ariaLabel);
+    button.addEventListener('click', () => openActionMenu(button, items));
+    button.addEventListener('keydown', event => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        openActionMenu(button, items, event.key === 'ArrowUp');
+      }
     });
-    thead.appendChild(headRow);
-
-    const tbody = document.createElement('tbody');
-
-    links.forEach(link => {
-      const shortUrl = buildShortUrl(link.slug);
-      const destinationUrl = formatAbsoluteUrl(link.destination);
-      const expiresAt = Number.isFinite(Number(link.expiresAt)) ? Number(link.expiresAt) : 0;
-      const expiresMs = expiresAt ? expiresAt * 1000 - Date.now() : 0;
-      const isExpired = expiresAt && expiresMs <= 0;
-
-      const row = document.createElement('tr');
-      row.className = 'shortlinks-row';
-      row.setAttribute('data-shortlinks-link-slug', normalizeSlugInput(link.slug));
-      if (link.disabled) row.classList.add('shortlinks-row-disabled');
-      if (isExpired) row.classList.add('shortlinks-row-expired');
-
-      const selectCell = document.createElement('td');
-      selectCell.className = 'shortlinks-table-cell-select';
-      selectCell.appendChild(makeSelectionControl(link));
-      row.appendChild(selectCell);
-
-      const slugCell = document.createElement('td');
-      const slugAnchor = document.createElement('button');
-      slugAnchor.type = 'button';
-      slugAnchor.className = 'shortlinks-table-slug shortlinks-detail-trigger';
-      slugAnchor.dataset.shortlinks = 'detail-trigger';
-      slugAnchor.setAttribute('aria-controls', 'shortlinks-detail-panel');
-      slugAnchor.setAttribute('aria-current', normalizeSlugInput(activeDetailSlug) === normalizeSlugInput(link.slug) ? 'true' : 'false');
-      slugAnchor.setAttribute('aria-label', `Show details for ${buildPublicPath(link.slug)}`);
-      slugAnchor.title = `Show details for ${shortUrl}`;
-      slugAnchor.addEventListener('click', () => {
-        detailSelectionDismissed = false;
-        renderDetailPanel(link, { navigate: true });
-      });
-
-      const slugCode = document.createElement('code');
-      slugCode.className = 'shortlinks-table-slug-code';
-      slugCode.textContent = getLinkTitle(link);
-      slugCode.classList.add('shortlinks-link-title');
-
-      slugAnchor.appendChild(slugCode);
-      slugCell.appendChild(slugAnchor);
-      const shortAddress = document.createElement('span');
-      shortAddress.className = 'shortlinks-link-url';
-      shortAddress.textContent = buildShortUrl(link.slug).replace('https://', '');
-      slugCell.appendChild(shortAddress);
-
-      const meta = document.createElement('div');
-      meta.className = 'shortlinks-table-meta';
-
-      const statusPill = document.createElement('span');
-      statusPill.className = 'tool-pill';
-      statusPill.textContent = link.qrDesign ? 'QR design saved' : '';
-      if (link.qrDesign) meta.appendChild(statusPill);
-
-      if (expiresAt) {
-        const expiresPill = document.createElement('span');
-        expiresPill.className = `tool-pill ${isExpired ? 'shortlinks-pill-expired' : 'shortlinks-pill-expiry'}`;
-        expiresPill.textContent = isExpired ? 'Expired' : `Expires in ${formatCountdown(expiresMs)}`;
-        expiresPill.title = `Expires ${new Date(expiresAt * 1000).toLocaleString()}`;
-        meta.appendChild(expiresPill);
-      }
-
-      if (link.disabled) {
-        const disabledPill = document.createElement('span');
-        disabledPill.className = 'tool-pill shortlinks-pill-disabled';
-        disabledPill.textContent = 'Disabled';
-        meta.appendChild(disabledPill);
-      }
-
-      if (link.batchTitle || link.templateTitle) {
-        const generatedPill = document.createElement('span');
-        generatedPill.className = 'tool-pill shortlinks-click-pill-muted';
-        generatedPill.textContent = link.batchTitle || link.templateTitle;
-        generatedPill.title = link.contextCompany
-          ? `${link.contextCompany}${link.contextTitle ? ` · ${link.contextTitle}` : ''}`
-          : (link.templateTitle || link.batchTitle || '');
-        meta.appendChild(generatedPill);
-      }
-
-      slugCell.appendChild(meta);
-      row.appendChild(slugCell);
-
-      const destCell = document.createElement('td');
-      const destAnchor = document.createElement('a');
-      destAnchor.className = 'shortlinks-table-destination';
-      destAnchor.href = destinationUrl;
-      destAnchor.target = '_blank';
-      destAnchor.rel = 'noopener noreferrer';
-      destAnchor.title = destinationUrl;
-      destAnchor.textContent = destinationUrl;
-      destCell.appendChild(destAnchor);
-      row.appendChild(destCell);
-
-      const clicksCell = document.createElement('td');
-      clicksCell.className = 'shortlinks-table-cell-clicks';
-      clicksCell.appendChild(makeHistoryButton(link));
-      row.appendChild(clicksCell);
-
-      const statusCell = document.createElement('td');
-      statusCell.className = 'shortlinks-table-cell-status';
-      statusCell.appendChild(makeHealthPill(link));
-      row.appendChild(statusCell);
-
-      const actionsCell = document.createElement('td');
-      actionsCell.className = 'shortlinks-table-cell-actions';
-
-      const actions = document.createElement('div');
-      actions.className = 'shortlinks-table-actions shortlinks-inline-actions';
-      appendQuickActions(actions, link);
-      const rowMenu = buildActionMenu([
-        {
-          label: 'View details',
-          onSelect: async () => {
-            detailSelectionDismissed = false;
-            renderDetailPanel(link, { navigate: true });
-          }
-        },
-        {
-          label: 'Edit link',
-          onSelect: async () => {
-            openEditorForLink({
-              slug: link.slug,
-              destination: link.destination,
-              disabled: !!link.disabled,
-              expiresAt: Number.isFinite(Number(link.expiresAt)) ? Number(link.expiresAt) : 0
-            });
-          }
-        },
-        {
-          label: 'Open short link',
-          href: shortUrl
-        },
-        {
-          label: 'Open destination',
-          href: destinationUrl
-        },
-        {
-          label: 'Test redirect',
-          onSelect: async () => {
-            await testRedirect(link.slug, null);
-          }
-        },
-        {
-          label: link.disabled ? 'Enable link' : 'Disable link',
-          onSelect: async () => {
-            await setLinkDisabled(link, !link.disabled, listStatusEl);
-          }
-        },
-        {
-          label: 'Delete link',
-          danger: true,
-          onSelect: async () => {
-            await deleteLinkEntry(link, listStatusEl);
-          }
-        }
-      ], {
-        label: 'More',
-        ariaLabel: `${buildPublicPath(link.slug)} actions`
-      });
-      if (rowMenu) actions.appendChild(rowMenu);
-
-      actionsCell.appendChild(actions);
-      row.appendChild(actionsCell);
-
-      tbody.appendChild(row);
-    });
-
-    table.appendChild(thead);
-    table.appendChild(tbody);
-    wrap.appendChild(table);
-    listEl.appendChild(wrap);
+    return button;
   }
 
   function renderLinks(links){
     clearList();
-    listEl.classList.remove('shortlinks-list-table');
-    if (!Array.isArray(links) || links.length === 0) {
-      const empty = document.createElement('p');
+    if (!links.length) {
       const query = getFilterQuery();
-      empty.className = 'shortlinks-empty shortlinks-empty-state';
-      empty.textContent = query ? `No matches for "${query}".` : 'No short links yet.';
-      listEl.appendChild(empty);
+      const message = query || getStatusFilter() !== 'all' ? 'No links match these filters.' : 'No short links yet.';
+      listEl.append(detailText('p', message, 'shortlinks-empty-state'));
       return;
     }
-
-    links.forEach(link => {
-      const shortUrl = buildShortUrl(link.slug);
-      const destinationUrl = formatAbsoluteUrl(link.destination);
-      const expiresAt = Number.isFinite(Number(link.expiresAt)) ? Number(link.expiresAt) : 0;
-      const expiresMs = expiresAt ? expiresAt * 1000 - Date.now() : 0;
-      const isExpired = expiresAt && expiresMs <= 0;
-
-      const card = document.createElement('article');
-      card.className = 'shortlinks-item';
-      card.setAttribute('data-shortlinks-link-slug', normalizeSlugInput(link.slug));
-      if (link.disabled) card.classList.add('shortlinks-item-disabled');
-      if (isExpired) card.classList.add('shortlinks-item-expired');
-
-      const head = document.createElement('div');
-      head.className = 'shortlinks-item-head';
-
-      const titleWrap = document.createElement('div');
-      titleWrap.className = 'shortlinks-item-title';
-
-      titleWrap.appendChild(makeSelectionControl(link));
-
-      const detailButton = document.createElement('button');
-      detailButton.type = 'button';
-      detailButton.className = 'shortlinks-detail-trigger shortlinks-mobile-detail-trigger';
-      detailButton.dataset.shortlinks = 'detail-trigger';
-      detailButton.setAttribute('aria-controls', 'shortlinks-detail-panel');
-      detailButton.setAttribute('aria-current', normalizeSlugInput(activeDetailSlug) === normalizeSlugInput(link.slug) ? 'true' : 'false');
-      detailButton.setAttribute('aria-label', `Show details for ${buildPublicPath(link.slug)}`);
-      detailButton.addEventListener('click', () => {
-        detailSelectionDismissed = false;
-        renderDetailPanel(link, { navigate: true });
-      });
-      const slugCode = document.createElement('code');
-      slugCode.className = 'shortlinks-slug';
-      slugCode.textContent = getLinkTitle(link);
-      slugCode.classList.add('shortlinks-link-title');
-      detailButton.appendChild(slugCode);
-
-      const meta = document.createElement('div');
-      meta.className = 'shortlinks-item-meta';
-
-      const statusPill = document.createElement('span');
-      statusPill.className = 'tool-pill';
-      statusPill.textContent = link.qrDesign ? 'QR design saved' : '';
-      if (link.qrDesign) meta.appendChild(statusPill);
-      meta.appendChild(makeHealthPill(link));
-
-      if (expiresAt) {
-        const expiresPill = document.createElement('span');
-        expiresPill.className = `tool-pill ${isExpired ? 'shortlinks-pill-expired' : 'shortlinks-pill-expiry'}`;
-        expiresPill.textContent = isExpired ? 'Expired' : `Expires in ${formatCountdown(expiresMs)}`;
-        expiresPill.title = `Expires ${new Date(expiresAt * 1000).toLocaleString()}`;
-        meta.appendChild(expiresPill);
-      }
-
-      const clicksPill = makeHistoryButton(link);
-
-      if (link.disabled) {
-        const disabledPill = document.createElement('span');
-        disabledPill.className = 'tool-pill shortlinks-pill-disabled';
-        disabledPill.textContent = 'Disabled';
-        meta.appendChild(disabledPill);
-      }
-      if (link.batchTitle || link.templateTitle) {
-        const generatedPill = document.createElement('span');
-        generatedPill.className = 'tool-pill shortlinks-click-pill-muted';
-        generatedPill.textContent = link.batchTitle || link.templateTitle;
-        generatedPill.title = link.contextCompany
-          ? `${link.contextCompany}${link.contextTitle ? ` · ${link.contextTitle}` : ''}`
-          : (link.templateTitle || link.batchTitle || '');
-        meta.appendChild(generatedPill);
-      }
-      meta.appendChild(clicksPill);
-      titleWrap.appendChild(detailButton);
-      titleWrap.appendChild(meta);
-
-      const actions = document.createElement('div');
-      actions.className = 'shortlinks-actions shortlinks-inline-actions';
-
-      const copyButton = makeIconButton({
-        icon: 'copy',
-        label: `Copy ${buildPublicPath(link.slug)}`,
-        onClick: async () => {
-          await copyTextToClipboard({
-            text: shortUrl,
-            button: copyButton,
-            statusTarget: listStatusEl,
-            successMessage: `Copied: ${shortUrl}`
-          });
-        }
-      });
-
-      const openButton = makeIconButton({
-        icon: 'open',
-        label: `Open ${buildPublicPath(link.slug)}`,
-        href: shortUrl
-      });
-
-      const testButton = makeIconButton({
-        icon: 'test',
-        label: `Test ${buildPublicPath(link.slug)}`,
-        onClick: () => {
-          testRedirect(link.slug, testButton);
-        }
-      });
-
+    const rows = detailText('ul', '', 'shortlinks-library-rows');
+    rows.setAttribute('aria-label', 'Short links');
+    for (const link of links) {
+      const slug = normalizeSlugInput(link.slug);
+      const url = buildShortUrl(slug);
+      const row = detailText('li', '', 'shortlinks-library-row');
+      row.dataset.shortlinksLinkSlug = slug;
+      row.classList.toggle('is-selected', selectedSlugs.has(slug));
+      const identity = detailText('div', '', 'shortlinks-library-identity');
+      const showDetails = () => renderDetailPanel(link, { navigate: true });
+      const title = makeLinkAction(getLinkTitle(link), showDetails);
+      title.className = 'shortlinks-link-title';
+      title.dataset.shortlinks = 'detail-trigger';
+      title.setAttribute('aria-controls', 'shortlinks-detail-panel');
+      title.setAttribute('aria-label', 'Show details for ' + getLinkTitle(link));
+      const address = detailText('span', url.replace(/^https?:\/\//, ''), 'shortlinks-library-url');
+      const destination = detailText('a', link.destination, 'shortlinks-library-destination');
+      destination.href = formatAbsoluteUrl(link.destination);
+      destination.target = '_blank';
+      destination.rel = 'noopener noreferrer';
+      destination.title = link.destination;
+      identity.append(title, address, destination);
+      const health = getLinkHealth(link);
+      const meta = [link.batchTitle || link.templateTitle, ...(link.tags || [])];
+      if (link.disabled || isLinkExpired(link) || ['warning', 'broken'].includes(health.key)) meta.push(health.label);
+      else if (link.expiresAt) meta.push('Expires ' + formatTimestamp(new Date(link.expiresAt * 1000).toISOString()));
+      if (link.qrDesign) meta.push('Saved QR design');
+      const notes = meta.filter(Boolean).join(' · ');
+      if (notes) identity.append(detailText('small', notes, 'shortlinks-library-meta'));
+      const actions = detailText('div', '', 'shortlinks-library-actions');
+      actions.append(makeHistoryButton(link));
       appendQuickActions(actions, link);
-      const cardMenu = buildActionMenu([
-        {
-          label: 'View details',
-          onSelect: async () => {
-            detailSelectionDismissed = false;
-            renderDetailPanel(link, { navigate: true });
-          }
-        },
-        {
-          label: 'Edit link',
-          onSelect: async () => {
-            openEditorForLink({
-              slug: link.slug,
-              destination: link.destination,
-              disabled: !!link.disabled,
-              expiresAt: Number.isFinite(Number(link.expiresAt)) ? Number(link.expiresAt) : 0
-            });
-          }
-        },
-        {
-          label: 'Open short link',
-          href: shortUrl
-        },
-        {
-          label: 'Open destination',
-          href: destinationUrl
-        },
-        {
-          label: 'Test redirect',
-          onSelect: async () => {
-            await testRedirect(link.slug, testButton);
-          }
-        },
-        {
-          label: link.disabled ? 'Enable link' : 'Disable link',
-          onSelect: async () => {
-            await setLinkDisabled(link, !link.disabled, listStatusEl);
-          }
-        },
-        {
-          label: 'Delete link',
-          danger: true,
-          onSelect: async () => {
-            await deleteLinkEntry(link, listStatusEl);
-          }
-        }
-      ], {
-        label: 'More',
-        ariaLabel: `${buildPublicPath(link.slug)} actions`
-      });
-      if (cardMenu) actions.appendChild(cardMenu);
-
-      head.appendChild(titleWrap);
-      head.appendChild(actions);
-
-      const linksWrap = document.createElement('div');
-      linksWrap.className = 'shortlinks-item-links';
-
-      const shortRow = document.createElement('div');
-      shortRow.className = 'shortlinks-link-row';
-      const shortLabel = document.createElement('span');
-      shortLabel.className = 'shortlinks-link-label';
-      shortLabel.textContent = 'Short';
-      const shortAnchor = document.createElement('a');
-      shortAnchor.className = 'shortlinks-link-value';
-      shortAnchor.href = shortUrl;
-      shortAnchor.target = '_blank';
-      shortAnchor.rel = 'noopener noreferrer';
-      shortAnchor.textContent = shortUrl;
-      shortRow.appendChild(shortLabel);
-      shortRow.appendChild(shortAnchor);
-
-      const destRow = document.createElement('div');
-      destRow.className = 'shortlinks-link-row';
-      const destLabel = document.createElement('span');
-      destLabel.className = 'shortlinks-link-label';
-      destLabel.textContent = 'To';
-      const destAnchor = document.createElement('a');
-      destAnchor.className = 'shortlinks-link-value';
-      destAnchor.href = destinationUrl;
-      destAnchor.target = '_blank';
-      destAnchor.rel = 'noopener noreferrer';
-      destAnchor.textContent = destinationUrl;
-      destRow.appendChild(destLabel);
-      destRow.appendChild(destAnchor);
-
-      linksWrap.appendChild(shortRow);
-      linksWrap.appendChild(destRow);
-
-      card.appendChild(head);
-      card.appendChild(linksWrap);
-
-      listEl.appendChild(card);
-    });
+      const menu = buildActionMenu([
+        { label: 'View details', onSelect: showDetails },
+        { label: 'Edit link', onSelect: () => openEditorForLink(link) },
+        { label: 'Open short link', href: url },
+        { label: 'Open destination', href: destination.href },
+        { label: 'Test redirect', onSelect: () => testRedirect(slug, null) },
+        { label: link.disabled ? 'Enable link' : 'Disable link', onSelect: () => setLinkDisabled(link, !link.disabled, listStatusEl) },
+        { label: 'Delete link', danger: true, onSelect: () => deleteLinkEntry(link, listStatusEl) }
+      ], { label: '•••', ariaLabel: 'More actions for ' + getLinkTitle(link) });
+      menu.classList.add('shortlinks-library-menu-trigger');
+      actions.append(menu);
+      row.append(makeSelectionControl(link), identity, actions);
+      rows.append(row);
+    }
+    listEl.append(rows);
   }
 
   function applyFilterAndRender(){
     const filtered = getFilteredLinks();
     visibleLinkSlugs = filtered.map(link => normalizeSlugInput(link && link.slug)).filter(Boolean);
     listEl.dataset.density = getDensityMode();
-    if (prefersTableLayout()) {
-      renderLinksTable(filtered);
-    } else {
-      renderLinks(filtered);
-    }
+    renderLinks(filtered);
     visibleLinksCount = filtered.length;
     setCount(filtered.length, allLinks.length);
     renderHealthStrip();
@@ -4047,6 +3717,7 @@
   }
 
   async function refreshLinks(){
+    const request = ++linkLoadRequest;
     const epoch = workspaceEpoch;
     linksLoaded = false;
     setProjectsBusy(ensuringProjectLinks);
@@ -4055,7 +3726,7 @@
     setStatus(healthStatusEl, '');
     try {
       const data = await api('/api/short-links', { method: 'GET' });
-      if (epoch !== workspaceEpoch) return;
+      if (epoch !== workspaceEpoch || request !== linkLoadRequest) return;
       basePath = typeof data.basePath === 'string' && data.basePath.trim() ? data.basePath.trim() : DEFAULT_BASE_PATH;
       allLinks = Array.isArray(data.links) ? data.links : [];
       linksLoaded = true;
@@ -4072,7 +3743,7 @@
       setStatus(listStatusEl, `Loaded ${allLinks.length} link(s).`, 'success');
       markSessionDirty();
     } catch (err) {
-      if (epoch !== workspaceEpoch) return;
+      if (epoch !== workspaceEpoch || request !== linkLoadRequest) return;
       linksLoaded = false;
       allLinks = [];
       visibleLinkSlugs = [];
@@ -5365,9 +5036,6 @@
 
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || event.defaultPrevented || workspaceDisposed) return;
-    document.querySelectorAll('.shortlinks-menu[open]').forEach((menu) => {
-      menu.open = false;
-    });
     const top = Array.from(panelDialogs.values()).pop();
     if (top) {
       event.preventDefault();
@@ -5375,12 +5043,6 @@
     }
   });
 
-  document.addEventListener('click', (event) => {
-    if (workspaceDisposed) return;
-    document.querySelectorAll('.shortlinks-menu[open]').forEach((menu) => {
-      if (!menu.contains(event.target)) menu.open = false;
-    });
-  });
 
   function requireToken(target){
     if (hasWorkspaceAccess()) return true;
@@ -5519,6 +5181,7 @@
     resumeWorkspace = window.ShortLinksResumes?.mount({
       root: resumeRoot, request: api, loadCatalog: loadEditionCatalog, pageUrl,
       drawQr: drawBasicQr, copy: copyTextToClipboard,
+      onLinksChanged: () => { if (document.body.dataset.shortlinksMode !== 'resumes' && hasWorkspaceAccess()) void refreshLinks(); },
       hasAccess: hasWorkspaceAccess, getCredential: getWorkspaceCredential
     });
     if (!resumeWorkspace) resumeRoot.textContent = 'The resume workspace could not load. Reload this page to try again.';
@@ -5654,14 +5317,7 @@
       setActiveMode(nextTab.dataset.shortlinksMode, { focusTab: true });
     };
 
-    const chooseMode = (tab) => {
-      setActiveMode(tab.dataset.shortlinksMode, { reset: true });
-      const menu = tab.closest('details');
-      if (menu) {
-        menu.querySelector('summary')?.focus({ preventScroll: true });
-        menu.open = false;
-      }
-    };
+    const chooseMode = tab => setActiveMode(tab.dataset.shortlinksMode, { reset: true });
     orderedTabs.forEach((tab) => {
       tab.addEventListener('click', () => chooseMode(tab));
       tab.addEventListener('keydown', (event) => {
@@ -5746,8 +5402,9 @@
 
   if (clearSelectionButton) {
     clearSelectionButton.addEventListener('click', () => {
-      selectedSlugs = new Set();
+      selectedSlugs.clear();
       applyFilterAndRender();
+      restoreSelectionFocus();
     });
   }
 
@@ -5788,15 +5445,6 @@
       if (editorTarget) editorTarget = editedTarget(editorTarget, destinationInput.value, 'personal');
       markSessionDirty();
     });
-  }
-
-  if (tableLayoutQuery) {
-    const handleLayoutChange = () => applyFilterAndRender();
-    if (typeof tableLayoutQuery.addEventListener === 'function') {
-      tableLayoutQuery.addEventListener('change', handleLayoutChange);
-    } else {
-      tableLayoutQuery.addListener?.(handleLayoutChange);
-    }
   }
 
   if (exportModeSelect) {

@@ -907,7 +907,8 @@ async function shortLinks({ context, page, base, item }) {
       assert.equal(body.title, 'Fixture resume');
       assert.deepEqual(body.pages, [{ target }]);
       const counts = { totalOpens: 2, linkOpens: 1, qrOpens: 1, unclassifiedOpens: 0, lastOpenedAt: events[0].clickedAt };
-      issued = { ...counts, slug, label: destination.label, destination: events[0].destination, clicks: 2, batchId: 'fixture-resume' };
+      issued = { ...counts, slug, label: destination.label, destination: events[0].destination, clicks: 2, batchId: 'fixture-resume',
+        updatedAt: '2026-11-29T12:12:00Z', tags: ['resume'], disabled: false };
       resume = { id: 'fixture-resume', title: body.title, defaultEdition: 'tourism', revision: 1,
         summary: { ...counts, linkCount: 1, selectedCount: 1, openedLinks: 1 },
         pages: [{ ...counts, slug, target, destination: 'https://danielshort.me/tourism',
@@ -918,6 +919,15 @@ async function shortLinks({ context, page, base, item }) {
       assert.equal(request.postDataJSON().revision, resume.revision);
       resume = null;
       return ok({});
+    }
+    if (issued && pathname === '/api/short-links/' + slug) {
+      if (request.method() === 'PATCH') {
+        const patch = request.postDataJSON();
+        assert.equal(patch.expectedUpdatedAt, issued.updatedAt);
+        assert.deepEqual(patch.tags, ['resume', 'printed']);
+        issued = { ...issued, tags: patch.tags, updatedAt: '2026-11-29T12:13:00Z' };
+      } else assert.equal(request.method(), 'GET');
+      return ok({ link: issued });
     }
     assert.equal(request.method(), 'GET');
     if (pathname === '/api/short-links') return ok({ links: issued ? [issued] : [], nextCursor: null });
@@ -939,7 +949,10 @@ async function shortLinks({ context, page, base, item }) {
   await workspace.getByRole('link', { name: 'New resume' }).click();
   await workspace.getByLabel('Resume name').fill('Fixture resume');
   await workspace.getByLabel('Default website').selectOption('tourism');
+  await workspace.getByRole('button', { name: 'Add pages', exact: true }).click();
+  await workspace.locator('.resume-picker').getByRole('combobox', { name: 'Website', exact: true }).selectOption('tourism');
   await workspace.getByRole('checkbox', { name: 'Tourism home', exact: true }).check();
+  await workspace.getByRole('button', { name: 'Apply selection', exact: true }).click();
   await workspace.getByRole('button', { name: 'Use 1 page' }).click();
   await workspace.getByRole('button', { name: 'QR code for Tourism home' }).click();
   await visible(page, '.resume-qr-tray canvas');
@@ -959,7 +972,23 @@ async function shortLinks({ context, page, base, item }) {
   await page.locator('[data-shortlinks="link-history"]:visible').first().click();
   const history = page.locator('[data-shortlinks="clicks-modal"]');
   await expect(history.getByText(/QR scan/).first()).toBeVisible();
-  return local('A fixture resume generated a Tourism QR code and displayed two individual visits. Its link history remained in the library after resume removal.');
+  await history.getByRole('button', { name: 'Close dialog' }).click();
+  const libraryRow = page.locator('[data-shortlinks-link-slug="fixture-code"]');
+  const initialHeight = (await libraryRow.boundingBox()).height;
+  await libraryRow.locator('.shortlinks-library-menu-trigger').click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  assert(Math.abs((await libraryRow.boundingBox()).height - initialHeight) <= 1);
+  await page.keyboard.press('Escape');
+  await libraryRow.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Edit selected' }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit 1 link' });
+  await editor.getByRole('combobox', { name: 'Action', exact: true }).selectOption('add-tags');
+  await editor.getByLabel('Tags (comma-separated)').fill('printed');
+  await editor.getByRole('button', { name: 'Add tags to 1 link' }).click();
+  await expect(editor.getByRole('status')).toHaveText('Updated 1 link.');
+  await editor.getByRole('button', { name: 'Done' }).click();
+  await expect(libraryRow).toContainText('printed');
+  return local('A fixture resume generated a Tourism QR and displayed two visits. Its retained link opened a floating menu and gained a tag through the selection toolbar.');
 }
 
 async function compare({ page, base, item }) {

@@ -68,7 +68,8 @@ function resumeInfo({ id, record, batch, links }){
   return {
     id, title: record?.title || batch?.batchTitle || first.batchTitle || batch?.templateTitle || first.templateTitle || 'Resume',
     defaultEdition: record?.defaultEdition || batch?.edition || first.target?.edition || editionOfSavedUrl(first.destination),
-    revision: record?.revision || 0,
+    revision: record?.removalPending ? record.revision - 1 : record?.revision || 0,
+    ...(record?.removalPending ? { removalPending:true } : {}),
     createdAt: record?.createdAt || batch?.createdAt || first.createdAt || '',
     updatedAt: record?.updatedAt || batch?.updatedAt || first.createdAt || ''
   };
@@ -76,7 +77,7 @@ function resumeInfo({ id, record, batch, links }){
 
 async function describeResume(group, storage, detail){
   const { record, batch, links } = group;
-  const selected = new Set(record ? record.selected : links.map(link => link.slug));
+  const selected = new Set(record?.selected ?? links.map(link => link.slug));
   const issued = record?.issued || batch?.links?.map(ref => ref.slug);
   const summary = {
     linkCount: links.length, selectedCount: 0, openedLinks: 0, totalOpens: 0, lastOpenedAt: '',

@@ -27,6 +27,18 @@ function fixture(){
     async commitLinkGroup(record, links, revision){
       assert.equal(items.get(record.slug)?.revision ?? null, revision);
       for (const row of [record, ...links]) items.set(row.slug, structuredClone(row));
+    },
+    async commitResumeRemovalChunk(previous, next, ownedLinks){
+      if (fault.chunk) {
+        fault.chunk = false;
+        throw Object.assign(new Error('Connection interrupted during removal.'), { statusCode: 503 });
+      }
+      const saved = items.get(previous.slug);
+      assert.equal(saved.revision, previous.revision);
+      assert.equal(saved.issued.length, previous.issued.length);
+      for (const link of ownedLinks) assert.equal(items.get(link.slug)?.batchId, previous.resumeId);
+      for (const link of ownedLinks) items.delete(link.slug);
+      items.set(next.slug, structuredClone(next));
     }
   };
   const page = (id, label, path) => ({ id, label, path, group: 'Pages' });
@@ -34,7 +46,8 @@ function fixture(){
   const professional = {
     tourism: [page('home', 'Tourism home', '/tourism'), page('filing', 'Filing Review', '/tourism/portfolio/filing-review'),
       page('booking', 'Booking Mix', '/tourism/portfolio/booking-mix'), page('hotel', 'Hotel Revenue', '/tourism/portfolio/hotel-revenue'),
-      page('shared', 'Shared project', '/tourism/portfolio/shared')],
+      page('shared', 'Shared project', '/tourism/portfolio/shared'),
+      page('filing-evidence', 'Filing evidence', '/tourism/portfolio/filing-review?year=2024#evidence')],
     analytics: [page('home', 'Analytics home', '/analytics'), page('shared', 'Shared project', '/analytics/portfolio/shared')],
     'data-science': [page('home', 'Data Science home', '/data-science')]
   };
@@ -56,6 +69,25 @@ function fixture(){
     ['m2Q8r5', professional.tourism[1], 'tourism', 1], ['c9N3t6', personal[0], 'personal']]);
   seed('reporting', 'Reporting Analyst', 'analytics', [['aa1234', professional.analytics[0], 'analytics']]);
   seed('research', 'Research Analyst', 'data-science', [['ds1234', professional['data-science'][0], 'data-science', 1]]);
+  function extraLegacy(){
+    seed('old-mail', 'Older mailing', 'analytics', [
+      ['own123', professional.analytics[0], 'analytics'], ['lost123', personal[0], 'personal'], ['moved123', personal[0], 'personal']
+    ]);
+    items.delete('lost123');
+    delete items.get('moved123').batchId;
+  }
+  function mixedFixedUrls(){
+    seed('printed', 'Printed references', 'analytics', [
+      ['old-fil', professional.tourism[1], 'tourism', 2], ['old-section', professional.tourism[5], 'tourism'],
+      ['old-other', professional.tourism[5], 'tourism'], ['old-contact', personal[0], 'personal'],
+      ['old-extra', personal[0], 'personal'], ['old-science', professional['data-science'][0], 'data-science'],
+      ['old-hash', professional.tourism[5], 'tourism'], ['old-external', personal[0], 'personal']
+    ]);
+    for (const link of items.values()) if (link.batchId === 'printed' && link.entityType === 'link') delete link.target;
+    Object.assign(items.get('old-other'), { label: 'Earlier filing evidence', destination: 'https://danielshort.me/tourism/portfolio/filing-review?year=2023#evidence' });
+    Object.assign(items.get('old-hash'), { label: 'Follow-up section', destination: 'https://danielshort.me/tourism/portfolio/filing-review?year=2024#follow-up' });
+    Object.assign(items.get('old-external'), { label: 'Employer portal', destination: 'https://example.test/analytics' });
+  }
   const events = [
     ['v7K4p2', '2026-11-29T12:00:00Z', 'qr', 'Denver'], ['m2Q8r5', '2026-11-28T18:00:00Z', 'link', 'Boulder'],
     ['v7K4p2', '2026-11-28T10:00:00Z', 'link', 'Grand Junction'], ['ds1234', '2026-11-27T13:00:00Z', 'link', 'Fort Collins']
@@ -110,8 +142,7 @@ function fixture(){
       if (req.method() === 'GET') return id ? ok({ resume: await service.detail(id) }) : ok({ resumes: await service.list() });
       if (req.method() === 'DELETE') {
         await releaseWhenReady('remove');
-        await service.remove(id, body.revision);
-        return ok({});
+        return ok(await service.remove(id, body.revision, body));
       }
       if (id) await releaseWhenReady('patch');
       if (fault.conflict && id) {
@@ -130,7 +161,7 @@ function fixture(){
       return route.fulfill({ status: err.statusCode || 500, json: { ok: false, error: err.message } });
     }
   }
-  return { handle, requests, items, fault, service, holdNext };
+  return { handle, requests, items, fault, service, holdNext, extraLegacy, mixedFixedUrls };
 }
 
 async function assertQr(page, slug){
@@ -193,7 +224,15 @@ async function run(browser, base, width){
     const phone = width <= 680;
     const action = name => area.getByRole('button', { name, exact: true });
     const link = name => area.getByRole('link', { name, exact: true });
-    const check = name => area.locator('.resume-chooser').getByRole('checkbox', { name, exact: true });
+    const check = name => area.locator('.resume-picker').getByRole('checkbox', { name, exact: true });
+    const selectedRows = area.locator('.resume-view .resume-selected-list > li');
+    const saved = () => page.waitForFunction(() => !document.querySelector('.resume-view .resume-save'));
+    async function add(pageName, edition){
+      await action('Add pages').click();
+      if (edition) await area.getByRole('combobox', { name: 'Website', exact: true }).selectOption(edition);
+      await check(pageName).check();
+      await action('Apply selection').click();
+    }
     const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
     async function keepFrame(){
       await page.waitForFunction(() => document.querySelector('[data-site-route-panel]')?.contains(document.querySelector('[data-resumes-root]')));
@@ -248,14 +287,20 @@ async function run(browser, base, width){
       await catalogGate.started;
       await page.waitForFunction(() => document.activeElement.dataset.resumeFocus === 'view-heading');
     } finally { catalogGate.release(); }
-    await check('Filing Review').waitFor();
     assert.equal(await page.evaluate(() => document.activeElement.dataset.resumeFocus), 'view-heading');
-    await area.getByRole('heading', { name: 'Choose pages' }).waitFor();
-    if (phone) await link('Ready to paste').click();
-    else await area.getByRole('heading', { name: 'Your 3 links' }).waitFor();
+    await area.getByRole('heading', { name: 'Selected pages' }).waitFor();
+    assert.equal(await selectedRows.count(), 3);
+    assert.equal(await check('Filing Review').count(), 0);
     assert.equal(await link('Preview Filing Review destination').getAttribute('href'), 'https://danielshort.me/tourism/portfolio/filing-review');
     await shot(page, 'links');
-    if (phone) await link('Destination Analyst').click();
+    await action('Remove Filing Review from resume').click();
+    await saved();
+    assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Remove Personal contact from resume');
+    await add('Filing Review');
+    await saved();
+    const restored = (await lab.service.detail('previous')).pages.find(row => row.label === 'Filing Review');
+    assert.equal(restored.slug, 'm2Q8r5');
+    assert.equal(restored.opens, 1, 'Removing and restoring a page preserves the printed code and recorded opens');
     await link('Performance').click();
     await area.getByRole('heading', { name: 'Link activity' }).waitFor();
     assert.match(await area.locator('.resume-metrics').innerText(), /3 link opens/);
@@ -301,14 +346,27 @@ async function run(browser, base, width){
     await area.getByLabel('Use pages from').selectOption('previous');
     await area.getByRole('button', { name: 'Use 3 pages' }).waitFor();
     assert.equal(await area.getByLabel('Default website').inputValue(), 'tourism');
+    assert.equal(await action('Copy link for Filing Review').count(), 0, 'A source resume supplies destinations, never its existing codes');
     await shot(page, 'new');
-    await action('Browse pages').click();
+    await action('Add pages').click();
+    assert(await check('Filing Review').isChecked());
+    await check('Filing Review').uncheck();
+    await check('Booking Mix').check();
+    await shot(page, 'page-picker');
+    await page.keyboard.press('Escape');
+    assert.equal(await selectedRows.count(), 3);
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.resumeFocus), 'add-pages');
+    assert.equal(await action('Remove Booking Mix from resume').count(), 0);
+    await action('Add pages').click();
     await area.getByRole('combobox', { name: 'Website', exact: true }).selectOption('analytics');
     assert.equal(await check('Filing Review').count(), 0);
     await check('Analytics home').check();
     await area.getByRole('combobox', { name: 'Website', exact: true }).selectOption('tourism');
     await area.getByPlaceholder('Find a page').fill('hotel');
-    assert.equal(await area.locator('.resume-chooser input[type=checkbox]').count(), 1);
+    assert.equal(await area.locator('.resume-picker input[type=checkbox]').count(), 1);
+    await area.getByPlaceholder('Find a page').press('Enter');
+    assert.equal(lab.requests.filter(item => item.method === 'POST').length, 0);
+    await action('Apply selection').click();
     await area.locator('.resume-new').evaluate(form => { form.requestSubmit(); form.requestSubmit(); });
     await action('Retry save').waitFor();
     const creates = () => lab.requests.filter(item => item.method === 'POST');
@@ -316,8 +374,8 @@ async function run(browser, base, width){
     const journal = await page.evaluate(() => sessionStorage.getItem('shortlinks_resume_request_v1'));
     assert(journal && !journal.includes('test-resume-workspace'));
     await page.reload();
-    const paste = phone;
-    await area.getByRole('heading', { name: paste ? 'Ready to paste' : 'Your 4 links' }).waitFor();
+    await action('Copy all 4 links').waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('view'), null, 'Creation returns to the same selected list at every screen width');
     await keepFrame();
     assert.equal(creates().length, 2);
     assert.deepEqual(creates()[1].body, creates()[0].body, 'An uncertain creation reload replays precisely the original action');
@@ -347,26 +405,23 @@ async function run(browser, base, width){
     await page.keyboard.press('Enter');
     await assertQr(page, filing.slug);
     await shot(page, 'qr');
-    if (paste) await link('Tourism application').click();
-    await area.getByRole('combobox', { name: 'Website', exact: true }).selectOption('tourism');
     lab.fault.patch = true;
-    await check('Filing Review').uncheck();
+    await action('Remove Filing Review from resume').click();
     await action('Retry save').click();
-    await area.locator('.resume-ready-panel').getByText('Your 3 links', { exact: true }).waitFor({ state: 'attached' });
+    await action('Copy all 3 links').waitFor();
     await page.waitForFunction(() => !document.querySelector('.resume-save'));
-    let updates = lab.requests.filter(item => item.method === 'PATCH');
+    const updates = lab.requests.filter(item => item.method === 'PATCH' && item.id === freshId);
     assert.deepEqual(updates[0].body, updates[1].body);
     assert.equal((await lab.service.detail(freshId)).pages.find(item => item.slug === filing.slug).selected, false);
-    await check('Filing Review').check();
-    assert(await check('Filing Review').isChecked());
+    await add('Filing Review');
     await page.waitForFunction(() => !document.querySelector('.resume-save'));
     assert.equal((await lab.service.detail(freshId)).pages.find(item => item.label === 'Filing Review').slug, filing.slug);
     assert.equal((await lab.service.detail(freshId)).pages.length, 4);
     const held = lab.holdNext('patch');
     try {
-      await check('Booking Mix').check();
+      await add('Booking Mix');
       await held.started;
-      await check('Hotel Revenue').check();
+      await add('Hotel Revenue');
       await link('My resumes').click();
     } finally { held.release(); }
     await link('Tourism application').click();
@@ -383,11 +438,18 @@ async function run(browser, base, width){
     await area.getByRole('heading', { name: 'Link activity' }).waitFor();
     assert.equal(await area.getByText('Never opened', { exact: true }).count(), 6);
     await link('Links').click();
+    const beforeMulti = lab.requests.filter(item => item.method === 'PATCH').length;
+    await action('Add pages').click();
     await check('Shared project').check();
     await area.getByRole('combobox', { name: 'Website', exact: true }).selectOption('analytics');
     await check('Shared project').check();
+    await area.getByRole('combobox', { name: 'Website', exact: true }).selectOption('');
+    await area.getByPlaceholder('Find a page').fill('shared');
+    assert(await check('Shared project · Tourism').isChecked());
+    assert(await check('Shared project · Analytics').isChecked());
+    await action('Apply selection').click();
     await page.waitForFunction(() => !document.querySelector('.resume-save'));
-    if (phone) await link('Ready to paste').click();
+    assert.equal(lab.requests.filter(item => item.method === 'PATCH').length, beforeMulti + 1, 'Applying selections across editions makes a single save');
     await action('Copy link for Shared project · Analytics').click();
     await action('QR code for Shared project · Tourism').click();
     await area.getByRole('heading', { name: 'QR for Shared project · Tourism' }).waitFor();
@@ -395,7 +457,7 @@ async function run(browser, base, width){
     const mixed = await clipboard();
     assert.match(mixed, /Shared project · Tourism: https:\/\/dshort.me\//);
     assert.match(mixed, /Shared project · Analytics: https:\/\/dshort.me\//);
-    await link(phone ? 'View performance' : 'Performance').click();
+    await link('Performance').click();
     await link('Preview Shared project · Tourism destination').waitFor();
     await link('Preview Shared project · Analytics destination').waitFor();
     await assertFrame();
@@ -427,7 +489,7 @@ async function run(browser, base, width){
     await link('Reporting application').click();
     const queuedEdit = lab.holdNext('patch');
     try {
-      await check('Personal contact').check();
+      await add('Personal contact');
       await queuedEdit.started;
       await link('My resumes').click();
       await link('Performance').click();
@@ -438,12 +500,15 @@ async function run(browser, base, width){
     await link('My resumes').click();
     await action('Remove Research Analyst').click();
     await area.getByRole('heading', { name: 'Remove “Research Analyst”?' }).waitFor();
+    await area.getByRole('radio', { name: 'Keep issued links' }).waitFor();
+    assert(await area.getByRole('radio', { name: 'Keep issued links' }).isChecked());
     await shot(page, 'remove-confirmation');
     assert.equal(await page.evaluate(() => document.activeElement.dataset.resumeFocus), 'remove-cancel');
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => document.activeElement.dataset.resumeFocus), 'remove-research');
     assert.equal(lab.requests.filter(call => call.method === 'DELETE').length, 0);
     await action('Remove Research Analyst').click();
+    await area.getByRole('radio', { name: 'Keep issued links' }).waitFor();
     const deletion = lab.holdNext('remove');
     try {
       await action('Remove resume').evaluate(button => { button.click(); button.click(); });
@@ -457,16 +522,39 @@ async function run(browser, base, width){
     assert.deepEqual(deletes[0].body, { revision: 0 });
     await link('Renamed elsewhere').click();
     await action('Remove Renamed elsewhere').click();
+    await area.getByRole('radio', { name: 'Keep issued links' }).waitFor();
     const beforeRemoval = await lab.service.detail(freshId);
     await lab.service.save(freshId, { title: 'Revised name', requestId: crypto.randomUUID(), revision: beforeRemoval.revision });
     await action('Remove resume').click();
     await action('Review updated resume').click();
     assert.equal(await area.getByLabel('Resume name').inputValue(), 'Revised name');
     await action('Cancel').click();
+    await action('Remove Filing Review from resume').click();
+    await saved();
+    assert.equal(await selectedRows.count(), 7);
     await action('Remove Revised name').click();
-    await action('Remove resume').click();
-    await area.getByText('Resume removed.', { exact: true }).waitFor();
-    assert(beforeRemoval.pages.every(link => lab.items.has(link.slug)), 'Removing a named resume keeps all issued links');
+    await area.getByText('8 issued links belong', { exact: false }).waitFor();
+    await area.getByRole('radio', { name: 'Delete all issued links' }).check();
+    await area.getByText('Printed short links and QR codes for these shortcuts will stop opening their destinations.').waitFor();
+    await shot(page, 'delete-issued-links');
+    lab.fault.chunk = true;
+    await action('Remove resume and delete links').click();
+    await action('Retry removal').waitFor();
+    assert((await lab.service.detail(freshId)).removalPending);
+    await page.reload();
+    await keepFrame();
+    await action('Retry removal of Revised name').click();
+    await area.getByRole('radio', { name: 'Delete all issued links' }).waitFor();
+    assert(await area.getByRole('radio', { name: 'Delete all issued links' }).isChecked());
+    assert(await area.getByRole('radio', { name: 'Keep issued links' }).isDisabled());
+    await action('Retry removal').click();
+    await area.getByText('Resume and 8 issued links removed.', { exact: true }).waitFor();
+    assert(beforeRemoval.pages.every(link => !lab.items.has(link.slug)), 'Every owned shortcut was removed, including the deselected Filing Review');
+    assert(lab.items.has('m2Q8r5'), 'A separate code for the same Filing Review still resolves');
+    const cascades = lab.requests.filter(call => call.method === 'DELETE' && call.body?.deleteLinks);
+    assert.equal(cascades.length, 2);
+    assert.equal(cascades[0].body.expectedLinkCount, 8);
+    assert.deepEqual(cascades[0].body, cascades[1].body);
     await assertFrame();
     await mode('All links & QR codes');
     const retained = page.locator('[data-shortlinks="list"] [data-shortlinks-link-slug="ds1234"]');
@@ -477,6 +565,85 @@ async function run(browser, base, width){
     await assertFrame();
     await page.locator('[data-shortlinks="clicks-modal-close"]').click();
     await mode('My resumes');
+    const keepId = (await lab.service.save('', { title: 'Keep these codes', defaultEdition: 'personal', requestId: crypto.randomUUID(),
+      pages: [{ target: { id: 'contact', edition: 'personal' } }] })).id;
+    const keepSlug = (await lab.service.detail(keepId)).pages[0].slug;
+    await page.goto(base + '/tools/short-links?resume=' + keepId + '&view=ready');
+    await action('Copy link for Personal contact').waitFor();
+    await action('Remove Personal contact from resume').click();
+    await saved();
+    assert.equal(await selectedRows.count(), 0, 'The last selected page can be removed');
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.resumeFocus), 'add-pages');
+    await page.reload();
+    await action('Add pages').waitFor();
+    assert.equal(await selectedRows.count(), 0);
+    await add('Personal contact');
+    await saved();
+    assert.equal((await lab.service.detail(keepId)).pages[0].slug, keepSlug);
+    const delayedIssue = lab.holdNext('patch');
+    try {
+      await add('Hotel Revenue', 'tourism');
+      await delayedIssue.started;
+      await mode('All links & QR codes');
+      await page.locator('[data-shortlinks="list"] [data-shortlinks-link-slug="' + keepSlug + '"]').waitFor();
+    } finally { delayedIssue.release(); }
+    await page.locator('[data-shortlinks="list"] [data-shortlinks-link-slug]').filter({ hasText: 'Hotel Revenue' }).waitFor();
+    await mode('My resumes');
+    await link('Keep these codes').click();
+    await action('Remove Keep these codes').click();
+    await action('Remove resume').click();
+    await area.getByText('Resume removed.', { exact: true }).waitFor();
+    assert(lab.items.has(keepSlug), 'The default keep scope preserves native codes');
+    lab.extraLegacy();
+    await page.reload();
+    await action('Remove Older mailing').click();
+    await area.getByText('1 issued link belongs', { exact: false }).waitFor();
+    await area.getByRole('radio', { name: 'Delete all issued links' }).check();
+    const removingLegacy = lab.holdNext('remove');
+    const ownedRow = page.locator('[data-shortlinks="list"] [data-shortlinks-link-slug="own123"]');
+    try {
+      await action('Remove resume and delete links').click();
+      await removingLegacy.started;
+      await mode('All links & QR codes');
+      await ownedRow.waitFor();
+    } finally { removingLegacy.release(); }
+    await ownedRow.waitFor({ state: 'detached' });
+    assert(!lab.items.has('own123') && lab.items.has('moved123') && lab.items.has('aa1234'), 'Legacy deletion uses actual ownership');
+    await mode('My resumes');
+    lab.mixedFixedUrls();
+    await page.goto(base + '/tools/short-links?resume=printed');
+    await action('Add pages').click();
+    assert.equal(await area.getByRole('combobox', { name: 'Website', exact: true }).inputValue(), 'analytics');
+    assert.equal(await check('Filing Review').count(), 0, 'A targetless Tourism URL belongs to Tourism, including on an Analytics resume');
+    const site = area.getByRole('combobox', { name: 'Website', exact: true });
+    await site.selectOption('tourism');
+    for (const label of ['Filing Review', 'Filing evidence', 'Earlier filing evidence', 'Follow-up section']) assert(await check(label).isChecked());
+    assert.equal(await check('Filing evidence').count(), 1, 'The full catalog URL, including its query and fragment, matches the saved code');
+    await check('Filing Review').focus();
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.resumeFocus), 'pick-old-fil');
+    await site.selectOption('data-science');
+    assert(await check('Data Science home').isChecked());
+    await site.selectOption('');
+    assert(await check('Employer portal · example.test').isChecked(), 'An external fixed destination is available under All websites');
+    await site.selectOption('personal');
+    assert(await check('Personal contact · old-contact').isChecked());
+    assert(await check('Personal contact · old-extra').isChecked());
+    await check('Personal contact · old-extra').uncheck();
+    await action('Apply selection').click();
+    await saved();
+    const fixed = await lab.service.detail('printed');
+    assert.equal(fixed.pages.length, 8, 'Distinct printed codes stay separate');
+    assert.equal(fixed.pages.find(link => link.slug === 'old-extra').selected, false);
+    assert.equal(fixed.pages.find(link => link.slug === 'old-contact').selected, true);
+    await action('Remove Filing Review from resume').click();
+    await saved();
+    await add('Filing Review', 'tourism');
+    await saved();
+    const restoredFixed = (await lab.service.detail('printed')).pages;
+    assert.equal(restoredFixed.length, 8);
+    assert.equal(restoredFixed.find(link => link.slug === 'old-fil').opens, 2);
+    assert.equal(restoredFixed.find(link => link.slug === 'old-fil').selected, true);
+    await link('My resumes').click();
     await page.reload();
     await link('Reporting application').waitFor();
     assert.equal(await link('Research Analyst').count(), 0);
@@ -496,7 +663,7 @@ async function run(browser, base, width){
     await page.reload();
     await page.locator('[data-shortlinks="signed-out"]').waitFor();
     assert.equal(lab.requests.length, count);
-    console.log('Resume workspace passed at ' + width + 'px, including edits, retained links and history after removal, pagination, panel navigation, motion, creation replay, QR and sign-out.');
+    console.log('Resume workspace passed at ' + width + 'px, including staged page selection, issued-code reuse, keep and cascade removal, interrupted removal recovery, paged history, QR, motion and sign-out.');
   } finally {
     await context.close();
   }

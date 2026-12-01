@@ -28,8 +28,8 @@ module.exports = async (req, res, parts) => {
       return sendJson(res, error.statusCode || 400, { ok: false, error: 'Invalid resume request body.' });
     }
     if (req.method === 'DELETE') {
-      await service.remove(id, body?.revision);
-      return sendJson(res, 200, { ok: true });
+      const result = await service.remove(id, body?.revision, body);
+      return sendJson(res, 200, { ok: true, ...result });
     }
     return sendJson(res, 200, { ok: true, resume: await service.save(id, body) });
   } catch (error) {

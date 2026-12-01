@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const { createLocalServer } = require('../../build/dev');
+const { buildLinkPatch, nextLinkTimestamp } = require('../../api/_lib/short-links-management');
 
 const links = [
   { slug: 'r7h5', label: 'Filing Review', destination: 'https://danielshort.me/tourism/portfolio/filing-review', batchId: 'resume-one', batchTitle: 'Tourism analyst', clicks: 5 },
@@ -24,7 +25,12 @@ async function run(browser, origin, width) {
   const context = await browser.newContext({ viewport: { width, height: phone ? 844 : 900 }, hasTouch: phone, isMobile: phone,
     permissions: ['clipboard-read', 'clipboard-write'], reducedMotion: phone ? 'reduce' : 'no-preference', serviceWorkers: 'block' });
   const errors = [];
+  const writes = [];
   const cursors = [];
+  const codes = [...links, ...Array.from({ length: 8 }, (_, i) => ({ slug: 'control-' + i, label: 'Control ' + i, destination: 'https://example.test/control/' + i, clicks: 0 }))];
+  const records = new Map(codes.map((link, i) => [link.slug, { ...link, permanent: link.slug === 'personal', disabled: false, expiresAt: 0,
+    tags: [link.slug === 'r7h5' ? 'tourism' : 'existing'], createdAt: '2026-10-01T01:02:03Z', updatedAt: '2026-11-01T01:02:03Z' }]));
+  let lostDelete = false;
   let olderFailed = false;
   let resumeTitle = 'Current tourism resume';
   try {
@@ -34,7 +40,7 @@ async function run(browser, origin, width) {
       const ok = data => route.fulfill({ json: { ok: true, ...data } });
       if (url.pathname === '/api/short-links') {
         if (url.searchParams.get('view') === 'analytics') return ok({ analytics: { totals: { clicks: 3 }, days: 30 } });
-        return ok({ links });
+        return ok({ links: [...records.values()] });
       }
       if (url.pathname.includes('/clicks/')) {
         assert.equal(route.request().headers().authorization, 'Bearer test-link-panel');
@@ -50,6 +56,29 @@ async function run(browser, origin, width) {
           return route.fulfill({ status: 503, json: { ok: false, error: 'History temporarily unavailable.' } });
         }
         return ok({ clicks: [{ ...event(1, 'Grand Junction', 'unknown'), statusCode: 0 }], nextCursor: null, summary });
+      }
+      const match = url.pathname.match(/^\/api\/short-links\/(r7h5|personal|control-\d+)$/);
+      if (match) {
+        assert.equal(route.request().headers().authorization, 'Bearer test-link-panel');
+        const slug = match[1];
+        const record = records.get(slug);
+        const method = route.request().method();
+        const fail = (status, error) => route.fulfill({ status, json: { ok: false, error } });
+        if (method === 'GET') return record ? ok({ link: record }) : fail(404, 'Link no longer exists.');
+        const body = route.request().postDataJSON();
+        writes.push({ slug, method, body });
+        if (!record || body.expectedUpdatedAt !== record.updatedAt) return fail(409, 'This link changed.');
+        if (method === 'DELETE') {
+          records.delete(slug);
+          if (lostDelete && slug === 'r7h5') { lostDelete = false; return fail(503, 'Connection lost after deletion.'); }
+          return ok({});
+        }
+        assert.equal(method, 'PATCH');
+        const updatedAt = nextLinkTimestamp(record);
+        const patch = buildLinkPatch(body, record, updatedAt);
+        const link = { ...record, ...patch, updatedAt };
+        records.set(slug, link);
+        return ok({ link });
       }
       if (url.pathname.endsWith('/_resumes')) return ok({ resumes: [{ id: 'active-resume', title: resumeTitle }] });
       if (url.pathname.endsWith('/_destinations')) return ok({ editions: { personal: { pages: [] }, tourism: { pages: [] }, analytics: { pages: [] }, 'data-science': { pages: [] } } });
@@ -141,15 +170,47 @@ async function run(browser, origin, width) {
     await page.keyboard.press('Escape');
     assert(await editor.isVisible());
     await page.keyboard.press('Escape');
-    const menu = row.locator('.shortlinks-menu');
-    await menu.locator('summary').click();
-    const menuPanel = menu.locator('.shortlinks-menu-popover');
-    assert(await menuPanel.evaluate(el => {
-      const menu = el.getBoundingClientRect();
-      const row = el.closest('[data-shortlinks-link-slug]').getBoundingClientRect();
-      return menu.top >= row.top && menu.bottom <= row.bottom + 1;
-    }), 'Opening the row menu exposes its items inside the row');
-    await menu.getByRole('button', { name: 'Disable link' }).click();
+    async function checkMenu(target, useLast) {
+      const trigger = target.locator('.shortlinks-library-menu-trigger');
+      await trigger.scrollIntoViewIfNeeded();
+      const metrics = () => target.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        const neighbor = el.nextElementSibling || el.previousElementSibling;
+        return [rect.height, rect.top, neighbor.getBoundingClientRect().top];
+      });
+      const before = await metrics();
+      if (useLast) {
+        await trigger.focus();
+        await page.keyboard.press('ArrowUp');
+      } else if (phone) await trigger.tap();
+      else await trigger.click();
+      const menu = page.getByRole('menu', { name: await trigger.getAttribute('aria-label'), exact: true });
+      await menu.waitFor();
+      await contained(menu);
+      const after = await metrics();
+      assert(before.every((value, i) => Math.abs(value - after[i]) <= 1), 'An open ellipsis leaves its row and neighbor in place');
+      const item = menu.getByRole('menuitem', { name: useLast ? 'Delete link' : 'View details' });
+      assert(await item.evaluate(el => el === document.activeElement));
+      if (useLast) {
+        await page.keyboard.press('Home');
+        assert(await menu.getByRole('menuitem', { name: 'View details' }).evaluate(el => el === document.activeElement));
+        await page.keyboard.press('Escape');
+        assert(await trigger.evaluate(el => el === document.activeElement));
+      } else {
+        await shot('row-menu');
+        await page.locator('[data-shortlinks="filter"]').click();
+      }
+      assert(!await menu.isVisible());
+      assert.equal(Math.round((await metrics())[0]), Math.round(before[0]));
+    }
+    await checkMenu(library.locator('[data-shortlinks-link-slug]').first(), false);
+    await checkMenu(library.locator('[data-shortlinks-link-slug]').last(), true);
+    const search = page.locator('[data-shortlinks="filter"]');
+    await search.fill('Control');
+    await checkMenu(library.locator('[data-shortlinks-link-slug]').last(), true);
+    await search.fill('');
+    await row.locator('.shortlinks-library-menu-trigger').click();
+    await page.getByRole('menuitem', { name: 'Disable link' }).click();
     const confirm = page.getByRole('dialog', { name: /Disable/ });
     await contained(confirm);
     await confirm.getByRole('button', { name: 'Cancel' }).click();
@@ -170,12 +231,10 @@ async function run(browser, origin, width) {
     assert(await page.evaluate(() => window.reloadedWorkspace?.isConnected), 'Forward keeps the dashboard mounted');
     await page.getByRole('tab', { name: 'All links & QR codes' }).click();
     await historyButton.waitFor();
-    const moreTools = page.locator('[data-shortlinks="workspace-tools"]');
-    await moreTools.locator('summary').click();
-    await moreTools.getByRole('tab', { name: 'QR codes', exact: true }).click();
+    assert.equal(await page.locator('[data-shortlinks="workspace-tools"]').count(), 0);
+    await page.goto(origin + '/tools/short-links?mode=qr');
     const qrCard = page.locator('.shortlinks-qr-card').filter({ hasText: 'Filing Review' });
     await qrCard.getByRole('button', { name: /Click history for Filing Review/ }).waitFor();
-    assert(await moreTools.locator('summary').evaluate(el => el === document.activeElement));
     const tabs = page.getByRole('tablist', { name: 'Workspace sections' });
     assert.deepEqual(await tabs.getByRole('tab').evaluateAll(els => els.map(el => el.tabIndex)), [0, 0]);
     await page.goBack();
@@ -199,9 +258,114 @@ async function run(browser, origin, width) {
     resumeTitle = 'Revised tourism resume';
     await page.locator('[data-shortlinks="activity-refresh"]').click();
     await page.waitForFunction(() => document.querySelector('[data-shortlinks="activity-batch"]')?.selectedOptions[0]?.text === 'Revised tourism resume');
+    await page.getByRole('tab', { name: 'All links & QR codes' }).click();
+    await historyButton.waitFor();
+    const selection = page.locator('[data-shortlinks="selection-bar"]');
+    const selectedCount = page.locator('[data-shortlinks="selection-count"]');
+    const filter = page.locator('[data-shortlinks="filter"]');
+    const selectVisible = page.locator('[data-shortlinks="select-visible"]');
+    async function clearWithKeyboard(expectedFocus) {
+      await selection.getByRole('button', { name: 'Clear', exact: true }).focus();
+      await page.keyboard.press('Enter');
+      assert(!await selection.isVisible());
+      assert(await expectedFocus.evaluate(el => el === document.activeElement), 'Clearing selection returns focus to a persistent control');
+    }
+    const checkbox = slug => library.locator('[data-shortlinks-link-slug="' + slug + '"] input[type="checkbox"]');
+    const editSelection = async type => {
+      await selection.getByRole('button', { name: 'Edit selected' }).click();
+      const dialog = page.getByRole('dialog', { name: /^Edit \d+ links?$/ });
+      await dialog.getByRole('combobox', { name: 'Action', exact: true }).selectOption(type);
+      return dialog;
+    };
+    async function operate(type, verb, slugs, value) {
+      for (const slug of slugs) await checkbox(slug).check();
+      const dialog = await editSelection(type);
+      if (type.endsWith('-tags')) await dialog.getByLabel('Tags (comma-separated)').fill(value);
+      if (type === 'set-expiry') await dialog.getByLabel('Expiration (local time)').fill(value);
+      await dialog.getByRole('button', { name: verb, exact: true }).click();
+      await dialog.getByRole('button', { name: 'Done' }).waitFor();
+      const text = await dialog.innerText();
+      await dialog.getByRole('button', { name: 'Done' }).focus();
+      await page.keyboard.press('Enter');
+      const target = await selection.isVisible() ? selection.getByRole('button', { name: 'Edit selected' }) : selectVisible;
+      assert(await target.evaluate(el => el === document.activeElement), 'Closing bulk results returns focus to the available selection controls');
+      return text;
+    }
+    const controlBefore = structuredClone(records.get('control-0'));
+    assert(!await selection.isVisible());
+    await checkbox('r7h5').check();
+    await filter.fill('no matching link for this filter');
+    assert(await selectVisible.isDisabled());
+    await clearWithKeyboard(filter);
+    await filter.fill('');
+    await checkbox('r7h5').check();
+    await filter.fill('Personal home');
+    await page.locator('[data-shortlinks="select-visible"]').check();
+    assert.equal(await selectedCount.textContent(), '2 selected');
+    const downloadSelected = page.waitForEvent('download');
+    await selection.getByRole('button', { name: 'Export selected' }).click();
+    const csv = fs.readFileSync(await (await downloadSelected).path(), 'utf8');
+    assert.match(csv, /r7h5/); assert.match(csv, /personal,/); assert.doesNotMatch(csv, /control-0/);
+    await filter.fill('');
+    const tagEditor = await editSelection('add-tags');
+    await tagEditor.getByLabel('Tags (comma-separated)').fill('reviewed');
+    records.set('personal', { ...records.get('personal'), tags: ['existing', 'another edit'], updatedAt: nextLinkTimestamp(records.get('personal')) });
+    // A background UI change after review cannot widen the original selection.
+    await checkbox('control-0').evaluate(el => { el.checked = true; el.dispatchEvent(new Event('change', { bubbles: true })); });
+    await tagEditor.locator('form').evaluate(form => { form.requestSubmit(); form.requestSubmit(); });
+    await tagEditor.getByRole('button', { name: 'Review failed links' }).waitFor();
+    assert.equal(writes.length, 2, 'Double submission sent one guarded mutation per selected link');
+    assert.deepEqual(records.get('r7h5').tags, ['tourism', 'reviewed']);
+    assert.match(await tagEditor.innerText(), /Personal home.*Changed since selection/s);
+    await tagEditor.getByRole('button', { name: 'Review failed links' }).click();
+    await tagEditor.getByText(/another edit/).waitFor();
+    assert.equal(writes.length, 2, 'Reviewing did not retry a mutation');
+    await tagEditor.getByRole('button', { name: 'Add tags to 1 link', exact: true }).click();
+    await tagEditor.getByText('Updated 2 links.', { exact: true }).waitFor();
+    await tagEditor.getByRole('button', { name: 'Done' }).click();
+    assert.deepEqual(records.get('personal').tags, ['existing', 'another edit', 'reviewed']);
+    assert.equal(records.get('r7h5').clicks, 5);
+    assert.equal(records.get('r7h5').destination, links[0].destination);
+    await clearWithKeyboard(selectVisible);
+    await operate('disable', 'Disable 2 links', ['r7h5', 'personal']);
+    assert(records.get('r7h5').disabled && records.get('personal').disabled);
+    await operate('enable', 'Enable 2 links', ['r7h5', 'personal']);
+    assert(!records.get('r7h5').disabled && !records.get('personal').disabled);
+    await operate('remove-tags', 'Remove tags from 2 links', ['r7h5', 'personal'], 'reviewed');
+    assert.deepEqual(records.get('personal').tags, ['existing', 'another edit']);
+    const expiryResult = await operate('set-expiry', 'Set expiration on 2 links', ['r7h5', 'personal'], '2099-03-01T12:00');
+    assert.match(expiryResult, /permanent redirect/);
+    assert(records.get('r7h5').expiresAt > 0 && !records.get('personal').expiresAt);
+    await clearWithKeyboard(selectVisible);
+    await operate('clear-expiry', 'Clear expiration on 1 link', ['r7h5']);
+    assert.equal(records.get('r7h5').expiresAt, 0);
+    for (const slug of ['r7h5', 'personal']) await checkbox(slug).check();
+    const cancelDelete = await editSelection('delete');
+    await cancelDelete.getByRole('button', { name: 'Cancel' }).click();
+    assert(records.has('r7h5') && records.has('personal'));
+    lostDelete = true;
+    const removal = await editSelection('delete');
+    await removal.getByRole('button', { name: 'Delete 2 links', exact: true }).click();
+    await removal.getByRole('button', { name: 'Review failed links' }).click();
+    await removal.getByText('Removed 1 link. 1 link was already absent.', { exact: true }).waitFor();
+    await removal.getByRole('button', { name: 'Done' }).click();
+    assert.equal(writes.filter(write => write.method === 'DELETE').length, 2, 'Lost response reconciled against the missing link');
+    assert.equal(await checkbox('r7h5').count(), 0);
+    assert(!records.has('personal'));
+    assert.deepEqual(records.get('control-0'), controlBefore);
+    await checkbox('control-1').check();
+    const staleDelete = await editSelection('delete');
+    records.set('control-1', { ...records.get('control-1'), label: 'Reassigned code', batchId: 'a-different-resume', updatedAt: nextLinkTimestamp(records.get('control-1')) });
+    await staleDelete.getByRole('button', { name: 'Delete 1 link', exact: true }).click();
+    await staleDelete.getByRole('button', { name: 'Review failed links' }).click();
+    await staleDelete.getByText(/This code has been reassigned/).waitFor();
+    assert(!await staleDelete.getByRole('button', { name: 'Delete 1 link', exact: true }).count());
+    await staleDelete.getByRole('button', { name: 'Done' }).click();
+    assert.equal(records.get('control-1').label, 'Reassigned code');
+    assert(!await checkbox('control-1').isChecked());
     assert.deepEqual(errors, []);
     assert(cursors.includes('opaque&/+='));
-    console.log('All-links panel passed at ' + width + 'px, including older clicks, retry, metadata, QR export, nested dialogs and navigation.');
+    console.log('All-links panel passed at ' + width + 'px, including fixed row geometry, keyboard menus, guarded bulk actions, reconciliation, QR export, history and navigation.');
   } finally {
     await context.close();
   }

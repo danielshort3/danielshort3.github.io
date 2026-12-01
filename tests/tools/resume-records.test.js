@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { resumeService } = require('../../api/_lib/short-links-resumes');
 const { catalogForRequest } = require('../../api/_lib/short-links-destinations');
-const { buildClickTransaction } = require('../../api/_lib/short-links-store');
+const { buildClickTransaction, buildSlugReservationKey, isLinkEntity } = require('../../api/_lib/short-links-store');
 const route = require('../../api/short-links/[...slug]');
 
 function fixture(){
@@ -14,18 +14,36 @@ function fixture(){
   const get = async slug => structuredClone(data.get(slug) || null);
   const storage = {
     getLink: get,
-    getLinkWithLegacyFallback: get,
+    getLinkWithLegacyFallback: async slug => isLinkEntity(data.get(slug)) ? get(slug) : null,
     getResumeRecord: id => get('__resume__/' + id),
     getGeneratedBatch: id => get('__batch__/' + id),
     listAllItems: async () => [...data.values()].map(row => structuredClone(row)),
-    listLinks: async () => [...data.values()].filter(row => row.entityType === 'link'),
+    listLinks: async () => [...data.values()].filter(isLinkEntity),
     async commitLinkGroup(record, links, expectedRevision, sourceResumeId){
       const existing = data.get(record.slug);
-      if ((existing?.revision ?? null) !== expectedRevision || links.some(link => data.has(link.slug)) ||
-          (sourceResumeId && data.get('__resume__/' + sourceResumeId)?.removedAt)) {
+      const source = data.get('__resume__/' + sourceResumeId);
+      if ((existing?.revision ?? null) !== expectedRevision || links.some(link => data.has(link.slug) || data.has(buildSlugReservationKey(link.slug))) ||
+          (sourceResumeId && (source?.removedAt || source?.removalPending))) {
         throw Object.assign(new Error('conflict'), { code: 'SLUG_CONFLICT' });
       }
       for (const row of [record, ...links]) data.set(row.slug, structuredClone(row));
+      for (const link of links) {
+        const key = buildSlugReservationKey(link.slug);
+        data.set(key, {slug:key, entityType:'slugReservation', canonicalSlug:link.slug});
+      }
+    },
+    async commitResumeRemovalChunk(previous, next, links){
+      const saved = data.get(previous.slug);
+      if (!saved?.removalPending || saved.revision !== previous.revision || saved.issued.length !== previous.issued.length ||
+          links.some(link => data.get(link.slug)?.batchId !== previous.resumeId)) {
+        throw Object.assign(new Error('conflict'), { code:'SLUG_CONFLICT' });
+      }
+      for (const link of links) {
+        const key = buildSlugReservationKey(link.slug);
+        data.set(key, {slug:key, entityType:'slugReservation', canonicalSlug:link.slug.toLowerCase(), ...data.get(key), retired:true});
+        data.set(link.slug, {slug:link.slug, entityType:'retiredShortLink'});
+      }
+      data.set(next.slug, structuredClone(next));
     },
     async getClickBaseline(slug){
       return (events.get(slug) || []).find(item => item.clickId === '__historical_baseline__') || null;
@@ -139,6 +157,15 @@ async function checkHandler(){
     assert.deepEqual(retained.body.clicks, before.body.clicks);
     assert.deepEqual(await storage.listLinks(), [link], 'the library retains the original issued shortcut');
     assert.deepEqual(events.get(link.slug), [click, older]);
+    const second = (await request('POST', base, {...payload, requestId:randomUUID()})).body.resume;
+    const removalPath = base + '/' + second.id;
+    const cascade = {revision:second.revision, deleteLinks:true, expectedLinkCount:second.summary.linkCount};
+    assert.equal((await request('DELETE', removalPath, cascade, false)).statusCode, 401);
+    assert.equal((await request('DELETE', removalPath, {...cascade, expectedLinkCount:0})).statusCode, 409);
+    assert.deepEqual((await request('DELETE', removalPath, cascade)).body, {ok:true, deletedLinkCount:1});
+    assert.deepEqual((await request('DELETE', removalPath, cascade)).body, {ok:true, deletedLinkCount:1});
+    assert(!isLinkEntity(data.get(second.pages[0].slug)));
+    assert.deepEqual(await storage.listLinks(), [link], 'an independently issued link to the same destination remains');
     store.readClickHistoryChunk = async () => { throw Object.assign(new Error('unavailable'), { code:'DDB_CLICKS_ENV_MISSING' }); };
     assert.equal((await request('GET', linkHistoryPath)).statusCode, 503);
     assert.equal((await request('PUT', base)).statusCode, 405);
@@ -236,6 +263,100 @@ async function checkPagedHistory(){
   assert.deepEqual(onlyAggregate.clicks, []);
   assert.deepEqual([onlyAggregate.nextCursor, onlyAggregate.summary.historicalClicks, onlyAggregate.summary.recordedEventCount], [null,19,0]);
   assert.equal(onlyAggregate.summary.baselineAvailable, false);
+}
+
+async function checkCascade(){
+  const { data, events, storage, service } = fixture();
+  const status = code => error => error.statusCode === code;
+  const remove = (id, revision, count) => service.remove(id, revision, {deleteLinks:true, expectedLinkCount:count});
+  const draft = await service.save('', {title:'Long-lived application', requestId:randomUUID()});
+  const id = draft.id;
+  const record = data.get('__resume__/' + id);
+  const slugFor = i => 'qa-' + i;
+  const originalCount = 67;
+  const destination = 'https://danielshort.me/analytics';
+  const row = (slug, batchId) => ({ slug, batchId, entityType:'link', clicks:0, destination });
+  for (let i = 0; i < originalCount; i++) {
+    const slug = slugFor(i);
+    data.set(slug, row(slug, id));
+    record.issued.push(slug);
+  }
+  record.selected = [slugFor(1)];
+  record.issued.push('missing', 'moved-before-confirmation', slugFor(1));
+  data.set('moved-before-confirmation', row('moved-before-confirmation', 'another'));
+  data.set('other-code', row('other-code', 'another'));
+  data.set('loose', row('loose', ''));
+  const oldEvent = { slug:slugFor(0), clickedAt:'2026-01-01T10:00:00.000Z', clickId:'2026-01-01T10:00:00.000Z#1', channel:'qr' };
+  events.set(slugFor(0), [oldEvent]);
+  assert.deepEqual([(await service.detail(id)).summary.linkCount, (await service.list())[0].summary.selectedCount], [originalCount, 1]);
+  await assert.rejects(remove(id, draft.revision, 1), status(409));
+  await assert.rejects(remove(id, draft.revision + 1, originalCount), status(409));
+  for (const bad of [{deleteLinks:'false'}, {deleteLinks:true}, {deleteLinks:true, expectedLinkCount:-1}]) {
+    await assert.rejects(service.remove(id, draft.revision, bad), status(400));
+  }
+  assert.equal(data.get(record.slug).removalPending, undefined);
+  const commit = storage.commitResumeRemovalChunk;
+  let committed = 0;
+  storage.commitResumeRemovalChunk = async (...args) => {
+    await commit(...args);
+    if (++committed === 2) throw new Error('connection lost after the write');
+  };
+  await assert.rejects(remove(id, draft.revision, originalCount), /connection lost/);
+  const interrupted = await service.detail(id);
+  assert.equal(interrupted.removalPending, true);
+  assert.equal(interrupted.revision, draft.revision);
+  assert(interrupted.summary.linkCount > 49 && interrupted.summary.linkCount < originalCount);
+  assert.equal((await service.list()).find(item => item.id === id).summary.linkCount, interrupted.summary.linkCount);
+  await assert.rejects(service.remove(id, draft.revision), status(409), 'a retry cannot switch the confirmed mode');
+  await assert.rejects(service.save(id, {title:'Changed', revision:draft.revision, requestId:randomUUID()}), status(409));
+  await assert.rejects(service.save('', {title:'Copy', sourceResumeId:id, requestId:randomUUID()}), status(409));
+
+  let reassigned;
+  storage.commitResumeRemovalChunk = async (previous, next, links) => {
+    if (!reassigned && links.length) {
+      reassigned = links[0].slug;
+      data.get(reassigned).batchId = 'new-owner';
+    }
+    await commit(previous, next, links);
+  };
+  const [a, b] = await Promise.all([
+    remove(id, draft.revision, originalCount),
+    remove(id, draft.revision, interrupted.summary.linkCount)
+  ]);
+  assert.deepEqual([a.deletedLinkCount, b.deletedLinkCount], [originalCount - 1, originalCount - 1]);
+  assert.deepEqual(await remove(id, draft.revision, originalCount), a, 'lost final response can be replayed');
+  await assert.rejects(service.remove(id, draft.revision), status(409));
+  assert.deepEqual((await storage.listLinks()).map(link => link.slug).sort(), [reassigned,'moved-before-confirmation','other-code','loose'].sort());
+  assert.equal(data.get(reassigned).batchId, 'new-owner');
+  assert(!isLinkEntity(data.get(slugFor(0))), 'issued pages removed from the selection are included');
+  assert.deepEqual(events.get(slugFor(0)), [oldEvent], 'click history rows are retained after a cascade');
+  assert(!(await service.list()).some(item => item.id === id));
+  await assert.rejects(service.detail(id), status(404));
+
+  for (const withReceipt of [true, false]) {
+    const legacyId = withReceipt ? 'old-batch' : 'old-links-only';
+    const slug = 'old-' + legacyId;
+    const link = row(slug, legacyId);
+    delete link.entityType;
+    data.set(slug, link);
+    if (withReceipt) data.set('__batch__/' + legacyId, {slug:'__batch__/' + legacyId, entityType:'generatedBatch',
+      batchId:legacyId, batchTitle:'Legacy', links:[{slug},{slug:'other-code'},{slug:'missing'}]});
+    const detail = await service.detail(legacyId);
+    assert.equal(detail.revision, 0);
+    assert.equal(detail.summary.linkCount, 1);
+    assert.equal((await remove(legacyId, 0, 1)).deletedLinkCount, 1);
+    assert(!isLinkEntity(data.get(slug)));
+    assert(data.has('other-code'));
+    await assert.rejects(service.detail(legacyId), status(404));
+  }
+
+  const empty = await service.save('', {title:'Empty', requestId:randomUUID()});
+  assert.deepEqual(await remove(empty.id, empty.revision, 0), {deletedLinkCount:0});
+  await assert.rejects(service.remove(empty.id, empty.revision), status(409));
+  const keep = await service.save('', {title:'Keep', requestId:randomUUID(), pages:[{target:{id:'contact',edition:'personal'}}]});
+  await service.remove(keep.id, keep.revision);
+  await assert.rejects(remove(keep.id, keep.revision, 1), status(409));
+  assert(data.has(keep.pages[0].slug));
 }
 
 async function run(){
@@ -419,6 +540,7 @@ async function run(){
   assert.equal(command.TransactItems[0].Update.ExpressionAttributeNames['#channel'],'qrOpens');
   assert.equal(command.TransactItems[0].Update.ExpressionAttributeValues[':lastOpenedAt'],'2026-02-02T00:00:00Z');
   await checkPagedHistory();
+  await checkCascade();
   await checkHandler();
   return true;
 }

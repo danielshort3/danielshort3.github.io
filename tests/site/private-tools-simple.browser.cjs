@@ -126,10 +126,11 @@ async function shortLinks(options, width) {
     assert(await mainTabs.getByRole('tab', { name: 'My resumes' }).isVisible());
     const library = mainTabs.getByRole('tab', { name: 'All links & QR codes' });
     assert(await library.isVisible());
+    assert.equal(await mainTabs.getByRole('tab').count(), 2);
+    assert.equal(await page.locator('[data-shortlinks="workspace-tools"]').count(), 0);
     for (const mode of ['qr', 'analytics']) {
-      await page.locator('[data-shortlinks="workspace-tools"] > summary').click();
-      await page.locator(`[data-shortlinks-mode="${mode}"]`).click();
-      assert(await page.locator(`#shortlinks-mode-${mode}`).isVisible());
+      await page.goto(options.base + '/tools/short-links?mode=' + mode);
+      await page.locator('#shortlinks-mode-' + mode).waitFor();
     }
     await library.click();
     assert(await page.locator('#shortlinks-mode-links').isVisible());

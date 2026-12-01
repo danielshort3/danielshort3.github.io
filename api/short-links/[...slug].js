@@ -5,7 +5,7 @@
 
 const { serializeLink, buildLinkPatch, nextLinkTimestamp } = require('../_lib/short-links-management');
 
-const { deleteLink, getLinkWithLegacyFallback, updateLink } = require('../_lib/short-links-store');
+const { deleteLink, getLinkWithLegacyFallback, isSlugConflictError, updateLink } = require('../_lib/short-links-store');
 const {
   authorizeAdminRequest,
   sendJson,
@@ -148,12 +148,26 @@ module.exports = async (req, res) => {
   }
 
   if (req.method === 'DELETE') {
+    let body;
     try {
-      await deleteLink(slug);
+      body = req.body === '' || (req.body === undefined && typeof req.on !== 'function') ? {} : await readJson(req);
+    } catch (error) {
+      return sendJson(res, error.statusCode || 400, { ok: false, error: 'Invalid deletion request body.' });
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body) ||
+        Object.keys(body).some(key => key !== 'expectedUpdatedAt') ||
+        (Object.hasOwn(body, 'expectedUpdatedAt') && (typeof body.expectedUpdatedAt !== 'string' || body.expectedUpdatedAt.length > 128))) {
+      return sendJson(res, 400, { ok: false, error: 'Invalid link version for deletion.' });
+    }
+    try {
+      await deleteLink(slug, body.expectedUpdatedAt);
     } catch (err) {
       if (err.code === 'DDB_ENV_MISSING') {
         sendJson(res, 503, { ok: false, error: err.message });
         return;
+      }
+      if (body.expectedUpdatedAt !== undefined && (isSlugConflictError(err) || err.name === 'ConditionalCheckFailedException')) {
+        return sendJson(res, 409, { ok: false, error: 'This link changed or was removed. Refresh it before deleting.' });
       }
       sendJson(res, 502, { ok: false, error: 'DynamoDB backend unavailable' });
       return;
