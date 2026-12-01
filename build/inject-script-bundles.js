@@ -227,7 +227,7 @@ function processHtml(html, relPath) {
   const isToolsLanding = relPath === 'pages/tools.html';
   const isWayfarersGuild = relPath === 'pages/games/wayfarers-guild.html';
   const isProjectStarfall = relPath === 'pages/games/project-starfall.html';
-  const isIsolatedCaptureSurface = relPath === 'pages/job-application-tracker.html';
+  const isIsolatedCaptureSurface = ['pages/job-application-tracker.html', 'pages/resume-suite.html'].includes(relPath);
 
   lines.forEach((line) => {
     const trimmed = line.trim();
@@ -441,9 +441,9 @@ function processHtml(html, relPath) {
         return `${prefix}${controller}?v=${version}"`;
       });
   }
-  if (relPath === 'pages/short-links.html' || relPath === 'pages/qr-code-generator.html') {
+  if (isIsolatedCaptureSurface || relPath === 'pages/short-links.html' || relPath === 'pages/qr-code-generator.html') {
     // These controllers share a placement URL contract and must match their page markup on first reload.
-    next = next.replace(/(\bsrc="\/?)(js\/(?:tools\/(?:short-links-client|qr-code-generator(?:-utils)?)|admin\/short-links(?:-activity|-bulk|-history|-resumes)?)\.js)(?:\?v=[a-f0-9]+)?"/g,
+    next = next.replace(/(\bsrc="\/?)(js\/(?:tools\/(?:short-links-client|job-application-tracker|job-resume-suite|job-resume-word|qr-code-generator(?:-utils)?)|admin\/short-links(?:-activity|-bulk|-history|-resumes)?)\.js)(?:\?v=[a-f0-9]+)?"/g,
       (_, prefix, asset) => {
         const version = createHash('sha256').update(fs.readFileSync(path.join(root, asset))).digest('hex').slice(0, 12);
         return `${prefix}${asset}?v=${version}"`;

@@ -43,6 +43,7 @@ function fixture(){
   };
   const page = (id, label, path) => ({ id, label, path, group: 'Pages' });
   const personal = [page('contact', 'Personal contact', '/contact')];
+  personal[0].preview = require('../../api/_lib/short-links-personal-pages.json').find(row => row.id === 'contact').preview;
   const professional = {
     tourism: [page('home', 'Tourism home', '/tourism'), page('filing', 'Filing Review', '/tourism/portfolio/filing-review'),
       page('booking', 'Booking Mix', '/tourism/portfolio/booking-mix'), page('hotel', 'Hotel Revenue', '/tourism/portfolio/hotel-revenue'),
@@ -52,6 +53,7 @@ function fixture(){
     'data-science': [page('home', 'Data Science home', '/data-science')]
   };
   const catalog = catalogForRequest({ personal: async () => personal, professional: async () => professional });
+  professional.tourism[1].preview = '/tourism/_previews/' + '1'.repeat(20) + '.webp';
   const service = resumeService(storage, catalog);
   function seed(id, title, edition, records){
     const links = records.map(([slug, entry, site, linkOpens = 0, qrOpens = 0]) => {
@@ -179,6 +181,9 @@ async function assertQr(page, slug){
     return true;
   }, slug);
   assert(matches, 'The rendered matrix encodes the short URL with the QR attribution marker');
+  const editor = new URL(await page.getByRole('link', { name: 'Customize QR', exact: true }).getAttribute('href'), page.url());
+  assert.equal(editor.pathname, '/tools/qr-code-generator');
+  assert.equal(editor.searchParams.get('link'), slug);
   const next = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Save QR image' }).click();
   const download = await next;
@@ -192,6 +197,7 @@ async function run(browser, base, width){
   const lab = fixture();
   const context = await browser.newContext({
     viewport: { width, height: width < 700 ? 844 : 1024 }, permissions: ['clipboard-read', 'clipboard-write'],
+    hasTouch: width < 700,
     reducedMotion: width <= 680 ? 'reduce' : 'no-preference', serviceWorkers: 'block'
   });
   const dir = process.env.BROWSER_ARTIFACT_DIR;
@@ -203,6 +209,10 @@ async function run(browser, base, width){
   }
   try {
     await context.route('**/api/**', lab.handle);
+    const sample = require('../../api/_lib/short-links-personal-pages.json').find(row => row.id === 'contact');
+    await context.route('https://danielshort.me/**/_previews/*', route => route.fulfill({
+      path: path.join(__dirname, '../..', sample.preview), contentType: 'image/webp'
+    }));
     await context.addInitScript(() => {
       if (!sessionStorage.getItem('test-signed-out')) sessionStorage.setItem('shortlinks_admin_token', 'test-resume-workspace');
       window.resumeMotionEvents = [];
@@ -292,7 +302,80 @@ async function run(browser, base, width){
     assert.equal(await selectedRows.count(), 3);
     assert.equal(await check('Filing Review').count(), 0);
     assert.equal(await link('Preview Filing Review destination').getAttribute('href'), 'https://danielshort.me/tourism/portfolio/filing-review');
+    // This workspace key remains valid as the Tools account changes.
+    await page.evaluate(() => {
+      const tools = window.ToolsAuth;
+      const originals = { getAuth: tools.getAuth, getUser: tools.getUser, fetchWithAuth: tools.fetchWithAuth };
+      window.fixtureTrackerAccount = 'first-owner';
+      tools.getAuth = () => window.fixtureTrackerAccount ? { claims: { sub: window.fixtureTrackerAccount }, sessionOnly: true, expiresAt: Date.now() + 3600000 } : null;
+      tools.getUser = auth => ({ sub: auth?.claims?.sub || '' });
+      tools.fetchWithAuth = async (url, options) => {
+        if (!String(url).includes('/_applications?')) return originals.fetchWithAuth(url, options);
+        const subject = window.fixtureTrackerAccount;
+        if (subject === 'next-owner') await new Promise(done => { window.releaseFixtureBacklinks = done; });
+        return Response.json({ applications: [{ applicationId: subject, company: subject, title: 'Analyst' }] });
+      };
+      window.restoreFixtureTracker = () => {
+        Object.assign(tools, originals);
+        document.dispatchEvent(new Event('tools:auth-changed'));
+      };
+      document.dispatchEvent(new Event('tools:auth-changed'));
+    });
+    try {
+      await link('first-owner · Analyst').waitFor();
+      assert(await page.evaluate(() => {
+        window.fixtureTrackerAccount = 'next-owner';
+        document.dispatchEvent(new Event('tools:auth-changed'));
+        return !document.querySelector('.resume-application-links a');
+      }), 'Changing the tracker owner clears the old backlink synchronously');
+      await page.waitForFunction(() => typeof window.releaseFixtureBacklinks === 'function');
+      await page.evaluate(async () => {
+        window.fixtureTrackerAccount = '';
+        document.dispatchEvent(new Event('tools:auth-changed'));
+        window.releaseFixtureBacklinks();
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      });
+      assert.equal(await area.locator('.resume-application-links a').count(), 0, 'An old subject’s pending response stays hidden after sign-out');
+    } finally { await page.evaluate(() => window.restoreFixtureTracker()); }
     await shot(page, 'links');
+    await action('Add pages').click();
+    const pane = area.getByRole('complementary', { name: 'Page preview' });
+    const requests = [];
+    const collect = request => requests.push(request);
+    const clicks = lab.items.get('m2Q8r5').clicks;
+    page.on('request', collect);
+    try {
+      if (phone) await action('Preview Filing Review').tap();
+      else await check('Filing Review').hover();
+      const image = pane.getByRole('img', { name: 'Preview of Filing Review on Tourism' });
+      await image.evaluate(img => img.decode());
+      assert((await image.getAttribute('src')).startsWith('https://danielshort.me/tourism/_previews/'));
+      assert(await check('Filing Review').isChecked());
+      assert.match(await pane.innerText(), /danielshort\.me\/tourism\/portfolio\/filing-review/);
+      assert(await area.locator('.resume-picker').evaluate(picker => picker.contains(picker.querySelector('.resume-preview-pane'))));
+      await action('Close page preview').click();
+      assert.equal(await pane.locator('img').count(), 0);
+      await check('Booking Mix').focus();
+      await page.keyboard.press('Tab');
+      await pane.getByText('Page image unavailable.').waitFor();
+      assert.equal(await check('Booking Mix').isChecked(), false);
+      await page.keyboard.press('Escape');
+      await area.getByRole('combobox', { name: 'Website', exact: true }).selectOption('personal');
+      await action('Preview Personal contact').click();
+      await pane.locator('img').evaluate(img => img.decode());
+      assert.equal(await pane.locator('img').getAttribute('src'), sample.preview);
+      await area.getByPlaceholder('Find a page').fill('unmatched-preview');
+      assert.equal(await pane.locator('img').count(), 0);
+      assert.equal(lab.items.get('m2Q8r5').clicks, clicks);
+      assert(requests.some(req => new URL(req.url()).pathname.includes('/_previews/')));
+      for (const request of requests) {
+        const url = new URL(request.url());
+        assert(!request.isNavigationRequest() && url.hostname !== 'dshort.me');
+        if (url.hostname === 'danielshort.me') assert.match(url.pathname, /^\/tourism\/_previews\/[a-f0-9]{20}\.webp$/);
+        assert.doesNotMatch(url.pathname, /\/api\/short-links\/clicks|\/api\/go\//);
+      }
+    } finally { page.off('request', collect); }
+    await action('Cancel').click();
     await action('Remove Filing Review from resume').click();
     await saved();
     assert.equal(await page.evaluate(() => document.activeElement.getAttribute('aria-label')), 'Remove Personal contact from resume');

@@ -87,7 +87,7 @@ async function classification() {
   });
   for (const req of [request('/api/private.json'), request('/admin/config.json'), request('/api'),
     request('/app-updates/review/latest.json'),
-    request('/tools/job-application-tracker'), request('/pages/transcribe.html'),
+    request('/tools/resume-suite?job=test'), request('/pages/resume-suite.html'), request('/tools/job-application-tracker'), request('/pages/transcribe.html'),
     request('/tools/watermark-remover', { document: true }), request('/tools/watermark-remover.html', { document: true }),
     request('/pages/watermark-remover.html', { document: true }),
     request('/tools/system-status', { document: true }), request('/pages/system-status.html', { document: true }),

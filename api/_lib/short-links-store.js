@@ -27,6 +27,7 @@ const {
 } = require('@aws-sdk/lib-dynamodb');
 const { resolveAwsCredentials } = require('./aws-credentials');
 const { nextLinkTimestamp, revisedDestinations } = require('./short-links-management');
+const { locationStore } = require('./short-link-locations');
 const {
   SET_KEY_PREFIX,
   BATCH_KEY_PREFIX,
@@ -589,8 +590,29 @@ function linkDelete(tableName, slug){
   };
 }
 
-function retireExact(row){
+function retireExact(row, link){
   const { Key, ...conditions } = row;
+  if (isLinkEntity(link) && link.batchId) {
+    // Preserve the issued page and its counters in place. A click that wins
+    // the transaction race is counted, and a retired row cannot take new clicks.
+    const retiredPage = { label:link.label || link.destination || link.slug };
+    for (const field of ['destination', 'target', 'placements']) {
+      if (link[field]) retiredPage[field] = link[field];
+    }
+    const names = { ...row.ExpressionAttributeNames, '#type':'entityType', '#batch':'batchId', '#page':'retiredPage' };
+    const values = { ...row.ExpressionAttributeValues, ':retiredLink':'retiredShortLink', ':batch':link.batchId, ':page':retiredPage };
+    let guard = row.ConditionExpression + ' AND #batch = :batch';
+    if (!Object.hasOwn(values, ':expected') && typeof link.updatedAt === 'string') {
+      names['#at'] = 'updatedAt';
+      values[':at'] = link.updatedAt;
+      guard += ' AND #at = :at';
+    }
+    const discard = ['destination','label','target','placements','destinationHistory','qrDesign','tags','expiresAt',
+      'permanent','disabled','contextCompany','contextTitle'];
+    for (const field of discard) names['#old_' + field] = field;
+    return { Update:{ ...row, ConditionExpression:guard, ExpressionAttributeNames:names, ExpressionAttributeValues:values,
+      UpdateExpression:'SET #type = :retiredLink, #page = :page REMOVE ' + discard.map(field => '#old_' + field).join(', ') } };
+  }
   // A printed URL stays retired even if a different spelling still resolves.
   return { Put: { ...conditions, Item:{ slug:Key.slug, entityType:'retiredShortLink' } } };
 }
@@ -600,20 +622,22 @@ async function deleteLink(slug, expectedUpdatedAt){
   const client = getDocClient();
   const reservationKey = buildSlugReservationKey(slug);
   if (!reservationKey) throw createSlugConflictError(slug);
+  let link = await getLink(slug);
+  if (expectedUpdatedAt === undefined && link?.entityType === 'retiredShortLink') return;
   const row = linkDelete(tableName, slug);
   if (expectedUpdatedAt !== undefined) {
     row.ExpressionAttributeNames['#updated'] = 'updatedAt';
     row.ExpressionAttributeValues[':expected'] = expectedUpdatedAt;
     row.ConditionExpression += expectedUpdatedAt === ''
       ? ' AND (attribute_not_exists(#updated) OR #updated = :expected)' : ' AND #updated = :expected';
-  } else {
+  } else if (!link?.batchId) {
     // Keep ordinary legacy deletion idempotent while preventing stale requests
     // from erasing either half of a newer retirement.
     try {
       await client.send(new TransactWriteCommand({ TransactItems: [
         { Delete:{
-          TableName:tableName, Key:{slug}, ConditionExpression:'attribute_not_exists(#type) OR #type = :link',
-          ExpressionAttributeNames:{ '#type':'entityType' }, ExpressionAttributeValues:{ ':link':'link' }
+          TableName:tableName, Key:{slug}, ConditionExpression:'(attribute_not_exists(#type) OR #type = :link) AND (attribute_not_exists(#batch) OR #batch IN (:blank, :null))',
+          ExpressionAttributeNames:{ '#type':'entityType', '#batch':'batchId' }, ExpressionAttributeValues:{ ':link':'link', ':blank':'', ':null':null }
         } },
         { Delete:{
           TableName:tableName, Key:{slug:reservationKey},
@@ -627,17 +651,28 @@ async function deleteLink(slug, expectedUpdatedAt){
       if (!isSlugConflictError(error)) throw error;
       const [exact, reservation] = await Promise.all([getLink(slug), getLink(reservationKey)]);
       if (exact?.entityType === 'retiredShortLink') return;
-      if (reservation?.retired !== true) throw error;
+      if (!exact?.batchId && reservation?.retired !== true) throw error;
       if (!isLinkEntity(exact)) return;
+      link = exact;
       // This older live sibling shared a previously retired namespace.
       // Accept simultaneous retirement of this same exact row as a successful retry.
       row.ConditionExpression = 'attribute_exists(#slug) AND (attribute_not_exists(#type) OR #type IN (:link, :retired))';
       row.ExpressionAttributeValues[':retired'] = 'retiredShortLink';
     }
   }
-  await client.send(new TransactWriteCommand({
-    TransactItems:[retireExact(row), ...retireReservations(tableName, [slug])]
-  }));
+  if (!link?.batchId) {
+    row.ConditionExpression = '(' + row.ConditionExpression + ') AND (attribute_not_exists(#batch) OR #batch IN (:blank, :null))';
+    row.ExpressionAttributeNames['#batch'] = 'batchId';
+    Object.assign(row.ExpressionAttributeValues, { ':blank':'', ':null':null });
+  }
+  try {
+    await client.send(new TransactWriteCommand({
+      TransactItems:[retireExact(row, link), ...retireReservations(tableName, [slug])]
+    }));
+  } catch (error) {
+    if (expectedUpdatedAt === undefined && isSlugConflictError(error) && (await getLink(slug))?.entityType === 'retiredShortLink') return;
+    throw error;
+  }
 }
 
 async function listAllItems({ consistentRead = false } = {}){
@@ -764,9 +799,23 @@ async function getResumeRecord(id){
   return record?.entityType === 'resume' ? record : null;
 }
 
+// The link-table role has conditional UpdateItem and DeleteItem permission.
+// An absent row remains absent. For an existing row the condition protects the
+// read while the update preserves its exact type, including a missing type.
+function guardLinkRow(tableName, slug, observed, condition, names, values){
+  const key = { TableName:tableName, Key:{ slug } };
+  if (!observed) return { Delete:{ ...key, ConditionExpression:'attribute_not_exists(#slug)', ExpressionAttributeNames:{ '#slug':'slug' } } };
+  const typed = Object.hasOwn(observed, 'entityType');
+  return { Update:{ ...key,
+    ConditionExpression:'attribute_exists(#slug) AND ' + (typed ? 'attribute_exists(#rowType)' : 'attribute_not_exists(#rowType)') + ' AND (' + condition + ')',
+    UpdateExpression:typed ? 'SET #rowType = #rowType' : 'REMOVE #rowType',
+    ExpressionAttributeNames:{ ...names, '#slug':'slug', '#rowType':'entityType' }, ExpressionAttributeValues:values
+  } };
+}
+
 // Advance the saved work and delete its owned links in the same transaction.
 // An ownership change or a second worker moving the cursor cancels every write.
-async function commitResumeRemovalChunk(previous, next, links){
+async function commitResumeRemovalChunk(previous, next, links, observed){
   const { tableName } = getRequiredEnv();
   const operations = [{ Put: {
     TableName: tableName, Item: next,
@@ -779,18 +828,16 @@ async function commitResumeRemovalChunk(previous, next, links){
     row.ConditionExpression += ' AND #owner = :owner';
     row.ExpressionAttributeNames['#owner'] = 'batchId';
     row.ExpressionAttributeValues[':owner'] = previous.resumeId;
-    operations.push(retireExact(row));
+    operations.push(retireExact(row, link));
   }
   const owned = new Set(links.map(link => link.slug));
   const processed = previous.issued.length - (next.issued?.length || 0);
-  for (const slug of previous.issued.slice(0, processed)) {
+  for (const [index, slug] of previous.issued.slice(0, processed).entries()) {
     if (owned.has(slug)) continue;
-    operations.push({ ConditionCheck: {
-      TableName:tableName, Key:{ slug },
-      ConditionExpression: 'attribute_not_exists(#owner) OR #owner <> :owner OR (attribute_exists(#type) AND #type <> :link)',
-      ExpressionAttributeNames:{ '#owner':'batchId', '#type':'entityType' },
-      ExpressionAttributeValues:{ ':owner':previous.resumeId, ':link':'link' }
-    } });
+    const existing = observed ? observed[index] : await getLink(slug);
+    operations.push(guardLinkRow(tableName, slug, existing,
+      'attribute_not_exists(#owner) OR #owner <> :owner OR (attribute_exists(#rowType) AND #rowType <> :link)',
+      { '#owner':'batchId' }, { ':owner':previous.resumeId, ':link':'link' }));
   }
   operations.push(...retireReservations(tableName, links.map(link => link.slug)));
   await getDocClient().send(new TransactWriteCommand({ TransactItems:operations }));
@@ -798,7 +845,7 @@ async function commitResumeRemovalChunk(previous, next, links){
 
 // The group revision and all new codes/reservations must succeed together. Previously
 // issued link rows keep their destinations and concurrently incremented click counters.
-async function commitLinkGroup(record, links, expectedRevision, sourceResumeId){
+async function commitLinkGroup(record, links, expectedRevision, sourceResumeId, applicationAssociation){
   const { tableName } = getRequiredEnv();
   // A deleted code can still have click history. A new resume starts with fresh codes.
   const histories = await Promise.all(links.map(link => getClickHistoryState(link.slug)));
@@ -817,12 +864,17 @@ async function commitLinkGroup(record, links, expectedRevision, sourceResumeId){
     first.Put.ExpressionAttributeValues = { ':revision': expectedRevision };
   }
   const items = [first];
+  // The job association and retry/version guards commit with its codes, within the 100-item limit.
+  if (applicationAssociation) {
+    const records = Array.isArray(applicationAssociation) ? applicationAssociation : [applicationAssociation];
+    items.push(...records.map(putNew));
+  }
   if (sourceResumeId) {
-    items.push({ ConditionCheck: {
-      TableName: tableName, Key: { slug: RESUME_KEY_PREFIX + sourceResumeId },
-      ConditionExpression: 'attribute_not_exists(#removedAt) AND attribute_not_exists(#pending)',
-      ExpressionAttributeNames: { '#removedAt': 'removedAt', '#pending': 'removalPending' }
-    } });
+    const sourceKey = RESUME_KEY_PREFIX + sourceResumeId;
+    const source = await getLink(sourceKey);
+    items.push(guardLinkRow(tableName, sourceKey, source,
+      '#rowType = :resume AND attribute_not_exists(#removedAt) AND attribute_not_exists(#pending)',
+      { '#removedAt':'removedAt', '#pending':'removalPending' }, { ':resume':'resume' }));
   }
   for (const link of links) {
     items.push(putNew({
@@ -843,6 +895,9 @@ function buildClickEventItem(event){
     slug,
     clickId,
     entityType: 'clickEvent',
+    // Every new event has this schema, regardless of the visitor's choice. Precise
+    // consent state and optional geography never enter the indefinite click table.
+    locationSchema: 1,
     channel: ['qr', 'link'].includes(event.channel) ? event.channel : 'unknown',
     channelCounted: true,
     ...(event.placementId ? { placementId: event.placementId } : {}),
@@ -961,6 +1016,7 @@ async function recordClick(event){
         item,
         currentAggregateClicks, currentLastOpenedAt
       })));
+      if (event.optionalLocation) await locationStore.save(clicksTableName, item, event.optionalLocation);
       return true;
     } catch (err) {
       if (!isClickTransactionConflict(err) || attempt === 4) throw err;
@@ -998,7 +1054,7 @@ async function getClickBaseline(slug){
   return Item || null;
 }
 
-async function readClickHistoryChunk({ slug, beforeId, inclusive, limit }){
+async function readClickHistoryChunk({ slug, beforeId, inclusive, limit, metricsOnly = false }){
   const TableName = requiredClicksTable();
   const input = {
     TableName, ConsistentRead: true, ScanIndexForward: false,
@@ -1009,6 +1065,10 @@ async function readClickHistoryChunk({ slug, beforeId, inclusive, limit }){
     input.KeyConditionExpression += inclusive ? ' AND #clickId <= :id' : ' AND #clickId < :id';
     input.ExpressionAttributeNames = { '#clickId': 'clickId' };
     input.ExpressionAttributeValues[':id'] = beforeId;
+  }
+  if (metricsOnly) {
+    input.ProjectionExpression = '#clickId, clickedAt, #metricChannel, entityType, eventType';
+    input.ExpressionAttributeNames = { ...input.ExpressionAttributeNames, '#clickId': 'clickId', '#metricChannel': 'channel' };
   }
   const items = [];
   let cursor;
@@ -1021,7 +1081,7 @@ async function readClickHistoryChunk({ slug, beforeId, inclusive, limit }){
     }
     cursor = page.LastEvaluatedKey;
   } while (cursor && items.length < limit);
-  return { items, more: Boolean(cursor) };
+  return { items: metricsOnly ? items : await locationStore.attach(TableName, items), more: Boolean(cursor) };
 }
 
 async function listClickHistory({ slug, limit }){

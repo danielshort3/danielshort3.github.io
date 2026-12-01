@@ -32,6 +32,60 @@ const conditionalFailure = () => {
   return err;
 };
 
+test('exact suite lookup advertises stable promotion and selects only authorized summary fields', async () => {
+  const { getSuiteEntry } = require('./index').__test;
+  const existing = { userId:'owner', applicationId:'PROSPECT#saved', recordType:'prospect', title:'Analyst' };
+  const client = { async send({input}){
+    assert.equal(input.ConsistentRead,true);
+    assert.equal(input.Key.applicationId,existing.applicationId);
+    assert.doesNotMatch(input.ProjectionExpression,/notes|attachments|jobUrl|customFields/);
+    return input.Key.userId === existing.userId ? { Item:existing } : {};
+  } };
+  const result = await getSuiteEntry('owner',existing.applicationId,client);
+  assert.equal(result.resumeSuiteVersion,1);
+  assert.deepEqual(result.items,[existing]);
+  assert.deepEqual(await getSuiteEntry('other',existing.applicationId,client),{ items:[], nextCursor:'', resumeSuiteVersion:1 });
+});
+
+test('promoting a prospect keeps its stable key, owner, history and links across retries', async () => {
+  const { promoteProspect } = require('./index').__test;
+  const prospect = {
+    userId:'owner', applicationId:'PROSPECT#1715000000000#550e8400-e29b-41d4-a716-446655440000', recordType:'prospect',
+    company:'Example', title:'Analyst', jobUrl:'https://example.test/posting', notes:'Keep the note', tags:['remote'],
+    createdAt:'2025-01-01T10:00:00.000Z', updatedAt:'2025-01-05T10:00:00.000Z', statusHistory:[{ status:'Active', date:'2025-01-01' }]
+  };
+  const payload = { promoteProspectId:prospect.applicationId, expectedProspectUpdatedAt:prospect.updatedAt, appliedDate:'2025-01-08' };
+  const records = new Map([['owner',structuredClone(prospect)]]);
+  let writes = 0;
+  let loseResponse = true;
+  const client = { async send(command){
+    const value = command.input;
+    if (command.constructor.name === 'GetCommand') {
+      assert.equal(value.ConsistentRead,true);
+      assert.equal(value.Key.applicationId,prospect.applicationId);
+      return { Item:structuredClone(records.get(value.Key.userId)) };
+    }
+    assert.equal(command.constructor.name,'PutCommand');
+    assert.match(value.ConditionExpression,/#type = :prospect AND #updated = :expected/);
+    const old = records.get(value.Item.userId);
+    if (old.recordType !== 'prospect' || old.updatedAt !== value.ExpressionAttributeValues[':expected']) throw conditionalFailure();
+    writes++;
+    records.set(old.userId,structuredClone(value.Item));
+    if (loseResponse) { loseResponse = false; throw Error('Response lost'); }
+    return {};
+  } };
+  await assert.rejects(promoteProspect('owner',{ ...payload,expectedProspectUpdatedAt:'stale' },client),error => error.statusCode === 409);
+  await assert.rejects(promoteProspect('other',payload,client),error => error.statusCode === 404);
+  await assert.rejects(promoteProspect('owner',payload,client),/Response lost/);
+  const result = await promoteProspect('owner',payload,client);
+  assert.equal(writes,1); assert.equal(result.recordType,'application');
+  assert.equal(result.createdAt,prospect.createdAt); assert.equal(result.applicationId,prospect.applicationId);
+  assert.equal(result.notes,prospect.notes); assert.deepEqual(result.tags,prospect.tags);
+  assert.deepEqual(result.statusHistory, [...prospect.statusHistory,{ status:'Applied',date:'2025-01-08' }]);
+  await assert.rejects(promoteProspect('owner',{ ...payload,title:'Different' },client),error => error.statusCode === 409);
+  await assert.rejects(promoteProspect('owner',{ ...payload,promoteProspectId:'VIEW#fake' },client),error => error.statusCode === 400);
+});
+
 test('capture body parsing enforces JSON object and byte limits', () => {
   assert.deepEqual(parseCaptureBody({ body: '{"captureId":"capture-123"}' }), { captureId: 'capture-123' });
   assert.throws(

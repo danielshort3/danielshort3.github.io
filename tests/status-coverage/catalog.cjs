@@ -10,6 +10,7 @@ const actions = {
   'tool:campaign-creative-tracker': 'Create a synthetic campaign and verify that it survives a reload.',
   'tool:ga4-utm-performance': 'Run a bounded fixture report and verify its UTM campaign and export control.',
   'tool:image-optimizer': 'Resize and download a synthetic PNG, then verify its dimensions.',
+  'tool:resume-suite': 'Open a past application and inspect its current and older resume link and QR visits.',
   'tool:job-application-tracker': 'Save and reload a synthetic application with the correct calendar date.',
   'tool:nbsp-cleaner': 'Clean a non-breaking space and verify the exact text and replacement count.',
   'tool:oxford-comma-checker': 'Check the built-in list example and verify a reported suggestion.',

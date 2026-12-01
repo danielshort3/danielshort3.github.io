@@ -804,6 +804,14 @@ async function optimize({ page, base, item }) {
   return local('The built-in sample exported as a valid 480 × 320 PNG.');
 }
 
+async function resumeSuite({ context, page, base, item }) {
+  const { setupSuite, openHistory } = require('./resume-suite.cjs');
+  await fixtureAuth(context);
+  await setupSuite(context, base).ready;
+  await openHistory(page, base, item.route);
+  return local('The application retained its submitted resume and two dated visits, including the older visit with an approximate location.');
+}
+
 async function tracker({ context, page, base, item }) {
   await fixtureAuth(context, 'ordinary');
   let saved = null;
@@ -1126,6 +1134,7 @@ const tools = {
   'ga4-utm-performance': ga4,
   'image-optimizer': optimize,
   'job-application-tracker': tracker,
+  'resume-suite': resumeSuite,
   'nbsp-cleaner': cleaner,
   'oxford-comma-checker': oxford,
   'point-of-view-checker': pov,
@@ -1139,4 +1148,4 @@ const tools = {
   'word-frequency': words
 };
 
-module.exports = { tools, local, unknown, visible, text, status, visit, draw };
+module.exports = { tools, fixtureAuth, local, unknown, visible, text, status, visit, draw };

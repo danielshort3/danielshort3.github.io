@@ -11,7 +11,7 @@ const POLICIES = {
 };
 const SHELL = ['/', '/index.html', '/portfolio', '/tools', '/games'];
 const HARD_DOCUMENT_PATHS = new Set([
-  '/tools/background-remover', '/tools/transcribe', '/tools/job-application-tracker',
+  '/tools/background-remover', '/tools/transcribe', '/tools/job-application-tracker', '/tools/resume-suite',
   '/tools/dashboard', '/tools-dashboard', '/pages/tools-dashboard', '/tools/aws-status',
   '/tools/system-status', '/tools/watermark-remover'
 ]);

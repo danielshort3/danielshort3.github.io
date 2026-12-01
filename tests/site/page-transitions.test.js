@@ -15,7 +15,7 @@ module.exports = function runPageTransitionTests({ assert }) {
   const sandbox = {
     URL,
     window: { location: { origin: 'https://example.test' } },
-    HARD_BOUNDARY_PATHS: new Set(['/tools/background-remover', '/tools/transcribe', '/tools/job-application-tracker']),
+    HARD_BOUNDARY_PATHS: new Set(['/tools/background-remover', '/tools/transcribe', '/tools/job-application-tracker', '/tools/resume-suite']),
     ROUTE_CATEGORIES: new Set(['about', 'projects', 'tools', 'games', 'contact'])
   };
   vm.createContext(sandbox);
@@ -26,7 +26,7 @@ module.exports = function runPageTransitionTests({ assert }) {
     section('isDocumentLikeUrl', 'hasBlockingInteractionLayer')
   ].join('\n'), sandbox);
   const intent = (value) => sandbox.getPersonalRouteIntent(new URL(value, 'https://example.test'));
-  for (const name of ['background-remover', 'transcribe', 'job-application-tracker']) {
+  for (const name of ['background-remover', 'transcribe', 'job-application-tracker', 'resume-suite']) {
     assert(intent('/tools/' + name) === null && intent('/tools/' + name + '.html') === null,
       name + ' must preserve its document security boundary');
   }

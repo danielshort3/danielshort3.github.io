@@ -3374,7 +3374,10 @@
     if (hasLink) {
       $('[data-qrtool-linked-title]').textContent = linkedLink.label || linkedLink.slug;
       $('[data-qrtool-linked-url]').textContent = window.ShortLinksClient.publicUrl(linkedLink.slug);
-      $('[data-qrtool-manage-link]').href = `/tools/short-links?link=${encodeURIComponent(linkedLink.slug)}`;
+      const manage = $('[data-qrtool-manage-link]');
+      const returnTo = window.ShortLinksClient.suiteReturn?.(new URLSearchParams(window.location.search).get('returnTo'));
+      manage.href = returnTo || '/tools/short-links?link=' + encodeURIComponent(linkedLink.slug);
+      manage.textContent = returnTo ? 'Return to application' : 'Manage link and view activity';
       dataInput.value = linkedLink.destination || '';
     }
     if (stage?.dataset.previewState !== 'error') updateEmptyPreviewCopy();

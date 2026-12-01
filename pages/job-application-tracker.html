@@ -33,7 +33,10 @@
   <meta name="apple-mobile-web-app-title" content="Daniel Short">
   <script src="js/common/no-js.js"></script>
   <link rel="stylesheet" href="dist/styles.dd1d31f0.css">
-  <link rel="stylesheet" href="dist/styles-tools.ec8eac8a.css">
+  <link rel="stylesheet" href="dist/styles-tools.42b20630.css">
+  <link rel="stylesheet" href="css/components/job-resume-suite.css?v=5b854d746e1e">
+  <link rel="stylesheet" href="css/components/short-links-history.css?v=ec821cf1d591">
+  <link rel="stylesheet" href="css/components/short-links-resumes.css?v=bea20944edbc">
   <link rel="stylesheet" href="css/components/job-application-tracker.css?v=a5495ba59a6f">
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/png" sizes="16x16" href="img/ui/logo-16.png?v=c5ae3655697b">
@@ -46,10 +49,10 @@
   <meta name="author" content="Daniel Short">
   <meta property="og:locale" content="en_US">
   <meta name="twitter:creator" content="@danielshort3">
-  <script defer src="dist/site-shell.d7e088e7.js"></script>
+  <script defer src="dist/site-shell.80515cd6.js"></script>
 
 <link rel="stylesheet" href="dist/styles-personal-accordion.8280a83d.css">
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:job-application-tracker","path":"/tools/job-application-tracker","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.dd1d31f0.css","/dist/styles-tools.ec8eac8a.css","/css/components/job-application-tracker.css?v=a5495ba59a6f","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/js/common/service-worker-register.js","/js/common/no-js.js","/dist/site-shell.d7e088e7.js","/js/portfolio/projects-data.js","/js/tools/tool-share-link.js","/js/tools/job-application-copilot-bridge.js","/js/tools/job-application-tracker.js","/dist/site-tools-account.d5c9a3ff.js"],"module":"tools:job-application-tracker"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:job-application-tracker","path":"/tools/job-application-tracker","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.dd1d31f0.css","/dist/styles-tools.42b20630.css","/css/components/job-resume-suite.css?v=5b854d746e1e","/css/components/short-links-history.css?v=ec821cf1d591","/css/components/short-links-resumes.css?v=bea20944edbc","/css/components/job-application-tracker.css?v=a5495ba59a6f","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/js/common/service-worker-register.js","/js/common/no-js.js","/dist/site-shell.80515cd6.js","/js/portfolio/projects-data.js","/js/tools/tool-share-link.js","/js/tools/job-application-copilot-bridge.js","/js/tools/short-links-client.js?v=cfef1a2839b1","/js/tools/qr-core.js","/js/admin/short-links-history.js?v=b2da73b7c1bd","/js/admin/short-links-resumes.js?v=3987e3632ab3","/js/tools/job-resume-word.js?v=4edbfdaf5d41","/js/tools/job-resume-suite.js?v=c3fc70ed54e9","/js/tools/job-application-tracker.js?v=4f3e3a289e83","/dist/site-tools-account.2ba057f8.js"],"module":"tools:job-application-tracker"}</script>
 </head>
 <body data-page="job-application-tracker" class="jobtrack-page tools-tool-page site-page personal-accordion-page" data-tools-layout="admin" data-api-base="https://fhp2is6v8h.execute-api.us-east-2.amazonaws.com/prod" data-max-attachment-bytes="10485760" data-max-attachment-count="12" data-tools-autosave="false" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="tools" data-personal-item="job-application-tracker" data-personal-fit="viewport" data-site-route-id="tools:job-application-tracker" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="hard" data-personal-chrome="compact" data-site-route-module="tools:job-application-tracker">
   <a href="/tools/job-application-tracker#main" class="skip-link" data-navigation="hard">Skip to main content</a>
@@ -181,6 +184,24 @@
                 </div>
               </aside>
 
+          <section class="suite-record" data-jobtrack="detail-modal" aria-labelledby="jobtrack-entry-modal-title" hidden>
+            <button type="button" class="suite-back" data-jobtrack="detail-modal-close">← Back to applications</button>
+            <header class="suite-record-head">
+              <h2 id="jobtrack-entry-modal-title" data-jobtrack="detail-modal-title" tabindex="-1">Application</h2>
+              <p class="jobtrack-modal-subtitle" data-jobtrack="detail-modal-subtitle"></p>
+            </header>
+            <nav class="suite-tabs" aria-label="Application views">
+              <button type="button" data-suite-tab="details" aria-controls="suite-job-details">Application details</button>
+              <button type="button" data-suite-tab="resumes" aria-controls="suite-job-resumes">Resume &amp; links</button>
+              <button type="button" data-suite-tab="clicks" aria-controls="suite-job-clicks">Click history</button>
+            </nav>
+            <section id="suite-job-details" data-suite-panel="details" aria-label="Application details">
+              <div class="jobtrack-modal-body" data-jobtrack="detail-modal-body"></div>
+            </section>
+            <section id="suite-job-resumes" data-suite-panel="resumes" aria-label="Resume and links" hidden></section>
+            <section id="suite-job-clicks" data-suite-panel="clicks" aria-label="Click history" hidden></section>
+            <p class="jobtrack-form-status" data-jobtrack="detail-modal-status" role="status" aria-live="polite"></p>
+          </section>
           <div class="jobtrack-tab-panels">
             <section id="jobtrack-panel-account" class="jobtrack-tab-panel" role="tabpanel" aria-labelledby="jobtrack-tab-account" data-jobtrack-panel="account">
               <article class="jobtrack-card jobtrack-overview-card">
@@ -456,26 +477,10 @@
             </section>
 
             <section id="jobtrack-panel-entries" class="jobtrack-tab-panel" role="tabpanel" aria-labelledby="jobtrack-tab-entries" data-jobtrack-panel="entries" hidden>
-              <article class="jobtrack-card jobtrack-followup-card" aria-live="polite">
-                <div class="jobtrack-panel-head">
-                  <div>
-                    <p class="jobtrack-kicker">Follow-ups</p>
-                    <h2>Upcoming reminders</h2>
-                    <p class="jobtrack-subtitle">Due in the next two weeks, plus anything overdue.</p>
-                  </div>
-                  <div class="jobtrack-panel-actions">
-                    <button type="button" class="btn-ghost" data-jobtrack="followup-refresh">Refresh</button>
-                  </div>
-                </div>
-                <div class="jobtrack-followup-list" data-jobtrack="followup-list"></div>
-                <p class="jobtrack-form-status" data-jobtrack="followup-status" role="status" aria-live="polite">Sign in to load follow-ups.</p>
-              </article>
               <article class="jobtrack-card jobtrack-list-card" aria-live="polite">
                 <div class="jobtrack-panel-head">
                   <div>
-                    <p class="jobtrack-kicker">Explorer</p>
                     <h2>Applications and prospects</h2>
-                    <p class="jobtrack-subtitle">Scan every entry, then sort or filter like a lightweight file explorer.</p>
                     <p class="jobtrack-progress-summary" data-jobtrack="entry-summary">0 active · 0 interviews · 0 offers</p>
                   </div>
                   <div class="jobtrack-panel-actions">
@@ -484,31 +489,19 @@
                     <button type="button" class="btn-ghost" data-jobtrack="refresh-entries">Refresh</button>
                   </div>
                 </div>
-                <div class="jobtrack-saved-views" data-jobtrack="saved-views">
-                  <div class="jobtrack-saved-views-main">
-                    <div class="jobtrack-field">
-                      <label class="jobtrack-label" for="jobtrack-saved-view">Saved views</label>
-                      <select id="jobtrack-saved-view" class="jobtrack-select" data-jobtrack="saved-view-select">
-                        <option value="">Choose a saved view</option>
-                      </select>
-                    </div>
-                    <div class="jobtrack-field">
-                      <label class="jobtrack-label" for="jobtrack-saved-view-name">Save current view</label>
-                      <input id="jobtrack-saved-view-name" class="jobtrack-input" type="text" placeholder="Active remote roles" data-jobtrack="saved-view-name">
-                    </div>
-                  </div>
-                  <div class="jobtrack-saved-views-actions">
-                    <button type="button" class="btn-secondary" data-jobtrack="saved-view-save">Save view</button>
-                    <button type="button" class="btn-ghost" data-jobtrack="saved-view-delete" disabled>Delete view</button>
-                  </div>
-                  <p class="jobtrack-form-status" data-jobtrack="saved-view-status" role="status" aria-live="polite"></p>
-                </div>
-                <div class="jobtrack-entries-toolbar" data-jobtrack="entry-toolbar">
-                  <div class="jobtrack-entries-toolbar-main">
+                <div class="suite-list-search">
                     <div class="jobtrack-field">
                       <label class="jobtrack-label" for="jobtrack-entry-search">Search</label>
                       <input id="jobtrack-entry-search" class="jobtrack-input" type="search" data-jobtrack="entry-filter-query" placeholder="Company, role, notes, batch">
                     </div>
+                    <label class="suite-activity-filter" hidden><input type="checkbox" data-suite-activity-filter> With link activity</label>
+                  <button type="button" class="btn-primary" data-jobtrack="jump-entry">Add job</button>
+                </div>
+                <p class="suite-status" data-suite-filter-note role="status" hidden></p>
+                <details class="jobtrack-filter-details suite-list-options">
+                  <summary class="jobtrack-filter-summary">Filters and views</summary>
+                <div class="jobtrack-entries-toolbar" data-jobtrack="entry-toolbar">
+                  <div class="jobtrack-entries-toolbar-main">
                     <div class="jobtrack-field">
                       <label class="jobtrack-label" for="jobtrack-entry-group-filter">Status group</label>
                       <select id="jobtrack-entry-group-filter" class="jobtrack-select" data-jobtrack="entry-filter-group">
@@ -542,6 +535,10 @@
                       <span class="jobtrack-label">View</span>
                       <div class="jobtrack-segmented" role="radiogroup" aria-label="Entry view" data-jobtrack="entry-view">
                         <label class="jobtrack-segmented-option">
+                          <input id="jobtrack-entry-view-compact" class="jobtrack-segmented-input" name="entryView" type="radio" value="compact">
+                          <span>List</span>
+                        </label>
+                        <label class="jobtrack-segmented-option">
                           <input id="jobtrack-entry-view-table" class="jobtrack-segmented-input" name="entryView" type="radio" value="table" checked>
                           <span>Table</span>
                         </label>
@@ -551,24 +548,27 @@
                         </label>
                       </div>
                     </div>
-                    <button type="button" class="btn-primary" data-jobtrack="jump-entry">Add job</button>
                   </div>
                 </div>
-                <div class="jobtrack-status-legend" aria-label="Status legend">
-                  <span class="jobtrack-legend-label">Applications</span>
-                  <span class="jobtrack-status-pill" data-tone="applied">Applied</span>
-                  <span class="jobtrack-status-pill" data-tone="screening">Screening</span>
-                  <span class="jobtrack-status-pill" data-tone="interview">Interview</span>
-                  <span class="jobtrack-status-pill" data-tone="offer">Offer</span>
-                  <span class="jobtrack-status-pill" data-tone="rejected">Rejected</span>
-                  <span class="jobtrack-status-pill" data-tone="withdrawn">Withdrawn</span>
-                  <span class="jobtrack-legend-label">Prospects</span>
-                  <span class="jobtrack-status-pill" data-tone="active">Active</span>
-                  <span class="jobtrack-status-pill" data-tone="interested">Interested</span>
-                  <span class="jobtrack-status-pill" data-tone="inactive">Inactive</span>
+                <div class="jobtrack-saved-views" data-jobtrack="saved-views">
+                  <div class="jobtrack-saved-views-main">
+                    <div class="jobtrack-field">
+                      <label class="jobtrack-label" for="jobtrack-saved-view">Saved views</label>
+                      <select id="jobtrack-saved-view" class="jobtrack-select" data-jobtrack="saved-view-select">
+                        <option value="">Choose a saved view</option>
+                      </select>
+                    </div>
+                    <div class="jobtrack-field">
+                      <label class="jobtrack-label" for="jobtrack-saved-view-name">Save current view</label>
+                      <input id="jobtrack-saved-view-name" class="jobtrack-input" type="text" placeholder="Active remote roles" data-jobtrack="saved-view-name">
+                    </div>
+                  </div>
+                  <div class="jobtrack-saved-views-actions">
+                    <button type="button" class="btn-secondary" data-jobtrack="saved-view-save">Save view</button>
+                    <button type="button" class="btn-ghost" data-jobtrack="saved-view-delete" disabled>Delete view</button>
+                  </div>
+                  <p class="jobtrack-form-status" data-jobtrack="saved-view-status" role="status" aria-live="polite"></p>
                 </div>
-                <details class="jobtrack-filter-details">
-                  <summary class="jobtrack-filter-summary">More filters</summary>
                   <form class="jobtrack-filter jobtrack-filter-entries" data-jobtrack="entry-filter" novalidate>
                     <div class="jobtrack-field">
                       <label class="jobtrack-label" for="jobtrack-entry-status-filter">Status</label>
@@ -668,6 +668,20 @@
                 <p class="jobtrack-form-status" data-jobtrack="entry-list-status" role="status" aria-live="polite">Sign in to load your entries.</p>
               </article>
 
+              <article class="jobtrack-card jobtrack-followup-card" aria-live="polite">
+                <div class="jobtrack-panel-head">
+                  <div>
+                    <p class="jobtrack-kicker">Follow-ups</p>
+                    <h2>Upcoming reminders</h2>
+                    <p class="jobtrack-subtitle">Due in the next two weeks, plus anything overdue.</p>
+                  </div>
+                  <div class="jobtrack-panel-actions">
+                    <button type="button" class="btn-ghost" data-jobtrack="followup-refresh">Refresh</button>
+                  </div>
+                </div>
+                <div class="jobtrack-followup-list" data-jobtrack="followup-list"></div>
+                <p class="jobtrack-form-status" data-jobtrack="followup-status" role="status" aria-live="polite">Sign in to load follow-ups.</p>
+              </article>
               <article class="jobtrack-card jobtrack-export-card">
                 <div class="jobtrack-panel-head">
                   <div>
@@ -988,34 +1002,29 @@
   <p class="visually-hidden" role="status" aria-live="polite" aria-atomic="true" data-site-route-announcer></p>
 <!-- personal-accordion-shell:end -->
 
-	  <div id="jobtrack-entry-modal" class="modal" data-jobtrack="detail-modal">
-	    <div class="modal-content jobtrack-entry-modal" role="dialog" aria-modal="true" aria-labelledby="jobtrack-entry-modal-title" tabindex="-1">
-	      <button type="button" class="modal-close" data-jobtrack="detail-modal-close" aria-label="Close dialog">&times;</button>
-	      <div class="modal-title-strip">
-	        <h3 class="modal-title" id="jobtrack-entry-modal-title" data-jobtrack="detail-modal-title">Entry details</h3>
-	        <p class="jobtrack-modal-subtitle" data-jobtrack="detail-modal-subtitle"></p>
-	      </div>
-	      <div class="modal-body jobtrack-modal-body" data-jobtrack="detail-modal-body"></div>
-	      <p class="jobtrack-form-status jobtrack-modal-status" data-jobtrack="detail-modal-status" role="status" aria-live="polite"></p>
+	  <footer class="footer footer-classic footer--personal-compact" data-site-shell-footer>
+	    <div class="wrapper footer-inner">
+	      <p class="footer-meta">© 2026 Daniel Short</p>
+	      <nav class="footer-utility" aria-label="Footer utility">
+	        <a href="mailto:daniel@danielshort.me" class="footer-link" data-navigation="hard">Email</a>
+	        <a href="https://github.com/danielshort3" class="footer-link" target="_blank" rel="noopener noreferrer" data-navigation="hard">GitHub</a>
+	        <a href="privacy" class="footer-link" data-navigation="hard">Privacy</a>
+	        <button type="button" class="footer-link" id="privacy-settings-link-footer" aria-haspopup="dialog">Cookie settings</button>
+	      </nav>
 	    </div>
-	  </div>
-
-  <footer class="footer footer-classic footer--personal-compact" data-site-shell-footer>
-    <div class="wrapper footer-inner">
-      <p class="footer-meta">© 2026 Daniel Short</p>
-      <nav class="footer-utility" aria-label="Footer utility">
-        <a href="mailto:daniel@danielshort.me" class="footer-link" data-navigation="hard">Email</a>
-        <a href="https://github.com/danielshort3" class="footer-link" target="_blank" rel="noopener noreferrer" data-navigation="hard">GitHub</a>
-        <a href="privacy" class="footer-link" data-navigation="hard">Privacy</a>
-        <button type="button" class="footer-link" id="privacy-settings-link-footer" aria-haspopup="dialog">Cookie settings</button>
-      </nav>
-    </div>
-  </footer>
+	  </footer>
   <script defer src="js/portfolio/projects-data.js"></script>
   <script defer src="js/tools/tool-share-link.js"></script>
   <script defer src="js/tools/job-application-copilot-bridge.js"></script>
-  <script defer src="js/tools/job-application-tracker.js"></script>
 
-  <script defer src="dist/site-tools-account.d5c9a3ff.js"></script>
+  <script defer src="js/tools/short-links-client.js?v=cfef1a2839b1"></script>
+  <script defer src="js/tools/qr-core.js"></script>
+  <script defer src="js/admin/short-links-history.js?v=b2da73b7c1bd"></script>
+  <script defer src="js/admin/short-links-resumes.js?v=3987e3632ab3"></script>
+  <script defer src="js/tools/job-resume-word.js?v=4edbfdaf5d41"></script>
+  <script defer src="js/tools/job-resume-suite.js?v=c3fc70ed54e9"></script>
+  <script defer src="js/tools/job-application-tracker.js?v=4f3e3a289e83"></script>
+
+  <script defer src="dist/site-tools-account.2ba057f8.js"></script>
 </body>
 </html>

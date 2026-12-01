@@ -98,7 +98,16 @@
     "css/components/screen-recorder.css"
   ],
   "/tools/job-application-tracker": [
-    "css/components/job-application-tracker.css"
+    "css/components/job-application-tracker.css",
+    "css/components/short-links-resumes.css",
+    "css/components/short-links-history.css",
+    "css/components/job-resume-suite.css"
+  ],
+  "/tools/resume-suite": [
+    "css/components/job-application-tracker.css",
+    "css/components/short-links-resumes.css",
+    "css/components/short-links-history.css",
+    "css/components/job-resume-suite.css"
   ],
   "/tools/utm-batch-builder": [
     "css/components/utm-batch-builder.css"

@@ -1783,7 +1783,7 @@ try {
     assert(!toolsHtml.includes('href="tools/"'), 'tools page should not render empty tool links');
     assert(!toolsHtml.includes('id="tools-experiments"'), 'empty tool categories should not render');
     assert(publicTools.length === 10, 'anonymous tools directory should expose 10 public tools by default');
-    assert(accountTools.length === 2, 'signed-in tools directory should include 2 account-only tools');
+    assert(accountTools.length === 3 && accountTools.some(tool => tool.slug === 'resume-suite'), 'signed-in tools directory should include Resume Suite alongside the existing account tools');
     assert(adminTools.length === 5 && ['aws-status', 'watermark-remover'].every((slug) =>
       adminTools.some((tool) => tool.slug === slug)),
       'admin tools directory should include System Status and Watermark Remover and retain the existing admin tools');
@@ -39571,8 +39571,8 @@ try {
     checkFileContains('pages/job-application-tracker.html', 'data-jobtrack="entry-filter-tags"');
     checkFileContains('pages/job-application-tracker.html', 'data-jobtrack="funnel-list"');
     checkFileContains('pages/job-application-tracker.html', 'data-jobtrack="time-in-stage-list"');
-    assert(trackerJs.includes('buildShortlinksSetSection'), 'job tracker should build the short-link set section');
-    assert(trackerJs.includes('SHORTLINKS_SETS_API_PATH'), 'job tracker should include short-links set API integration');
+    assert(trackerJs.includes('JobResumeSuite.mount'), 'tracker should mount the shared application record');
+    assert(trackerJs.includes('promoteProspectId'), 'tracker should preserve prospect identity when promoting an application');
     assert(!trackerHtml.includes('js/vendor/chartjs/chart.umd.min.js'), 'job tracker should lazy-load Chart.js');
     assert(!trackerHtml.includes('js/vendor/fflate/fflate.min.js'), 'job tracker should lazy-load fflate');
     assert(trackerJs.includes('const CHART_JS_SRC = \'/js/vendor/chartjs/chart.umd.min.js\';'),
@@ -43662,7 +43662,8 @@ try {
       bundleInjectorCode.includes("relPath.startsWith('demos/')"),
     'script bundle injection should cover root, page, and standalone demo routes');
     assert(
-      bundleInjectorCode.includes("const isIsolatedCaptureSurface = relPath === 'pages/job-application-tracker.html';") &&
+      ['pages/job-application-tracker.html', 'pages/resume-suite.html'].every(file =>
+        !/<script\b[^>]*src="[^"]*(?:site-consent|\/analytics\/)/i.test(readFile(file))) &&
         bundleInjectorCode.includes('const needsConsentBundle = !isIsolatedCaptureSurface'),
       'script bundle injection should preserve the tracker capture surface without consent or analytics code'
     );

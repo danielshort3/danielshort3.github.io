@@ -38,7 +38,7 @@ const excludedPathPatterns = [
   /^\/(?:analytics|data-science|tourism|destination-analytics)$/i,
   /^\/(?:resume|resume-pdf)$/i,
   /^\/resume(?:-[a-z-]+)?(?:-pdf)?$/i,
-  /^\/tools\/(?:dashboard|short-links|ga4-utm-performance|job-application-tracker|transcribe|whisper-transcribe-monitor)$/i
+  /^\/tools\/(?:dashboard|short-links|ga4-utm-performance|job-application-tracker|resume-suite|transcribe|whisper-transcribe-monitor)$/i
 ];
 
 const scoreTerms = [

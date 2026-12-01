@@ -101,6 +101,7 @@
         close: 'Close banner and use essential cookies only',
         modalTitle: 'Manage your privacy settings',
         modalLead: 'Choose optional services, then save. Necessary storage stays on.',
+        shortLinkLocation: 'Short-link location settings on dshort.me',
         savePrefs: 'Save preferences',
         cancel: 'Cancel',
         closePrefs: 'Close',
@@ -138,6 +139,7 @@
         close: 'Cerrar y usar solo cookies esenciales',
         modalTitle: 'Preferencias de privacidad',
         modalLead: 'Elige los servicios opcionales y guarda. El almacenamiento necesario sigue activo.',
+        shortLinkLocation: 'Preferencias de ubicación de enlaces cortos en dshort.me',
         savePrefs: 'Guardar preferencias',
         cancel: 'Cancelar',
         closePrefs: 'Cerrar',
@@ -594,6 +596,7 @@
       '</div>' +
       '<div class="pcz-panel-body">' + lead + gpcNotice +
         '<div class="pref-grid" role="list">' + categoriesHTML + '</div>' +
+        '<p><a href="https://dshort.me/go/_location" target="_blank" rel="noopener noreferrer">' + localeStrings.shortLinkLocation + '</a></p>' +
       '</div>' +
       '<div class="pcz-panel-actions">' +
         '<button type="button" id="pcz-save" class="pcz-save-preferences">' + localeStrings.savePrefs + '</button>' +

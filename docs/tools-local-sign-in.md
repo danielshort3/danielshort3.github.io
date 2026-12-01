@@ -95,6 +95,20 @@ Generate the signing secret using the same cryptographic method as the local ses
 
 Home GPU processing uses its separate existing `LOCAL_TRANSCRIBE_SHARED_SECRET` and defaults to `http://127.0.0.1:8765` during local development. `GET /v1/health` on that worker reports readiness without creating a job. A missing `LOCAL_TRANSCRIBE_WORKER_ORIGIN` is valid when the worker runs on this computer.
 
+## Verify short-link location choices locally
+
+The personal site and each professional edition link to `https://dshort.me/go/_location` from Cookie settings and the privacy policy. Choosing **Allow approximate location** there saves a signed first-party preference for up to 30 days, shared by the two dshort.me hostnames. It applies to future portfolio link clicks and QR scans from that browser. Turning it off clears the preference. The redirect honors DNT and GPC. External destinations and visits without a verified choice keep their ordinary country-level records.
+
+The Tools role reads the configured Tools table's TTL status with `dynamodb:DescribeTimeToLive`. Once it verifies that TTL is enabled on `TOOLS_DDB_TTL_ATTRIBUTE` (default `ttl`), it can save a separate expiring item with `dynamodb:PutItem`. Authorized history reads use `dynamodb:BatchGetItem` or `dynamodb:GetItem`. City and region disappear from history 30 days after the visit, including while DynamoDB is completing physical deletion. The regular Short Links click table continues to hold operational history. See the [DynamoDB TTL documentation](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/TTL.html).
+
+Run the data-flow fixture and the browser test from the website checkout. Build the professional checkout with `npm run build` first. Set the directory below to its resulting `upload` folder. The browser test uses local HTTPS, Playwright Chromium and OpenSSL (including the copy bundled with Git for Windows). The two tests use disposable local credentials and in-memory click records.
+
+```powershell
+node tests/tools/short-link-location.test.js
+$env:PROFESSIONAL_UPLOAD_DIR = (Resolve-Path ../professional/upload).Path
+node tests/tools/short-link-location.browser.cjs
+```
+
 ## GA4 reports on localhost
 
 The local server handles `/api/ga4/report`, but report access still uses the tool's existing admin-token form. Tools account sign-in does not replace that token. Configure only these GA4 settings in ignored `.env.local`:

@@ -1,0 +1,1030 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>  <link rel="preload" href="/css/fonts/Inter-Latin.woff2" as="font" type="font/woff2" crossorigin>
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <base href="/">
+  <title>Resume Suite | Daniel Short</title>
+  <link rel="canonical" href="https://www.danielshort.me/tools/resume-suite">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="description" content="Choose resume pages, prepare links and QR codes, and see visits for each job application.">
+  <meta property="og:title" content="Resume Suite | Daniel Short">
+  <meta property="og:site_name" content="Daniel Short">
+  <meta property="og:description" content="Choose resume pages, prepare links and QR codes, and see visits for each job application.">
+  <meta property="og:url" content="https://www.danielshort.me/tools/resume-suite">
+  <meta property="og:image" content="https://www.danielshort.me/img/brand/personal-social-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Daniel Short — Solving everyday problems with data and thoughtful tools. Navy and blue DS logo beside five colored website tabs.">
+  <meta property="og:type" content="website">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:site" content="@danielshort3">
+  <meta name="twitter:title" content="Resume Suite | Daniel Short">
+  <meta name="twitter:description" content="Choose resume pages, prepare links and QR codes, and see visits for each job application.">
+  <meta name="twitter:image" content="https://www.danielshort.me/img/brand/personal-social-card.png">
+  <meta name="twitter:image:alt" content="Daniel Short — Solving everyday problems with data and thoughtful tools. Navy and blue DS logo beside five colored website tabs.">
+  <meta name="theme-color" content="#0D1117">
+  <script id="ds-sw-register" defer src="/js/common/service-worker-register.js"></script>
+  <link rel="manifest" href="/manifest.json">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Daniel Short">
+  <script src="js/common/no-js.js"></script>
+  <link rel="stylesheet" href="dist/styles.dd1d31f0.css">
+  <link rel="stylesheet" href="dist/styles-tools.42b20630.css">
+  <link rel="stylesheet" href="css/components/job-resume-suite.css?v=5b854d746e1e">
+  <link rel="stylesheet" href="css/components/short-links-history.css?v=ec821cf1d591">
+  <link rel="stylesheet" href="css/components/short-links-resumes.css?v=bea20944edbc">
+  <link rel="stylesheet" href="css/components/job-application-tracker.css?v=a5495ba59a6f">
+  <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
+  <link rel="icon" type="image/png" sizes="16x16" href="img/ui/logo-16.png?v=c5ae3655697b">
+  <link rel="icon" type="image/png" sizes="32x32" href="img/ui/logo-32.png?v=b85b9f96ebf9">
+  <link rel="icon" type="image/png" sizes="64x64" href="img/ui/logo-64.png?v=ecc0b34a9649">
+  <link rel="icon" type="image/png" sizes="192x192" href="img/ui/logo-192.png?v=49674505c1c5">
+  <link rel="apple-touch-icon" sizes="180x180" href="img/ui/logo-180.png?v=02cddde9a923">
+
+  <meta property="og:image:type" content="image/png">
+  <meta name="author" content="Daniel Short">
+  <meta property="og:locale" content="en_US">
+  <meta name="twitter:creator" content="@danielshort3">
+  <script defer src="dist/site-shell.80515cd6.js"></script>
+
+<link rel="stylesheet" href="dist/styles-personal-accordion.8280a83d.css">
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:resume-suite","path":"/tools/resume-suite","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.dd1d31f0.css","/dist/styles-tools.42b20630.css","/css/components/job-resume-suite.css?v=5b854d746e1e","/css/components/short-links-history.css?v=ec821cf1d591","/css/components/short-links-resumes.css?v=bea20944edbc","/css/components/job-application-tracker.css?v=a5495ba59a6f","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/js/common/service-worker-register.js","/js/common/no-js.js","/dist/site-shell.80515cd6.js","/js/portfolio/projects-data.js","/js/tools/tool-share-link.js","/js/tools/job-application-copilot-bridge.js","/js/tools/short-links-client.js?v=cfef1a2839b1","/js/tools/qr-core.js","/js/admin/short-links-history.js?v=b2da73b7c1bd","/js/admin/short-links-resumes.js?v=3987e3632ab3","/js/tools/job-resume-word.js?v=4edbfdaf5d41","/js/tools/job-resume-suite.js?v=c3fc70ed54e9","/js/tools/job-application-tracker.js?v=4f3e3a289e83","/dist/site-tools-account.2ba057f8.js"],"module":"tools:resume-suite"}</script>
+</head>
+<body data-page="resume-suite" class="jobtrack-page tools-tool-page site-page personal-accordion-page" data-tools-layout="admin" data-api-base="https://fhp2is6v8h.execute-api.us-east-2.amazonaws.com/prod" data-max-attachment-bytes="10485760" data-max-attachment-count="12" data-tools-autosave="false" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="tools" data-personal-item="resume-suite" data-personal-fit="viewport" data-site-route-id="tools:resume-suite" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="hard" data-personal-chrome="compact" data-site-route-module="tools:resume-suite">
+  <a href="/tools/resume-suite#main" class="skip-link" data-navigation="hard">Skip to main content</a>
+  <header id="combined-header-nav" data-site-shell-header>
+    <nav class="nav" aria-label="Site header">
+      <div class="wrapper nav-wrapper">
+        <a href="/" class="brand" data-entry-home-link="true" data-navigation="hard">
+          <img src="img/brand/00-ds-logo-master-full-color.svg" srcset="img/brand/00-ds-logo-master-full-color.svg 1x" sizes="56px" alt="Daniel Short DS logo" class="brand-logo" decoding="async" loading="eager" width="381" height="392">
+          <span class="brand-name">
+            <span class="brand-title">Daniel Short</span>
+          </span>
+        </a>
+        <nav class="header-breadcrumbs" aria-label="Breadcrumb" data-header-breadcrumbs hidden>
+          <ol class="header-breadcrumbs__list" data-header-breadcrumb-list></ol>
+        </nav>
+        <form class="nav-search" action="search" method="get" role="search" data-nav-search="collapsed">
+          <label class="visually-hidden" for="nav-search-q">Search site</label>
+          <div class="nav-search-field">
+            <input id="nav-search-q" class="nav-search-input" type="search" name="q" placeholder="Search…" autocomplete="off">
+            <button class="nav-search-button" type="submit" aria-controls="nav-search-q" aria-expanded="false" aria-label="Open search">
+              <span class="visually-hidden">Search</span>
+              <img src="/img/ui/site-icons/action-search.webp" alt="" aria-hidden="true" width="24" height="24" decoding="async">
+            </button>
+          </div>
+        </form>
+      </div>
+    </nav>
+  </header>
+
+
+<!-- personal-accordion-shell:start -->
+  <div class="site-route-progress" data-site-route-progress hidden aria-hidden="true"><span class="site-route-progress__bar"></span></div>
+<section class="personal-accordion personal-accordion--tools personal-accordion--detail" data-personal-accordion-shell data-personal-active-category="tools" data-site-route-content style="--panel-color: #087f8c; --panel-color-end: #006973;">
+  <div class="personal-accordion__shell">
+    <div class="personal-accordion__rails" data-personal-category-marker="tools" data-site-tab-rail data-site-tab-rail-mode="expanded">
+      <a class="personal-accordion__rail personal-accordion__rail--about" href="/#about" aria-label="Return to the About section on the homepage" style="--rail-color: #091f3b; --rail-color-end: #032b57;" data-site-tab="about" data-site-tab-category="about" hidden inert aria-hidden="true" tabindex="-1" data-navigation="hard">
+        <span class="personal-accordion__rail-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"></circle><path d="M4.5 21c.7-4.1 3.2-6.2 7.5-6.2s6.8 2.1 7.5 6.2"></path></svg></span>
+        <span class="personal-accordion__rail-label">About</span>
+        <span class="personal-accordion__rail-notch" aria-hidden="true"></span>
+      </a>
+      <a class="personal-accordion__rail personal-accordion__rail--projects" href="/#projects" aria-label="Return to the Projects section on the homepage" style="--rail-color: #005fed; --rail-color-end: #0145c8;" data-site-tab="projects" data-site-tab-category="projects" hidden inert aria-hidden="true" tabindex="-1" data-navigation="hard">
+        <span class="personal-accordion__rail-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5h7l2-2h9v14H3z"></path><path d="M3 9h18"></path></svg></span>
+        <span class="personal-accordion__rail-label">Projects</span>
+        <span class="personal-accordion__rail-notch" aria-hidden="true"></span>
+      </a>
+      <a class="personal-accordion__rail personal-accordion__rail--tools is-active" href="/#tools" aria-label="Return to the Tools section on the homepage" style="--rail-color: #087f8c; --rail-color-end: #006973;" data-site-tab="tools" data-site-tab-category="tools" aria-current="page" data-personal-rail-active="true" data-site-tab-active="true" data-personal-transition="collapse" data-navigation="hard">
+        <span class="personal-accordion__rail-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.1a5 5 0 0 0-6.8 6.8L3 17.8 6.2 21l4.9-4.9a5 5 0 0 0 6.8-6.8l-3.1 3.1-3.2-3.2z"></path></svg></span>
+        <span class="personal-accordion__rail-label">Tools</span>
+        <span class="personal-accordion__rail-notch" aria-hidden="true"></span>
+      </a>
+      <a class="personal-accordion__rail personal-accordion__rail--games" href="/#games" aria-label="Return to the Games section on the homepage" style="--rail-color: #c94b0a; --rail-color-end: #e35d00;" data-site-tab="games" data-site-tab-category="games" hidden inert aria-hidden="true" tabindex="-1" data-navigation="hard">
+        <span class="personal-accordion__rail-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 8h9a5 5 0 0 1 4.7 3.3l1.2 3.6a3.2 3.2 0 0 1-5.3 3.3L15 16H9l-2.1 2.2a3.2 3.2 0 0 1-5.3-3.3l1.2-3.6A5 5 0 0 1 7.5 8z"></path><path d="M7 11v4M5 13h4M16.5 12h.01M19 14h.01"></path></svg></span>
+        <span class="personal-accordion__rail-label">Games</span>
+        <span class="personal-accordion__rail-notch" aria-hidden="true"></span>
+      </a>
+      <a class="personal-accordion__rail personal-accordion__rail--contact" href="/#contact" aria-label="Return to the Contact section on the homepage" style="--rail-color: #334155; --rail-color-end: #263648;" data-site-tab="contact" data-site-tab-category="contact" hidden inert aria-hidden="true" tabindex="-1" data-navigation="hard">
+        <span class="personal-accordion__rail-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"></path><path d="M8 9h8M8 13h5"></path></svg></span>
+        <span class="personal-accordion__rail-label">Contact</span>
+        <span class="personal-accordion__rail-notch" aria-hidden="true"></span>
+      </a>
+    </div>
+    <div class="personal-accordion__panel" data-personal-detail-panel="tools">
+      <div class="personal-accordion__content" data-personal-detail-content>
+        <!-- personal-accordion-content:start -->
+<!-- personal-tool-header:start -->
+<header class="personal-tool-header tools-hero" data-personal-tool-header="resume-suite" data-page-masthead>
+  <div class="wrapper personal-tool-header__inner">
+    <a class="personal-tool-header__parent" href="/tools" aria-label="Back to tool library" data-page-masthead-parent data-navigation="hard"><svg class="site-direction-arrow site-direction-arrow--left" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg><span>Tool library</span></a>
+    <div class="personal-tool-header__intro" data-page-masthead-intro>
+      <div class="personal-tool-header__copy" data-page-masthead-copy>
+        <h1 id="personal-tool-title-resume-suite">Resume Suite</h1>
+        <p class="personal-tool-header__summary">Choose resume pages, prepare links and QR codes, and see visits for each job application.</p>
+      </div>
+      <div class="tools-account-dock personal-tool-header__account" data-tools-account="dock" data-personal-tool-account="true" data-page-masthead-actions>
+  <div class="tools-account-dock-inner personal-tool-header__account-inner" data-tools-account="dock-inner">
+    <div class="tools-account-bar" data-tools-account="bar" data-personal-tool-account-bar="true"></div>
+  </div>
+</div>
+    </div>
+  </div>
+</header>
+<!-- personal-tool-header:end -->
+<main id="main">
+    <section class="surface-band jobtrack-section jobtrack-tabs-section">
+      <div class="wrapper">
+        <div class="jobtrack-tabs" data-jobtrack="tabs">
+          <div class="jobtrack-tablist" role="tablist" aria-label="Job tracker sections">
+            <button id="jobtrack-tab-account" class="jobtrack-tab" type="button" role="tab" aria-selected="true" aria-controls="jobtrack-panel-account" data-jobtrack-tab="account">Overview</button>
+            <button id="jobtrack-tab-entry" class="jobtrack-tab" type="button" role="tab" aria-selected="false" aria-controls="jobtrack-panel-entry" data-jobtrack-tab="entry" tabindex="-1">Add job</button>
+            <button id="jobtrack-tab-prospects" class="jobtrack-tab" type="button" role="tab" aria-selected="false" aria-controls="jobtrack-panel-prospects" data-jobtrack-tab="prospects" tabindex="-1">Prospects</button>
+            <button id="jobtrack-tab-entries" class="jobtrack-tab" type="button" role="tab" aria-selected="false" aria-controls="jobtrack-panel-entries" data-jobtrack-tab="entries" tabindex="-1">Applications</button>
+            <button id="jobtrack-tab-dashboard" class="jobtrack-tab" type="button" role="tab" aria-selected="false" aria-controls="jobtrack-panel-dashboard" data-jobtrack-tab="dashboard" tabindex="-1">Summary</button>
+          </div>
+
+              <aside class="jobtrack-copilot-banner" data-jobtrack="auth-reconnect" aria-labelledby="jobtrack-reconnect-title" hidden>
+                <div class="jobtrack-copilot-banner__body">
+                  <h3 id="jobtrack-reconnect-title">Reconnect the tracker</h3>
+                  <p class="jobtrack-copilot-banner__status" data-jobtrack="auth-reconnect-message" role="status" aria-live="polite">Sign in again to reconnect this tracker.</p>
+                </div>
+                <div class="jobtrack-copilot-banner__actions">
+                  <button type="button" class="btn-primary" data-jobtrack="auth-reconnect-sign-in">Sign in again</button>
+                </div>
+              </aside>
+
+              <aside class="jobtrack-copilot-banner" data-jobtrack-copilot="handoff" aria-labelledby="jobtrack-copilot-handoff-title" hidden>
+                <div class="jobtrack-copilot-banner__body">
+                  <p class="jobtrack-kicker">Browser extension handoff</p>
+                  <h3 id="jobtrack-copilot-handoff-title">Job Application Copilot capture detected</h3>
+                  <p class="jobtrack-copilot-banner__status" data-jobtrack-copilot="handoff-status" role="status" aria-live="polite">Sign in to load this capture.</p>
+                  <p class="jobtrack-help">The tracker requests only approved job metadata and up to two original documents. Questions, answers, research, and page source text are never accepted.</p>
+                </div>
+                <div class="jobtrack-copilot-banner__actions">
+                  <button type="button" class="btn-primary" data-jobtrack-copilot="retry" hidden>Retry secure handoff</button>
+                  <button type="button" class="btn-ghost" data-jobtrack-copilot="handoff-dismiss">Dismiss</button>
+                </div>
+              </aside>
+
+              <aside class="jobtrack-copilot-banner jobtrack-copilot-review" data-jobtrack-copilot="review" aria-labelledby="jobtrack-copilot-review-title" hidden>
+                <div class="jobtrack-copilot-banner__body">
+                  <p class="jobtrack-kicker">Explicit review required</p>
+                  <h3 id="jobtrack-copilot-review-title" data-jobtrack-copilot="review-title">Review Copilot capture before importing</h3>
+                  <p class="jobtrack-copilot-banner__summary" data-jobtrack-copilot="review-summary"></p>
+                  <ul class="jobtrack-copilot-file-list" data-jobtrack-copilot="review-files" aria-label="Verified files"></ul>
+                  <p class="jobtrack-copilot-banner__status" data-jobtrack-copilot="review-status" role="status" aria-live="polite"></p>
+                </div>
+                <div class="jobtrack-copilot-banner__actions">
+                  <button type="button" class="btn-primary" data-jobtrack-copilot="review-action">Review in application form</button>
+                  <button type="button" class="btn-ghost" data-jobtrack-copilot="review-dismiss">Dismiss</button>
+                </div>
+              </aside>
+
+          <section class="suite-record" data-jobtrack="detail-modal" aria-labelledby="jobtrack-entry-modal-title" hidden>
+            <button type="button" class="suite-back" data-jobtrack="detail-modal-close">← Back to applications</button>
+            <header class="suite-record-head">
+              <h2 id="jobtrack-entry-modal-title" data-jobtrack="detail-modal-title" tabindex="-1">Application</h2>
+              <p class="jobtrack-modal-subtitle" data-jobtrack="detail-modal-subtitle"></p>
+            </header>
+            <nav class="suite-tabs" aria-label="Application views">
+              <button type="button" data-suite-tab="details" aria-controls="suite-job-details">Application details</button>
+              <button type="button" data-suite-tab="resumes" aria-controls="suite-job-resumes">Resume &amp; links</button>
+              <button type="button" data-suite-tab="clicks" aria-controls="suite-job-clicks">Click history</button>
+            </nav>
+            <section id="suite-job-details" data-suite-panel="details" aria-label="Application details">
+              <div class="jobtrack-modal-body" data-jobtrack="detail-modal-body"></div>
+            </section>
+            <section id="suite-job-resumes" data-suite-panel="resumes" aria-label="Resume and links" hidden></section>
+            <section id="suite-job-clicks" data-suite-panel="clicks" aria-label="Click history" hidden></section>
+            <p class="jobtrack-form-status" data-jobtrack="detail-modal-status" role="status" aria-live="polite"></p>
+          </section>
+          <div class="jobtrack-tab-panels">
+            <section id="jobtrack-panel-account" class="jobtrack-tab-panel" role="tabpanel" aria-labelledby="jobtrack-tab-account" data-jobtrack-panel="account">
+              <article class="jobtrack-card jobtrack-overview-card">
+                <div class="jobtrack-panel-head">
+                  <div>
+                    <p class="jobtrack-kicker">Start here</p>
+                    <h2>Choose your next action</h2>
+                    <p class="jobtrack-subtitle">Add a role, review your applications, or check the latest pipeline summary.</p>
+                  </div>
+                  <div class="jobtrack-panel-actions">
+                    <button type="button" class="btn-primary" data-jobtrack="jump-entry">Add job</button>
+                  </div>
+                </div>
+                <div class="jobtrack-overview-grid">
+                  <button type="button" class="jobtrack-overview-item" data-jobtrack-jump="dashboard">
+                    <span class="jobtrack-overview-title">Summary</span>
+                    <span class="jobtrack-overview-copy">KPIs, trends, and response insights.</span>
+                  </button>
+                  <button type="button" class="jobtrack-overview-item" data-jobtrack-jump="entries">
+                    <span class="jobtrack-overview-title">Applications</span>
+                    <span class="jobtrack-overview-copy">All applications and prospects with filters.</span>
+                  </button>
+                  <button type="button" class="jobtrack-overview-item" data-jobtrack-jump="entries">
+                    <span class="jobtrack-overview-title">Upcoming follow-ups</span>
+                    <span class="jobtrack-overview-copy">Next actions called out on every entry.</span>
+                  </button>
+                  <button type="button" class="jobtrack-overview-item" data-jobtrack-jump="entry">
+                    <span class="jobtrack-overview-title">Notes</span>
+                    <span class="jobtrack-overview-copy">Add notes, links, and attachments as you log.</span>
+                  </button>
+	                </div>
+	              </article>
+	            </section>
+
+            <section id="jobtrack-panel-entry" class="jobtrack-tab-panel" role="tabpanel" aria-labelledby="jobtrack-tab-entry" data-jobtrack-panel="entry" hidden>
+              <div class="jobtrack-entry-grid">
+                <article class="jobtrack-card jobtrack-entry-card">
+                  <div class="jobtrack-panel-head">
+                    <div>
+                      <p class="jobtrack-kicker">Log entry</p>
+                      <h2>Add an application or prospect</h2>
+                      <p class="jobtrack-subtitle">Start with the entry type, then fill in the details to keep your dashboard sharp.</p>
+                    </div>
+                  </div>
+                  <form class="jobtrack-form" data-jobtrack="entry-form" novalidate>
+                    <div class="jobtrack-form-section">
+                      <div class="jobtrack-section-head">
+                        <p class="jobtrack-kicker">Quick add</p>
+                        <h3>Essential details</h3>
+                        <p class="jobtrack-subtitle">Only the basics needed to start tracking this role.</p>
+                      </div>
+                      <div class="jobtrack-form-grid">
+                        <div class="jobtrack-field jobtrack-field-wide">
+                          <label class="jobtrack-label" for="jobtrack-entry-type-application">Entry type</label>
+                          <div class="jobtrack-segmented" role="radiogroup" aria-label="Entry type" data-jobtrack="entry-type">
+                            <label class="jobtrack-segmented-option">
+                              <input id="jobtrack-entry-type-application" class="jobtrack-segmented-input" name="entryType" type="radio" value="application" checked>
+                              <span>Application</span>
+                            </label>
+                            <label class="jobtrack-segmented-option">
+                              <input id="jobtrack-entry-type-prospect" class="jobtrack-segmented-input" name="entryType" type="radio" value="prospect">
+                              <span>Prospect</span>
+                            </label>
+                          </div>
+                        </div>
+                        <div class="jobtrack-field">
+                          <label class="jobtrack-label" for="jobtrack-company">Company <span class="jobtrack-required">Required</span></label>
+                          <input id="jobtrack-company" class="jobtrack-input" name="company" type="text" placeholder="Acme Corp" required>
+                        </div>
+                        <div class="jobtrack-field">
+                          <label class="jobtrack-label" for="jobtrack-title">Role title <span class="jobtrack-required">Required</span></label>
+                          <input id="jobtrack-title" class="jobtrack-input" name="title" type="text" placeholder="Data Analyst" required>
+                        </div>
+                        <div class="jobtrack-field">
+                          <label class="jobtrack-label" for="jobtrack-job-url">Job URL</label>
+                          <input id="jobtrack-job-url" class="jobtrack-input" name="jobUrl" type="url" placeholder="https://company.com/jobs/123">
+                          <p class="jobtrack-help" data-jobtrack="job-url-help">Required for prospects. Paste a job URL to auto-fill company and role.</p>
+                        </div>
+                        <div class="jobtrack-field">
+                          <label class="jobtrack-label" for="jobtrack-location">Location</label>
+                          <input id="jobtrack-location" class="jobtrack-input" name="location" type="text" placeholder="Remote · Austin, TX">
+                          <p class="jobtrack-help">Remote, hybrid, or city/state.</p>
+                        </div>
+                        <div class="jobtrack-field" data-jobtrack-entry="application">
+                          <label class="jobtrack-label" for="jobtrack-date">Applied date <span class="jobtrack-required" data-jobtrack="applied-required">Required</span></label>
+                          <input id="jobtrack-date" class="jobtrack-input" name="appliedDate" type="date" required>
+                          <p class="jobtrack-help">Defaults to today.</p>
+                        </div>
+                        <div class="jobtrack-field">
+                          <label class="jobtrack-label" for="jobtrack-capture-date" data-jobtrack="capture-label">Found date</label>
+                          <input id="jobtrack-capture-date" class="jobtrack-input" name="captureDate" type="date">
+                          <p class="jobtrack-help" data-jobtrack="capture-help">Defaults to today for prospects.</p>
+                        </div>
+                        <div class="jobtrack-field">
+                          <label class="jobtrack-label" for="jobtrack-status">Status</label>
+                          <select id="jobtrack-status" class="jobtrack-select" name="status" data-jobtrack="status-select">
+                            <option value="Applied">Applied</option>
+                            <option value="Screening">Screening</option>
+                            <option value="Interview">Interview</option>
+                            <option value="Offer">Offer</option>
+                            <option value="Rejected">Rejected</option>
+                            <option value="Withdrawn">Withdrawn</option>
+                          </select>
+                          <p class="jobtrack-help">Defaults to Applied.</p>
+                        </div>
+                      </div>
+                    </div>
+                    <details class="jobtrack-form-details">
+                      <summary class="jobtrack-form-summary">More details &amp; attachments</summary>
+                      <div class="jobtrack-form-grid">
+                        <div class="jobtrack-field">
+                          <label class="jobtrack-label" for="jobtrack-source">Source</label>
+                          <input id="jobtrack-source" class="jobtrack-input" name="source" type="text" placeholder="Referral, company site, job board">
+                          <p class="jobtrack-help">Where you found the role.</p>
+                        </div>
+                        <div class="jobtrack-field">
+                          <label class="jobtrack-label" for="jobtrack-batch">Batch (optional)</label>
+                          <input id="jobtrack-batch" class="jobtrack-input" name="batch" type="text" placeholder="Spring outreach 2025">
+                          <p class="jobtrack-help">Optional label for grouping related entries.</p>
+                        </div>
+                        <div class="jobtrack-field">
+                          <label class="jobtrack-label" for="jobtrack-posting-date">Posting date</label>
+                          <input id="jobtrack-posting-date" class="jobtrack-input" name="postingDate" type="date">
+                          <label class="jobtrack-checkbox">
+                            <input id="jobtrack-posting-unknown" class="jobtrack-checkbox-input" name="postingDateUnknown" type="checkbox">
+                            Posting date unknown
+                          </label>
+                        </div>
+                        <div class="jobtrack-field">
+                          <label class="jobtrack-label" for="jobtrack-follow-up-date">Follow-up date</label>
+                          <input id="jobtrack-follow-up-date" class="jobtrack-input" name="followUpDate" type="date">
+                          <p class="jobtrack-help">Overrides the automatic follow-up timing.</p>
+                        </div>
+                        <div class="jobtrack-field jobtrack-field-wide">
+                          <label class="jobtrack-label" for="jobtrack-follow-up-note">Follow-up note</label>
+                          <input id="jobtrack-follow-up-note" class="jobtrack-input" name="followUpNote" type="text" placeholder="Email recruiter about timeline">
+                        </div>
+                        <div class="jobtrack-field jobtrack-field-wide">
+                          <label class="jobtrack-label" for="jobtrack-tags">Tags</label>
+                          <input id="jobtrack-tags" class="jobtrack-input" name="tags" type="text" placeholder="referral, remote, priority">
+                          <p class="jobtrack-help">Comma-separated labels for filtering and saved views.</p>
+                        </div>
+                        <div class="jobtrack-field jobtrack-field-wide">
+                          <label class="jobtrack-label" for="jobtrack-notes">Notes</label>
+                          <textarea id="jobtrack-notes" class="jobtrack-textarea" name="notes" rows="4" placeholder="Next step, hiring manager, or follow-up reminders."></textarea>
+                        </div>
+                        <div class="jobtrack-field jobtrack-field-wide">
+                          <div class="jobtrack-custom-fields">
+                            <div class="jobtrack-custom-fields-head">
+                              <p class="jobtrack-label">Custom fields</p>
+                              <button type="button" class="btn-ghost" data-jobtrack="custom-field-add">Add field</button>
+                            </div>
+                            <div class="jobtrack-custom-fields-list" data-jobtrack="custom-field-list"></div>
+                            <p class="jobtrack-help">Add key/value pairs like salary, recruiter, or target level.</p>
+                          </div>
+                        </div>
+                        <div class="jobtrack-field jobtrack-field-wide" data-jobtrack-entry="application">
+                          <label class="jobtrack-label" for="jobtrack-resume">Resume (optional)</label>
+                          <input id="jobtrack-resume" class="jobtrack-input jobtrack-file-input" name="resume" type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+                          <div class="jobtrack-prompt-actions">
+                            <button type="button" class="btn-ghost jobtrack-prompt-action" data-jobtrack="resume-prompt-download">Download resume prompt</button>
+                          </div>
+                        </div>
+                        <div class="jobtrack-field jobtrack-field-wide" data-jobtrack-entry="application">
+                          <label class="jobtrack-label" for="jobtrack-cover">Cover letter (optional)</label>
+                          <input id="jobtrack-cover" class="jobtrack-input jobtrack-file-input" name="coverLetter" type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+                          <div class="jobtrack-prompt-actions">
+                            <button type="button" class="btn-ghost jobtrack-prompt-action" data-jobtrack="cover-prompt-download">Download cover letter prompt</button>
+                          </div>
+                          <p class="jobtrack-help" data-jobtrack="attachment-limit">Files are stored privately with this application for future downloads.</p>
+                        </div>
+                      </div>
+                    </details>
+                    <div class="jobtrack-form-actions">
+                      <button type="submit" class="btn-primary" data-jobtrack="entry-submit">Save entry</button>
+                      <button type="reset" class="btn-ghost">Clear</button>
+                    </div>
+                    <p class="jobtrack-form-status" data-jobtrack="entry-form-status" role="status" aria-live="polite">Sign in to save entries.</p>
+                    <p class="jobtrack-draft-status" data-jobtrack="entry-draft-status" role="status" aria-live="polite"></p>
+                  </form>
+
+                  <details class="jobtrack-import jobtrack-import-collapse" data-jobtrack-entry="application">
+                    <summary class="jobtrack-import-summary">
+                      <span>Bulk import applications</span>
+                      <span class="jobtrack-import-summary-note">CSV + attachments</span>
+                    </summary>
+                    <div class="jobtrack-import-body">
+                      <div>
+                        <p class="jobtrack-kicker">Bulk import</p>
+                        <h3>Import applications from CSV</h3>
+                      <p class="jobtrack-subtitle">Use columns: company, title, jobUrl, location, source, postingDate, appliedDate, status, batch, notes, tags, followUpDate, followUpNote, customFields, attachments.</p>
+                      </div>
+                      <div class="jobtrack-import-actions">
+                        <div class="jobtrack-import-field">
+                          <label class="jobtrack-label" for="jobtrack-import-batch">Batch name (optional)</label>
+                          <input id="jobtrack-import-batch" class="jobtrack-input" type="text" placeholder="Spring outreach 2025">
+                        </div>
+                        <div class="jobtrack-import-field">
+                          <label class="jobtrack-label" for="jobtrack-import-file">Applications CSV</label>
+                          <input id="jobtrack-import-file" class="jobtrack-input jobtrack-file-input" type="file" accept=".csv,text/csv">
+                        </div>
+                        <div class="jobtrack-import-field">
+                          <label class="jobtrack-label" for="jobtrack-import-attachments">Attachment files</label>
+                          <input id="jobtrack-import-attachments" class="jobtrack-input jobtrack-file-input" type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" multiple aria-label="Attachment files">
+                        </div>
+                        <div class="jobtrack-import-buttons">
+                          <button type="button" class="btn-secondary" data-jobtrack="import-submit">Import CSV</button>
+                          <button type="button" class="btn-ghost" data-jobtrack="import-template">Download template</button>
+                        </div>
+                      </div>
+                      <p class="jobtrack-help">List attachment filenames in the CSV (semicolon-separated) exactly as selected above.</p>
+                      <div class="jobtrack-import-progress" data-jobtrack="import-progress-wrap" data-state="hidden">
+                        <span class="jobtrack-import-progress-label" data-jobtrack="import-progress-label">Upload progress</span>
+                        <progress class="jobtrack-import-progress-bar" data-jobtrack="import-progress" value="0" max="1">0%</progress>
+                      </div>
+                      <p class="jobtrack-form-status" data-jobtrack="import-status" role="status" aria-live="polite">Sign in to import applications.</p>
+                    </div>
+                  </details>
+
+                  <details class="jobtrack-import jobtrack-import-collapse" data-jobtrack-entry="prospect">
+                    <summary class="jobtrack-import-summary">
+                      <span>Bulk import prospects</span>
+                      <span class="jobtrack-import-summary-note">CSV only</span>
+                    </summary>
+                  <div class="jobtrack-import-body">
+                    <div>
+                      <p class="jobtrack-kicker">Bulk import</p>
+                      <h3>Import prospects from CSV</h3>
+                      <p class="jobtrack-subtitle">Use columns: company, title, jobUrl, location, source, postingDate, captureDate, status, batch, notes, tags, followUpDate, followUpNote, customFields.</p>
+                    </div>
+                    <div class="jobtrack-import-actions">
+                      <div class="jobtrack-import-field">
+                        <label class="jobtrack-label" for="jobtrack-prospect-import-batch">Batch name (optional)</label>
+                        <input id="jobtrack-prospect-import-batch" class="jobtrack-input" type="text" placeholder="Remote data roles · March">
+                      </div>
+                      <div class="jobtrack-import-field">
+                        <label class="jobtrack-label" for="jobtrack-prospect-import-file">Prospects CSV</label>
+                        <input id="jobtrack-prospect-import-file" class="jobtrack-input jobtrack-file-input" type="file" accept=".csv,text/csv">
+                      </div>
+                    <div class="jobtrack-import-buttons">
+                      <button type="button" class="btn-secondary" data-jobtrack="prospect-import-submit">Import CSV</button>
+                      <button type="button" class="btn-ghost" data-jobtrack="prospect-import-template">Download template</button>
+                      <button type="button" class="btn-ghost" data-jobtrack="prospect-prompt-download">Download prompt</button>
+                    </div>
+                  </div>
+                      <p class="jobtrack-help">Capture date is required for prospects and defaults to the date you found the role.</p>
+                      <div class="jobtrack-import-progress" data-jobtrack="prospect-import-progress-wrap" data-state="hidden">
+                        <span class="jobtrack-import-progress-label" data-jobtrack="prospect-import-progress-label">Import progress</span>
+                        <progress class="jobtrack-import-progress-bar" data-jobtrack="prospect-import-progress" value="0" max="1">0%</progress>
+                      </div>
+                      <p class="jobtrack-form-status" data-jobtrack="prospect-import-status" role="status" aria-live="polite">Sign in to import prospects.</p>
+                    </div>
+                  </details>
+                </article>
+              </div>
+            </section>
+
+            <section id="jobtrack-panel-prospects" class="jobtrack-tab-panel" role="tabpanel" aria-labelledby="jobtrack-tab-prospects" data-jobtrack-panel="prospects" hidden>
+              <article class="jobtrack-card jobtrack-prospect-review-card" aria-live="polite">
+                <div class="jobtrack-panel-head">
+                  <div>
+                    <p class="jobtrack-kicker">Prospect queue</p>
+                    <h2>Review and act on prospects</h2>
+                    <p class="jobtrack-subtitle">Sorted by most recent posted date so you can apply quickly or remove roles you no longer want.</p>
+                  </div>
+                  <div class="jobtrack-panel-actions">
+                    <button type="button" class="btn-ghost" data-jobtrack="prospect-review-refresh">Refresh</button>
+                  </div>
+                </div>
+                <div class="jobtrack-prospect-review-list" data-jobtrack="prospect-review-list"></div>
+                <p class="jobtrack-form-status" data-jobtrack="prospect-review-status" role="status" aria-live="polite">Sign in to load prospects.</p>
+              </article>
+            </section>
+
+            <section id="jobtrack-panel-entries" class="jobtrack-tab-panel" role="tabpanel" aria-labelledby="jobtrack-tab-entries" data-jobtrack-panel="entries" hidden>
+              <article class="jobtrack-card jobtrack-list-card" aria-live="polite">
+                <div class="jobtrack-panel-head">
+                  <div>
+                    <h2>Applications and prospects</h2>
+                    <p class="jobtrack-progress-summary" data-jobtrack="entry-summary">0 active · 0 interviews · 0 offers</p>
+                  </div>
+                  <div class="jobtrack-panel-actions">
+                    <span class="jobtrack-selected-count" data-jobtrack="entry-selected-count">0 selected</span>
+                    <span class="jobtrack-entry-count" data-jobtrack="entry-count">0 entries</span>
+                    <button type="button" class="btn-ghost" data-jobtrack="refresh-entries">Refresh</button>
+                  </div>
+                </div>
+                <div class="suite-list-search">
+                    <div class="jobtrack-field">
+                      <label class="jobtrack-label" for="jobtrack-entry-search">Search</label>
+                      <input id="jobtrack-entry-search" class="jobtrack-input" type="search" data-jobtrack="entry-filter-query" placeholder="Company, role, notes, batch">
+                    </div>
+                    <label class="suite-activity-filter" hidden><input type="checkbox" data-suite-activity-filter> With link activity</label>
+                  <button type="button" class="btn-primary" data-jobtrack="jump-entry">Add job</button>
+                </div>
+                <p class="suite-status" data-suite-filter-note role="status" hidden></p>
+                <details class="jobtrack-filter-details suite-list-options">
+                  <summary class="jobtrack-filter-summary">Filters and views</summary>
+                <div class="jobtrack-entries-toolbar" data-jobtrack="entry-toolbar">
+                  <div class="jobtrack-entries-toolbar-main">
+                    <div class="jobtrack-field">
+                      <label class="jobtrack-label" for="jobtrack-entry-group-filter">Status group</label>
+                      <select id="jobtrack-entry-group-filter" class="jobtrack-select" data-jobtrack="entry-filter-group">
+                        <option value="all">All activity</option>
+                        <option value="active">Active</option>
+                        <option value="archived">Archived</option>
+                        <option value="rejected">Rejected</option>
+                      </select>
+                    </div>
+                    <div class="jobtrack-field">
+                      <label class="jobtrack-label" for="jobtrack-entry-type-filter">Type</label>
+                      <select id="jobtrack-entry-type-filter" class="jobtrack-select" data-jobtrack="entry-filter-type">
+                        <option value="all">All types</option>
+                        <option value="application">Applications</option>
+                        <option value="prospect">Prospects</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="jobtrack-entries-toolbar-actions">
+                    <div class="jobtrack-field">
+                      <label class="jobtrack-label" for="jobtrack-entry-sort">Sort</label>
+                      <select id="jobtrack-entry-sort" class="jobtrack-select" data-jobtrack="entry-sort-select">
+                        <option value="date-desc">Applied/Found date (newest)</option>
+                        <option value="date-asc">Applied/Found date (oldest)</option>
+                        <option value="company-asc">Company (A-Z)</option>
+                        <option value="title-asc">Role (A-Z)</option>
+                        <option value="status-asc">Status (A-Z)</option>
+                      </select>
+                    </div>
+                    <div class="jobtrack-field">
+                      <span class="jobtrack-label">View</span>
+                      <div class="jobtrack-segmented" role="radiogroup" aria-label="Entry view" data-jobtrack="entry-view">
+                        <label class="jobtrack-segmented-option">
+                          <input id="jobtrack-entry-view-compact" class="jobtrack-segmented-input" name="entryView" type="radio" value="compact">
+                          <span>List</span>
+                        </label>
+                        <label class="jobtrack-segmented-option">
+                          <input id="jobtrack-entry-view-table" class="jobtrack-segmented-input" name="entryView" type="radio" value="table" checked>
+                          <span>Table</span>
+                        </label>
+                        <label class="jobtrack-segmented-option">
+                          <input id="jobtrack-entry-view-cards" class="jobtrack-segmented-input" name="entryView" type="radio" value="cards">
+                          <span>Cards</span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="jobtrack-saved-views" data-jobtrack="saved-views">
+                  <div class="jobtrack-saved-views-main">
+                    <div class="jobtrack-field">
+                      <label class="jobtrack-label" for="jobtrack-saved-view">Saved views</label>
+                      <select id="jobtrack-saved-view" class="jobtrack-select" data-jobtrack="saved-view-select">
+                        <option value="">Choose a saved view</option>
+                      </select>
+                    </div>
+                    <div class="jobtrack-field">
+                      <label class="jobtrack-label" for="jobtrack-saved-view-name">Save current view</label>
+                      <input id="jobtrack-saved-view-name" class="jobtrack-input" type="text" placeholder="Active remote roles" data-jobtrack="saved-view-name">
+                    </div>
+                  </div>
+                  <div class="jobtrack-saved-views-actions">
+                    <button type="button" class="btn-secondary" data-jobtrack="saved-view-save">Save view</button>
+                    <button type="button" class="btn-ghost" data-jobtrack="saved-view-delete" disabled>Delete view</button>
+                  </div>
+                  <p class="jobtrack-form-status" data-jobtrack="saved-view-status" role="status" aria-live="polite"></p>
+                </div>
+                  <form class="jobtrack-filter jobtrack-filter-entries" data-jobtrack="entry-filter" novalidate>
+                    <div class="jobtrack-field">
+                      <label class="jobtrack-label" for="jobtrack-entry-status-filter">Status</label>
+                      <select id="jobtrack-entry-status-filter" class="jobtrack-select" data-jobtrack="entry-filter-status">
+                        <option value="all">All statuses</option>
+                      </select>
+                    </div>
+                    <div class="jobtrack-field">
+                      <label class="jobtrack-label" for="jobtrack-entry-source-filter">Source</label>
+                      <select id="jobtrack-entry-source-filter" class="jobtrack-select" data-jobtrack="entry-filter-source">
+                        <option value="all">All sources</option>
+                      </select>
+                    </div>
+                    <div class="jobtrack-field">
+                      <label class="jobtrack-label" for="jobtrack-entry-batch-filter">Batch</label>
+                      <select id="jobtrack-entry-batch-filter" class="jobtrack-select" data-jobtrack="entry-filter-batch">
+                        <option value="all">All batches</option>
+                      </select>
+                    </div>
+                    <div class="jobtrack-field">
+                      <label class="jobtrack-label" for="jobtrack-entry-tags-filter">Tags</label>
+                      <input id="jobtrack-entry-tags-filter" class="jobtrack-input" type="text" data-jobtrack="entry-filter-tags" placeholder="remote, referral">
+                    </div>
+                    <div class="jobtrack-field">
+                      <label class="jobtrack-label" for="jobtrack-entry-location-filter">Location type</label>
+                      <select id="jobtrack-entry-location-filter" class="jobtrack-select" data-jobtrack="entry-filter-location">
+                        <option value="all">All locations</option>
+                        <option value="remote">Remote</option>
+                        <option value="onsite">On-site</option>
+                      </select>
+                    </div>
+                    <div class="jobtrack-field">
+                      <label class="jobtrack-label" for="jobtrack-entry-start-filter">From</label>
+                      <input id="jobtrack-entry-start-filter" class="jobtrack-input" type="date" data-jobtrack="entry-filter-start">
+                    </div>
+                    <div class="jobtrack-field">
+                      <label class="jobtrack-label" for="jobtrack-entry-end-filter">To</label>
+                      <input id="jobtrack-entry-end-filter" class="jobtrack-input" type="date" data-jobtrack="entry-filter-end">
+                    </div>
+                    <div class="jobtrack-filter-actions">
+                      <button type="button" class="btn-ghost" data-jobtrack="entry-filter-reset">Reset filters</button>
+                    </div>
+                  </form>
+                </details>
+                <details class="jobtrack-bulk-details">
+                  <summary class="jobtrack-bulk-summary">Bulk actions</summary>
+                  <div class="jobtrack-bulk-actions">
+                    <div class="jobtrack-bulk-status">
+                      <label class="jobtrack-label" for="jobtrack-bulk-status">Update status</label>
+                      <select id="jobtrack-bulk-status" class="jobtrack-select" data-jobtrack="bulk-status">
+                        <option value="Applied">Applied</option>
+                        <option value="Screening">Screening</option>
+                        <option value="Interview">Interview</option>
+                        <option value="Offer">Offer</option>
+                        <option value="Rejected">Rejected</option>
+                        <option value="Withdrawn">Withdrawn</option>
+                      </select>
+                    </div>
+                    <div class="jobtrack-bulk-status">
+                      <label class="jobtrack-label" for="jobtrack-bulk-date">Status date</label>
+                      <input id="jobtrack-bulk-date" class="jobtrack-input" type="date" data-jobtrack="bulk-date">
+                    </div>
+                    <button type="button" class="btn-ghost" data-jobtrack="bulk-status-apply">Apply status</button>
+                    <button type="button" class="btn-ghost" data-jobtrack="entry-bulk-delete" disabled>Delete selected</button>
+                  </div>
+                </details>
+                <div class="jobtrack-entry-view" data-jobtrack="entry-view-wrap" data-view="table">
+                  <div class="jobtrack-table-scroll">
+                    <div class="jobtrack-table" role="table">
+                      <div class="jobtrack-table-head" role="row">
+                        <div class="jobtrack-table-cell jobtrack-table-header jobtrack-table-select" role="columnheader">
+                          <label class="jobtrack-checkbox">
+                            <input class="jobtrack-checkbox-input" type="checkbox" data-jobtrack="entry-select-all" aria-label="Select all entries">
+                          </label>
+                        </div>
+                        <button type="button" class="jobtrack-table-cell jobtrack-table-header" role="columnheader" aria-sort="none" data-jobtrack-sort="type">Type</button>
+                        <button type="button" class="jobtrack-table-cell jobtrack-table-header" role="columnheader" aria-sort="none" data-jobtrack-sort="company">Company</button>
+                        <button type="button" class="jobtrack-table-cell jobtrack-table-header" role="columnheader" aria-sort="none" data-jobtrack-sort="title">Role</button>
+                        <button type="button" class="jobtrack-table-cell jobtrack-table-header" role="columnheader" aria-sort="none" data-jobtrack-sort="status">Status</button>
+                        <div class="jobtrack-table-cell jobtrack-table-header" role="columnheader">Next action</div>
+                        <button type="button" class="jobtrack-table-cell jobtrack-table-header" role="columnheader" aria-sort="none" data-jobtrack-sort="location">Location</button>
+                        <button type="button" class="jobtrack-table-cell jobtrack-table-header" role="columnheader" aria-sort="none" data-jobtrack-sort="postingDate">Posted</button>
+                        <button type="button" class="jobtrack-table-cell jobtrack-table-header" role="columnheader" aria-sort="none" data-jobtrack-sort="date">Applied/Found</button>
+                        <button type="button" class="jobtrack-table-cell jobtrack-table-header" role="columnheader" aria-sort="none" data-jobtrack-sort="source">Source</button>
+                        <button type="button" class="jobtrack-table-cell jobtrack-table-header" role="columnheader" aria-sort="none" data-jobtrack-sort="batch">Batch</button>
+                        <div class="jobtrack-table-cell jobtrack-table-header" role="columnheader">Tags</div>
+                        <div class="jobtrack-table-cell jobtrack-table-header" role="columnheader">Actions</div>
+                      </div>
+                      <div class="jobtrack-table-body" role="rowgroup" data-jobtrack="entry-list"></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="jobtrack-undo-banner" data-jobtrack="entry-undo" data-state="hidden" role="status" aria-live="polite">
+                  <span class="jobtrack-undo-message" data-jobtrack="entry-undo-message"></span>
+                  <button type="button" class="btn-ghost" data-jobtrack="entry-undo-action">Undo</button>
+                </div>
+                <p class="jobtrack-form-status" data-jobtrack="entry-list-status" role="status" aria-live="polite">Sign in to load your entries.</p>
+              </article>
+
+              <article class="jobtrack-card jobtrack-followup-card" aria-live="polite">
+                <div class="jobtrack-panel-head">
+                  <div>
+                    <p class="jobtrack-kicker">Follow-ups</p>
+                    <h2>Upcoming reminders</h2>
+                    <p class="jobtrack-subtitle">Due in the next two weeks, plus anything overdue.</p>
+                  </div>
+                  <div class="jobtrack-panel-actions">
+                    <button type="button" class="btn-ghost" data-jobtrack="followup-refresh">Refresh</button>
+                  </div>
+                </div>
+                <div class="jobtrack-followup-list" data-jobtrack="followup-list"></div>
+                <p class="jobtrack-form-status" data-jobtrack="followup-status" role="status" aria-live="polite">Sign in to load follow-ups.</p>
+              </article>
+              <article class="jobtrack-card jobtrack-export-card">
+                <div class="jobtrack-panel-head">
+                  <div>
+                    <p class="jobtrack-kicker">Export</p>
+                    <h2>Download applications</h2>
+                    <p class="jobtrack-subtitle">Export applications and attachments within the applied-date range.</p>
+                  </div>
+                </div>
+                <form class="jobtrack-filter jobtrack-export-form" data-jobtrack="export-form" novalidate>
+                  <div class="jobtrack-field">
+                    <label class="jobtrack-label" for="jobtrack-export-start">Start date</label>
+                    <input id="jobtrack-export-start" class="jobtrack-input" type="date" data-jobtrack="export-start">
+                  </div>
+                  <div class="jobtrack-field">
+                    <label class="jobtrack-label" for="jobtrack-export-end">End date</label>
+                    <input id="jobtrack-export-end" class="jobtrack-input" type="date" data-jobtrack="export-end">
+                  </div>
+                  <div class="jobtrack-filter-actions">
+                    <button type="button" class="btn-secondary" data-jobtrack="export-submit">Download export</button>
+                  </div>
+                </form>
+                <p class="jobtrack-form-status" data-jobtrack="export-status" role="status" aria-live="polite">Sign in to export applications.</p>
+              </article>
+            </section>
+
+            <section id="jobtrack-panel-dashboard" class="jobtrack-tab-panel" role="tabpanel" aria-labelledby="jobtrack-tab-dashboard" data-jobtrack-panel="dashboard" hidden>
+              <article class="jobtrack-card jobtrack-dashboard-card" data-jobtrack="dashboard" aria-busy="false">
+	                <div class="jobtrack-dashboard-head">
+	                  <div>
+	                    <p class="jobtrack-kicker">Summary</p>
+	                    <h2 data-jobtrack="dashboard-title">Application pulse</h2>
+	                    <p class="jobtrack-subtitle" data-jobtrack="dashboard-subtitle">Filter by date range to see momentum, status mix, daily activity, and efficiency gains.</p>
+	                    <div class="jobtrack-segmented" role="radiogroup" aria-label="Summary view" data-jobtrack="dashboard-view">
+	                      <label class="jobtrack-segmented-option">
+	                        <input id="jobtrack-dashboard-view-applications" class="jobtrack-segmented-input" name="dashboardView" type="radio" value="applications" checked>
+	                        <span>Applications</span>
+	                      </label>
+	                      <label class="jobtrack-segmented-option">
+	                        <input id="jobtrack-dashboard-view-prospects" class="jobtrack-segmented-input" name="dashboardView" type="radio" value="prospects">
+	                        <span>Prospects</span>
+	                      </label>
+	                    </div>
+	                  </div>
+	                  <form class="jobtrack-filter" data-jobtrack="filter" novalidate>
+                    <div class="jobtrack-field">
+                      <label class="jobtrack-label" for="jobtrack-filter-start">Start date</label>
+                      <input id="jobtrack-filter-start" class="jobtrack-input" type="date" data-jobtrack="filter-start">
+                    </div>
+                    <div class="jobtrack-field">
+                      <label class="jobtrack-label" for="jobtrack-filter-end">End date</label>
+                      <input id="jobtrack-filter-end" class="jobtrack-input" type="date" data-jobtrack="filter-end">
+                    </div>
+                    <div class="jobtrack-filter-actions">
+                      <button type="button" class="btn-ghost" data-jobtrack="filter-reset">Last 90 days</button>
+                      <button type="button" class="btn-secondary" data-jobtrack="filter-refresh">Refresh</button>
+                    </div>
+                  </form>
+                </div>
+
+	                <div data-jobtrack="dashboard-applications">
+	                  <div class="jobtrack-kpi-grid" role="list">
+	                    <div class="jobtrack-kpi" role="listitem">
+	                      <p class="jobtrack-kpi-label">Total applications</p>
+	                      <p class="jobtrack-kpi-value" data-jobtrack="kpi-total">--</p>
+	                    </div>
+	                    <div class="jobtrack-kpi" role="listitem">
+	                      <p class="jobtrack-kpi-label">Interviews</p>
+	                      <p class="jobtrack-kpi-value" data-jobtrack="kpi-interviews">--</p>
+	                    </div>
+	                    <div class="jobtrack-kpi" role="listitem">
+	                      <p class="jobtrack-kpi-label">Offers</p>
+	                      <p class="jobtrack-kpi-value" data-jobtrack="kpi-offers">--</p>
+	                    </div>
+	                    <div class="jobtrack-kpi" role="listitem">
+	                      <p class="jobtrack-kpi-label">Rejections</p>
+	                      <p class="jobtrack-kpi-value" data-jobtrack="kpi-rejections">--</p>
+	                    </div>
+	                  </div>
+
+	                  <div class="jobtrack-panel jobtrack-insights-panel">
+	                    <div class="jobtrack-panel-head">
+	                      <div>
+	                        <h3>Optimization insights</h3>
+	                        <p class="jobtrack-panel-subtitle">Track how quickly you move from discovery to submission.</p>
+	                      </div>
+	                    </div>
+	                    <div class="jobtrack-insight-grid" role="list">
+	                      <div class="jobtrack-kpi" role="listitem">
+	                        <p class="jobtrack-kpi-label">Avg days found → applied</p>
+	                        <p class="jobtrack-kpi-value" data-jobtrack="kpi-found-to-applied">--</p>
+	                        <p class="jobtrack-kpi-meta" data-jobtrack="kpi-found-count">--</p>
+	                      </div>
+	                      <div class="jobtrack-kpi" role="listitem">
+	                        <p class="jobtrack-kpi-label">Avg days posted → applied</p>
+	                        <p class="jobtrack-kpi-value" data-jobtrack="kpi-posted-to-applied">--</p>
+	                        <p class="jobtrack-kpi-meta" data-jobtrack="kpi-posted-count">--</p>
+	                      </div>
+	                      <div class="jobtrack-kpi" role="listitem">
+	                        <p class="jobtrack-kpi-label">Avg days to first response</p>
+	                        <p class="jobtrack-kpi-value" data-jobtrack="kpi-response-time">--</p>
+	                        <p class="jobtrack-kpi-meta" data-jobtrack="kpi-response-time-count">--</p>
+	                      </div>
+	                      <div class="jobtrack-kpi" role="listitem">
+	                        <p class="jobtrack-kpi-label">Response rate</p>
+	                        <p class="jobtrack-kpi-value" data-jobtrack="kpi-response-rate">--</p>
+	                        <p class="jobtrack-kpi-meta" data-jobtrack="kpi-response-count">--</p>
+	                      </div>
+	                      <div class="jobtrack-kpi" role="listitem">
+	                        <p class="jobtrack-kpi-label">Top source</p>
+	                        <p class="jobtrack-kpi-value" data-jobtrack="kpi-top-source">--</p>
+	                        <p class="jobtrack-kpi-meta" data-jobtrack="kpi-top-source-count">--</p>
+	                      </div>
+	                    </div>
+	                  </div>
+
+	                  <div class="jobtrack-panels">
+	                    <div class="jobtrack-panel">
+	                      <div class="jobtrack-panel-head">
+	                        <div>
+	                          <h3>Applications over time</h3>
+	                          <p class="jobtrack-panel-subtitle" data-jobtrack="line-range">Last 90 days</p>
+	                        </div>
+	                        <span class="jobtrack-panel-meta" data-jobtrack="line-total">0 apps</span>
+	                      </div>
+	                      <div class="jobtrack-chart">
+	                        <canvas id="jobtrack-line-chart" aria-label="Applications over time" role="img"></canvas>
+	                        <div class="jobtrack-chart-overlay" data-jobtrack="line-overlay">Loading chart...</div>
+	                      </div>
+	                    </div>
+
+	                    <div class="jobtrack-panel">
+	                      <div class="jobtrack-panel-head">
+	                        <div>
+	                          <h3>Status breakdown</h3>
+	                          <p class="jobtrack-panel-subtitle">Current pipeline mix</p>
+	                        </div>
+	                        <span class="jobtrack-panel-meta" data-jobtrack="status-total">0 statuses</span>
+	                      </div>
+	                      <div class="jobtrack-chart">
+	                        <canvas id="jobtrack-status-chart" aria-label="Status breakdown" role="img"></canvas>
+	                        <div class="jobtrack-chart-overlay" data-jobtrack="status-overlay">Loading chart...</div>
+	                      </div>
+	                    </div>
+	                  </div>
+
+	                  <div class="jobtrack-panels jobtrack-analytics-panels">
+	                    <div class="jobtrack-panel">
+	                      <div class="jobtrack-panel-head">
+	                        <div>
+	                          <h3>Pipeline funnel</h3>
+	                          <p class="jobtrack-panel-subtitle">How far applications advance across stages.</p>
+	                        </div>
+	                      </div>
+	                      <div class="jobtrack-funnel" data-jobtrack="funnel-list"></div>
+	                    </div>
+
+	                    <div class="jobtrack-panel">
+	                      <div class="jobtrack-panel-head">
+	                        <div>
+	                          <h3>Time in stage</h3>
+	                          <p class="jobtrack-panel-subtitle">Average and median days between status changes.</p>
+	                        </div>
+	                      </div>
+	                      <div class="jobtrack-time-table" data-jobtrack="time-in-stage-list"></div>
+	                    </div>
+	                  </div>
+
+	                  <div class="jobtrack-panel jobtrack-map-panel">
+	                    <div class="jobtrack-panel-head">
+	                      <div>
+	                        <h3>On-site footprint</h3>
+	                        <p class="jobtrack-panel-subtitle">Non-remote applications by state, with remote totals called out below.</p>
+	                      </div>
+	                      <span class="jobtrack-panel-meta" data-jobtrack="map-total">No states yet</span>
+	                    </div>
+	                    <div class="jobtrack-map" data-jobtrack="map" data-jobtrack-map-src="img/ui/us-map.svg">
+	                      <div class="jobtrack-map-placeholder" data-jobtrack="map-placeholder">Loading map...</div>
+	                    </div>
+	                    <div class="jobtrack-map-meta">
+	                      <span class="jobtrack-map-remote" data-jobtrack="map-remote">Remote: --</span>
+	                    </div>
+	                    <div class="jobtrack-calendar-legend jobtrack-map-legend">
+	                      <span>Fewer on-site applications</span>
+	                      <div class="jobtrack-legend-swatches" aria-hidden="true">
+	                        <span data-intensity="0"></span>
+	                        <span data-intensity="1"></span>
+	                        <span data-intensity="2"></span>
+	                        <span data-intensity="3"></span>
+	                        <span data-intensity="4"></span>
+	                      </div>
+	                      <span>More on-site applications</span>
+	                    </div>
+	                  </div>
+
+	                  <div class="jobtrack-panel jobtrack-calendar-panel">
+	                    <div class="jobtrack-panel-head">
+	                      <div>
+	                        <h3>Calendar heatmap</h3>
+	                        <p class="jobtrack-panel-subtitle" data-jobtrack="calendar-range">Daily activity</p>
+	                      </div>
+	                      <span class="jobtrack-panel-meta">Applications per day</span>
+	                    </div>
+	                    <div class="jobtrack-calendar-shell">
+	                      <div class="jobtrack-calendar-months" data-jobtrack="calendar-months" aria-hidden="true"></div>
+	                      <div class="jobtrack-calendar" data-jobtrack="calendar-grid" role="grid" aria-label="Daily application activity"></div>
+	                    </div>
+	                    <div class="jobtrack-calendar-legend">
+	                      <span>Fewer applications per day</span>
+	                      <div class="jobtrack-legend-swatches" aria-hidden="true">
+	                        <span data-intensity="0"></span>
+	                        <span data-intensity="1"></span>
+	                        <span data-intensity="2"></span>
+	                        <span data-intensity="3"></span>
+	                        <span data-intensity="4"></span>
+	                      </div>
+	                      <span>More applications per day</span>
+	                    </div>
+	                  </div>
+
+	                  <div class="jobtrack-panel jobtrack-weekday-panel">
+	                    <div class="jobtrack-panel-head">
+	                      <div>
+	                        <h3>Weekday heatmap</h3>
+	                        <p class="jobtrack-panel-subtitle">Applied volume by day of week</p>
+	                      </div>
+	                      <span class="jobtrack-panel-meta">Weekly cadence</span>
+	                    </div>
+	                    <div class="jobtrack-weekday-shell">
+	                      <div class="jobtrack-weekday-labels" aria-hidden="true">
+	                        <span>Sun</span>
+	                        <span>Mon</span>
+	                        <span>Tue</span>
+	                        <span>Wed</span>
+	                        <span>Thu</span>
+	                        <span>Fri</span>
+	                        <span>Sat</span>
+	                      </div>
+	                      <div class="jobtrack-weekday-grid" data-jobtrack="weekday-heatmap" role="grid" aria-label="Applications by weekday"></div>
+	                    </div>
+	                    <div class="jobtrack-calendar-legend jobtrack-weekday-legend">
+	                      <span>Fewer applications per weekday</span>
+	                      <div class="jobtrack-legend-swatches" aria-hidden="true">
+	                        <span data-intensity="0"></span>
+	                        <span data-intensity="1"></span>
+	                        <span data-intensity="2"></span>
+	                        <span data-intensity="3"></span>
+	                        <span data-intensity="4"></span>
+	                      </div>
+	                      <span>More applications per weekday</span>
+	                    </div>
+	                  </div>
+
+	                  <div class="jobtrack-panel jobtrack-detail-panel">
+	                    <div class="jobtrack-panel-head">
+	                      <div>
+	                        <h3>Detail view</h3>
+	                        <p class="jobtrack-panel-subtitle" data-jobtrack="detail-subtitle">Click a chart element to inspect activity.</p>
+	                      </div>
+	                      <button type="button" class="btn-ghost" data-jobtrack="detail-reset">Clear</button>
+	                    </div>
+	                    <div class="jobtrack-detail-body" data-jobtrack="detail-body">Select a state, week, weekday, day, or status to see details here.</div>
+	                  </div>
+
+	                  <p class="jobtrack-dashboard-status" data-jobtrack="dashboard-status" role="status" aria-live="polite">Sign in to load your dashboards.</p>
+	                </div>
+
+	                <div data-jobtrack="dashboard-prospects" hidden>
+	                  <div class="jobtrack-kpi-grid" role="list">
+	                    <div class="jobtrack-kpi" role="listitem">
+	                      <p class="jobtrack-kpi-label">Pending prospects</p>
+	                      <p class="jobtrack-kpi-value" data-jobtrack="kpi-prospects-pending">--</p>
+	                    </div>
+	                    <div class="jobtrack-kpi" role="listitem">
+	                      <p class="jobtrack-kpi-label">Active</p>
+	                      <p class="jobtrack-kpi-value" data-jobtrack="kpi-prospects-active">--</p>
+	                    </div>
+	                    <div class="jobtrack-kpi" role="listitem">
+	                      <p class="jobtrack-kpi-label">Interested</p>
+	                      <p class="jobtrack-kpi-value" data-jobtrack="kpi-prospects-interested">--</p>
+	                    </div>
+	                    <div class="jobtrack-kpi" role="listitem">
+	                      <p class="jobtrack-kpi-label">Needs action</p>
+	                      <p class="jobtrack-kpi-value" data-jobtrack="kpi-prospects-needs-action">--</p>
+	                    </div>
+	                  </div>
+
+	                  <div class="jobtrack-panel jobtrack-prospect-dashboard-panel">
+	                    <div class="jobtrack-panel-head">
+	                      <div>
+	                        <h3>Pending prospects</h3>
+	                        <p class="jobtrack-panel-subtitle">Quick look at the queue for this date range.</p>
+	                      </div>
+	                      <button type="button" class="btn-ghost" data-jobtrack="dashboard-prospect-open">Open prospect queue</button>
+	                    </div>
+	                    <div class="jobtrack-detail-entries">
+	                      <div class="jobtrack-detail-entries-head">
+	                        <span>Prospects</span>
+	                        <span data-jobtrack="prospect-summary-count">0 total</span>
+	                      </div>
+	                      <ul class="jobtrack-detail-entry-list" data-jobtrack="prospect-summary-list"></ul>
+	                    </div>
+	                  </div>
+
+	                  <p class="jobtrack-dashboard-status" data-jobtrack="dashboard-prospect-status" role="status" aria-live="polite">Sign in to load prospects.</p>
+	                </div>
+	              </article>
+	            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+        <!-- personal-accordion-content:end -->
+      </div>
+    </div>
+  </div>
+</section>
+  <p class="visually-hidden" role="status" aria-live="polite" aria-atomic="true" data-site-route-announcer></p>
+<!-- personal-accordion-shell:end -->
+
+	  <footer class="footer footer-classic footer--personal-compact" data-site-shell-footer>
+	    <div class="wrapper footer-inner">
+	      <p class="footer-meta">© 2026 Daniel Short</p>
+	      <nav class="footer-utility" aria-label="Footer utility">
+	        <a href="mailto:daniel@danielshort.me" class="footer-link" data-navigation="hard">Email</a>
+	        <a href="https://github.com/danielshort3" class="footer-link" target="_blank" rel="noopener noreferrer" data-navigation="hard">GitHub</a>
+	        <a href="privacy" class="footer-link" data-navigation="hard">Privacy</a>
+	        <button type="button" class="footer-link" id="privacy-settings-link-footer" aria-haspopup="dialog">Cookie settings</button>
+	      </nav>
+	    </div>
+	  </footer>
+  <script defer src="js/portfolio/projects-data.js"></script>
+  <script defer src="js/tools/tool-share-link.js"></script>
+  <script defer src="js/tools/job-application-copilot-bridge.js"></script>
+
+  <script defer src="js/tools/short-links-client.js?v=cfef1a2839b1"></script>
+  <script defer src="js/tools/qr-core.js"></script>
+  <script defer src="js/admin/short-links-history.js?v=b2da73b7c1bd"></script>
+  <script defer src="js/admin/short-links-resumes.js?v=3987e3632ab3"></script>
+  <script defer src="js/tools/job-resume-word.js?v=4edbfdaf5d41"></script>
+  <script defer src="js/tools/job-resume-suite.js?v=c3fc70ed54e9"></script>
+  <script defer src="js/tools/job-application-tracker.js?v=4f3e3a289e83"></script>
+
+  <script defer src="dist/site-tools-account.2ba057f8.js"></script>
+</body>
+</html>

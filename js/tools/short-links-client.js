@@ -58,6 +58,40 @@
     return data;
   };
 
+  // This endpoint verifies both the tracker owner and Short Links access.
+  async function applicationRequest(path = '', options = {}) {
+    const endpoint = '/api/short-links/_applications' + path;
+    if (path && !['/', '?'].includes(path[0])) throw new Error('Invalid application route.');
+    const headers = new Headers({ 'Content-Type': 'application/json' });
+    const token = getToken();
+    if (token) headers.set('x-admin-token', token);
+    if (!window.ToolsAuth?.fetchWithAuth) throw new Error('Sign in to the Job Application Tracker.');
+    const response = await window.ToolsAuth.fetchWithAuth(endpoint, {
+      method: options.method || 'GET', credentials: 'same-origin', cache: 'no-store', requireIdToken: true,
+      headers, ...(options.body ? { body: JSON.stringify(options.body) } : {})
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data || data.ok === false) {
+      const error = new Error(data?.error || 'Application link data could not be loaded.');
+      error.status = response.status;
+      throw error;
+    }
+    return data;
+  }
+
+  function suiteReturn(path) {
+    if (!path) return '';
+    try {
+      const url = new URL(path, location.origin);
+      if (url.origin !== location.origin || !['/tools/resume-suite', '/tools/job-application-tracker'].includes(url.pathname)) return '';
+      const target = new URL(url.pathname, location.origin);
+      for (const key of ['job', 'panel', 'resume']) {
+        if (url.searchParams.has(key)) target.searchParams.set(key, url.searchParams.get(key));
+      }
+      return target.pathname + target.search;
+    } catch { return ''; }
+  }
+
   const publicUrl = (slug, { qr = false, placement = '' } = {}) => {
     const ending = String(slug || '').trim().replace(/^\/+|\/+$/g, '').split('/').map(encodeURIComponent).join('/');
     const url = new URL(`https://dshort.me/${ending}`);
@@ -65,13 +99,46 @@
     if (placement) url.searchParams.set('__p', placement);
     return url.href;
   };
-  const qrEditorUrl = (slug, { placement = '' } = {}) => {
+  const qrEditorUrl = (slug, { placement = '', returnTo = '' } = {}) => {
     const url = new URL('/tools/qr-code-generator', window.location.origin);
     url.searchParams.set('link', String(slug || ''));
     if (placement) url.searchParams.set('placement', placement);
+    const back = suiteReturn(returnTo);
+    if (back) url.searchParams.set('returnTo', back);
     return url.pathname + url.search;
   };
+  function usablePage(page) {
+    return Boolean(page?.slug && !page.disabled && (!page.status || page.status === 'active') &&
+      !(page.expiresAt && Number(page.expiresAt) * 1000 <= Date.now()));
+  }
+  function drawBasicQr(canvas, link, size = 256, placement = ''){
+    if (!canvas || !window.qrcode || !link?.slug) return false;
+    try {
+      const code = window.qrcode(0, 'H');
+      code.addData(publicUrl(link.slug, { qr: true, placement }));
+      code.make();
+      const count = code.getModuleCount();
+      const cell = Math.max(1, Math.floor(size / (count + 8)));
+      canvas.width = canvas.height = (count + 8) * cell;
+      const context = canvas.getContext('2d');
+      context.fillStyle = '#ffffff';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.fillStyle = '#102c46';
+      for (let row = 0; row < count; row += 1) {
+        for (let col = 0; col < count; col += 1) {
+          if (code.isDark(row, col)) context.fillRect((col + 4) * cell, (row + 4) * cell, cell, cell);
+        }
+      }
+      canvas.setAttribute('role', 'img');
+      canvas.setAttribute('aria-label', `QR code for ${link.label || link.slug}`);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   window.ShortLinksClient = Object.freeze({
+    applicationRequest, suiteReturn, drawBasicQr, usablePage,
     getToken, setToken, clearToken: () => setToken(''), request, publicUrl, qrEditorUrl,
     list: () => request('/api/short-links'),
     get: (slug) => request(`/api/short-links/${encodeURIComponent(slug)}`),

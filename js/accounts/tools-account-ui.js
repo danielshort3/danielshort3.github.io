@@ -17,6 +17,7 @@
     'qr-code-generator': { name: 'QR Code Generator', href: '/tools/qr-code-generator' },
     'image-optimizer': { name: 'Image Optimizer', href: '/tools/image-optimizer' },
     'screen-recorder': { name: 'Screen Recorder', href: '/tools/screen-recorder' },
+    'resume-suite': { name: 'Resume Suite', href: '/tools/resume-suite' },
     'job-application-tracker': { name: 'Job Application Tracker', href: '/tools/job-application-tracker' },
     'short-links': { name: 'Links & QR codes', href: '/tools/short-links' },
     'aws-status': { name: 'System Status', href: '/tools/system-status' },
@@ -30,6 +31,7 @@
 
   const TOOL_ACCOUNT_CAPABILITIES = {
     'job-application-tracker': { persistence: 'custom' },
+    'resume-suite': { persistence: 'custom' },
     'short-links': { persistence: 'none', embedded: true },
     'aws-status': { persistence: 'none', trackOpen: false },
     'watermark-remover': { persistence: 'none', trackOpen: false },

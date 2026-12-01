@@ -45,6 +45,7 @@ const TOOL_PAGE_IDS = Object.freeze([
 const INTERNAL_TOOL_PAGE_IDS = Object.freeze([
   'system-status',
   'job-application-tracker',
+  'resume-suite',
   'short-links',
   'campaign-creative-tracker',
   'ga4-utm-performance',
@@ -329,8 +330,17 @@ function buildProjectPages() {
 function buildToolPages() {
   ALL_TOOL_PAGE_IDS.forEach((itemId) => {
     const relPath = path.join('pages', `${itemId}.html`);
-    if (!exists(relPath)) throw new Error(`Missing personal tool page: ${relPath}`);
-    const source = read(relPath);
+    // The suite and tracker share the authored application list, forms and detail view.
+    const sourcePath = itemId === 'resume-suite' ? path.join('pages', 'job-application-tracker.html') : relPath;
+    if (!exists(sourcePath)) throw new Error(`Missing personal tool page: ${sourcePath}`);
+    let source = read(sourcePath);
+    if (itemId === 'resume-suite') {
+      const suite = JSON.parse(read(path.join('content', 'tools', 'resume-suite.json')));
+      source = source.replace(/Job Application Tracker/g, suite.title)
+        .replace(/\/tools\/job-application-tracker(?=["?#]|$)/g, '/tools/resume-suite')
+        .replace(/data-page="job-application-tracker"/, 'data-page="resume-suite"')
+        .replace(/(<meta (?:name|property)="(?:description|og:description|twitter:description)" content=")[^"]*/g, (_, start) => start + suite.summary);
+    }
     const metadata = getToolDetailMetadata(itemId, source);
     const prepared = preparePersonalToolDetailHtml(source, metadata);
     const wrapped = wrapPersonalAccordionHtml(prepared, {

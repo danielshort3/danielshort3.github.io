@@ -49,7 +49,7 @@ assert(JSON.parse(fs.readFileSync(path.join(root, 'vercel.json'), 'utf8')).rewri
   rewrite.source === '/sentence-demo.html' && rewrite.destination === '/pages/demos/sentence-demo'),
   'The Android Smart Sentence demo URL resolves to the maintained website wrapper');
 assert.strictEqual(catalog.tools.length, content.tools.filter((tool) => tool.visibility === 'public' && !tool.hidden && !tool.noindex).length);
-assert(!catalog.tools.some((tool) => ['transcribe', 'job-application-tracker', 'short-links'].includes(tool.id)), 'Admin and account tools are not published');
+assert(!catalog.tools.some((tool) => ['transcribe', 'job-application-tracker', 'resume-suite', 'short-links'].includes(tool.id)), 'Admin and account tools are not published');
 assert.strictEqual(catalog.games.length, content.pagesById.games.games.length);
 for (const item of [...catalog.projects, ...catalog.tools, ...catalog.games]) {
   assert(item.id && item.title && item.summary && item.url);

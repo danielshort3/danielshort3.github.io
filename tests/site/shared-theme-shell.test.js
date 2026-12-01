@@ -63,7 +63,7 @@ module.exports = function runSharedThemeShellTests({ assert, verifyGenerated = t
   assert(manifest(finalizePersonalRouteDocument(output, { home: false })).module === 'page:content',
     'Refreshing bundle metadata preserves the route module.');
 
-  for (const tool of ['background-remover', 'transcribe', 'job-application-tracker']) {
+  for (const tool of ['background-remover', 'transcribe', 'job-application-tracker', 'resume-suite']) {
     const toolOutput = wrapPersonalAccordionHtml(sampleDocument(tool, '/tools/' + tool), {
       category: 'tools', itemId: tool
     });

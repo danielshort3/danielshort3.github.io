@@ -46,8 +46,14 @@ function applyRetirementTransaction(rows, {TransactItems}){
     const current = rows.get(key);
     const condition = op.ConditionExpression || '';
     const expected = op.ExpressionAttributeValues;
+    const guard = ['SET #rowType = #rowType','REMOVE #rowType'].includes(op.UpdateExpression);
     const rejected = (condition === 'attribute_not_exists(#slug)' && current) ||
+      (guard && (!current || Object.hasOwn(current,'entityType') !== (op.UpdateExpression === 'SET #rowType = #rowType'))) ||
+      (guard && expected[':resume'] && (current?.entityType !== 'resume' || current?.removedAt || current?.removalPending)) ||
+      (guard && expected[':owner'] && current?.batchId === expected[':owner'] && (!current.entityType || current.entityType === 'link')) ||
       (condition.startsWith('attribute_not_exists(#retired) AND') && current?.retired === true) ||
+      (condition.includes('attribute_not_exists(#batch)') && Boolean(current?.batchId)) ||
+      (condition.includes('#batch = :batch') && current?.batchId !== expected[':batch']) ||
       (item.Delete && condition.includes('#type = :link') && current?.entityType && current.entityType !== 'link') ||
       (condition.includes('#owner = :owner') && current?.batchId !== expected[':owner']);
     if (rejected) throw Object.assign(new Error('ConditionalCheckFailed'), {
@@ -61,7 +67,12 @@ function applyRetirementTransaction(rows, {TransactItems}){
     const current = rows.get(Update.Key.slug) || {};
     const values = Update.ExpressionAttributeValues;
     const row = {...Update.Key, ...current};
-    if (Update.UpdateExpression.includes('#retired = :true')) {
+    if (values[':retiredLink']) {
+      Object.assign(row,{ entityType:values[':retiredLink'], retiredPage:values[':page'] });
+      for (const [alias, name] of Object.entries(Update.ExpressionAttributeNames)) {
+        if (alias.startsWith('#old_')) delete row[name];
+      }
+    } else if (Update.UpdateExpression.includes('#retired = :true')) {
       assert(Update.UpdateExpression.includes('#canonical = if_not_exists(#canonical, :lower)'));
       Object.assign(row, {retired:true, entityType:'slugReservation', slugLower:values[':lower'],
         canonicalSlug:current.canonicalSlug ?? values[':lower']});
@@ -215,11 +226,37 @@ async function run(){
     assert.equal(lastTransaction.TransactItems[0].Put.ConditionExpression, '#revision = :revision');
     assert.equal(lastTransaction.TransactItems[0].Put.ExpressionAttributeValues[':revision'], 1);
     await isolatedStore.commitLinkGroup({slug:'__resume__/copy', revision:1}, [], null, 'example');
-    const checkSource = lastTransaction.TransactItems[1].ConditionCheck;
+    const checkSource = lastTransaction.TransactItems[1].Delete;
     assert.equal(checkSource.Key.slug, '__resume__/example');
-    assert.equal(checkSource.ConditionExpression, 'attribute_not_exists(#removedAt) AND attribute_not_exists(#pending)');
+    assert.equal(checkSource.ConditionExpression,'attribute_not_exists(#slug)');
+    const sourceKey = '__resume__/example';
+    const existingSource = { slug:sourceKey, entityType:'resume', revision:3, issued:['printed'], title:'Source' };
+    storedBySlug = new Map([[sourceKey,existingSource]]);
+    applyTransaction = applyRetirementTransaction;
+    await isolatedStore.commitLinkGroup({slug:'__resume__/separate-copy', revision:1}, [], null, 'example');
+    const sourceGuard = lastTransaction.TransactItems[1].Update;
+    assert.equal(sourceGuard.UpdateExpression,'SET #rowType = #rowType');
+    assert.match(sourceGuard.ConditionExpression,/attribute_not_exists\(#removedAt\).*attribute_not_exists\(#pending\)/);
+    assert.deepEqual(storedBySlug.get(sourceKey),existingSource);
+    for (const state of [{...existingSource, removedAt:editTime},{...existingSource,removalPending:true},{slug:sourceKey,entityType:'other'}]) {
+      storedBySlug.set(sourceKey,state);
+      await assert.rejects(isolatedStore.commitLinkGroup({slug:'__resume__/blocked-copy',revision:1},[],null,'example'),
+        err => isolatedStore.isSlugConflictError(err));
+      assert.equal(storedBySlug.has('__resume__/blocked-copy'),false);
+      assert.deepEqual(storedBySlug.get(sourceKey),state);
+    }
+    storedBySlug.delete(sourceKey);
+    applyTransaction = (rows, transaction) => {
+      rows.set(sourceKey,{ ...existingSource, removedAt:editTime });
+      applyRetirementTransaction(rows,transaction);
+    };
+    await assert.rejects(isolatedStore.commitLinkGroup({slug:'__resume__/racing-copy'},[],null,'example'),err => isolatedStore.isSlugConflictError(err));
+    assert.equal(storedBySlug.has('__resume__/racing-copy'),false);
+    assert.equal(storedBySlug.get(sourceKey).removedAt,editTime,'a concurrent create or retirement survives an absence check');
+    applyTransaction = undefined;
     storedBySlug = new Map([
       ['case', {slug:'case', batchId:'other', destination:'https://example.test/elsewhere'}],
+      ['moved',{slug:'moved',batchId:'different',destination:'https://example.test/foreign'}],
       ['__slug_lower__/case', {slug:'__slug_lower__/case', entityType:'slugReservation', canonicalSlug:'case'}]
     ]);
     const previous = {slug:'__resume__/example', resumeId:'example', revision:2, issued:['Case','plain','missing','moved']};
@@ -234,7 +271,10 @@ async function run(){
     assert.equal(protectedCase.ExpressionAttributeValues[':owner'], previous.resumeId);
     assert.equal(operations[2].Put?.Item.entityType, 'retiredShortLink', 'an unclicked printed code must remain unavailable to subsequent allocations');
     assert(operations[2].Put.ConditionExpression.includes('#owner = :owner'));
-    assert(operations.some(op => op.ConditionCheck?.Key.slug === 'moved' && op.ConditionCheck.ConditionExpression.includes('#owner <> :owner')));
+    assert(operations.some(op => op.Update?.Key.slug === 'moved' && op.Update.UpdateExpression === 'REMOVE #rowType' &&
+      op.Update.ConditionExpression.includes('#owner <> :owner')));
+    assert(operations.some(op => op.Delete?.Key.slug === 'missing' && op.Delete.ConditionExpression === 'attribute_not_exists(#slug)'));
+    assert(operations.every(op => !op.ConditionCheck),'the deployed link-table role only allows native condition checks on the click table');
     const retiredFold = operations.find(op => op.Update?.Key.slug === '__slug_lower__/case').Update;
     assert(retiredFold.UpdateExpression.includes('#canonical = if_not_exists(#canonical, :lower)'));
     assert.equal(retiredFold.ExpressionAttributeValues[':true'], true);
@@ -264,11 +304,16 @@ async function run(){
     const retiredSlug = 'Abc123';
     const otherSpellings = [retiredSlug, 'abc123', 'ABC123', 'aBC123'];
     const oldId = 'tourism-original';
+    const originalJob = {applicationId:'APP#1715000000000#550e8400-e29b-41d4-a716-446655440000',company:'Example',title:'Coordinator',
+      createdAt:'2026-01-01T00:00:00.000Z',updatedAt:'2026-01-01T00:00:00.000Z',recordType:'application'};
     const oldDestination = 'https://danielshort.me/tourism';
     const newDestination = 'https://danielshort.me/analytics';
     storedBySlug.set('__resume__/' + oldId, {slug:'__resume__/' + oldId, entityType:'resume', resumeId:oldId,
       title:'Tourism', revision:1, issued:[retiredSlug], selected:[], defaultEdition:'tourism'});
-    storedBySlug.set(retiredSlug, {slug:retiredSlug, batchId:oldId, entityType:'link', destination:oldDestination, clicks:0});
+    const issued = {slug:retiredSlug, batchId:oldId, entityType:'link', destination:oldDestination, label:'Tourism',
+      clicks:1, qrOpens:1, lastOpenedAt:editTime, createdAt:'2026-02-01T00:00:00.000Z', updatedAt:editTime,
+      contextType:'application', contextEntryId:originalJob.applicationId, qrDesign:{caption:'retire the design'}};
+    storedBySlug.set(retiredSlug, issued);
     const foldedKey = store.buildSlugReservationKey(retiredSlug);
     storedBySlug.set(foldedKey, {slug:foldedKey, entityType:'slugReservation', canonicalSlug:retiredSlug, slugLower:'abc123'});
     const forced = [retiredSlug, 'aBC123', 'Fresh9'];
@@ -280,6 +325,26 @@ async function run(){
     const service = resumeService(storage, { resolve:async () => ({destination:newDestination, target:page}), pagesFor:async () => [page] });
     assert.deepEqual(await service.remove(oldId, 1, {deleteLinks:true, expectedLinkCount:1}), {deletedLinkCount:1});
     assert.equal(storedBySlug.get(foldedKey).retired, true);
+    const historyService = require('../../api/_lib/short-links-applications').applicationService({
+      ...storage, listAllItems:async () => [...storedBySlug.values()],
+      readClickHistoryChunk:async ({slug,beforeId}) => ({ items:beforeId ? [] : [{slug,clickId:editTime + '#a',clickedAt:editTime,channel:'qr'}],more:false })
+    });
+    for (const [mode, slug] of [['cascade',retiredSlug],['standalone','Separate'],['legacy-delete','SeparateOld']]) {
+      if (mode !== 'cascade') {
+        storedBySlug.set(slug,{ ...issued, slug, batchId:slug.toLowerCase() });
+        await isolatedStore.deleteLink(slug, mode === 'standalone' ? editTime : undefined);
+        await isolatedStore.deleteLink(slug);
+      }
+      const archived = storedBySlug.get(slug);
+      assert.equal(archived.entityType,'retiredShortLink');
+      assert.equal(archived.destination,undefined,'no redirect can use a retired record');
+      assert.equal(archived.qrDesign,undefined);
+      assert.equal(archived.retiredPage.destination,oldDestination);
+      assert.equal(await isolatedStore.getLinkWithLegacyFallback(slug),null);
+      const pageHistory = await historyService.history('owner',originalJob,{slug});
+      assert.equal(pageHistory.summary.qrOpens,1);
+      assert.deepEqual(pageHistory.clicks.map(x => [x.channel,x.attribution]),[['qr','application']]);
+    }
     const fresh = await service.save('', { title:'Analytics', requestId:require('node:crypto').randomUUID(), pages:[{target:{id:'home',edition:'analytics'}}] });
     assert.equal(fresh.pages[0].slug, 'Fresh9');
     assert.equal(fresh.pages[0].destination, newDestination);

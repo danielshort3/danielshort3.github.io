@@ -79,7 +79,7 @@ function assertTransitionBootstrap(assert, relativePath, html) {
   const stylesheetIndex = source.search(/<link\b[^>]*\brel="stylesheet"[^>]*>/i);
   assert(stylesheetIndex >= 0 && noJsIndex < stylesheetIndex,
     `${relativePath} should set its initial root state before waiting for stylesheets`);
-  const tracker = /(?:\/|^)job-application-tracker\.html$/.test(relativePath);
+  const tracker = /(?:\/|^)(?:job-application-tracker|resume-suite)\.html$/.test(relativePath);
   assert(tracker ? /\bsrc=/.test(noJsTags[0] || '') : /\bdata-site-bootstrap="early"/.test(noJsTags[0] || ''),
     `${relativePath} should avoid a blocking bootstrap request where its CSP permits inline execution`);
 }
@@ -428,9 +428,9 @@ function runPersonalAccordionShellTests({ assert }) {
     config.relPath.replace(/\\/g, '/'),
     config
   ]));
-  assert(uniqueManagedPages.length === 54,
-    'The personal shell route sweep should cover four category roots, six utility/fallback pages, 17 projects, 20 tools, and seven games');
-  assert(INTERNAL_TOOL_PAGE_IDS.length === 10 && ['system-status', 'watermark-remover'].every((id) => INTERNAL_TOOL_PAGE_IDS.includes(id)) &&
+  assert(uniqueManagedPages.length === 55,
+    'The personal shell route sweep should cover four category roots, six utility/fallback pages, 17 projects, 21 tools, and seven games');
+  assert(INTERNAL_TOOL_PAGE_IDS.length === 11 && ['system-status', 'watermark-remover', 'resume-suite'].every((id) => INTERNAL_TOOL_PAGE_IDS.includes(id)) &&
     INTERNAL_TOOL_PAGE_IDS.every((itemId) => !TOOL_PAGE_IDS.includes(itemId)),
   'Account-reachable tools should remain a distinct internal shell list instead of joining the public catalog');
   assert(Object.prototype.hasOwnProperty.call(GAME_PAGE_PATHS, 'project-starfall'),
@@ -557,9 +557,9 @@ function runPersonalAccordionShellTests({ assert }) {
       `public/${relativePath} should reference the hashed personal shell stylesheet exactly once`);
   });
 
-  assert(HARD_TOOL_PAGE_IDS.length === 5 && ['system-status', 'watermark-remover'].every((id) => HARD_TOOL_PAGE_IDS.includes(id)) &&
+  assert(HARD_TOOL_PAGE_IDS.length === 6 && ['system-status', 'watermark-remover', 'resume-suite'].every((id) => HARD_TOOL_PAGE_IDS.includes(id)) &&
     HARD_TOOL_PAGE_IDS.every((itemId) => HARD_NAVIGATION_PATHS.includes(`/tools/${itemId}`)),
-  'The generator and route manifest should share all five native navigation boundaries');
+  'The generator and route manifest should share all six native navigation boundaries');
 
   const homeHtml = read('index.html');
   const homeManifest = getRouteManifest(homeHtml);

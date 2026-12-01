@@ -612,6 +612,48 @@ window.DIRECTORY_WORKBENCH = {
       "order": 13
     },
     {
+      "id": "resume-suite",
+      "title": "Resume Suite",
+      "subtitle": "Cloud-backed workflows",
+      "summary": "Choose resume pages, prepare links and QR codes, and see visits for each job application.",
+      "href": "tools/resume-suite",
+      "type": "Browser Tool",
+      "availability": "Browser",
+      "access": "Account",
+      "category": "Cloud-backed workflows",
+      "tags": [
+        "Career",
+        "Resume links"
+      ],
+      "tools": [
+        "Career",
+        "Resume links"
+      ],
+      "concepts": [
+        "Cloud-backed workflows"
+      ],
+      "formats": [
+        "Browser Tool"
+      ],
+      "results": [
+        "Choose resume pages, prepare links and QR codes, and see visits for each job application."
+      ],
+      "actions": [],
+      "privacy": "Uses your signed-in account to store application records securely.",
+      "inputs": [
+        "Applications and resume pages"
+      ],
+      "outputs": [
+        "Tracked resume links, QR codes and application click history"
+      ],
+      "iconImage": "img/tools/icons/resume-suite.png?v=8f4e95fbbf7c",
+      "iconHtml": "",
+      "visibility": "authed",
+      "hidden": true,
+      "noindex": true,
+      "order": 14
+    },
+    {
       "id": "short-links",
       "title": "Short links & QR codes",
       "subtitle": "Cloud-backed workflows",
@@ -653,7 +695,7 @@ window.DIRECTORY_WORKBENCH = {
       "visibility": "admin",
       "hidden": true,
       "noindex": true,
-      "order": 14
+      "order": 15
     },
     {
       "id": "ga4-utm-performance",
@@ -699,7 +741,7 @@ window.DIRECTORY_WORKBENCH = {
       "visibility": "admin",
       "hidden": true,
       "noindex": true,
-      "order": 15
+      "order": 16
     },
     {
       "id": "aws-status",
@@ -735,7 +777,7 @@ window.DIRECTORY_WORKBENCH = {
       "visibility": "admin",
       "hidden": true,
       "noindex": true,
-      "order": 16
+      "order": 17
     },
     {
       "id": "transcribe",
@@ -781,7 +823,7 @@ window.DIRECTORY_WORKBENCH = {
       "visibility": "authed",
       "hidden": true,
       "noindex": true,
-      "order": 17
+      "order": 18
     }
   ]
 };

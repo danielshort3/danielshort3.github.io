@@ -20,11 +20,11 @@ async function run() {
   // Compare both production render paths without writing generated artifacts.
   const homeItems = buildHomeLibraryData(content).tools.items;
   const restricted = items.filter((item) => item.visibility !== 'public');
-  check(restricted.length === 7, 'The dedicated Tools library must retain all seven account and admin tools.');
+  check(restricted.length === 8, 'The dedicated Tools library must retain the eight account and admin tools.');
   ['short-links', 'campaign-creative-tracker', 'ga4-utm-performance', 'aws-status', 'watermark-remover'].forEach((id) => {
     check(items.some((item) => item.id === id && item.visibility === 'admin'), `${id} must retain its admin restriction.`);
   });
-  ['job-application-tracker', 'transcribe'].forEach((id) => {
+  ['job-application-tracker', 'resume-suite', 'transcribe'].forEach((id) => {
     check(items.some((item) => item.id === id && item.visibility === 'authed'), `${id} must remain available to signed-in accounts.`);
   });
   const html = renderPersonalLibraryMain({ category: 'tools', items });
@@ -33,7 +33,7 @@ async function run() {
     Text: ['text-compare', 'nbsp-cleaner', 'oxford-comma-checker', 'point-of-view-checker', 'word-frequency'],
     'Images &amp; video': ['screen-recorder', 'image-optimizer', 'background-remover'],
     Links: ['qr-code-generator', 'utm-batch-builder'],
-    'Account tools': ['job-application-tracker', 'transcribe'],
+    'Account tools': ['job-application-tracker', 'resume-suite', 'transcribe'],
     'Admin tools': ['short-links', 'campaign-creative-tracker', 'ga4-utm-performance', 'aws-status', 'watermark-remover']
   };
   const groups = [...html.matchAll(/<section class="home-library__group" aria-label="([^"]+)">([\s\S]*?)<\/section>/g)]

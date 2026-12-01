@@ -929,6 +929,7 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
     'campaign-creative-tracker',
     'ga4-utm-performance',
     'job-application-tracker',
+    'resume-suite',
     'short-links',
     'transcribe',
     'watermark-remover'

@@ -150,14 +150,14 @@ function removalInProgress(){
 
 async function advanceRemoval(record, marker, storage){
   const chunk = record.issued.slice(0, REMOVAL_CHUNK_SIZE);
-  const links = (await mapInGroups(chunk, slug => storage.getLink(slug)))
-    .filter(link => store.isLinkEntity(link) && link.batchId === record.resumeId);
+  const observed = await mapInGroups(chunk, slug => storage.getLink(slug));
+  const links = observed.filter(link => store.isLinkEntity(link) && link.batchId === record.resumeId);
   const remaining = record.issued.slice(chunk.length);
   const deletedLinkCount = record.deletedLinkCount + links.length;
   const next = remaining.length
     ? { ...record, issued:remaining, deletedLinkCount }
     : { ...marker, deletedLinkCount };
-  await storage.commitResumeRemovalChunk(record, next, links);
+  await storage.commitResumeRemovalChunk(record, next, links, observed);
   return next;
 }
 
@@ -227,18 +227,24 @@ function resumeService(storage = store, catalog = catalogForRequest()){
       if ((record?.revision ?? 0) !== expectedRevision || conflicts === 4) throw conflict();
       try {
         if (record?.removalPending) {
-          record = await advanceRemoval(record, marker, storage);
+          const finished = record.retiredIssued ? { ...marker, retiredIssued:record.retiredIssued } : marker;
+          record = await advanceRemoval(record, finished, storage);
         } else {
           const group = deleteLinks || !record ? await readGroup(id, storage, record) : null;
-          let next = marker;
+          // Retain previous issuance evidence for old individual retirements.
+          // A current cascade records its live codes on their own tombstones.
+          const live = new Set(group?.links.map(link => link.slug));
+          const prior = (record?.issued || []).filter(slug => !live.has(slug));
+          const evidence = prior.length ? { retiredIssued:prior } : {};
+          let next = { ...marker, ...evidence };
           if (deleteLinks) {
             if (group.links.length !== expectedLinkCount) throw inputError('The number of owned links changed. Refresh before deleting.', 409);
             const { title, defaultEdition, createdAt, updatedAt } = resumeInfo(group);
             next = group.links.length ? {
               slug:marker.slug, entityType:'resume', resumeId:id, revision:marker.revision, removalPending:true,
-              title, defaultEdition, createdAt, updatedAt, issued:group.links.map(link => link.slug),
+              ...evidence, title, defaultEdition, createdAt, updatedAt, issued:group.links.map(link => link.slug),
               ...(record?.selected ? { selected:record.selected } : {}), deletedLinkCount:0
-            } : { ...marker, deletedLinkCount:0 };
+            } : { ...next, deletedLinkCount:0 };
           }
           await storage.commitLinkGroup(next, [], record?.revision ?? null);
           record = next;

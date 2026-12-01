@@ -663,7 +663,7 @@ const decodeCursor = (value, userId, scope) => {
   }
 };
 
-const queryApplications = async (userId, { range, limit, scanForward, recordType, cursor, withCursor = false } = {}) => {
+const queryApplications = async (userId, { range, limit, scanForward, recordType, cursor, withCursor = false, suiteSummary = false } = {}) => {
   const params = {
     TableName: APPLICATIONS_TABLE,
     KeyConditionExpression: 'userId = :userId',
@@ -691,6 +691,13 @@ const queryApplications = async (userId, { range, limit, scanForward, recordType
     } else {
       filters.push('#recordType = :recordType');
     }
+  }
+  if (suiteSummary) {
+    // The link service checks the owner and stable job ID. Notes, attachments
+    // and other private tracker fields are unnecessary for this lookup.
+    params.ConsistentRead = true;
+    params.ProjectionExpression = 'userId, applicationId, #recordType, #company, #title, createdAt, updatedAt';
+    Object.assign(names, { '#recordType': 'recordType', '#company': 'company', '#title': 'title' });
   }
   if (filters.length) {
     params.FilterExpression = filters.join(' AND ');
@@ -724,7 +731,8 @@ const queryApplications = async (userId, { range, limit, scanForward, recordType
   }
   const result = {
     items: targetLimit ? items.slice(0, targetLimit) : items,
-    nextCursor: lastKey ? encodeCursor(lastKey, cursorScope) : ''
+    nextCursor: lastKey ? encodeCursor(lastKey, cursorScope) : '',
+    ...(suiteSummary ? { resumeSuiteVersion:1 } : {})
   };
   return withCursor ? result : result.items;
 };
@@ -738,6 +746,19 @@ const getApplication = async (userId, applicationId) => {
   if (!result.Item) throw httpError(404, 'Application not found.');
   return result.Item;
 };
+
+async function getSuiteEntry(userId, applicationId, dynamoClient = dynamo) {
+  if (typeof applicationId !== 'string' || !applicationId || applicationId.length > 180) throw httpError(400, 'Invalid job record.');
+  const result = await dynamoClient.send(new GetCommand({
+    TableName: APPLICATIONS_TABLE,
+    Key: { userId, applicationId },
+    ConsistentRead: true,
+    ProjectionExpression: 'userId, applicationId, #type, #company, #title, createdAt, updatedAt',
+    ExpressionAttributeNames: { '#type': 'recordType', '#company': 'company', '#title': 'title' }
+  }));
+  const found = result.Item && ['prospect', 'application'].includes(result.Item.recordType || 'application');
+  return { items:found ? [result.Item] : [], nextCursor:'', resumeSuiteVersion:1 };
+}
 
 const buildDailySeries = (items, range) => {
   const start = new Date(range.start);
@@ -1161,11 +1182,18 @@ const handleCreateApplication = async (userId, payload = {}, options = {}) => {
     item.captureFingerprint = options.captureMetadata.captureFingerprint;
     item.captureSource = 'application-capture-api';
   }
-  await dynamoClient.send(new PutCommand({
-    TableName: APPLICATIONS_TABLE,
-    Item: item,
-    ConditionExpression: 'attribute_not_exists(applicationId)'
-  }));
+  const put = { TableName: APPLICATIONS_TABLE, Item: item, ConditionExpression: 'attribute_not_exists(applicationId)' };
+  if (options.promotion) {
+    const { previous, fingerprint } = options.promotion;
+    if (previous.createdAt) item.createdAt = previous.createdAt;
+    else delete item.createdAt;
+    item.statusHistory = [...(previous.statusHistory || []), ...item.statusHistory];
+    item.promotionFingerprint = fingerprint;
+    put.ConditionExpression = '#type = :prospect AND #updated = :expected';
+    put.ExpressionAttributeNames = { '#type': 'recordType', '#updated': 'updatedAt' };
+    put.ExpressionAttributeValues = { ':prospect': 'prospect', ':expected': previous.updatedAt };
+  }
+  await dynamoClient.send(new PutCommand(put));
   if (attachments.length) {
     try {
       await setAttachmentPurpose(attachments, 'attachment');
@@ -1181,6 +1209,34 @@ const handleCreateApplication = async (userId, payload = {}, options = {}) => {
   }
   return item;
 };
+
+async function promoteProspect(userId, payload, dynamoClient = dynamo) {
+  const { promoteProspectId: applicationId, expectedProspectUpdatedAt: expected } = payload;
+  if (typeof applicationId !== 'string' || !applicationId.startsWith('PROSPECT#') || applicationId.length > 180 ||
+      typeof expected !== 'string' || !expected || expected.length > 64) {
+    throw httpError(400, 'Choose a saved prospect and its current version.');
+  }
+  const key = { userId, applicationId };
+  const read = async () => (await dynamoClient.send(new GetCommand({
+    TableName: APPLICATIONS_TABLE, Key: key, ConsistentRead: true
+  }))).Item;
+  const fingerprint = createHash('sha256').update(stableSerialize(payload)).digest('hex');
+  const previous = await read();
+  const conflict = () => httpError(409, 'This prospect changed. Refresh it before promoting it.');
+  if (!previous) throw httpError(404, 'Prospect not found.');
+  if (previous.recordType === 'application' && previous.promotionFingerprint === fingerprint) return previous;
+  if (previous.recordType !== 'prospect' || previous.updatedAt !== expected) throw conflict();
+  try {
+    return await handleCreateApplication(userId, { ...previous, ...payload, status: payload.status || 'Applied' }, {
+      applicationId, dynamoClient, promotion: { previous, fingerprint }
+    });
+  } catch (error) {
+    if (error.name !== 'ConditionalCheckFailedException') throw error;
+    const latest = await read();
+    if (latest?.recordType === 'application' && latest.promotionFingerprint === fingerprint) return latest;
+    throw conflict();
+  }
+}
 
 const handleCaptureApplication = async (userId, payload = {}, options = {}) => {
   const dynamoClient = options.dynamoClient || dynamo;
@@ -2265,6 +2321,10 @@ exports.handler = async (event) => {
 
     if (routeKey === 'GET /api/applications') {
       const query = event.queryStringParameters || {};
+      if (query.view === 'resume-suite' && query.entryId) {
+        const result = await getSuiteEntry(userId, query.entryId);
+        return { statusCode: 200, headers: buildHeaders(corsOrigin), body: JSON.stringify(result) };
+      }
       const requestedLimit = parseInt(query.limit || '', 10);
       const limit = Number.isFinite(requestedLimit) && requestedLimit > 0
         ? Math.min(requestedLimit, MAX_LIST_PAGE_SIZE)
@@ -2275,6 +2335,7 @@ exports.handler = async (event) => {
         scanForward: false,
         recordType: 'application',
         range,
+        suiteSummary: query.view === 'resume-suite',
         cursor: query.cursor,
         withCursor: true
       });
@@ -2304,6 +2365,7 @@ exports.handler = async (event) => {
         limit,
         scanForward: false,
         recordType: 'prospect',
+        suiteSummary: query.view === 'resume-suite',
         cursor: query.cursor,
         withCursor: true
       });
@@ -2325,7 +2387,8 @@ exports.handler = async (event) => {
 
     if (routeKey === 'POST /api/applications') {
       const payload = parseBody(event);
-      const item = await handleCreateApplication(userId, payload);
+      const item = Object.hasOwn(payload, 'promoteProspectId')
+        ? await promoteProspect(userId, payload) : await handleCreateApplication(userId, payload);
       return {
         statusCode: 201,
         headers: buildHeaders(corsOrigin),
@@ -2467,8 +2530,10 @@ exports.__test = {
   createZipArchive,
   createCaptureApplicationId,
   finishArchiveUpload,
+  getSuiteEntry,
   handleCaptureApplication,
   monitorArchiveCompletion,
+  promoteProspect,
   normalizeCaptureApplicationRequest,
   parseCaptureBody
 };

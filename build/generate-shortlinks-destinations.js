@@ -243,6 +243,16 @@ function writeManifest(){
     return [id, { id, label: page.label, path: page.path, group: page.group }];
   }));
   for (const extra of managedPersonalExtras(manifest)) pages.set(extra.id, extra);
+  const previews = require('./resume-page-previews.json');
+  for (const page of pages.values()) {
+    const file = previews[page.path];
+    if (file) {
+      if (!/^[0-9a-f]{20}\.webp$/.test(file) || !fs.existsSync(path.join(root, 'img/resume-previews', file))) {
+        throw new Error('Missing page preview for ' + page.path);
+      }
+      page.preview = '/img/resume-previews/' + file;
+    }
+  }
   const serverCatalog = path.join(root, 'api/_lib/short-links-personal-pages.json');
   fs.writeFileSync(serverCatalog, JSON.stringify([...pages.values()], null, 2) + '\n');
   process.stdout.write(`Wrote ${path.relative(root, outputPath)} (${manifest.pages.length} destinations)\n`);

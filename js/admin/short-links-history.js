@@ -52,7 +52,7 @@
     if (event.clickedAt && Number.isFinite(timestamp.getTime())) time.dateTime = timestamp.toISOString();
     const channel = textValue(event.channel).toLowerCase();
     const source = { qr: 'QR scan', link: 'Link click', shortlink: 'Link click' }[channel];
-    const context = [showLink ? event.label || event.slug : '', event.placementName || event.placementId, event.refererHost || event.country]
+    const context = [event.resumeTitle, showLink ? event.label || event.slug : '', event.placementName || event.placementId, event.refererHost || event.country]
       .map(textValue).filter(Boolean).join(' · ');
     const info = element('span', 'shortlinks-history-event-info');
     info.append(time, element('span', 'shortlinks-history-context', [source || 'Source unavailable', context].filter(Boolean).join(' · ')));
@@ -64,10 +64,11 @@
     const [browser, system] = agentDetails(event.userAgent);
     const httpStatus = Number(event.statusCode);
     const fields = [
+      ['Resume', event.resumeTitle], ['Attribution', { shared: 'Shared across applications', 'before-attachment': 'Before attachment' }[event.attribution]],
       ['Link', event.slug], ['Link label', event.label], ['Source', source], ['Placement', event.placementName],
       ['Placement ID', event.placementId], ['Destination', event.destination], ['Redirect status', httpStatus >= 100 && httpStatus <= 599 ? httpStatus : ''],
       ['Request host', event.host], ['Request path', event.path], ['Referring page', event.referer],
-      ['Referring host', event.refererHost], ['City', event.city], ['Region', event.region], ['Country', event.country],
+      ['Referring host', event.refererHost], ['Approximate city', event.city], ['State or region (approximate)', event.region], ['Country', event.country],
       ['Time zone', event.timezone], ['Latitude', event.latitude], ['Longitude', event.longitude],
       ['Browser', browser], ['Operating system', system], ['User agent', event.userAgent], ['Recorded time', event.clickedAt], ['Event ID', event.clickId]
     ];
@@ -81,10 +82,10 @@
     return row;
   }
 
-  function mount(host, { resumeId, slug, request, title = 'Click history' }) {
-    const base = resumeId
+  function mount(host, { resumeId, slug, request, endpoint, filters, title = 'Click history' }) {
+    const base = endpoint || (resumeId
       ? '/api/short-links/_resumes/' + encodeURIComponent(resumeId) + '/clicks'
-      : '/api/short-links/clicks/' + encodeURIComponent(slug);
+      : '/api/short-links/clicks/' + encodeURIComponent(slug));
     const root = element('section', 'shortlinks-history');
     root.setAttribute('aria-label', title || 'Click history');
     const head = element('div', 'shortlinks-history-head');
@@ -136,14 +137,14 @@
       list.setAttribute('aria-busy', 'true');
       status.textContent = older ? 'Loading older clicks…' : 'Loading click history…';
       delete status.dataset.tone;
-      const query = new URLSearchParams({ limit: '50' });
+      const query = new URLSearchParams({ ...filters, limit: '50' });
       if (older) query.set('cursor', next);
       try {
         const data = await request(base + '?' + query, { method: 'GET' });
         if (disposed || id !== pageRequest) return;
         if (!Array.isArray(data?.clicks)) throw new Error('Click history could not be read.');
         const rows = document.createDocumentFragment();
-        data.clicks.forEach(click => rows.append(eventRow(click, !!resumeId)));
+        data.clicks.forEach(click => rows.append(eventRow(click, !!(resumeId || endpoint))));
         if (!older) {
           list.replaceChildren();
           shown = 0;

@@ -213,6 +213,10 @@ function getDocClient(){
   return cachedDocClient;
 }
 
+function getExpiringTable(){
+  return { client: getDocClient(), tableName: getRequiredEnv().tableName, ttlAttribute: getLifecycleConfig().ttlAttribute };
+}
+
 function randomBase64Url(size = 18){
   const crypto = require('crypto');
   return crypto.randomBytes(size).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -1281,6 +1285,7 @@ async function deleteAllUserData({ sub }){
 }
 
 module.exports = {
+  getExpiringTable,
   MAX_SNAPSHOT_BYTES,
   DEFAULT_MAX_SESSIONS_PER_TOOL,
   DEFAULT_MAX_SESSIONS_PER_USER,

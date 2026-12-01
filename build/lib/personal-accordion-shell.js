@@ -19,6 +19,7 @@ const HARD_NAVIGATION_PATHS = Object.freeze([
   '/tools/system-status',
   '/tools/background-remover',
   '/tools/job-application-tracker',
+    '/tools/resume-suite',
   '/tools/transcribe',
   '/tools/watermark-remover'
 ]);

@@ -29,7 +29,7 @@ const excludedPathPatterns = [
   /^\/sitemap(?:-pretty)?$/i,
   /^\/project-starfall$/i,
   /^\/(?:analytics|data-science|tourism|destination-analytics)$/i,
-  /^\/tools\/(?:dashboard|short-links|ga4-utm-performance|job-application-tracker|transcribe|whisper-transcribe-monitor)$/i,
+  /^\/tools\/(?:dashboard|short-links|ga4-utm-performance|job-application-tracker|resume-suite|transcribe|whisper-transcribe-monitor)$/i,
   /^\/resume(?:-[a-z-]+)?(?:-pdf)?$/i
 ];
 

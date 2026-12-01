@@ -55,6 +55,10 @@ module.exports = async (req, res) => {
     const tail = parts.slice(1);
     return require('../_lib/short-links-endpoints/resumes')(req, res, tail[0] === '__collection__' && tail.length === 1 ? [] : tail);
   }
+  if (parts[0] === '_applications') {
+    const tail = parts.slice(1);
+    return require('../_lib/short-links-endpoints/applications')(req, res, tail.length === 1 && tail[0] === '__collection__' ? [] : tail);
+  }
   if (requestSlug.startsWith('clicks/')) {
     req.query.slug = parts.slice(1);
     return require('../_lib/short-links-endpoints/clicks')(req, res);

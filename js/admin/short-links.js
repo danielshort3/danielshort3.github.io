@@ -990,31 +990,7 @@
     return download ? path + '#export' : path;
   }
 
-  function drawBasicQr(canvas, link, size = 256, placement = ''){
-    if (!canvas || !window.qrcode || !link?.slug) return false;
-    try {
-      const code = window.qrcode(0, 'H');
-      code.addData(window.ShortLinksClient.publicUrl(link.slug, { qr: true, placement }));
-      code.make();
-      const count = code.getModuleCount();
-      const cell = Math.max(1, Math.floor(size / (count + 8)));
-      canvas.width = canvas.height = (count + 8) * cell;
-      const context = canvas.getContext('2d');
-      context.fillStyle = '#ffffff';
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      context.fillStyle = '#102c46';
-      for (let row = 0; row < count; row += 1) {
-        for (let col = 0; col < count; col += 1) {
-          if (code.isDark(row, col)) context.fillRect((col + 4) * cell, (row + 4) * cell, cell, cell);
-        }
-      }
-      canvas.setAttribute('role', 'img');
-      canvas.setAttribute('aria-label', `QR code for ${getLinkTitle(link)}`);
-      return true;
-    } catch {
-      return false;
-    }
-  }
+  const drawBasicQr = (...args) => window.ShortLinksClient.drawBasicQr(...args);
 
   function makeQrPreview(link){
     const preview = String(link?.qrDesign?.previewDataUrl || '');
@@ -5181,11 +5157,23 @@
     resumeWorkspace = window.ShortLinksResumes?.mount({
       root: resumeRoot, request: api, loadCatalog: loadEditionCatalog, pageUrl,
       drawQr: drawBasicQr, copy: copyTextToClipboard,
+      getApplicationLinks: async id => {
+        const { applications } = await window.ShortLinksClient.applicationRequest('?resumeId=' + encodeURIComponent(id));
+        return applications.map(job => ({
+          label: [job.company, job.title].filter(Boolean).join(' · '),
+          href: '/tools/resume-suite?' + new URLSearchParams({ job: job.applicationId, panel: 'resumes', resume: id })
+        }));
+      },
       onLinksChanged: () => { if (document.body.dataset.shortlinksMode !== 'resumes' && hasWorkspaceAccess()) void refreshLinks(); },
       hasAccess: hasWorkspaceAccess, getCredential: getWorkspaceCredential
     });
     if (!resumeWorkspace) resumeRoot.textContent = 'The resume workspace could not load. Reload this page to try again.';
   }
+  const trackerIdentity = () => {
+    const auth = window.ToolsAuth?.getAuth?.();
+    return auth && window.ToolsAuth?.authIsValid?.(auth) ? window.ToolsAuth.getUser?.(auth)?.sub || '' : '';
+  };
+  let applicationOwner = trackerIdentity();
   let activeCredential = getWorkspaceCredential();
   updateAccessMeta();
   if (projectsShortcutModeSelect) {
@@ -5238,6 +5226,11 @@
   function handleWorkspaceAccessChange(){
     if (!editorForm.isConnected) return;
     const credential = getWorkspaceCredential();
+    const nextOwner = trackerIdentity();
+    if (applicationOwner !== nextOwner) {
+      applicationOwner = nextOwner;
+      if (credential === activeCredential) resumeWorkspace?.refreshApplicationLinks();
+    }
     if (credential === activeCredential) return;
     const hadAccess = !!activeCredential;
     activeCredential = credential;

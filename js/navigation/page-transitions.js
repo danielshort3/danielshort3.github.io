@@ -22,7 +22,8 @@
     '/tools/background-remover',
     '/tools/transcribe',
     '/tools/watermark-remover',
-    '/tools/job-application-tracker'
+    '/tools/job-application-tracker',
+    '/tools/resume-suite'
   ]);
   const PERSISTENT_BODY_CLASSES = new Set([
     'consent-blocked',

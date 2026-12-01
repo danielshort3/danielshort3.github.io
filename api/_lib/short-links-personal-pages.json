@@ -3,265 +3,309 @@
     "id": "page:games",
     "label": "Browser Games & Interactive Simulations",
     "path": "/games",
-    "group": "Pages"
+    "group": "Pages",
+    "preview": "/img/resume-previews/feaedca57f704934b8de.webp"
   },
   {
     "id": "contact",
     "label": "Contact",
     "path": "/contact",
-    "group": "Pages"
+    "group": "Pages",
+    "preview": "/img/resume-previews/6d0e078c68157ab5f420.webp"
   },
   {
     "id": "home",
     "label": "Home",
     "path": "/",
-    "group": "Pages"
+    "group": "Pages",
+    "preview": "/img/resume-previews/9d85fe93182b1aa89c74.webp"
   },
   {
     "id": "page:games/ocean-wave-simulation",
     "label": "Ocean Wave Simulator",
     "path": "/games/ocean-wave-simulation",
-    "group": "Pages"
+    "group": "Pages",
+    "preview": "/img/resume-previews/182a0c9782abf407b687.webp"
   },
   {
     "id": "privacy",
     "label": "Privacy & Your Data",
     "path": "/privacy",
-    "group": "Pages"
+    "group": "Pages",
+    "preview": "/img/resume-previews/cba13e7f7075d3349b44.webp"
   },
   {
     "id": "page:sitemap",
     "label": "Sitemap",
     "path": "/sitemap",
-    "group": "Pages"
+    "group": "Pages",
+    "preview": "/img/resume-previews/868944c437e2aac310dc.webp"
   },
   {
     "id": "page:solutions",
     "label": "Solutions",
     "path": "/solutions",
-    "group": "Pages"
+    "group": "Pages",
+    "preview": "/img/resume-previews/d28f54fa106f7fa17736.webp"
   },
   {
     "id": "page:tools/background-remover",
     "label": "Background Remover",
     "path": "/tools/background-remover",
-    "group": "Tools"
+    "group": "Tools",
+    "preview": "/img/resume-previews/3cc042c8953da28cf398.webp"
   },
   {
     "id": "page:tools",
     "label": "Browser Tools for Writing, Images & Campaigns",
     "path": "/tools",
-    "group": "Tools"
+    "group": "Tools",
+    "preview": "/img/resume-previews/8ac554e19ba21da56176.webp"
   },
   {
     "id": "page:tools/image-optimizer",
     "label": "Image Optimizer",
     "path": "/tools/image-optimizer",
-    "group": "Tools"
+    "group": "Tools",
+    "preview": "/img/resume-previews/1c5a1eb18bf091dc4c53.webp"
   },
   {
     "id": "page:tools/nbsp-cleaner",
     "label": "Non-breaking Space Cleaner",
     "path": "/tools/nbsp-cleaner",
-    "group": "Tools"
+    "group": "Tools",
+    "preview": "/img/resume-previews/6ee7a02960d3ea2af523.webp"
   },
   {
     "id": "page:tools/oxford-comma-checker",
     "label": "Oxford Comma Checker",
     "path": "/tools/oxford-comma-checker",
-    "group": "Tools"
+    "group": "Tools",
+    "preview": "/img/resume-previews/d5fbbb0ad2846b7e28ec.webp"
   },
   {
     "id": "page:tools/point-of-view-checker",
     "label": "Point of View Checker",
     "path": "/tools/point-of-view-checker",
-    "group": "Tools"
+    "group": "Tools",
+    "preview": "/img/resume-previews/5fd5a2c30bb3f4902e6a.webp"
   },
   {
     "id": "page:tools/qr-code-generator",
     "label": "QR Code Generator",
     "path": "/tools/qr-code-generator",
-    "group": "Tools"
+    "group": "Tools",
+    "preview": "/img/resume-previews/1bb439fa5f65257884e7.webp"
   },
   {
     "id": "page:tools/screen-recorder",
     "label": "Screen Recorder",
     "path": "/tools/screen-recorder",
-    "group": "Tools"
+    "group": "Tools",
+    "preview": "/img/resume-previews/44273d80d6f99ccb8ba6.webp"
   },
   {
     "id": "page:tools/word-frequency",
     "label": "Stopword-Free Word Frequency",
     "path": "/tools/word-frequency",
-    "group": "Tools"
+    "group": "Tools",
+    "preview": "/img/resume-previews/027184f376a2e74ed468.webp"
   },
   {
     "id": "page:tools/text-compare",
     "label": "Text Compare",
     "path": "/tools/text-compare",
-    "group": "Tools"
+    "group": "Tools",
+    "preview": "/img/resume-previews/046c5d9d58f416780453.webp"
   },
   {
     "id": "page:tools/utm-batch-builder",
     "label": "UTM Batch Builder",
     "path": "/tools/utm-batch-builder",
-    "group": "Tools"
+    "group": "Tools",
+    "preview": "/img/resume-previews/8842857607f532afcf38.webp"
   },
   {
     "id": "project:babynames",
     "label": "Baby Name Predictor",
     "path": "/portfolio/babynames",
-    "group": "Portfolio"
+    "group": "Portfolio",
+    "preview": "/img/resume-previews/06f4c6bf99ea487baad1.webp"
   },
   {
     "id": "project:chatbotLora",
     "label": "Chatbot (LoRA + RAG)",
     "path": "/portfolio/chatbotLora",
-    "group": "Portfolio"
+    "group": "Portfolio",
+    "preview": "/img/resume-previews/7ef622b959a0d69e5305.webp"
   },
   {
     "id": "project:covidAnalysis",
     "label": "COVID-19 Outbreak Drivers",
     "path": "/portfolio/covidAnalysis",
-    "group": "Portfolio"
+    "group": "Portfolio",
+    "preview": "/img/resume-previews/705037a740086c1cf40c.webp"
   },
   {
     "id": "project:androidApp",
     "label": "Daniel Short for Android",
     "path": "/portfolio/androidApp",
-    "group": "Portfolio"
+    "group": "Portfolio",
+    "preview": "/img/resume-previews/bd4e2f7ccacdeffeb8e7.webp"
   },
   {
     "id": "project:website",
     "label": "danielshort.me",
     "path": "/portfolio/website",
-    "group": "Portfolio"
+    "group": "Portfolio",
+    "preview": "/img/resume-previews/96720c666e307ce461fc.webp"
   },
   {
     "id": "portfolio",
     "label": "Data & Machine Learning Portfolio",
     "path": "/portfolio",
-    "group": "Portfolio"
+    "group": "Portfolio",
+    "preview": "/img/resume-previews/f8bc232c45ee5e4cd895.webp"
   },
   {
     "id": "project:deliveryTip",
     "label": "Delivery Tip",
     "path": "/portfolio/deliveryTip",
-    "group": "Portfolio"
+    "group": "Portfolio",
+    "preview": "/img/resume-previews/8f60bd6cf36c814370b0.webp"
   },
   {
     "id": "project:targetEmptyPackage",
     "label": "Empty-Package Shrink Dashboard",
     "path": "/portfolio/targetEmptyPackage",
-    "group": "Portfolio"
+    "group": "Portfolio",
+    "preview": "/img/resume-previews/29f1f10fc9b00066fe8f.webp"
   },
   {
     "id": "project:handwritingRating",
     "label": "Handwriting Legibility Scoring",
     "path": "/portfolio/handwritingRating",
-    "group": "Portfolio"
+    "group": "Portfolio",
+    "preview": "/img/resume-previews/ba4bfaa13c41400b2433.webp"
   },
   {
     "id": "project:nonogram",
     "label": "Nonogram Solver",
     "path": "/portfolio/nonogram",
-    "group": "Portfolio"
+    "group": "Portfolio",
+    "preview": "/img/resume-previews/ef0a942e44157b3002d2.webp"
   },
   {
     "id": "project:pizzaDashboard",
     "label": "Pizza Delivery Dashboard",
     "path": "/portfolio/pizzaDashboard",
-    "group": "Portfolio"
+    "group": "Portfolio",
+    "preview": "/img/resume-previews/b235d3befa42b7b165d1.webp"
   },
   {
     "id": "project:pizza",
     "label": "Pizza Tips Regression Modeling",
     "path": "/portfolio/pizza",
-    "group": "Portfolio"
+    "group": "Portfolio",
+    "preview": "/img/resume-previews/7236944a5ff73b342990.webp"
   },
   {
     "id": "project:shapeClassifier",
     "label": "Shape Classifier Demo",
     "path": "/portfolio/shapeClassifier",
-    "group": "Portfolio"
+    "group": "Portfolio",
+    "preview": "/img/resume-previews/8003318b9929ca507a28.webp"
   },
   {
     "id": "project:sheetMusicUpscale",
     "label": "Sheet Music Watermark Removal & Upscale",
     "path": "/portfolio/sheetMusicUpscale",
-    "group": "Portfolio"
+    "group": "Portfolio",
+    "preview": "/img/resume-previews/0a914c14a0c18af48f2f.webp"
   },
   {
     "id": "project:smartSentence",
     "label": "Smart Sentence Retriever",
     "path": "/portfolio/smartSentence",
-    "group": "Portfolio"
+    "group": "Portfolio",
+    "preview": "/img/resume-previews/eb9e567ee64a766e81a8.webp"
   },
   {
     "id": "project:retailStore",
     "label": "Store-Level Loss & Sales ETL",
     "path": "/portfolio/retailStore",
-    "group": "Portfolio"
+    "group": "Portfolio",
+    "preview": "/img/resume-previews/4dd8c8bcd915a718f416.webp"
   },
   {
     "id": "project:digitGenerator",
     "label": "Synthetic Digit Generator",
     "path": "/portfolio/digitGenerator",
-    "group": "Portfolio"
+    "group": "Portfolio",
+    "preview": "/img/resume-previews/803eead728773b051c96.webp"
   },
   {
     "id": "project:ufoDashboard",
     "label": "UFO Sightings Dashboard",
     "path": "/portfolio/ufoDashboard",
-    "group": "Portfolio"
+    "group": "Portfolio",
+    "preview": "/img/resume-previews/8c88426c368b8b480a10.webp"
   },
   {
     "id": "section:about",
     "label": "About",
     "path": "/#about",
-    "group": "Home sections"
+    "group": "Home sections",
+    "preview": "/img/resume-previews/41c56893daa18f970060.webp"
   },
   {
     "id": "section:projects",
     "label": "Projects",
     "path": "/#projects",
-    "group": "Home sections"
+    "group": "Home sections",
+    "preview": "/img/resume-previews/742edf69042d5c3ea94d.webp"
   },
   {
     "id": "section:tools",
     "label": "Tools",
     "path": "/#tools",
-    "group": "Home sections"
+    "group": "Home sections",
+    "preview": "/img/resume-previews/f60a7071d510d64188e9.webp"
   },
   {
     "id": "section:games",
     "label": "Games",
     "path": "/#games",
-    "group": "Home sections"
+    "group": "Home sections",
+    "preview": "/img/resume-previews/25f86e55edc04a75d8c5.webp"
   },
   {
     "id": "section:contact",
     "label": "Contact",
     "path": "/#contact",
-    "group": "Home sections"
+    "group": "Home sections",
+    "preview": "/img/resume-previews/675640dcd4d6ff162794.webp"
   },
   {
     "id": "search",
     "label": "Search",
     "path": "/search",
-    "group": "Pages"
+    "group": "Pages",
+    "preview": "/img/resume-previews/3bda55ff5209a5354608.webp"
   },
   {
     "id": "demo:baby-names-demo",
     "label": "Baby Name Predictor demo",
     "path": "/baby-names-demo",
-    "group": "Demos"
+    "group": "Demos",
+    "preview": "/img/resume-previews/be7dcd2c13432a6ef2d9.webp"
   },
   {
     "id": "document:Project_2.pdf",
     "label": "Baby Name Predictor · Project_2.pdf",
     "path": "/documents/Project_2.pdf",
-    "group": "Documents"
+    "group": "Documents",
+    "preview": "/img/resume-previews/e298877d113e60445e3b.webp"
   },
   {
     "id": "document:Project_2.ipynb",
@@ -273,19 +317,22 @@
     "id": "demo:chatbot-demo",
     "label": "Chatbot (LoRA + RAG) demo",
     "path": "/chatbot-demo",
-    "group": "Demos"
+    "group": "Demos",
+    "preview": "/img/resume-previews/c55bf031366e2589b619.webp"
   },
   {
     "id": "demo:covid-outbreak-demo",
     "label": "COVID-19 Outbreak Drivers demo",
     "path": "/covid-outbreak-demo",
-    "group": "Demos"
+    "group": "Demos",
+    "preview": "/img/resume-previews/9bfee463a6de28a5dfee.webp"
   },
   {
     "id": "document:Project_11.pdf",
     "label": "Delivery Tip · Project_11.pdf",
     "path": "/documents/Project_11.pdf",
-    "group": "Documents"
+    "group": "Documents",
+    "preview": "/img/resume-previews/882e683f1a506bb392e5.webp"
   },
   {
     "id": "document:Project_11.xlsx",
@@ -297,13 +344,15 @@
     "id": "demo:target-empty-package-demo",
     "label": "Empty-Package Shrink Dashboard demo",
     "path": "/target-empty-package-demo",
-    "group": "Demos"
+    "group": "Demos",
+    "preview": "/img/resume-previews/fe40082ecf8ba7e113a8.webp"
   },
   {
     "id": "document:Project_7.pdf",
     "label": "Empty-Package Shrink Dashboard · Project_7.pdf",
     "path": "/documents/Project_7.pdf",
-    "group": "Documents"
+    "group": "Documents",
+    "preview": "/img/resume-previews/b81d1900a74723eb7ab8.webp"
   },
   {
     "id": "document:Project_7.xlsx",
@@ -315,25 +364,29 @@
     "id": "demo:handwriting-rating-demo",
     "label": "Handwriting Legibility Scoring demo",
     "path": "/handwriting-rating-demo",
-    "group": "Demos"
+    "group": "Demos",
+    "preview": "/img/resume-previews/ec65ccf3648b0a40cb69.webp"
   },
   {
     "id": "demo:nonogram-demo",
     "label": "Nonogram Solver demo",
     "path": "/nonogram-demo",
-    "group": "Demos"
+    "group": "Demos",
+    "preview": "/img/resume-previews/73225416c4a8c3ec8775.webp"
   },
   {
     "id": "demo:pizza-tips-demo",
     "label": "Pizza Tips Regression Modeling demo",
     "path": "/pizza-tips-demo",
-    "group": "Demos"
+    "group": "Demos",
+    "preview": "/img/resume-previews/afe5767c3be1f3b2a563.webp"
   },
   {
     "id": "document:Project_1.pdf",
     "label": "Pizza Tips Regression Modeling · Project_1.pdf",
     "path": "/documents/Project_1.pdf",
-    "group": "Documents"
+    "group": "Documents",
+    "preview": "/img/resume-previews/3f70b015778cb4e00086.webp"
   },
   {
     "id": "document:Project_1.xlsx",
@@ -345,7 +398,8 @@
     "id": "demo:shape-demo",
     "label": "Shape Classifier Demo demo",
     "path": "/shape-demo",
-    "group": "Demos"
+    "group": "Demos",
+    "preview": "/img/resume-previews/97e7f3ecd8161bae0587.webp"
   },
   {
     "id": "document:Project_10_pdf.zip",
@@ -363,19 +417,22 @@
     "id": "demo:sentence-demo",
     "label": "Smart Sentence Retriever demo",
     "path": "/sentence-demo",
-    "group": "Demos"
+    "group": "Demos",
+    "preview": "/img/resume-previews/a1899947634525429ae5.webp"
   },
   {
     "id": "demo:retail-loss-sales-demo",
     "label": "Store-Level Loss & Sales ETL demo",
     "path": "/retail-loss-sales-demo",
-    "group": "Demos"
+    "group": "Demos",
+    "preview": "/img/resume-previews/a03059d9eff947146e2d.webp"
   },
   {
     "id": "document:Project_12.pdf",
     "label": "Store-Level Loss & Sales ETL · Project_12.pdf",
     "path": "/documents/Project_12.pdf",
-    "group": "Documents"
+    "group": "Documents",
+    "preview": "/img/resume-previews/537b8554f4928e5e69b5.webp"
   },
   {
     "id": "document:Project_12.ipynb",
@@ -387,36 +444,42 @@
     "id": "demo:digit-generator-demo",
     "label": "Synthetic Digit Generator demo",
     "path": "/digit-generator-demo",
-    "group": "Demos"
+    "group": "Demos",
+    "preview": "/img/resume-previews/235608bb821878bee3fb.webp"
   },
   {
     "id": "page:games/probability-engine",
     "label": "Probability Engine",
     "path": "/games/probability-engine",
-    "group": "Games"
+    "group": "Games",
+    "preview": "/img/resume-previews/9add3fbcf155538f17ec.webp"
   },
   {
     "id": "page:games/roulette",
     "label": "Double-Zero Roulette",
     "path": "/games/roulette",
-    "group": "Games"
+    "group": "Games",
+    "preview": "/img/resume-previews/72e9f41cde36f2e6c659.webp"
   },
   {
     "id": "page:games/stellar-dogfight",
     "label": "Stellar Dogfight",
     "path": "/games/stellar-dogfight",
-    "group": "Games"
+    "group": "Games",
+    "preview": "/img/resume-previews/926396dcd6414956b895.webp"
   },
   {
     "id": "page:games/stormbreak",
     "label": "Stormbreak: Idle Olympus",
     "path": "/games/stormbreak",
-    "group": "Games"
+    "group": "Games",
+    "preview": "/img/resume-previews/0d09eebb064540830dd2.webp"
   },
   {
     "id": "page:games/wayfarers-guild",
     "label": "Wayfarers' Guild",
     "path": "/games/wayfarers-guild",
-    "group": "Games"
+    "group": "Games",
+    "preview": "/img/resume-previews/d02237674b37f5de7797.webp"
   }
 ]

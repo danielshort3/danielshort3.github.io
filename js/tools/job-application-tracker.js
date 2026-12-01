@@ -1016,9 +1016,6 @@
 
   const UTM_RESUME_TEMPLATE_PATH = 'https://danielshort-public-documents-886623862678-us-east-2.s3.us-east-2.amazonaws.com/documents/Resume.docx';
   const UTM_BASE_DOMAIN = 'https://www.danielshort.me';
-  const SHORTLINKS_ADMIN_TOKEN_STORAGE_KEY = 'shortlinks_admin_token';
-  const SHORTLINKS_SETS_API_PATH = '/api/short-links/sets';
-  const SHORTLINKS_DEFAULT_RANDOM_LENGTH = 6;
 
   const escapeXmlAttribute = (value) => {
     return (value ?? '')
@@ -1063,54 +1060,6 @@
     const raw = (hostname || '').toString().trim().toLowerCase();
     if (!raw) return false;
     return raw === 'danielshort.me' || raw === 'www.danielshort.me';
-  };
-
-  const getSavedShortlinksToken = () => {
-    try {
-      return (localStorage.getItem(SHORTLINKS_ADMIN_TOKEN_STORAGE_KEY) || '').toString().trim();
-    } catch {
-      return '';
-    }
-  };
-
-  const saveShortlinksToken = (token) => {
-    try {
-      const value = (token || '').toString().trim();
-      if (!value) localStorage.removeItem(SHORTLINKS_ADMIN_TOKEN_STORAGE_KEY);
-      else localStorage.setItem(SHORTLINKS_ADMIN_TOKEN_STORAGE_KEY, value);
-    } catch {}
-  };
-
-  const fetchShortlinksAdmin = async (path, { method = 'GET', body } = {}) => {
-    const token = getSavedShortlinksToken();
-    if (!token) {
-      const err = new Error('Short Links admin token required.');
-      err.code = 'TOKEN_MISSING';
-      throw err;
-    }
-
-    const headers = { Authorization: `Bearer ${token}` };
-    if (typeof body !== 'undefined') headers['Content-Type'] = 'application/json';
-    const res = await fetch(path, {
-      method,
-      headers,
-      body: typeof body !== 'undefined' ? JSON.stringify(body) : undefined
-    });
-    const text = await res.text();
-    let data = null;
-    if (text) {
-      try {
-        data = JSON.parse(text);
-      } catch {
-        data = null;
-      }
-    }
-    if (!res.ok || !data || data.ok !== true) {
-      const err = new Error(data?.error || text || `${res.status} ${res.statusText}`);
-      err.status = res.status;
-      throw err;
-    }
-    return data || {};
   };
 
   const normalizeInternalWebsiteUrl = (href) => {
@@ -1652,418 +1601,6 @@
     });
 
     renderLists();
-
-    return wrap;
-  };
-
-  const buildShortlinksSetSection = (entry) => {
-    const company = (entry?.company || '').toString().trim();
-    const title = (entry?.title || '').toString().trim();
-    const entryType = entry?.entryType || getEntryType(entry);
-    const entryId = (entry?.applicationId || '').toString().trim();
-
-    const wrap = document.createElement('div');
-    wrap.className = 'jobtrack-modal-attachments';
-
-    const head = document.createElement('div');
-    head.className = 'jobtrack-modal-attachments-head';
-    const heading = document.createElement('p');
-    heading.className = 'jobtrack-modal-attachments-title';
-    heading.textContent = 'Short-link set';
-    head.appendChild(heading);
-    wrap.appendChild(head);
-
-    const note = document.createElement('p');
-    note.className = 'jobtrack-help';
-    note.textContent = 'Use a saved URL-set template to generate a fresh batch of short links for this prospect or application.';
-    wrap.appendChild(note);
-
-    const statusEl = document.createElement('div');
-    statusEl.className = 'jobtrack-form-status';
-    wrap.appendChild(statusEl);
-
-    const content = document.createElement('div');
-    content.className = 'jobtrack-modal-shortlinks';
-    wrap.appendChild(content);
-
-    const context = {
-      type: entryType,
-      entryId,
-      company,
-      title
-    };
-
-    const clampRandomLength = (value) => {
-      const numeric = Number(value);
-      if (!Number.isFinite(numeric)) return SHORTLINKS_DEFAULT_RANDOM_LENGTH;
-      return Math.max(4, Math.min(12, Math.floor(numeric)));
-    };
-
-    const normalizeDurationValue = (value) => {
-      const numeric = Number(value);
-      if (!Number.isFinite(numeric)) return 7;
-      return Math.max(1, Math.min(365, Math.floor(numeric)));
-    };
-
-    const normalizeDurationUnit = (value) => {
-      const raw = (value || '').toString().trim().toLowerCase();
-      if (raw === 'hours' || raw === 'weeks') return raw;
-      return 'days';
-    };
-
-    const buildDefaultBatchTitle = (template) => {
-      return [template?.title || '', company, title].filter(Boolean).join(' · ');
-    };
-
-    const renderGeneratedLinks = (payload) => {
-      const links = Array.isArray(payload?.links) ? payload.links : [];
-      const batch = payload?.batch || {};
-      const resultsWrap = document.createElement('div');
-      resultsWrap.className = 'jobtrack-modal-attachments';
-
-      const resultsHead = document.createElement('div');
-      resultsHead.className = 'jobtrack-modal-attachments-head';
-      const resultsTitle = document.createElement('p');
-      resultsTitle.className = 'jobtrack-modal-attachments-title';
-      resultsTitle.textContent = batch.batchTitle || 'Generated links';
-      resultsHead.appendChild(resultsTitle);
-
-      const copyAllButton = document.createElement('button');
-      copyAllButton.type = 'button';
-      copyAllButton.className = 'btn-ghost jobtrack-modal-attachment-btn';
-      copyAllButton.textContent = 'Copy all';
-      copyAllButton.addEventListener('click', async () => {
-        const text = links
-          .map((link) => {
-            const label = (link?.label || '').toString().trim();
-            const shortUrl = (link?.shortUrl || '').toString().trim();
-            return label && shortUrl ? `${label}: ${shortUrl}` : shortUrl;
-          })
-          .filter(Boolean)
-          .join('\n');
-        const ok = await copyTextToClipboard(text);
-        setStatus(statusEl, ok ? 'Copied all short links.' : 'Copy failed.', ok ? 'success' : 'error');
-      });
-      resultsHead.appendChild(copyAllButton);
-      resultsWrap.appendChild(resultsHead);
-
-      const meta = document.createElement('p');
-      meta.className = 'jobtrack-help';
-      meta.textContent = batch.permanent
-        ? 'Permanent links'
-        : `Expires ${batch.expiresAt ? new Date(Number(batch.expiresAt) * 1000).toLocaleString() : ''}`;
-      resultsWrap.appendChild(meta);
-
-      const list = document.createElement('ul');
-      list.className = 'jobtrack-modal-attachment-list';
-      links.forEach((link) => {
-        const row = document.createElement('li');
-        row.className = 'jobtrack-modal-attachment';
-
-        const info = document.createElement('div');
-        info.className = 'jobtrack-modal-attachment-info';
-
-        const name = document.createElement('div');
-        name.className = 'jobtrack-modal-attachment-name';
-        name.textContent = (link?.label || '').toString().trim() || 'Link';
-        info.appendChild(name);
-
-        const metaInfo = document.createElement('div');
-        metaInfo.className = 'jobtrack-modal-attachment-meta';
-        const shortUrl = document.createElement('span');
-        shortUrl.textContent = (link?.shortUrl || '').toString().trim();
-        metaInfo.appendChild(shortUrl);
-        info.appendChild(metaInfo);
-
-        const openLink = document.createElement('a');
-        openLink.className = 'jobtrack-prospect-link';
-        openLink.href = (link?.shortUrl || '').toString().trim();
-        openLink.target = '_blank';
-        openLink.rel = 'noopener';
-        openLink.textContent = 'Open';
-        info.appendChild(openLink);
-
-        const copyButton = document.createElement('button');
-        copyButton.type = 'button';
-        copyButton.className = 'btn-ghost jobtrack-modal-attachment-btn';
-        copyButton.textContent = 'Copy';
-        copyButton.addEventListener('click', async () => {
-          const ok = await copyTextToClipboard((link?.shortUrl || '').toString().trim());
-          setStatus(statusEl, ok ? 'Copied short link.' : 'Copy failed.', ok ? 'success' : 'error');
-        });
-
-        row.appendChild(info);
-        row.appendChild(copyButton);
-        list.appendChild(row);
-      });
-      resultsWrap.appendChild(list);
-      return resultsWrap;
-    };
-
-    const renderTokenPrompt = (message) => {
-      content.replaceChildren();
-
-      const tokenField = document.createElement('div');
-      tokenField.className = 'jobtrack-field';
-      const tokenLabel = document.createElement('label');
-      tokenLabel.className = 'jobtrack-label';
-      tokenLabel.textContent = 'Short Links admin token';
-      const tokenInput = document.createElement('input');
-      tokenInput.type = 'password';
-      tokenInput.className = 'jobtrack-input';
-      tokenInput.autocomplete = 'current-password';
-      tokenField.appendChild(tokenLabel);
-      tokenField.appendChild(tokenInput);
-      content.appendChild(tokenField);
-
-      const actions = document.createElement('div');
-      actions.className = 'jobtrack-modal-action-row';
-      const saveButton = document.createElement('button');
-      saveButton.type = 'button';
-      saveButton.className = 'btn-primary jobtrack-modal-status-btn';
-      saveButton.textContent = 'Save token';
-      saveButton.addEventListener('click', async () => {
-        const token = (tokenInput.value || '').toString().trim();
-        if (!token) {
-          setStatus(statusEl, 'Paste the Short Links admin token first.', 'error');
-          tokenInput.focus();
-          return;
-        }
-        saveShortlinksToken(token);
-        await loadTemplates();
-      });
-      actions.appendChild(saveButton);
-
-      const openTool = document.createElement('a');
-      openTool.className = 'btn-ghost jobtrack-modal-attachment-btn';
-      openTool.href = '/tools/short-links';
-      openTool.target = '_blank';
-      openTool.rel = 'noopener';
-      openTool.textContent = 'Open Short Links';
-      actions.appendChild(openTool);
-      content.appendChild(actions);
-
-      setStatus(statusEl, message || 'Save your Short Links admin token to load templates.', message ? 'warning' : 'info');
-    };
-
-    const renderTemplatePicker = (templates) => {
-      content.replaceChildren();
-
-      if (!Array.isArray(templates) || !templates.length) {
-        const empty = document.createElement('p');
-        empty.className = 'jobtrack-help';
-        empty.textContent = 'No saved URL set templates yet. Create them in the Short Links tool first.';
-        content.appendChild(empty);
-
-        const openTool = document.createElement('a');
-        openTool.className = 'jobtrack-prospect-link';
-        openTool.href = '/tools/short-links';
-        openTool.target = '_blank';
-        openTool.rel = 'noopener';
-        openTool.textContent = 'Open Short Links';
-        content.appendChild(openTool);
-        setStatus(statusEl, 'No set templates found.', 'warning');
-        return;
-      }
-
-      const form = document.createElement('form');
-      form.className = 'jobtrack-modal-status-form';
-
-      const fields = document.createElement('div');
-      fields.className = 'jobtrack-modal-status-fields';
-
-      const templateField = document.createElement('div');
-      templateField.className = 'jobtrack-field';
-      const templateLabel = document.createElement('label');
-      templateLabel.className = 'jobtrack-label';
-      templateLabel.textContent = 'Template';
-      const templateSelect = document.createElement('select');
-      templateSelect.className = 'jobtrack-select';
-      templates.forEach((template) => {
-        const option = document.createElement('option');
-        option.value = (template?.setId || '').toString().trim();
-        option.textContent = (template?.title || '').toString().trim() || option.value;
-        templateSelect.appendChild(option);
-      });
-      templateField.appendChild(templateLabel);
-      templateField.appendChild(templateSelect);
-      fields.appendChild(templateField);
-
-      const batchTitleField = document.createElement('div');
-      batchTitleField.className = 'jobtrack-field';
-      const batchTitleLabel = document.createElement('label');
-      batchTitleLabel.className = 'jobtrack-label';
-      batchTitleLabel.textContent = 'Batch title';
-      const batchTitleInput = document.createElement('input');
-      batchTitleInput.type = 'text';
-      batchTitleInput.className = 'jobtrack-input';
-      batchTitleField.appendChild(batchTitleLabel);
-      batchTitleField.appendChild(batchTitleInput);
-      fields.appendChild(batchTitleField);
-
-      const lengthField = document.createElement('div');
-      lengthField.className = 'jobtrack-field';
-      const lengthLabel = document.createElement('label');
-      lengthLabel.className = 'jobtrack-label';
-      lengthLabel.textContent = 'Random length';
-      const lengthInput = document.createElement('input');
-      lengthInput.type = 'number';
-      lengthInput.min = '4';
-      lengthInput.max = '12';
-      lengthInput.step = '1';
-      lengthInput.className = 'jobtrack-input';
-      lengthField.appendChild(lengthLabel);
-      lengthField.appendChild(lengthInput);
-      fields.appendChild(lengthField);
-
-      const expirationField = document.createElement('div');
-      expirationField.className = 'jobtrack-field';
-      const expirationLabel = document.createElement('label');
-      expirationLabel.className = 'jobtrack-label';
-      expirationLabel.textContent = 'Expiration';
-      const expirationSelect = document.createElement('select');
-      expirationSelect.className = 'jobtrack-select';
-      [
-        { value: 'permanent', label: 'Permanent' },
-        { value: 'temporary', label: 'Temporary' }
-      ].forEach((item) => {
-        const option = document.createElement('option');
-        option.value = item.value;
-        option.textContent = item.label;
-        expirationSelect.appendChild(option);
-      });
-      expirationField.appendChild(expirationLabel);
-      expirationField.appendChild(expirationSelect);
-      fields.appendChild(expirationField);
-
-      const durationValueField = document.createElement('div');
-      durationValueField.className = 'jobtrack-field';
-      const durationValueLabel = document.createElement('label');
-      durationValueLabel.className = 'jobtrack-label';
-      durationValueLabel.textContent = 'Active for';
-      const durationValueInput = document.createElement('input');
-      durationValueInput.type = 'number';
-      durationValueInput.min = '1';
-      durationValueInput.max = '365';
-      durationValueInput.step = '1';
-      durationValueInput.className = 'jobtrack-input';
-      durationValueField.appendChild(durationValueLabel);
-      durationValueField.appendChild(durationValueInput);
-      fields.appendChild(durationValueField);
-
-      const durationUnitField = document.createElement('div');
-      durationUnitField.className = 'jobtrack-field';
-      const durationUnitLabel = document.createElement('label');
-      durationUnitLabel.className = 'jobtrack-label';
-      durationUnitLabel.textContent = 'Unit';
-      const durationUnitSelect = document.createElement('select');
-      durationUnitSelect.className = 'jobtrack-select';
-      [
-        { value: 'hours', label: 'Hours' },
-        { value: 'days', label: 'Days' },
-        { value: 'weeks', label: 'Weeks' }
-      ].forEach((item) => {
-        const option = document.createElement('option');
-        option.value = item.value;
-        option.textContent = item.label;
-        durationUnitSelect.appendChild(option);
-      });
-      durationUnitField.appendChild(durationUnitLabel);
-      durationUnitField.appendChild(durationUnitSelect);
-      fields.appendChild(durationUnitField);
-
-      const submitButton = document.createElement('button');
-      submitButton.type = 'submit';
-      submitButton.className = 'btn-primary jobtrack-modal-status-btn';
-      submitButton.textContent = 'Generate short-link set';
-      fields.appendChild(submitButton);
-
-      const resultsHost = document.createElement('div');
-      resultsHost.className = 'jobtrack-modal-shortlinks-results';
-
-      const syncTemplateDefaults = () => {
-        const templateId = (templateSelect.value || '').toString().trim();
-        const current = templates.find((item) => (item?.setId || '').toString().trim() === templateId) || templates[0];
-        batchTitleInput.value = buildDefaultBatchTitle(current);
-        lengthInput.value = String(clampRandomLength(current?.defaultRandomLength));
-        expirationSelect.value = ((current?.defaultExpirationMode || '').toString().trim().toLowerCase() === 'temporary') ? 'temporary' : 'permanent';
-        durationValueInput.value = String(normalizeDurationValue(current?.defaultDurationValue));
-        durationUnitSelect.value = normalizeDurationUnit(current?.defaultDurationUnit);
-        const isTemporary = expirationSelect.value === 'temporary';
-        durationValueField.hidden = !isTemporary;
-        durationUnitField.hidden = !isTemporary;
-      };
-
-      templateSelect.addEventListener('change', syncTemplateDefaults);
-      expirationSelect.addEventListener('change', () => {
-        const isTemporary = expirationSelect.value === 'temporary';
-        durationValueField.hidden = !isTemporary;
-        durationUnitField.hidden = !isTemporary;
-      });
-
-      form.appendChild(fields);
-      content.appendChild(form);
-      content.appendChild(resultsHost);
-
-      form.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        const templateId = (templateSelect.value || '').toString().trim();
-        if (!templateId) {
-          setStatus(statusEl, 'Select a template first.', 'error');
-          return;
-        }
-        submitButton.disabled = true;
-        setStatus(statusEl, 'Generating short-link set…', 'info');
-        try {
-          const data = await fetchShortlinksAdmin(`${SHORTLINKS_SETS_API_PATH}/${encodeURIComponent(templateId)}/generate`, {
-            method: 'POST',
-            body: {
-              batchTitle: (batchTitleInput.value || '').toString().trim(),
-              randomLength: clampRandomLength(lengthInput.value),
-              expirationMode: (expirationSelect.value || 'permanent').toString().trim().toLowerCase(),
-              durationValue: normalizeDurationValue(durationValueInput.value),
-              durationUnit: normalizeDurationUnit(durationUnitSelect.value),
-              context
-            }
-          });
-          resultsHost.replaceChildren(renderGeneratedLinks(data));
-          setStatus(statusEl, `Generated ${Array.isArray(data?.links) ? data.links.length : 0} short link(s).`, 'success');
-        } catch (err) {
-          resultsHost.replaceChildren();
-          if (err?.status === 401 || err?.status === 403 || err?.code === 'TOKEN_MISSING') {
-            renderTokenPrompt(err?.message || 'Short Links token required.');
-            return;
-          }
-          setStatus(statusEl, err?.message || 'Unable to generate short-link set.', 'error');
-        } finally {
-          submitButton.disabled = false;
-        }
-      });
-
-      syncTemplateDefaults();
-      setStatus(statusEl, `Loaded ${templates.length} short-link template${templates.length === 1 ? '' : 's'}.`, 'success');
-    };
-
-    const loadTemplates = async () => {
-      if (!getSavedShortlinksToken()) {
-        renderTokenPrompt('Save your Short Links admin token to load templates.');
-        return;
-      }
-      setStatus(statusEl, 'Loading short-link templates…', 'info');
-      try {
-        const data = await fetchShortlinksAdmin(SHORTLINKS_SETS_API_PATH, { method: 'GET' });
-        renderTemplatePicker(Array.isArray(data?.sets) ? data.sets : []);
-      } catch (err) {
-        if (err?.status === 401 || err?.status === 403 || err?.code === 'TOKEN_MISSING') {
-          renderTokenPrompt(err?.message || 'Short Links token required.');
-          return;
-        }
-        content.replaceChildren();
-        setStatus(statusEl, err?.message || 'Unable to load short-link templates.', 'error');
-      }
-    };
-
-    void loadTemplates();
 
     return wrap;
   };
@@ -2779,6 +2316,17 @@
       els.detailModalBody.appendChild(notesWrap);
     }
 
+    if (entry.captureId?.startsWith('tracker-promotion:')) {
+      const original = state.entries.find(item => getEntryType(item) === 'prospect' && prospectCopyId(item) === entry.captureId);
+      if (original) {
+        const history = document.createElement('button');
+        history.type = 'button';
+        history.className = 'btn-ghost';
+        history.textContent = 'View original prospect and its click history';
+        history.addEventListener('click', () => openDetailModal(original, '', { panel: 'clicks' }));
+        els.detailModalBody.appendChild(history);
+      }
+    }
     const historyWrap = buildStatusHistoryList(entry);
     if (historyWrap) els.detailModalBody.appendChild(historyWrap);
 
@@ -2792,9 +2340,8 @@
       editBtn.type = 'button';
       editBtn.className = 'btn-ghost';
       editBtn.textContent = 'Edit entry';
-      editBtn.addEventListener('click', () => {
-        setEntryEditMode(entry);
-        closeDetailModal();
+      editBtn.addEventListener('click', async () => {
+        if (await closeDetailModal()) setEntryEditMode(entry);
       });
       actionRow.appendChild(editBtn);
 
@@ -2900,11 +2447,6 @@
       els.detailModalBody.appendChild(utmLinksWrap);
     }
 
-    const shortlinksWrap = buildShortlinksSetSection(entry);
-    if (shortlinksWrap) {
-      els.detailModalBody.appendChild(shortlinksWrap);
-    }
-
     const attachments = Array.isArray(entry.attachments) ? entry.attachments : [];
     const attachmentWrap = document.createElement('div');
     attachmentWrap.className = 'jobtrack-modal-attachments';
@@ -2992,35 +2534,71 @@
     els.detailModalBody.appendChild(attachmentWrap);
   };
 
-  const openDetailModal = (entry, focusSelector = '') => {
-    if (!els.detailModal) return;
-    state.detailModalEntryId = entry?.applicationId || null;
-    state.detailModalPrevFocus = document.activeElement;
-    renderDetailModal(entry);
-    els.detailModal.classList.add('active');
-    document.body.classList.add('modal-open');
-    const content = els.detailModal.querySelector('.modal-content');
-    const focusTarget = focusSelector ? els.detailModal.querySelector(focusSelector) : null;
-    if (focusTarget && typeof focusTarget.focus === 'function') {
-      focusTarget.focus({ preventScroll: true });
-      return;
+  let suite;
+  let listOwner = '';
+  let listRequest = 0;
+  let scrollBeforeRecord = null;
+
+  const trackerOwner = () => {
+    const auth = window.ToolsAuth?.getAuth ? window.ToolsAuth.getAuth() : state.auth;
+    return authIsValid(auth) && !state.trackerReconnectRequired ? window.ToolsAuth?.getUser?.(auth)?.sub || '' : '';
+  };
+
+  const openDetailModal = (entry, focusSelector = '', options = {}) => {
+    if (!els.detailModal || !entry || !trackerOwner()) return;
+    const firstOpen = !state.detailModalEntryId;
+    if (firstOpen) {
+      state.detailModalPrevFocus = document.activeElement;
+      const panel = els.detailModal.closest('.site-frame__slot-content');
+      scrollBeforeRecord = { panel, top: panel?.scrollTop || 0, y: window.scrollY };
     }
-    if (content && typeof content.focus === 'function') {
-      content.focus({ preventScroll: true });
+    state.detailModalEntryId = entry.applicationId;
+    renderDetailModal(entry);
+    els.detailModal.hidden = false;
+    els.detailModal.classList.add('active');
+    els.detailModal.parentElement.classList.add('is-record-open');
+    suite?.open(entry, options);
+    if (firstOpen || focusSelector) {
+      const target = (focusSelector && els.detailModal.querySelector(focusSelector)) || els.detailModalTitle;
+      target?.focus({ preventScroll: true });
+      els.detailModal.scrollIntoView({ block: 'nearest' });
     }
   };
 
-  const closeDetailModal = () => {
-    if (!els.detailModal) return;
+  const hideRecord = () => {
+    if (!els.detailModal || els.detailModal.hidden) return;
+    const id = state.detailModalEntryId;
+    els.detailModal.hidden = true;
     els.detailModal.classList.remove('active');
-    if (!document.querySelector('.modal.active')) {
-      document.body.classList.remove('modal-open');
+    els.detailModal.parentElement.classList.remove('is-record-open');
+    els.detailModalBody.replaceChildren();
+    els.detailModalTitle.textContent = 'Application';
+    els.detailModalSubtitle.textContent = '';
+    const previous = state.detailModalPrevFocus;
+    const row = id && els.entryList?.querySelector('[data-jobtrack-row="' + CSS.escape(id) + '"]');
+    (previous?.isConnected ? previous : row)?.focus({ preventScroll: true });
+    if (scrollBeforeRecord) {
+      if (scrollBeforeRecord.panel) scrollBeforeRecord.panel.scrollTop = scrollBeforeRecord.top;
+      window.scrollTo(window.scrollX, scrollBeforeRecord.y);
     }
-    if (state.detailModalPrevFocus && typeof state.detailModalPrevFocus.focus === 'function') {
-      state.detailModalPrevFocus.focus();
+    state.detailModalPrevFocus = state.detailModalEntryId = scrollBeforeRecord = null;
+  };
+
+  const closeDetailModal = async (updateUrl = true) => {
+    if (suite && !await suite.close(updateUrl)) return false;
+    hideRecord();
+    return true;
+  };
+
+  const syncRecordRoute = async ({ job, panel, resume }) => {
+    if (!state.entriesLoaded || !trackerOwner()) return;
+    const entry = state.entryItems.get(job);
+    if (entry) {
+      if (await suite.prepareNavigation()) openDetailModal(entry, '', { panel, resume, push: false });
+    } else {
+      await closeDetailModal(Boolean(job));
+      if (job) setStatus(els.entryListStatus, 'This application is unavailable in this account.', 'info');
     }
-    state.detailModalPrevFocus = null;
-    state.detailModalEntryId = null;
   };
 
   const confirmAction = (message) => {
@@ -3279,6 +2857,19 @@
 	  const updateAuthUI = () => {
       const accountAuthed = authIsValid(state.auth);
 	    const authed = accountAuthed && !state.trackerReconnectRequired;
+      const owner = trackerOwner();
+      if (listOwner !== owner) {
+        listOwner = owner;
+        listRequest++;
+        state.entriesLoaded = false;
+        state.selectedEntryIds.clear();
+        storeEntries([]);
+        suite?.syncIdentity();
+        applyEntryFilters();
+        renderProspectReviewList([]);
+        state.dashboardEntries = [];
+        activateTab(owner ? 'entries' : 'account');
+      }
       if (els.authReconnect) els.authReconnect.hidden = !state.trackerReconnectRequired;
       if (state.trackerReconnectRequired && els.authReconnectMessage) {
         els.authReconnectMessage.textContent = accountAuthed
@@ -5113,6 +4704,7 @@
 
   const refreshDashboard = async () => {
     if (!els.dashboard || !els.dashboardStatus) return;
+    const owner = trackerOwner();
     if (!config.apiBase) {
       setStatus(els.dashboardStatus, 'Set the API base URL to load dashboards.', 'error');
       if (els.mapPlaceholder) els.mapPlaceholder.textContent = 'Set the API base URL to load the map.';
@@ -5183,6 +4775,7 @@
         dashboard = { summary, timeline, statuses, calendar, applications, funnel, timeInStage };
       }
       const chartResult = await chartPromise;
+      if (owner !== trackerOwner()) return;
       if (chartResult.error) throw chartResult.error;
       const summary = dashboard.summary || {};
       const timeline = dashboard.timeline || {};
@@ -5214,6 +4807,7 @@
       setOverlay(els.statusOverlay, statusSeries.length ? '' : 'No statuses yet.');
       setStatus(els.dashboardStatus, `Loaded ${summary.totalApplications || 0} applications.`, 'success');
     } catch (err) {
+      if (owner !== trackerOwner()) return;
       reportRequestError('Dashboard load failed', err);
       setOverlay(els.lineOverlay, 'Unable to load chart.');
       setOverlay(els.statusOverlay, 'Unable to load chart.');
@@ -5510,6 +5104,12 @@
     titleCell.className = 'jobtrack-table-cell';
     titleCell.dataset.label = 'Role';
     titleCell.textContent = entry.title || '—';
+    if (entry.applicationId && !isExample && suite) {
+      const activity = document.createElement('small');
+      activity.className = 'suite-row-activity';
+      activity.textContent = suite.summaryLabel(entry.applicationId);
+      titleCell.appendChild(activity);
+    }
     row.appendChild(titleCell);
 
     const statusCell = document.createElement('div');
@@ -5999,7 +5599,7 @@
   };
 
   const setEntryView = (view) => {
-    const nextView = view === 'cards' ? 'cards' : 'table';
+    const nextView = ['table', 'cards'].includes(view) ? view : 'compact';
     state.entryView = nextView;
     if (els.entryViewWrap) els.entryViewWrap.dataset.view = nextView;
     if (els.entryViewInputs.length) {
@@ -6018,8 +5618,7 @@
     try {
       stored = localStorage.getItem(ENTRY_VIEW_KEY) || '';
     } catch {}
-    const responsiveDefault = window.matchMedia?.('(max-width: 760px)').matches ? 'cards' : state.entryView;
-    setEntryView(stored || responsiveDefault);
+    setEntryView(stored || 'compact');
     if (els.entryViewInputs.length) {
       els.entryViewInputs.forEach((input) => {
         input.addEventListener('change', () => setEntryView(input.value));
@@ -6029,7 +5628,7 @@
 
   const applyEntryFilters = () => {
     const filtered = filterEntries(state.entries);
-    const sorted = sortEntries(filtered);
+    const sorted = sortEntries(suite ? filtered.filter(item => suite.matches(item.applicationId)) : filtered);
     const emptyLabel = state.entries.length ? 'No entries match your filters yet.' : 'No entries yet.';
     renderEntryList(sorted, emptyLabel);
     setVisibleEntryIds(sorted);
@@ -6283,7 +5882,9 @@
 
 	  const refreshEntries = async () => {
 	    if (!els.entryList) return;
-	    state.entriesLoaded = false;
+	    const request = ++listRequest;
+      const owner = trackerOwner();
+      state.entriesLoaded = false;
 	    if (!config.apiBase) {
 	      storeEntries([]);
 	      updateProspectDashboard();
@@ -6320,6 +5921,7 @@
 	        requestAllItems('/api/applications'),
 	        requestAllItems('/api/prospects')
 	      ]);
+      if (request !== listRequest || owner !== trackerOwner()) return;
       const appItems = (apps.items || []).map(item => normalizeEntry(item, 'application'));
       const prospectItems = (prospects.items || []).map(item => normalizeEntry(item, 'prospect'));
       const sortedProspects = [...prospectItems].sort((a, b) => {
@@ -6333,6 +5935,10 @@
 	      const items = [...appItems, ...prospectItems];
 	      storeEntries(items);
 	      state.entriesLoaded = true;
+      void suite?.refreshSummaries();
+      if (suite && (!state.detailModalEntryId || !state.entryItems.has(state.detailModalEntryId))) {
+        void syncRecordRoute(suite.route());
+      }
 	      updateProspectDashboard();
 	      state.selectedEntryIds.clear();
 	      updateEntryStatusFilter(items);
@@ -6352,7 +5958,8 @@
       loadSavedViews();
       refreshFollowups();
 	    } catch (err) {
-	      reportRequestError('Entry load failed', err);
+	      if (request !== listRequest || owner !== trackerOwner()) return;
+        reportRequestError('Entry load failed', err);
 	      storeEntries([]);
 	      state.entriesLoaded = true;
 	      updateProspectDashboard();
@@ -7044,6 +6651,36 @@
     return payload;
   };
 
+  const prospectCopyId = prospect => 'tracker-promotion:' + prospect.applicationId.replace(/#/g, ':');
+  const copyNotice = 'Application copy saved. The original prospect still has its resume links and history.';
+
+  const savePromotedApplication = async (payload, prospect) => {
+    if (!prospect?.applicationId) throw new Error('Refresh the prospect list before moving this record.');
+    const id = prospect.applicationId;
+    const captureId = prospectCopyId(prospect);
+    const existing = state.entries.find(item => item.captureId === captureId);
+    if (existing && existing.updatedAt !== existing.createdAt) return { item: existing, copied: true };
+    const check = await requestJson('/api/applications?' + new URLSearchParams({ view: 'resume-suite', entryId: id, limit: '1' }));
+    if (!existing && check.resumeSuiteVersion === 1 && check.items?.some(item => item.applicationId === id)) {
+      const item = await requestJson('/api/applications', { method: 'POST', body: {
+        ...payload, promoteProspectId: id, expectedProspectUpdatedAt: prospect.updatedAt
+      } });
+      if (item.applicationId !== id) throw new Error('Could not confirm prospect promotion. Refresh the application list.');
+      return { item, copied: false };
+    }
+    // Earlier tracker releases support idempotent capture, but cannot change a record's type in place.
+    if (!confirmAction('This tracker can save an application copy and keep the original prospect with its links and visit history. Save the copy?')) return null;
+    const captured = existing || (await requestJson('/api/applications/capture', { method: 'POST', body: {
+      captureId, company: payload.company, title: payload.title, appliedDate: payload.appliedDate, status: 'Applied'
+    } })).item;
+    if (!captured?.applicationId || captured.captureId !== captureId) throw new Error('Could not confirm the application copy. Refresh before retrying.');
+    if (captured.updatedAt !== captured.createdAt) return { item: captured, copied: true };
+    const item = await requestJson('/api/applications/' + encodeURIComponent(captured.applicationId), {
+      method: 'PATCH', body: { ...payload, expectedUpdatedAt: captured.updatedAt }
+    });
+    return { item, copied: true };
+  };
+
   const convertProspectToApplication = async (payload, prospectId, statusEl = null) => {
     const statusTarget = statusEl || els.entryListStatus || els.entryFormStatus;
     if (!authIsValid(state.auth)) {
@@ -7052,20 +6689,11 @@
     }
     try {
       setStatus(statusTarget, 'Moving prospect to applications...', 'info');
-      await requestJson('/api/applications', { method: 'POST', body: payload });
-      let deleteError = null;
-      if (prospectId) {
-        try {
-          await requestJson(`/api/prospects/${encodeURIComponent(prospectId)}`, { method: 'DELETE' });
-        } catch (err) {
-          deleteError = err;
-        }
-      }
-      if (deleteError) {
-        setStatus(statusTarget, 'Application saved, but the prospect could not be removed.', 'error');
-      } else {
-        setStatus(statusTarget, prospectId ? 'Prospect moved to applications.' : 'Application saved.', 'success');
-      }
+      const prospect = state.entryItems.get(prospectId);
+      const result = prospectId ? await savePromotedApplication(payload, prospect) :
+        { item: await requestJson('/api/applications', { method: 'POST', body: payload }) };
+      if (!result) return false;
+      setStatus(statusTarget, result.copied ? copyNotice : prospectId ? 'Prospect moved to applications.' : 'Application saved.', 'success');
       clearEntryEditMode();
       await sleep(200);
       await Promise.all([refreshEntries(), refreshDashboard()]);
@@ -7094,12 +6722,10 @@
     }
     try {
       setStatus(statusTarget, 'Saving application...', 'info');
-      const created = await requestJson('/api/applications', { method: 'POST', body: payload });
-      const applicationId = created?.applicationId;
-      if (!applicationId) {
-        setStatus(statusTarget, 'Application saved, but no ID was returned.', 'error');
-        return false;
-      }
+      const result = await savePromotedApplication(payload, entry);
+      if (!result) return false;
+      const created = result.item;
+      const applicationId = created.applicationId;
       let attachmentError = null;
       if (attachments.length && applicationId) {
         try {
@@ -7109,7 +6735,7 @@
           await requestJson(`/api/applications/${encodeURIComponent(applicationId)}`, {
             method: 'PATCH',
             body: {
-              attachments: uploaded,
+              attachments: [...(created.attachments || entry.attachments || []), ...uploaded],
               ...(created?.updatedAt ? { expectedUpdatedAt: created.updatedAt } : {})
             }
           });
@@ -7117,23 +6743,9 @@
           attachmentError = err;
         }
       }
-      let deleteError = null;
-      try {
-        await requestJson(`/api/prospects/${encodeURIComponent(entry.applicationId)}`, { method: 'DELETE' });
-      } catch (err) {
-        deleteError = err;
-      }
-      const messages = [];
-      if (attachmentError) {
-        messages.push('Application saved, but attachments failed to upload.');
-      }
-      if (deleteError) {
-        messages.push('Prospect could not be removed.');
-      }
-      if (!messages.length) {
-        messages.push('Prospect moved to applications.');
-      }
-      setStatus(statusTarget, messages.join(' '), attachmentError || deleteError ? 'error' : 'success');
+      setStatus(statusTarget, attachmentError
+        ? 'Application saved. Open it to retry adding the new attachments.'
+        : result.copied ? copyNotice : 'Prospect moved to applications.', attachmentError ? 'error' : 'success');
       clearEntryEditMode();
       await sleep(200);
       await Promise.all([refreshEntries(), refreshDashboard()]);
@@ -8037,17 +7649,7 @@
     if (els.detailModalClose) {
       els.detailModalClose.addEventListener('click', () => closeDetailModal());
     }
-    if (els.detailModal) {
-      els.detailModal.addEventListener('click', (event) => {
-        if (event.target === els.detailModal) closeDetailModal();
-      });
-    }
-    document.addEventListener('keydown', (event) => {
-      if (event.key !== 'Escape') return;
-      if (!els.detailModal || !els.detailModal.classList.contains('active')) return;
-      event.preventDefault();
-      closeDetailModal();
-    });
+
   };
 
 	  const initAuth = async () => {
@@ -8102,6 +7704,18 @@
 	  };
 
 	  const init = async () => {
+      if (els.detailModal && window.JobResumeSuite) {
+        suite = window.JobResumeSuite.mount({
+          root: els.detailModal, identity: trackerOwner, renderList: applyEntryFilters,
+          onRoute: syncRecordRoute, onClose: hideRecord,
+          wordOptions: {
+            loadZip: ensureFflate, templateUrl: UTM_RESUME_TEMPLATE_PATH, download: downloadBinaryFile,
+            attachmentUrl: async file => (await requestJson('/api/attachments/download', {
+              method: 'POST', body: { key: file.key }
+            })).downloadUrl
+          }
+        });
+      }
       await initAuth();
 	    initTabs();
 	    initJumpButtons();

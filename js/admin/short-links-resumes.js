@@ -5,7 +5,10 @@
   const ENDPOINT = '/api/short-links/_resumes';
   const STORAGE_KEY = 'shortlinks_resume_request_v1';
   const EDITIONS = { personal: 'Personal', tourism: 'Tourism', analytics: 'Analytics', 'data-science': 'Data Science' };
+  let workspaceCount = 0;
   const ICONS = {
+    eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+    close: 'm6 6 12 12M18 6 6 18',
     add: 'M12 5v14M5 12h14', back: 'm14 5-7 7 7 7', next: 'm9 5 7 7-7 7',
     down: 'm5 9 7 7 7-7', up: 'm5 15 7-7 7 7', search: 'M20.5 20.5l-5-5M17.5 10.5a7 7 0 1 1-14 0 7 7 0 0 1 14 0',
     copy: 'M8 7V4a1 1 0 0 1 1-1h9a2 2 0 0 1 2 2v12h-3M5 7h10a2 2 0 0 1 2 2v11a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z',
@@ -110,6 +113,13 @@
     return EDITIONS[pageWebsite(page)] || destinationUrl(page)?.host || 'Saved destination';
   }
 
+  function snapshotUrl(site, path){
+    if (typeof path !== 'string' || !Object.hasOwn(EDITIONS, site)) return '';
+    const prefix = site === 'personal' ? '/img/resume-previews/' : '/' + site + '/_previews/';
+    if (!path.startsWith(prefix) || !/^[a-f0-9]{20}\.webp$/.test(path.slice(prefix.length))) return '';
+    return site === 'personal' ? path : 'https://danielshort.me' + path;
+  }
+
   function samePage(a, b){
     if (a.slug && b.slug) return a.slug === b.slug;
     if (a.target && b.target) return a.target.id === b.target.id && a.target.edition === b.target.edition &&
@@ -162,8 +172,12 @@
     return { id, view };
   }
 
-  function mount({ root, request, loadCatalog, pageUrl, drawQr, copy, hasAccess, getCredential, onLinksChanged }){
+  function mount({ root, request, loadCatalog, pageUrl, drawQr, copy, hasAccess, getCredential, onLinksChanged,
+    embedded = false, navigation: routing, journalKey = STORAGE_KEY, onSaved, onRemoved, getApplicationLinks, qrEditorUrl }){
     if (!root) return null;
+    const readRoute = routing?.read || currentRoute;
+    const routeHref = routing?.href || locationFor;
+    const previewId = 'resume-page-preview-' + ++workspaceCount;
     let active = false;
     let epoch = 0;
     let navigation = 0;
@@ -203,6 +217,9 @@
     let historyHost = null;
     let historyViewer = null;
     let displayedRoute = '';
+    let applicationLinks = [];
+    let applicationLinksOwner = '';
+    let applicationLinksVersion = 0;
     const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     function editableResume(resume){
@@ -223,21 +240,21 @@
     }
 
     function clearJournal(){
-      try { sessionStorage.removeItem(STORAGE_KEY); } catch {}
+      try { sessionStorage.removeItem(journalKey); } catch {}
     }
 
     function journal(){
       if (!owner || !pending) return;
       try {
         const pages = draft.pages.map(({ label, destination, target, slug, status }) => ({ label, destination, target, slug, status }));
-        sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ owner, pending, draft: { ...draft, pages }, version }));
+        sessionStorage.setItem(journalKey, JSON.stringify({ owner, pending, draft: { ...draft, pages }, version }));
       } catch {}
     }
 
     function readJournal(){
       if (!owner) return null;
       try {
-        const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY));
+        const saved = JSON.parse(sessionStorage.getItem(journalKey));
         if (!saved) return null;
         if (saved.owner !== owner) { clearJournal(); return null; }
         return saved.pending?.id === id && saved.pending.body?.requestId && Array.isArray(saved.draft?.pages) ? saved : null;
@@ -309,18 +326,18 @@
     }
 
     function changeUrl(nextId, nextView, replace){
-      const url = locationFor(nextId, nextView);
+      if (routing?.write) { routing.write(nextId, nextView, replace); return; }
+      const url = routeHref(nextId, nextView);
       if (url.href !== location.href) {
         history[replace ? 'replaceState' : 'pushState'](history.state, '', url);
       }
     }
 
     async function go(nextId, nextView = 'links', replace = false){
+      if (removal?.busy) return;
       const intent = ++routeIntent;
       if (id !== nextId && (flight || pending || (record && savedVersion !== version))) {
-        if (!flight && !saveError) void save();
-        while (flight && intent === routeIntent) await flight;
-        if (pending || (record && savedVersion !== version)) return;
+        if (!await flush()) return;
       }
       if (!active || intent !== routeIntent) return;
       changeUrl(nextId, nextView, replace);
@@ -343,7 +360,7 @@
 
     function routeLink(text, nextId, nextView, classes = ''){
       const link = element('a', classes, text);
-      link.href = locationFor(nextId, nextView).href;
+      link.href = String(routeHref(nextId, nextView));
       link.addEventListener('click', event => {
         if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
@@ -387,8 +404,13 @@
             id = record.id;
             view = 'links';
             edition = draft.defaultEdition;
-            if (active && currentRoute().id === job.id) changeUrl(id, view, true);
+            if (active && readRoute().id === job.id) changeUrl(id, view, true);
             latestRoute = id + '/' + view;
+            void refreshApplicationLinks();
+          }
+          if (onSaved) {
+            const saved = record;
+            queueMicrotask(() => { if (current(token)) onSaved(saved, { created: creating }); });
           }
         } catch (err) {
           if (!current(token) || id !== job.id) return;
@@ -457,7 +479,7 @@
 
     async function openRoute(force = false){
       if (!active || !hasAccess()) return;
-      const route = currentRoute();
+      const route = readRoute();
       const routeKey = route.id + '/' + route.view;
       if (!force && latestRoute === routeKey) return;
       const sameRecord = !!record && route.id === id;
@@ -482,6 +504,8 @@
         return;
       }
       record = null;
+      applicationLinks = [];
+      applicationLinksVersion++;
       draft = null;
       flight = pending = saveError = null;
       version = savedVersion = 0;
@@ -504,6 +528,7 @@
           const data = await request(endpoint(id));
           if (!current(token) || seq !== navigation) return;
           record = data.resume;
+          void refreshApplicationLinks();
         }
         if (id) {
           draft = editableResume(record);
@@ -725,7 +750,8 @@
       const origin = removal.origin;
       removal = null;
       render();
-      focusControl(origin);
+      if (origin instanceof HTMLElement && origin.isConnected) origin.focus();
+      else focusControl(typeof origin === 'string' ? origin : 'add-pages');
     }
 
     async function removeResume(job){
@@ -756,6 +782,15 @@
       if (job.deleteLinks) onLinksChanged?.();
       list = list.filter(item => item.id !== job.id);
       if (removal === job) removal = null;
+      if (embedded) {
+        if (id === job.id) {
+          latestRoute = id = '';
+          record = draft = null;
+          root.replaceChildren();
+        }
+        onRemoved?.(job.id);
+        return;
+      }
       if (!active) {
         if (id === job.id) { latestRoute = ''; record = draft = null; }
         return;
@@ -812,7 +847,7 @@
         const review = button('Review updated resume', async () => {
           removal = null;
           if (id === job.id) await openRoute(true);
-          if (record?.id === job.id && record.removalPending) askRemove(record, job.origin);
+          if (record?.id === job.id && (record.removalPending || embedded)) askRemove(record, job.origin);
           else await editResume(job);
         });
         review.dataset.resumeFocus = 'remove-review';
@@ -934,9 +969,63 @@
       return link;
     }
 
+    function showApplicationLinks(container){
+      container.replaceChildren();
+      if (!applicationLinksOwner || applicationLinksOwner !== trackerOwner()) {
+        container.hidden = true;
+        return;
+      }
+      for (const { label, href } of applicationLinks) {
+        const link = element('a', 'resume-back', label);
+        link.href = href;
+        container.append(link);
+      }
+      container.hidden = !applicationLinks.length;
+    }
+
+    function trackerOwner(){
+      const auth = window.ToolsAuth?.getAuth?.();
+      if (!auth || (window.ToolsAuth.authIsValid && !window.ToolsAuth.authIsValid(auth))) return '';
+      return String(window.ToolsAuth.getUser?.(auth)?.sub || auth.claims?.sub || '');
+    }
+
+    async function refreshApplicationLinks(){
+      const seq = ++applicationLinksVersion;
+      applicationLinks = [];
+      applicationLinksOwner = '';
+      const existing = root.querySelector('.resume-application-links');
+      if (existing) showApplicationLinks(existing);
+      if (embedded || !getApplicationLinks || !record || !active || !hasAccess()) return;
+      const subject = trackerOwner();
+      if (!subject) return;
+      applicationLinksOwner = subject;
+      const target = record.id;
+      const token = epoch;
+      let links;
+      try { links = await getApplicationLinks(target); } catch { return; }
+      if (!current(token) || record?.id !== target || id !== target || seq !== applicationLinksVersion || trackerOwner() !== subject) return;
+      for (const item of Array.isArray(links) ? links : []) {
+        if (!item?.href || !item.label) continue;
+        let url;
+        try { url = new URL(item.href, location.origin); } catch { continue; }
+        if (url.origin !== location.origin || !['/tools/resume-suite', '/tools/job-application-tracker'].includes(url.pathname)) continue;
+        applicationLinks.push({ label: item.label, href: url.href });
+      }
+      const container = root.querySelector('.resume-application-links');
+      if (active && container) showApplicationLinks(container);
+    }
+
     function detailHead(section){
+      if (embedded) {
+        if (removal) section.append(removeConfirmation());
+        return;
+      }
       const head = heading(draft.title, backLink('My resumes', '', 'list'), newButton());
       head.querySelector('.resume-actions').prepend(manageActions(record, false));
+      const applications = element('nav', 'resume-application-links');
+      applications.setAttribute('aria-label', 'Linked job applications');
+      showApplicationLinks(applications);
+      head.querySelector('.resume-heading').append(applications);
       section.append(head);
       if (removal) section.append(removeConfirmation());
       if (settings) {
@@ -990,6 +1079,66 @@
       title.id = 'resume-picker-title';
       const filters = element('div', 'resume-picker-filters');
       const pages = element('div', 'resume-page-list');
+      const browser = element('div', 'resume-picker-browser');
+      const pane = element('aside', 'resume-preview-pane');
+      pane.id = previewId;
+      pane.setAttribute('aria-label', 'Page preview');
+      const placeholder = element('p', 'resume-preview-placeholder', 'Hover over a page or use its Preview button.');
+      const content = element('div', 'resume-preview-content');
+      pane.append(placeholder, content);
+      browser.append(pages, pane);
+      let currentControl = null;
+      let explicit = false;
+      let returningFocus = false;
+
+      function dismissPreview(returnFocus = false){
+        if (returnFocus && currentControl && pane.contains(document.activeElement)) {
+          returningFocus = true;
+          currentControl.focus();
+          returningFocus = false;
+        }
+        currentControl?.setAttribute('aria-expanded', 'false');
+        currentControl = null;
+        explicit = false;
+        delete pane.dataset.active;
+        content.replaceChildren();
+      }
+
+      function displayPreview(control, page, site, url, fromButton){
+        if (returningFocus) return;
+        if (currentControl === control) {
+          if (fromButton && explicit) dismissPreview();
+          else if (fromButton) explicit = true;
+          return;
+        }
+        dismissPreview();
+        currentControl = control;
+        explicit = fromButton;
+        control.setAttribute('aria-expanded', 'true');
+        pane.dataset.active = 'true';
+        const heading = element('div', 'resume-preview-heading');
+        const title = element('div');
+        const address = destinationUrl(page);
+        const file = address?.pathname.match(/\.([a-z0-9]{2,5})$/i)?.[1]?.toUpperCase();
+        const website = EDITIONS[site] || address?.hostname || 'Saved destination';
+        title.append(element('small', '', file ? website + ' · ' + file : website), element('strong', '', page.label));
+        const close = button('Close page preview', () => dismissPreview(true), 'is-icon is-quiet', 'close');
+        heading.append(title, close);
+        const imageContainer = element('div', 'resume-preview-media');
+        const fallback = () => imageContainer.replaceChildren(element('p', '', file ? 'No image available for this file.' : 'Page image unavailable.'));
+        if (url) {
+          const image = element('img');
+          image.alt = 'Preview of ' + page.label + ' on ' + website;
+          image.referrerPolicy = 'no-referrer';
+          image.decoding = 'async';
+          image.addEventListener('error', fallback, { once: true });
+          image.src = url;
+          imageContainer.append(image);
+        } else fallback();
+        content.append(heading, imageContainer);
+        if (address) content.append(element('p', 'resume-preview-address', address.host + address.pathname + address.search + address.hash));
+        if (fromButton && pane.getBoundingClientRect().top >= pages.getBoundingClientRect().bottom) pane.scrollIntoView({ block: 'nearest' });
+      }
       const count = element('span', 'resume-picker-count');
       count.setAttribute('role', 'status');
       const countPages = () => { count.textContent = pickerPages.length + ' of 40 selected'; };
@@ -1007,8 +1156,9 @@
       const actions = element('div', 'resume-picker-actions');
       actions.append(count, button('Cancel', () => closePicker(false), 'is-quiet'), button('Apply selection', () => closePicker(true), 'is-primary'));
       const chosen = pickerPages;
-      function addRow(group, page, site, duplicateLabel){
-        const row = element('label', 'resume-page');
+      function addRow(group, page, site, duplicateLabel, snapshot){
+        const row = element('div', 'resume-page');
+        const choice = element('label', 'resume-page-choice');
         const input = element('input');
         input.type = 'checkbox';
         input.checked = chosen.some(entry => samePage(entry, page));
@@ -1028,24 +1178,39 @@
             chosen.push(page);
           } else if (!input.checked && index >= 0) chosen.splice(index, 1);
           countPages();
+          dismissPreview();
           animate(input, [{ transform: 'scale(.84)' }, { transform: 'none' }], 'resume-check');
         });
         const text = element('span', 'resume-page-copy');
         text.append(element('strong', '', page.label));
         if (distinction) text.append(element('small', 'resume-badge', page.slug && !record ? 'Source code ' + page.slug : distinction));
         if (draft.pages.some(entry => samePage(entry, page))) text.append(element('small', 'resume-badge', 'On this resume'));
-        row.append(input, text);
+        choice.append(input, text);
+        const show = button('Preview ' + label, () => displayPreview(show, page, site, snapshot, true), 'is-icon is-quiet resume-preview-toggle', 'eye');
+        show.setAttribute('aria-expanded', 'false');
+        show.setAttribute('aria-controls', previewId);
+        show.dataset.resumeFocus = 'preview-' + (page.slug || targetKey(page.target));
+        row.addEventListener('pointerenter', event => {
+          if (event.pointerType === 'mouse') displayPreview(show, page, site, snapshot, false);
+        });
+        row.addEventListener('focusin', event => {
+          if (event.target.matches(':focus-visible')) displayPreview(show, page, site, snapshot, false);
+        });
+        row.append(choice, show);
         group.append(row);
       }
       function showPages(){
+        dismissPreview();
         pages.replaceChildren();
         const query = pageQuery.trim().toLowerCase();
         let matches = 0;
         for (const site of edition ? [edition] : [...Object.keys(EDITIONS), '']) {
           const issued = (record?.pages || sourcePages).filter(page => pageWebsite(page) === site);
           const shownSlugs = new Set();
+          const snapshots = new Map();
           const entries = (catalog?.editions?.[site] || []).map(item => {
             const targetPage = { label: item.label, destination: String(pageUrl(item, site)), target: { id: item.id, edition: site } };
+            snapshots.set(destinationUrl(targetPage)?.href, snapshotUrl(site, item.preview));
             const matching = issued.filter(entry => samePage(entry, targetPage));
             const saved = matching.find(entry => draft.pages.some(selected => selected.slug === entry.slug)) || matching[0];
             if (saved) shownSlugs.add(saved.slug);
@@ -1066,7 +1231,7 @@
             if (!edition || groups.size > 1) group.append(element('h5', 'resume-group-title', edition ? name : allSitesLabel));
             for (const page of rows) {
               const duplicate = entries.some(entry => entry.page !== page && entry.page.label === page.label);
-              addRow(group, page, site, duplicate);
+              addRow(group, page, site, duplicate, snapshots.get(destinationUrl(page)?.href));
             }
             pages.append(group);
             matches += rows.length;
@@ -1082,12 +1247,16 @@
         if (!matches && !catalogError && !unavailable.length) pages.append(blank(!catalog ? 'Loading pages…' : query ? 'No matching pages.' : 'No pages on this website.'));
       }
       panel.addEventListener('keydown', event => {
-        if (event.key === 'Escape') { event.preventDefault(); closePicker(false); }
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          if (currentControl) dismissPreview(true);
+          else closePicker(false);
+        }
         if (event.key === 'Enter' && event.target.type === 'search') event.preventDefault();
       });
       showPages();
       countPages();
-      panel.append(title, filters, pages, actions);
+      panel.append(title, filters, browser, actions);
       return panel;
     }
 
@@ -1118,7 +1287,16 @@
         link.click();
       });
       saveImage.dataset.resumeFocus = 'save-qr-' + page.slug;
-      image.append(canvas, saveImage);
+      const actions = element('div', 'resume-actions');
+      actions.append(saveImage);
+      const editor = qrEditorUrl ? qrEditorUrl(page) : window.ShortLinksClient?.qrEditorUrl?.(page.slug);
+      if (editor) {
+        const customize = element('a', 'resume-button is-quiet', 'Customize QR');
+        customize.href = editor;
+        customize.dataset.navigation = 'hard';
+        actions.append(customize);
+      }
+      image.append(canvas, actions);
       tray.append(image);
       return tray;
     }
@@ -1206,7 +1384,7 @@
     }
 
     function newView(section){
-      section.append(heading('New resume', backLink('My resumes', '', 'list')));
+      if (!embedded) section.append(heading('New resume', backLink('My resumes', '', 'list')));
       const form = element('form', 'resume-form resume-new');
       const fields = element('div', 'resume-new-fields');
       const name = nameField();
@@ -1404,10 +1582,10 @@
       const section = element('div', 'resume-view');
       section.dataset.view = view === 'links' ? 'pages' : view;
       if (loading || loadError) {
-        section.append(heading(view === 'list' ? 'My resumes' : view === 'new' ? 'New resume' : 'Resume links', id ? backLink('My resumes', '', 'list') : null));
+        if (!embedded) section.append(heading(view === 'list' ? 'My resumes' : view === 'new' ? 'New resume' : 'Resume links', id ? backLink('My resumes', '', 'list') : null));
         section.append(blank(loadError || 'Loading resumes…'));
         if (loadError) section.append(button('Retry', () => void openRoute(true), '', 'refresh'));
-      } else if (view === 'list') listView(section);
+      } else if (view === 'list') { if (!embedded) listView(section); }
       else if (view === 'new') newView(section);
       else if (record && draft) {
         detailHead(section);
@@ -1446,8 +1624,9 @@
       if (!hasAccess()) return;
       const returning = !active;
       active = true;
-      if (returning && currentRoute().view === 'list') void openRoute(true);
+      if (returning && readRoute().view === 'list') void openRoute(true);
       else {
+        if (returning && record && readRoute().id === record.id && applicationLinksOwner !== trackerOwner()) void refreshApplicationLinks();
         if (returning) render();
         void openRoute();
       }
@@ -1458,8 +1637,7 @@
       if (view === 'new') { await loadPages(true); return; }
       if (pickerPages) { await loadPages(true); return; }
       if (view === 'performance') { await Promise.all([refreshPerformance(), historyViewer?.refresh()]); return; }
-      while (flight) await flight;
-      if (!pending && !saveError) await openRoute(true);
+      if (await flush()) await openRoute(true);
     }
 
     function deactivate(){
@@ -1484,6 +1662,9 @@
       draft = record = catalog = pending = flight = saveError = null;
       settings = null;
       list = [];
+      applicationLinks = [];
+      applicationLinksOwner = '';
+      applicationLinksVersion++;
       sourcePages = [];
       version = savedVersion = 0;
       root.replaceChildren();
@@ -1494,7 +1675,18 @@
       routeIntent++;
       if (active && hasAccess()) void openRoute();
     }
-    window.addEventListener('popstate', onHistory);
+    if (!embedded) window.addEventListener('popstate', onHistory);
+    async function flush(){
+      const token = epoch;
+      if (removal?.busy || !current(token)) return false;
+      if (!flight && !saveError && (pending || (record && savedVersion !== version))) void save();
+      while (flight) {
+        const writing = flight;
+        await writing;
+        if (!current(token) || writing === flight) return false;
+      }
+      return !pending && !saveError && (!record || savedVersion === version);
+    }
     function dispose(){
       epoch++;
       routeIntent++;
@@ -1503,7 +1695,20 @@
       releaseHistory();
       root.replaceChildren();
     }
-    return { activate, deactivate, refresh, resetAccess, dispose };
+    return { activate, deactivate, refresh, refreshApplicationLinks, resetAccess, dispose, flush,
+      async removeCurrent(){
+        const target = record;
+        const trigger = document.activeElement;
+        if (!active || !target || !hasAccess() || !await flush() || record?.id !== target.id) return false;
+        askRemove(record, trigger);
+        return true;
+      },
+      open(nextId, nextView = nextId === 'new' ? 'new' : 'links'){
+        if (!hasAccess()) return Promise.resolve();
+        active = true;
+        return go(nextId, nextView);
+      }
+    };
   }
 
   window.ShortLinksResumes = Object.freeze({ mount });

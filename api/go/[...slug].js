@@ -7,6 +7,7 @@
 const crypto = require('crypto');
 const { getLinkWithLegacyFallback, recordClick } = require('../_lib/short-links-store');
 const { normalizeSlug, getRequestBaseUrl } = require('../_lib/short-links');
+const { SETTINGS_SLUG, handleSettings, networkLocation } = require('../_lib/short-link-location-consent');
 
 function isShortDomainHost(req){
   const hostHeader = req.headers && req.headers.host ? String(req.headers.host) : '';
@@ -125,6 +126,8 @@ function buildRedirectTarget(req, destination, base, placements = []){
 }
 
 module.exports = async (req, res) => {
+  const requestedSlug = getSlugFromRequest(req);
+  if (requestedSlug === SETTINGS_SLUG) return handleSettings(req, res);
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.statusCode = 405;
     res.setHeader('Allow', 'GET, HEAD');
@@ -132,7 +135,7 @@ module.exports = async (req, res) => {
     return;
   }
 
-  const slug = normalizeSlug(getSlugFromRequest(req));
+  const slug = normalizeSlug(requestedSlug);
   if (!slug) {
     res.statusCode = 404;
     res.setHeader('Cache-Control', 'no-store');
@@ -237,6 +240,8 @@ module.exports = async (req, res) => {
       refererHost: getUrlHost(referer),
       country: /^[A-Z]{2}$/.test(country) ? country : ''
     };
+    const location = networkLocation(req, finalUrl, clickEvent.country);
+    if (location) clickEvent.optionalLocation = location;
 
     try {
       await recordClick(clickEvent);

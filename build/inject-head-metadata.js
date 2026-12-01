@@ -328,7 +328,7 @@ function normalizeEarlyBootstrap(html) {
   let headInner = stripBootstrap(head.inner);
   const lineBreak = headInner.includes('\r\n') ? '\r\n' : '\n';
   // Tracker deliberately disallows inline execution in its stricter CSP.
-  const strictCsp = getHeadPathname(headInner) === '/tools/job-application-tracker';
+  const strictCsp = ['/tools/job-application-tracker', '/tools/resume-suite'].includes(getHeadPathname(headInner));
   const bootstrap = strictCsp ? EARLY_BOOTSTRAP_SCRIPT
     : `<script data-site-bootstrap="early">${fs.readFileSync(path.join(root, 'js/common/no-js.js'), 'utf8').trim().replace(/<\/script/gi, '<\\/script')}</script>`;
   // This only updates root state; it needs no stylesheet. Run before CSS so

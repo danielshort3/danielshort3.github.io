@@ -27,7 +27,7 @@ async function run() {
         recordClick: async (event) => events.push(event)
       };
       if (name === '../_lib/short-links') return { normalizeSlug: (value) => value, getRequestBaseUrl: () => 'https://www.danielshort.me' };
-      return require(name);
+      return require('node:module').createRequire(require.resolve('../../api/go/[...slug]'))(name);
     }
   });
   const response = { setHeader() {}, end() {} };

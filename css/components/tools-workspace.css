@@ -450,17 +450,17 @@
       scrollbar-gutter:stable;
     }
 
-    body[data-page="job-application-tracker"] .jobtrack-tabs-section{
+    body:is([data-page="job-application-tracker"], [data-page="resume-suite"]) .jobtrack-tabs-section{
       padding-top:clamp(12px, 2vh, 18px);
     }
 
-    body[data-page="job-application-tracker"] .jobtrack-tablist{
+    body:is([data-page="job-application-tracker"], [data-page="resume-suite"]) .jobtrack-tablist{
       position:sticky;
       top:calc(var(--nav-height, 72px) + 18px);
       z-index:10;
     }
 
-    body[data-page="job-application-tracker"] .jobtrack-card{
+    body:is([data-page="job-application-tracker"], [data-page="resume-suite"]) .jobtrack-card{
       border-radius:8px;
     }
 
