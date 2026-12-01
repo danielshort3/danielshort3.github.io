@@ -2,6 +2,7 @@
 
 const { createHash } = require('node:crypto');
 const { mapInGroups } = require('./short-links-resume-activity');
+const { addHistoryLocation } = require('./short-link-locations');
 
 function historyOptions(req){
   const params = new URL(req.url || '/', 'https://localhost').searchParams;
@@ -94,9 +95,10 @@ function serializeClick(item, link){
   // Return the existing allowlist of stored fields. Older events may have
   // richer context than today's coarse country and referrer-host records.
   for (const field of ['destination', 'host', 'path', 'referer', 'refererHost', 'userAgent',
-    'country', 'region', 'city', 'timezone', 'latitude', 'longitude']) {
+    'country', 'timezone', 'latitude', 'longitude']) {
     click[field] = text(field);
   }
+  addHistoryLocation(click,item);
   return click;
 }
 
@@ -107,7 +109,7 @@ async function* eventsFor(link, cursor, chunkSize, storage){
   let inclusive = Boolean(cursor && link.slug < cursor.slug);
   for (;;) {
     const { items, more } = await storage.readClickHistoryChunk({
-      slug: link.slug, beforeId, inclusive, limit: chunkSize
+      slug: link.slug, beforeId, inclusive, limit: chunkSize, deferLocations:Boolean(storage.attachHistoryLocations)
     });
     for (const event of items) yield event;
     if (!more || !items.length) return;
@@ -129,7 +131,7 @@ async function readClickHistory(scopeName, links, { limit: rawLimit, cursor: raw
     const [head, baseline] = await Promise.all([stream.next(), cursor ? null : storage.getClickBaseline(link.slug)]);
     return { link, stream, head, baseline };
   });
-  const clicks = [];
+  const page = [], pageLinks = [];
   let more = false;
   for (;;) {
     let next;
@@ -139,10 +141,14 @@ async function readClickHistory(scopeName, links, { limit: rawLimit, cursor: raw
           (source.head.value.clickId === next.head.value.clickId && source.link.slug > next.link.slug)) next = source;
     }
     if (!next) break;
-    if (clicks.length === limit) { more = true; break; }
-    clicks.push(serializeClick(next.head.value, next.link));
+    if (page.length === limit) { more = true; break; }
+    page.push(next.head.value);
+    pageLinks.push(next.link);
     next.head = await next.stream.next();
   }
+  // Fetch optional fields only for rows that survived filtering and belong to this outgoing page.
+  const items = page.length && storage.attachHistoryLocations ? await storage.attachHistoryLocations(page) : page;
+  const clicks = items.map((item,index) => serializeClick(item,pageLinks[index]));
   // Freeze lifetime counters on the initial read. Newly arriving clicks do
   // not inflate the historical gap or require re-reading every baseline.
   const totals = cursor?.totals || startingTotals(sources);

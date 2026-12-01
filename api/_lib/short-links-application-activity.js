@@ -118,7 +118,8 @@ async function visibleChunk(storage, options, group, recipient, channel){
   let beforeId = options.beforeId, inclusive = options.inclusive;
   const items = [];
   for (;;) {
-    const chunk = await storage.readClickHistoryChunk({ slug:options.slug, beforeId, inclusive, limit:Math.max(10, options.limit) });
+    const chunk = await storage.readClickHistoryChunk({ slug:options.slug, beforeId, inclusive,
+      limit:Math.max(10, options.limit), deferLocations:options.deferLocations });
     for (let i = 0; i < chunk.items.length; i++) {
       const item = chunk.items[i];
       if ((!channel || item.channel === channel) && attribution(group.pageEvents.get(options.slug), recipient, eventDate(item))) {

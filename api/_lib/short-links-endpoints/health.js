@@ -165,12 +165,19 @@ module.exports = async (req, res) => {
     }
 
     const [toolsTable, primaryLinksTable] = await locationChecks;
+    const privateBlob = process.env.SHORTLINKS_LOCATION_STORE === 'professional-blob';
     sendJson(res, 200, {
       ok: true,
       degraded: !clicksHealthy,
       status: clicksHealthy ? 'healthy' : 'degraded',
       degradedReasons,
-      locationRetention: { activeStore: 'tools', ready: toolsTable.ready, toolsTable, primaryLinksTable },
+      locationRetention: {
+        activeStore: privateBlob ? 'professional-blob' : 'tools',
+        // The private service verifies the provider's expiry receipt for each write.
+        ready: privateBlob ? null : toolsTable.ready,
+        verification: privateBlob ? 'per-object-expiration' : 'table-ttl',
+        toolsTable, primaryLinksTable
+      },
       aws: {
         region: env.region,
         ...creds

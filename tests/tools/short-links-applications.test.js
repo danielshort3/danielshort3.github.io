@@ -173,6 +173,39 @@ test('deployed tracker compatibility pages both legacy collections and forwards 
   assert.equal(smaller[0].company,'');
 });
 
+test('job history filters the outgoing location reads and retains expiry enforcement through attribution and serialization', async t => {
+  const f = fixture();
+  f.seed('library','printed',a);
+  f.click('printed',10,'qr');
+  f.click('printed',9,'link');
+  const cutoff = Date.parse(day(10)) + 30 * 86400000;
+  let now = cutoff - 1;
+  t.mock.method(Date,'now',() => now);
+  const read = f.storage.readClickHistoryChunk;
+  f.storage.readClickHistoryChunk = async options => {
+    const chunk = await read(options);
+    if (!options.metricsOnly) for (const item of chunk.items) Object.assign(item,{
+      destination:'https://danielshort.me/analytics', locationSchema:2, city:'Grand Junction', region:'CO'
+    });
+    return chunk;
+  };
+  const hydrated = [];
+  f.storage.attachHistoryLocations = async events => {
+    hydrated.push(...events);
+    return events;
+  };
+  const result = await f.service.history(owner,a,{ channel:'qr' });
+  assert.deepEqual(hydrated.map(e => e.channel),['qr']);
+  assert.equal(result.clicks[0].attribution,'application');
+  assert.equal(result.clicks[0].city,'Grand Junction');
+  now = cutoff;
+  const row = JSON.parse(JSON.stringify(result)).clicks[0];
+  assert.equal(row.city,undefined);
+  assert.equal(row.region,undefined);
+  assert.equal(row.locationSchema,undefined);
+  assert.equal(row.expiresAt,undefined);
+});
+
 test('legacy origins, unknown history, job reincarnation and authorized backlinks', async () => {
   const f = fixture();
   const capture = { ...a, applicationId:'APP#CAPTURE#' + 'c'.repeat(64) };

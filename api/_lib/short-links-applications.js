@@ -87,13 +87,15 @@ function applicationService(storage = store, catalog = catalogForRequest(), cloc
     const scope = hash([owner, job.applicationId, index.revision(job), resumeId || '', slug || '', channel || '']);
     const result = await readClickHistory('application:' + scope, links, options, {
       getClickBaseline:async () => null,
+      attachHistoryLocations:storage.attachHistoryLocations,
       readClickHistoryChunk:options => visibleChunk(storage, options, bySlug.get(options.slug), recipient, channel)
     });
-    return { ...result, summary:{ ...result.summary, ...totals }, clicks:result.clicks.map(click => {
+    for (const click of result.clicks) {
       const group = bySlug.get(click.slug);
-      return { ...click, resumeId:group.id, resumeTitle:group.info.title,
-        attribution:attribution(group.pageEvents.get(click.slug), recipient, eventDate(click)) };
-    }) };
+      Object.assign(click,{ resumeId:group.id, resumeTitle:group.info.title,
+        attribution:attribution(group.pageEvents.get(click.slug), recipient, eventDate(click)) });
+    }
+    return { ...result, summary:{ ...result.summary, ...totals } };
   }
 
   async function change(owner, job, body){

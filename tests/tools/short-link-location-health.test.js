@@ -39,9 +39,10 @@ async function run(){
       sendJson: (res, status, body) => { res.statusCode = status; res.data = body; }
     }
   };
+  const env = { SHORTLINKS_DDB_CLICKS_TABLE: 'clicks' };
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
     require: name => mock[name] || nativeRequire(name), module: mod,
-    process: { env: { SHORTLINKS_DDB_CLICKS_TABLE: 'clicks' } }, AbortSignal
+    process: { env }, AbortSignal
   }, { filename });
   async function check(authorized = true){
     const res = {};
@@ -69,6 +70,11 @@ async function run(){
   assert.equal(changing.locationRetention.primaryLinksTable.ready, false);
   assert.equal(changing.locationRetention.toolsTable.attribute, 'oldTTL');
   assert(changing.clicks.degraded && changing.degraded);
+  env.SHORTLINKS_LOCATION_STORE = 'professional-blob';
+  const blob = (await check()).data.locationRetention;
+  assert.equal(blob.activeStore, 'professional-blob');
+  assert.equal(blob.verification, 'per-object-expiration');
+  assert.equal(blob.ready, null);
   console.log('Short Links health passed: scoped role probes, sanitized TTL failures, readiness and independent click retention.');
 }
 

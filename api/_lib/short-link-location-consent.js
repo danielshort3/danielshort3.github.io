@@ -89,7 +89,7 @@ function settingsHtml(active, held, configured){
     '<script src="/js/privacy/short-link-location-choice.js" defer></script></head><body><main><h1>Short-link location settings</h1>' +
     '<p>When you open a dshort.me link or scan its QR code, Daniel Short can see the visit time, destination, referring site and country. Some links are unique to a particular resume or job application.</p>' +
     '<p>If you allow it, each future visit from this browser to Daniel’s personal or professional portfolio can also show the approximate city and state or region estimated by the hosting network. Daniel can see that estimate beside the individual visit in his private link history. The estimate can be inaccurate.</p>' +
-    '<p>The location detail is visible for 30 days. AWS then removes it during routine expiration. Your choice is saved in a first-party dshort.me cookie for up to 30 days. You can turn it off here at any time for future visits. Every link works with this setting off.</p>' +
+    '<p>Daniel can view the location estimate for up to 30 days. The estimate is stored separately and removed during scheduled cleanup. Your choice is saved in a first-party dshort.me cookie for up to 30 days. You can turn it off here at any time for future visits. Every link works with this setting off.</p>' +
     '<p id="location-status" role="status">' + status + '</p>' +
     (!configured ? '<p>Optional location collection is currently unavailable.</p>' : '') +
     '<form method="post" action="' + SETTINGS_PATH + '">' +

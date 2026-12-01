@@ -28,7 +28,7 @@ function response(){
   };
 }
 
-function createFixture(){
+function createFixture(wrapLocation = store => store){
   Object.assign(process.env, {
     SHORTLINKS_ADMIN_TOKEN: 'local-location-fixture', VERCEL: '1', SHORTLINKS_AWS_REGION: 'us-east-2',
     SHORTLINKS_DDB_TABLE: 'fixture-links', SHORTLINKS_DDB_CLICKS_TABLE: 'fixture-clicks'
@@ -61,7 +61,7 @@ function createFixture(){
     if (cmd instanceof commands.GetCommand) return { Item: details.get(q.Key.pk) };
     throw Error('Unexpected expiring table command');
   } };
-  const locationStore = createLocationStore(() => ({ client: tempDb, tableName: 'temporary', ttlAttribute: 'ttl' }), () => ddb.now);
+  const locationStore = wrapLocation(createLocationStore(() => ({ client: tempDb, tableName: 'temporary', ttlAttribute: 'ttl' }), () => ddb.now));
   const permanentDb = { async send(cmd){
     const q = cmd.input;
     if (cmd instanceof commands.TransactWriteCommand) {

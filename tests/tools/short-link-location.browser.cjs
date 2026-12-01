@@ -32,9 +32,8 @@ function tlsFiles(directory){
 }
 
 async function run(){
-  assert(upload, 'Set PROFESSIONAL_UPLOAD_DIR to the professional build’s upload directory.');
-  const proPublic = path.resolve(upload, 'public');
-  const routes = JSON.parse(fs.readFileSync(path.join(upload, 'edition-routes.json'), 'utf8'));
+  const proPublic = upload ? path.resolve(upload, 'public') : null;
+  const routes = upload ? JSON.parse(fs.readFileSync(path.join(upload, 'edition-routes.json'), 'utf8')) : null;
   const publicDir = path.join(root, 'public');
   const generatedPersonal = fs.existsSync(path.join(publicDir, 'index.html'));
   const { links, visits, details, ddb, redirect } = createFixture();
@@ -63,8 +62,13 @@ async function run(){
               fs.readFileSync(path.join(root, 'js/privacy', filename), 'utf8')).join('\n') };
           }
         } else if (host === 'danielshort.me') {
-          const name = routes[pathname] || pathname.replace(/^\/(?:analytics|tourism|data-science)(?=\/)/, '');
-          file = readFile(proPublic, name);
+          if (routes) {
+            const name = routes[pathname] || pathname.replace(/^\/(?:analytics|tourism|data-science)(?=\/)/, '');
+            file = readFile(proPublic, name);
+          } else if ([...links.values()].some(link => new URL(link.destination).pathname === pathname)) {
+            // Standalone public checkout. Only the destination document comes from this fixture.
+            file = { type: 'text/html', body: '<h1>Test portfolio destination</h1>' };
+          }
         } else if (host === 'outside.example') {
           file = { type: 'text/html', body: '<h1>External destination</h1>' };
         }
@@ -115,6 +119,7 @@ async function run(){
     async function openPrinted(slug, suffix = '', host = 'dshort.me'){
       const url = 'https://' + host + '/' + slug + suffix;
       const result = await page.goto(url, { waitUntil: 'domcontentloaded' });
+      assert.equal(result.status(), 200);
       const expected = new URL(links.get(slug).destination);
       if (suffix.includes('keep=1')) expected.searchParams.append('keep', '1');
       assert.equal(new URL(result.url()).pathname, expected.pathname);
@@ -125,14 +130,15 @@ async function run(){
     await openPrinted('personal');
     assert.equal(details.size, 0);
     const initial = visits.length;
-    const origins = ['https://www.danielshort.me/', ...['analytics', 'data-science', 'tourism'].map(s => 'https://danielshort.me/' + s)];
+    const origins = ['https://www.danielshort.me/'];
+    if (routes) origins.push(...['analytics', 'data-science', 'tourism'].map(s => 'https://danielshort.me/' + s));
     for (const site of origins) {
       const settings = await openSettings(site);
       assert.equal(await settings.locator('#location-status').textContent(), 'Off for this browser');
       await settings.close();
     }
     assert.equal(visits.length, initial, 'viewing settings never counts as an individual visit');
-    const settings = await openSettings(origins[1]);
+    const settings = await openSettings(origins.at(-1));
     await press(settings, 'Keep off');
     assert.equal((await ctx.cookies('https://dshort.me')).length, 0);
     await press(settings, 'Allow approximate location');
@@ -172,7 +178,7 @@ async function run(){
     await press(plain, 'Keep off');
     assert.equal((await noScript.cookies()).length, 0);
     await noScript.close();
-    console.log('Browser location passed on the personal, analytics, data-science and tourism sites. First-party opt-in, QR/anchor/query navigation, withdrawal, privacy-signal and cookie boundaries verified on local HTTPS.');
+    console.log('Local HTTPS verified consent, QR/anchor/query redirects, withdrawal and browser privacy signals. Cookie settings entry points tested: ' + origins.join(', '));
   } finally {
     if (browser) await browser.close();
     if (server?.listening) await new Promise(resolve => server.close(resolve));

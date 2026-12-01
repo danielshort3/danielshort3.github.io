@@ -897,7 +897,7 @@ function buildClickEventItem(event){
     entityType: 'clickEvent',
     // Every new event has this schema, regardless of the visitor's choice. Precise
     // consent state and optional geography never enter the indefinite click table.
-    locationSchema: 1,
+    locationSchema: locationStore.schemaVersion?.() || 1,
     channel: ['qr', 'link'].includes(event.channel) ? event.channel : 'unknown',
     channelCounted: true,
     ...(event.placementId ? { placementId: event.placementId } : {}),
@@ -1054,7 +1054,13 @@ async function getClickBaseline(slug){
   return Item || null;
 }
 
-async function readClickHistoryChunk({ slug, beforeId, inclusive, limit, metricsOnly = false }){
+function attachHistoryLocations(items){
+  const table = getClicksTableName();
+  if (!table || !items.some(item => item.locationSchema === 1 || item.locationSchema === 2)) return items;
+  return locationStore.attach(table,items);
+}
+
+async function readClickHistoryChunk({ slug, beforeId, inclusive, limit, metricsOnly = false, deferLocations = false }){
   const TableName = requiredClicksTable();
   const input = {
     TableName, ConsistentRead: true, ScanIndexForward: false,
@@ -1081,7 +1087,7 @@ async function readClickHistoryChunk({ slug, beforeId, inclusive, limit, metrics
     }
     cursor = page.LastEvaluatedKey;
   } while (cursor && items.length < limit);
-  return { items: metricsOnly ? items : await locationStore.attach(TableName, items), more: Boolean(cursor) };
+  return { items: metricsOnly || deferLocations ? items : await locationStore.attach(TableName, items), more: Boolean(cursor) };
 }
 
 async function listClickHistory({ slug, limit }){
@@ -1161,6 +1167,7 @@ module.exports = {
   recordClick,
   getClickBaseline,
   readClickHistoryChunk,
+  attachHistoryLocations,
   listClickHistory,
   listAnalyticsEvents,
   CLICK_TTL_ATTRIBUTE,
