@@ -72,6 +72,119 @@ function fixture(){
   return { respond, links, requests, batches };
 }
 
+async function checkAccessChanges(browser, base){
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
+  let releaseCatalog;
+  const gate = new Promise(resolve => { releaseCatalog = resolve; });
+  try {
+    const mock = fixture();
+    await context.route('**/api/**', async route => {
+      if (new URL(route.request().url()).pathname.endsWith('/sets/_destinations')) await gate;
+      return mock.respond(route);
+    });
+    await context.addInitScript(() => {
+      const restore = new URLSearchParams(location.search).has('restore');
+      if (!restore) sessionStorage.setItem('shortlinks_admin_token', 'fixture-one');
+      let finishRestore;
+      const restoring = restore ? new Promise(resolve => { finishRestore = resolve; }) : Promise.resolve();
+      let account = null;
+      const auth = {
+        getAuth: () => account, getUser: value => value?.claims, isAdmin: value => !!value?.claims?.admin,
+        authIsValid: () => !!account, ensureFreshAuth: async () => { await restoring; return account; },
+        handleRedirect: async () => ({ handled: false }),
+        getConfig: () => ({})
+      };
+      Object.defineProperty(window, 'ToolsAuth', { configurable: true, get: () => auth, set: () => {} });
+      window.simulateAccount = (sub, idToken = '', notify = true) => {
+        account = sub ? { sessionOnly: !idToken, idToken, claims: { sub, admin: true } } : null;
+        finishRestore?.();
+        if (notify) document.dispatchEvent(new CustomEvent('tools:auth-changed'));
+      };
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    const field = name => page.locator('[data-shortlinks="' + name + '"]');
+    await page.goto(base + '/tools/short-links');
+    const reject = page.locator('#pcz-reject');
+    if (await reject.isVisible()) await reject.click();
+    await field('new-link-from-list').click();
+    await field('destination').fill('https://example.test/resume-draft');
+    const catalog = page.waitForRequest(request => new URL(request.url()).pathname.endsWith('/sets/_destinations'));
+    await field('destination-picker-open').click();
+    await catalog;
+    assert(await field('destination-audience').isDisabled(), 'First-load catalog is still pending');
+    await page.evaluate(() => window.simulateAccount('secondary-account'));
+    assert.equal(await field('destination-modal').getAttribute('aria-hidden'), 'false', 'Account notification preserves the picker when the stored admin token still authorizes requests');
+    releaseCatalog();
+    await field('destination-audience').selectOption('tourism');
+    await page.getByRole('button', { name: /Filing Review/ }).waitFor();
+    assert.equal(await field('destination').inputValue(), 'https://example.test/resume-draft');
+    await page.evaluate(() => {
+      sessionStorage.setItem('shortlinks_pending_generation', 'previous-resume');
+      window.ShortLinksClient.setToken('fixture-two');
+    });
+    assert.equal(await field('destination-modal').getAttribute('aria-hidden'), 'true');
+    assert(await page.locator('#shortlinks-mode-single').isHidden());
+    assert.equal(await field('destination').inputValue(), '');
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('shortlinks_pending_generation')), null);
+    await page.evaluate(() => window.ShortLinksClient.setToken(''));
+    await field('new-link-from-list').click();
+    await field('destination-picker-open').click();
+    await field('destination-audience').selectOption('analytics');
+    await page.evaluate(() => {
+      window.simulateAccount('secondary-account', 'bearer-one');
+      window.simulateAccount('secondary-account', 'bearer-two');
+      window.simulateAccount('secondary-account');
+    });
+    assert.equal(await field('destination-audience').inputValue(), 'analytics');
+    assert.equal(await field('destination-modal').getAttribute('aria-hidden'), 'false');
+    await page.evaluate(() => window.simulateAccount('another-account'));
+    assert.equal(await field('destination-modal').getAttribute('aria-hidden'), 'true');
+    assert(await page.locator('#shortlinks-mode-single').isHidden());
+    await page.evaluate(() => window.simulateAccount(null));
+    await field('signed-out').waitFor();
+    assert(await field('workspace').isHidden());
+
+    // Discover a cookie session after startup without an auth notification, with the initial template load delayed.
+    let releaseTemplates;
+    const templateResponse = new Promise(resolve => { releaseTemplates = resolve; });
+    await page.route('**/api/short-links/sets', async route => { await templateResponse; return mock.respond(route); });
+    try {
+      await page.goto(base + '/tools/short-links?restore=1');
+      await field('signed-out').waitFor();
+      const loading = page.waitForRequest(request => new URL(request.url()).pathname === '/api/short-links/sets');
+      await page.evaluate(() => window.simulateAccount('restored-account', '', false));
+      await field('workspace').waitFor();
+      await loading;
+      await page.locator('.shortlinks-tools-menu > summary').click();
+      await page.locator('#shortlinks-tab-templates').click();
+      const row = page.locator('[data-set-row-id]').first();
+      await row.locator('[data-set-row-picker]').click();
+      await field('destination-audience').selectOption('tourism');
+      await page.evaluate(() => window.simulateAccount('restored-account', 'renewed-bearer'));
+      releaseTemplates();
+      await page.getByText('Loaded 0 template(s).', { exact: true }).waitFor();
+      await page.getByRole('button', { name: /Filing Review/ }).click();
+      assert.equal(await row.locator('[data-set-row-field="destination"]').inputValue(), 'https://danielshort.me/tourism/portfolio/filing-review');
+    } finally {
+      releaseTemplates();
+    }
+    await page.evaluate(() => {
+      window.ShortLinksClient.setToken('remembered-token', true);
+      window.simulateAccount(null);
+    });
+    const other = await context.newPage();
+    await other.goto(base + '/robots.txt?restore=1');
+    await other.evaluate(() => localStorage.clear());
+    await field('signed-out').waitFor();
+    assert(await field('workspace').isHidden(), 'Clearing remembered access in another tab closes this workspace');
+    console.log('Short Links kept single and template pickers across unchanged access, session restoration and renewal, and cleared them on credential changes.');
+  } finally {
+    releaseCatalog();
+    await context.close();
+  }
+}
+
 async function check(browser, base, width){
   const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
   try {
@@ -179,7 +292,9 @@ async function check(browser, base, width){
   try {
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
     browser = await chromium.launch({ headless: true, ...(process.env.BROWSER_EXECUTABLE_PATH ? { executablePath: process.env.BROWSER_EXECUTABLE_PATH } : {}) });
-    for (const width of [1400, 390]) await check(browser, 'http://127.0.0.1:' + server.address().port, width);
+    const base = 'http://127.0.0.1:' + server.address().port;
+    await checkAccessChanges(browser, base);
+    for (const width of [1400, 390]) await check(browser, base, width);
   } finally {
     await browser?.close();
     server.closeAllConnections();

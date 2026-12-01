@@ -9,12 +9,17 @@
   };
   const getToken = () => readToken('sessionStorage') || readToken('localStorage') || memoryToken;
   const setToken = (token, remember = false) => {
-    memoryToken = String(token || '').trim();
+    const value = String(token || '').trim();
+    memoryToken = '';
     ['sessionStorage', 'localStorage'].forEach((name) => {
       try { window[name].removeItem(TOKEN_KEY); } catch {}
     });
-    if (memoryToken) {
-      try { window[remember ? 'localStorage' : 'sessionStorage'].setItem(TOKEN_KEY, memoryToken); } catch {}
+    if (value) {
+      try {
+        window[remember ? 'localStorage' : 'sessionStorage'].setItem(TOKEN_KEY, value);
+      } catch {
+        memoryToken = value;
+      }
     }
     window.dispatchEvent(new CustomEvent('shortlinks:access-changed'));
   };

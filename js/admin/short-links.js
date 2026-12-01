@@ -493,9 +493,19 @@
     return !!(localTokenStorage && localTokenStorage.getItem(STORAGE_KEY));
   }
 
-  function hasWorkspaceAccess(){
+  function getWorkspaceCredential(){
+    // A saved workspace token takes precedence. Tools sessions retain their subject across renewal.
+    const token = getSavedToken();
+    if (token) return 'workspace:' + token;
     const auth = window.ToolsAuth?.getAuth?.();
-    return !!getSavedToken() || !!(auth && window.ToolsAuth?.isAdmin?.(auth));
+    if (!auth || !window.ToolsAuth.isAdmin?.(auth)) return '';
+    const subject = window.ToolsAuth.getUser?.(auth)?.sub || auth.claims?.sub;
+    if (subject) return 'account:' + subject;
+    return !auth.sessionOnly && auth.idToken ? 'bearer:' + auth.idToken : '';
+  }
+
+  function hasWorkspaceAccess(){
+    return !!getWorkspaceCredential();
   }
 
   function getSavedMode(){
@@ -2588,6 +2598,7 @@
   async function openDestinationPicker(row = null){
     if (!destinationModal || destinationModal.classList.contains('active')) return;
     if (!requireToken(row ? setEditorStatusEl : editorStatusEl)) return;
+    const epoch = workspaceEpoch;
     pickerRow = row;
     destinationModalPrevFocus = document.activeElement;
     pickerPlaceholder = document.createComment('destination-picker');
@@ -2607,14 +2618,14 @@
     destinationSearch.disabled = true;
     try {
       await loadEditionCatalog(true);
-      if (destinationModal.classList.contains('active')) {
+      if (epoch === workspaceEpoch && destinationModal.classList.contains('active')) {
         destinationAudienceSelect.disabled = false;
         destinationSearch.disabled = false;
         renderDestinations();
         destinationAudienceSelect.focus({ preventScroll: true });
       }
     } catch (error) {
-      if (destinationModal.classList.contains('active')) destinationResults.textContent = error.message || 'Could not load pages.';
+      if (epoch === workspaceEpoch && destinationModal.classList.contains('active')) destinationResults.textContent = error.message || 'Could not load pages.';
     }
   }
 
@@ -5012,11 +5023,13 @@
         || (allSets[0] && allSets[0].setId ? String(allSets[0].setId) : '');
 
       renderSetLibrary();
-      if (nextId) {
-        const next = getSetById(nextId);
-        if (next) populateSetEditor(next);
-      } else {
-        resetSetEditor({ keepStatus: true });
+      if (!options.preserveDraft || (!templateDirty && !pickerRow)) {
+        if (nextId) {
+          const next = getSetById(nextId);
+          if (next) populateSetEditor(next);
+        } else {
+          resetSetEditor({ keepStatus: true });
+        }
       }
       setStatus(setsStatusEl, `Loaded ${allSets.length} template(s).`, 'success');
     } catch (err) {
@@ -5188,7 +5201,9 @@
   }
 
   async function generationId(input){
+    const epoch = workspaceEpoch;
     const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
+    if (workspaceDisposed || epoch !== workspaceEpoch) return '';
     const signature = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
     if (!pendingGeneration) {
       try { pendingGeneration = JSON.parse(sessionTokenStorage?.getItem(PENDING_GENERATION_KEY) || 'null'); } catch {}
@@ -5571,6 +5586,7 @@
     temporaryForm.addEventListener('submit', submitTemporary);
   }
 
+  let activeCredential = getWorkspaceCredential();
   updateAccessMeta();
   if (projectsShortcutModeSelect) {
     projectsShortcutModeSelect.value = getSavedProjectShortcutMode();
@@ -5595,11 +5611,15 @@
       }
       await window.ToolsAuth?.ensureFreshAuth?.();
       if (epoch !== workspaceEpoch || !editorForm.isConnected) return;
+      if (getWorkspaceCredential() !== activeCredential) {
+        handleWorkspaceAccessChange();
+        if (epoch !== workspaceEpoch) return;
+      }
       updateAccessMeta();
       if (hasWorkspaceAccess()) {
         await refreshLinks();
         if (epoch !== workspaceEpoch) return;
-        await refreshSets({ preserveSelection: true, silent: true });
+        await refreshSets({ preserveSelection: true, preserveDraft: true, silent: true });
       } else {
         linksLoaded = false;
         allLinks = [];
@@ -5614,36 +5634,50 @@
   }
   function handleWorkspaceAccessChange(){
     if (!editorForm.isConnected) return;
+    const credential = getWorkspaceCredential();
+    if (credential === activeCredential) return;
+    const hadAccess = !!activeCredential;
+    activeCredential = credential;
+    if (!hadAccess) {
+      void refreshWorkspaceAccess();
+      return;
+    }
     workspaceEpoch += 1;
-
     accessRefreshPromise = null;
     editionCatalog = null;
     editionCatalogRequest = null;
     activityRequest += 1;
+    activityBatchId = '';
     activityBatches.replaceChildren();
     activityLinks.replaceChildren();
     setStatus(activityStatus, '');
     activityPanel.hidden = true;
     generatingBatch = false;
+    clearPendingGeneration();
     if (destinationModal?.classList.contains('active')) closeDestinationPicker();
     analyticsContent?.replaceChildren();
 
     linksLoaded = false;
     allLinks = [];
     allSets = [];
-    pendingInitialDetailSlug = normalizeSlugInput(new URLSearchParams(window.location.search).get('link'));
+    selectedSlugs.clear();
+    linkHealth.clear();
+    lastDestinationChange = null;
+    pendingInitialDetailSlug = '';
     activeDetailSlug = '';
+    const url = new URL(window.location.href);
+    for (const key of ['batch', 'link', 'section']) url.searchParams.delete(key);
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
     renderDetailPanel(null);
     clearList();
     renderQrLibrary();
     renderSetLibrary();
-    if (!hasWorkspaceAccess()) {
-      clearEditor();
-      closeEditorOverlay();
-      closeClicksModal();
-      closeTemporaryModal();
-      resetSetEditor();
-    }
+    clearEditor();
+    closeEditorOverlay();
+    closeClicksModal();
+    closeTemporaryModal();
+    resetSetEditor();
+    updateAccessMeta();
     void refreshWorkspaceAccess();
   }
   document.querySelector('[data-shortlinks="sign-in"]')?.addEventListener('click', () => window.ToolsAuth?.signIn?.());
@@ -5651,7 +5685,7 @@
   document.addEventListener('tools:auth-changed', handleWorkspaceAccessChange);
   window.addEventListener('shortlinks:access-changed', handleWorkspaceAccessChange);
   window.addEventListener('storage', (event) => {
-    if (event.key === STORAGE_KEY) handleWorkspaceAccessChange();
+    if (event.key === STORAGE_KEY || event.key === null) handleWorkspaceAccessChange();
   });
   void refreshWorkspaceAccess();
 
