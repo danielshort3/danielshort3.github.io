@@ -34,10 +34,10 @@
   <script src="js/common/no-js.js"></script>
   <link rel="stylesheet" href="dist/styles.dd1d31f0.css">
   <link rel="stylesheet" href="dist/styles-tools.42b20630.css">
-  <link rel="stylesheet" href="css/components/job-resume-suite.css?v=05ae368aaef6">
-  <link rel="stylesheet" href="css/components/short-links-history.css?v=6931d38f7bc4">
-  <link rel="stylesheet" href="css/components/short-links-resumes.css?v=2cd63cffe93f">
-  <link rel="stylesheet" href="css/components/job-application-tracker.css?v=a5495ba59a6f">
+  <link rel="stylesheet" href="css/components/job-resume-suite.css?v=a3f129316724">
+  <link rel="stylesheet" href="css/components/short-links-history.css?v=d5a2e637b301">
+  <link rel="stylesheet" href="css/components/short-links-resumes.css?v=75f4501ec5c9">
+  <link rel="stylesheet" href="css/components/job-application-tracker.css?v=2cf0c012922f">
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/png" sizes="16x16" href="img/ui/logo-16.png?v=c5ae3655697b">
   <link rel="icon" type="image/png" sizes="32x32" href="img/ui/logo-32.png?v=b85b9f96ebf9">
@@ -52,7 +52,7 @@
   <script defer src="dist/site-shell.80515cd6.js"></script>
 
 <link rel="stylesheet" href="dist/styles-personal-accordion.8280a83d.css">
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:resume-suite","path":"/tools/resume-suite","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.dd1d31f0.css","/dist/styles-tools.42b20630.css","/css/components/job-resume-suite.css?v=05ae368aaef6","/css/components/short-links-history.css?v=6931d38f7bc4","/css/components/short-links-resumes.css?v=2cd63cffe93f","/css/components/job-application-tracker.css?v=a5495ba59a6f","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/js/common/service-worker-register.js","/js/common/no-js.js","/dist/site-shell.80515cd6.js","/js/portfolio/projects-data.js","/js/tools/tool-share-link.js","/js/tools/job-application-copilot-bridge.js","/js/tools/short-links-client.js?v=cfef1a2839b1","/js/tools/qr-core.js","/js/admin/short-links-history.js?v=df19fe25409f","/js/admin/short-links-resumes.js?v=0c87e07ebab8","/js/tools/job-resume-word.js?v=4edbfdaf5d41","/js/tools/job-resume-suite.js?v=68aa866ae8c2","/js/tools/job-application-tracker.js?v=3d40ac47f3e3","/dist/site-tools-account.2ba057f8.js"],"module":"tools:resume-suite"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:resume-suite","path":"/tools/resume-suite","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.dd1d31f0.css","/dist/styles-tools.42b20630.css","/css/components/job-resume-suite.css?v=a3f129316724","/css/components/short-links-history.css?v=d5a2e637b301","/css/components/short-links-resumes.css?v=75f4501ec5c9","/css/components/job-application-tracker.css?v=2cf0c012922f","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/js/common/service-worker-register.js","/js/common/no-js.js","/dist/site-shell.80515cd6.js","/js/portfolio/projects-data.js","/js/tools/tool-share-link.js","/js/tools/job-application-copilot-bridge.js","/js/tools/short-links-client.js?v=cfef1a2839b1","/js/tools/qr-core.js","/js/admin/short-links-history.js?v=78c323a1322c","/js/admin/short-links-resumes.js?v=fe3375ef18db","/js/tools/job-resume-word.js?v=4edbfdaf5d41","/js/tools/job-resume-suite.js?v=5902b456efd9","/js/tools/job-application-tracker.js?v=0f13d1ddb381","/dist/site-tools-account.2ba057f8.js"],"module":"tools:resume-suite"}</script>
 </head>
 <body data-page="resume-suite" class="jobtrack-page tools-tool-page site-page personal-accordion-page" data-tools-layout="admin" data-api-base="https://fhp2is6v8h.execute-api.us-east-2.amazonaws.com/prod" data-max-attachment-bytes="10485760" data-max-attachment-count="12" data-tools-autosave="false" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="tools" data-personal-item="resume-suite" data-personal-fit="viewport" data-site-route-id="tools:resume-suite" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="hard" data-personal-chrome="compact" data-site-route-module="tools:resume-suite">
   <a href="/tools/resume-suite#main" class="skip-link" data-navigation="hard">Skip to main content</a>
@@ -118,13 +118,12 @@
       <div class="personal-accordion__content" data-personal-detail-content>
         <!-- personal-accordion-content:start -->
 <!-- personal-tool-header:start -->
-<header class="personal-tool-header tools-hero" data-personal-tool-header="resume-suite" data-page-masthead>
+<header class="personal-tool-header tools-hero" id="resume-suite-header" data-personal-tool-header="resume-suite" data-page-masthead>
   <div class="wrapper personal-tool-header__inner">
-    <a class="personal-tool-header__parent" href="/tools" aria-label="Back to tool library" data-page-masthead-parent data-navigation="hard"><svg class="site-direction-arrow site-direction-arrow--left" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg><span>Tool library</span></a>
+    <a class="personal-tool-header__parent" href="/tools" aria-label="Back to tool library" data-page-masthead-parent data-navigation="hard"><span>Tools</span></a>
     <div class="personal-tool-header__intro" data-page-masthead-intro>
       <div class="personal-tool-header__copy" data-page-masthead-copy>
         <h1 id="personal-tool-title-resume-suite">Resume Suite</h1>
-        <p class="personal-tool-header__summary">Choose resume pages, prepare links and QR codes, and see visits for each job application.</p>
       </div>
       <div class="tools-account-dock personal-tool-header__account" data-tools-account="dock" data-personal-tool-account="true" data-page-masthead-actions>
   <div class="tools-account-dock-inner personal-tool-header__account-inner" data-tools-account="dock-inner">
@@ -185,13 +184,13 @@
               </aside>
 
           <section class="suite-record" data-jobtrack="detail-modal" aria-labelledby="jobtrack-entry-modal-title" hidden>
-            <button type="button" class="suite-back" data-jobtrack="detail-modal-close">← Back to applications</button>
+            <button type="button" class="suite-back" data-jobtrack="detail-modal-close" aria-label="Back to applications"><span aria-hidden="true">‹</span> Applications</button>
             <header class="suite-record-head">
               <h2 id="jobtrack-entry-modal-title" data-jobtrack="detail-modal-title" tabindex="-1">Application</h2>
               <p class="jobtrack-modal-subtitle" data-jobtrack="detail-modal-subtitle"></p>
             </header>
             <nav class="suite-tabs" aria-label="Application views">
-              <button type="button" data-suite-tab="details" aria-controls="suite-job-details">Application details</button>
+              <button type="button" data-suite-tab="details" aria-controls="suite-job-details" aria-label="Application details">Details</button>
               <button type="button" data-suite-tab="resumes" aria-controls="suite-job-resumes">Resume &amp; links</button>
               <button type="button" data-suite-tab="clicks" aria-controls="suite-job-clicks">Click history</button>
             </nav>
@@ -477,40 +476,39 @@
             </section>
 
             <section id="jobtrack-panel-entries" class="jobtrack-tab-panel" role="tabpanel" aria-labelledby="jobtrack-tab-entries" data-jobtrack-panel="entries" hidden>
-              <article class="jobtrack-card jobtrack-list-card" aria-live="polite">
-                <div class="jobtrack-panel-head">
-                  <div>
-                    <h2>Applications and prospects</h2>
-                    <div class="suite-list-summary">
-                      <span class="jobtrack-entry-count" data-jobtrack="entry-count">0 entries</span>
-                      <p class="jobtrack-progress-summary" data-jobtrack="entry-summary">0 active · 0 interviews · 0 offers</p>
+              <article class="jobtrack-card jobtrack-list-card" aria-labelledby="suite-applications-title">
+                <header class="suite-app-heading">
+                  <h2 id="suite-applications-title">Applications</h2>
+                  <button type="button" class="btn-primary suite-add-application" data-jobtrack="jump-entry" data-jobtrack-new-application aria-label="Add application"><span aria-hidden="true">+</span> Add<span class="suite-add-label"> application</span></button>
+                </header>
+                <div class="suite-app-tools">
+                  <label class="suite-app-query">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 5 5"></path></svg>
+                    <input id="jobtrack-entry-search" class="jobtrack-input" type="search" data-jobtrack="entry-filter-query" aria-label="Search applications" placeholder="Search applications">
+                  </label>
+                  <button type="button" class="suite-app-filters-button" data-jobtrack="list-filter-toggle" aria-controls="jobtrack-list-options" aria-expanded="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"></path><circle cx="8.5" cy="7" r="2.5"></circle><circle cx="15.5" cy="17" r="2.5"></circle></svg> Filters<span data-jobtrack="active-filter-count" hidden></span>
+                  </button>
+                </div>
+                <div id="jobtrack-list-options" class="suite-list-options" hidden>
+                  <div class="suite-list-summary">
+                    <span class="jobtrack-entry-count" data-jobtrack="entry-count">0 entries</span>
+                    <p class="jobtrack-progress-summary" data-jobtrack="entry-summary">0 active · 0 interviews · 0 offers</p>
+                  </div>
+                  <div class="suite-list-filter-row">
+                    <label class="suite-activity-filter" hidden><input type="checkbox" data-suite-activity-filter> With link activity</label>
+                    <div class="jobtrack-field suite-list-sort">
+                      <label class="jobtrack-label" for="jobtrack-entry-sort">Sort</label>
+                      <select id="jobtrack-entry-sort" class="jobtrack-select" data-jobtrack="entry-sort-select">
+                        <option value="date-desc">Newest entries</option>
+                        <option value="activity-desc">Most recent link activity</option>
+                        <option value="date-asc">Oldest entries</option>
+                        <option value="company-asc">Company (A-Z)</option>
+                        <option value="title-asc">Role (A-Z)</option>
+                        <option value="status-asc">Status (A-Z)</option>
+                      </select>
                     </div>
                   </div>
-                  <div class="jobtrack-panel-actions">
-                    <button type="button" class="btn-primary" data-jobtrack="jump-entry">Add job</button>
-                  </div>
-                </div>
-                <div class="suite-list-search">
-                  <div class="jobtrack-field suite-list-query">
-                    <label class="jobtrack-label" for="jobtrack-entry-search">Search</label>
-                    <input id="jobtrack-entry-search" class="jobtrack-input" type="search" data-jobtrack="entry-filter-query" placeholder="Company, role, notes, batch">
-                  </div>
-                  <label class="suite-activity-filter" hidden><input type="checkbox" data-suite-activity-filter> With link activity</label>
-                  <div class="jobtrack-field suite-list-sort">
-                    <label class="jobtrack-label" for="jobtrack-entry-sort">Sort</label>
-                    <select id="jobtrack-entry-sort" class="jobtrack-select" data-jobtrack="entry-sort-select">
-                      <option value="date-desc">Newest entries</option>
-                      <option value="activity-desc">Most recent link activity</option>
-                      <option value="date-asc">Oldest entries</option>
-                      <option value="company-asc">Company (A-Z)</option>
-                      <option value="title-asc">Role (A-Z)</option>
-                      <option value="status-asc">Status (A-Z)</option>
-                    </select>
-                  </div>
-                </div>
-                <p class="suite-status" data-suite-filter-note role="status" hidden></p>
-                <details class="jobtrack-filter-details suite-list-options">
-                  <summary class="jobtrack-filter-summary">Filters and views</summary>
                 <div class="jobtrack-entries-toolbar" data-jobtrack="entry-toolbar">
                   <div class="jobtrack-entries-toolbar-main">
                     <div class="jobtrack-field">
@@ -536,11 +534,11 @@
                       <span class="jobtrack-label">View</span>
                       <div class="jobtrack-segmented" role="radiogroup" aria-label="Entry view" data-jobtrack="entry-view">
                         <label class="jobtrack-segmented-option">
-                          <input id="jobtrack-entry-view-compact" class="jobtrack-segmented-input" name="entryView" type="radio" value="compact">
+                          <input id="jobtrack-entry-view-compact" class="jobtrack-segmented-input" name="entryView" type="radio" value="compact" checked>
                           <span>List</span>
                         </label>
                         <label class="jobtrack-segmented-option">
-                          <input id="jobtrack-entry-view-table" class="jobtrack-segmented-input" name="entryView" type="radio" value="table" checked>
+                          <input id="jobtrack-entry-view-table" class="jobtrack-segmented-input" name="entryView" type="radio" value="table">
                           <span>Table</span>
                         </label>
                         <label class="jobtrack-segmented-option">
@@ -614,7 +612,9 @@
                       <button type="button" class="btn-ghost" data-jobtrack="refresh-entries">Refresh applications</button>
                     </div>
                   </form>
-                </details>
+                  <a class="suite-tracker-link" href="/tools/job-application-tracker/#entries" data-navigation="hard">Open job tracker</a>
+                </div>
+                <p class="suite-status" data-suite-filter-note role="status" hidden></p>
                 <details class="jobtrack-bulk-details" data-jobtrack="entry-bulk-tools" hidden>
                   <summary class="jobtrack-bulk-summary">Bulk actions <span class="jobtrack-selected-count" data-jobtrack="entry-selected-count"></span></summary>
                   <div class="jobtrack-bulk-actions">
@@ -638,7 +638,8 @@
                     <button type="button" class="btn-ghost" data-jobtrack="entry-bulk-delete" disabled>Delete selected</button>
                   </div>
                 </details>
-                <div class="jobtrack-entry-view" data-jobtrack="entry-view-wrap" data-view="table">
+                <div class="suite-app-results">
+                <div class="jobtrack-entry-view" data-jobtrack="entry-view-wrap" data-view="compact">
                   <div class="jobtrack-table-scroll">
                     <div class="jobtrack-table" role="table">
                       <div class="jobtrack-table-head" role="row">
@@ -649,8 +650,9 @@
                         </div>
                         <button type="button" class="jobtrack-table-cell jobtrack-table-header" role="columnheader" aria-sort="none" data-jobtrack-sort="type">Type</button>
                         <button type="button" class="jobtrack-table-cell jobtrack-table-header" role="columnheader" aria-sort="none" data-jobtrack-sort="company">Company</button>
-                        <button type="button" class="jobtrack-table-cell jobtrack-table-header" role="columnheader" aria-sort="none" data-jobtrack-sort="title">Role</button>
+                        <button type="button" class="jobtrack-table-cell jobtrack-table-header" role="columnheader" aria-sort="none" data-jobtrack-sort="title"><span class="suite-full-label">Role</span><span class="suite-compact-label">Application</span></button>
                         <button type="button" class="jobtrack-table-cell jobtrack-table-header" role="columnheader" aria-sort="none" data-jobtrack-sort="status">Status</button>
+                        <div class="jobtrack-table-cell jobtrack-table-header suite-activity-heading" role="columnheader">Link activity</div>
                         <div class="jobtrack-table-cell jobtrack-table-header" role="columnheader">Next action</div>
                         <button type="button" class="jobtrack-table-cell jobtrack-table-header" role="columnheader" aria-sort="none" data-jobtrack-sort="location">Location</button>
                         <button type="button" class="jobtrack-table-cell jobtrack-table-header" role="columnheader" aria-sort="none" data-jobtrack-sort="postingDate">Posted</button>
@@ -664,6 +666,9 @@
                     </div>
                   </div>
                 </div>
+                <aside class="suite-list-preview" data-jobtrack="entry-preview" aria-label="Selected application" tabindex="-1" hidden></aside>
+                </div>
+                <a class="suite-link-library" href="/tools/short-links?mode=links" data-navigation="hard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 13a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.7-5.7l-2 2m2.7 4.2a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.7 5.7l2-2"></path></svg>All links &amp; QR codes</a>
                 <div class="jobtrack-undo-banner" data-jobtrack="entry-undo" data-state="hidden" role="status" aria-live="polite">
                   <span class="jobtrack-undo-message" data-jobtrack="entry-undo-message"></span>
                   <button type="button" class="btn-ghost" data-jobtrack="entry-undo-action">Undo</button>
@@ -1022,11 +1027,11 @@
 
   <script defer src="js/tools/short-links-client.js?v=cfef1a2839b1"></script>
   <script defer src="js/tools/qr-core.js"></script>
-  <script defer src="js/admin/short-links-history.js?v=df19fe25409f"></script>
-  <script defer src="js/admin/short-links-resumes.js?v=0c87e07ebab8"></script>
+  <script defer src="js/admin/short-links-history.js?v=78c323a1322c"></script>
+  <script defer src="js/admin/short-links-resumes.js?v=fe3375ef18db"></script>
   <script defer src="js/tools/job-resume-word.js?v=4edbfdaf5d41"></script>
-  <script defer src="js/tools/job-resume-suite.js?v=68aa866ae8c2"></script>
-  <script defer src="js/tools/job-application-tracker.js?v=3d40ac47f3e3"></script>
+  <script defer src="js/tools/job-resume-suite.js?v=5902b456efd9"></script>
+  <script defer src="js/tools/job-application-tracker.js?v=0f13d1ddb381"></script>
 
   <script defer src="dist/site-tools-account.2ba057f8.js"></script>
 </body>

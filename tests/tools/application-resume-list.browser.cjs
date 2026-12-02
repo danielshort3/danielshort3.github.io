@@ -44,13 +44,15 @@ async function exercise(browser, base, width, route, isTouch) {
     await setupSuite(context, base).ready;
     let tied = false;
     let loads = 0;
-    await context.route(base + '/api/short-links/_applications', request => {
+    let emptyLinked = false, pendingSummaries;
+    await context.route(base + '/api/short-links/_applications', async request => {
       const older = '2026-11-16T10:00:00Z';
       const newer = '2026-11-29T10:00:00Z';
       loads++;
+      if (pendingSummaries) await pendingSummaries;
       return request.fulfill({ json: { ok: true, applications: [
         { applicationId: jobId, summary: { resumeCount: 1, totalOpens: 2, lastOpenedAt: older } },
-        { applicationId: 'empty', summary: { resumeCount: 0 } },
+        { applicationId: 'empty', summary: { resumeCount: emptyLinked ? 1 : 0, totalOpens: 0 } },
         { applicationId: 'unopened', summary: { resumeCount: 1, sharedOpens: 1, lastActivityAt: tied ? older : newer } }
       ] } });
     });
@@ -60,41 +62,149 @@ async function exercise(browser, base, width, route, isTouch) {
     const response = await page.goto(base + route);
     assert.equal(response.status(), 200);
     const heading = route.endsWith('/resume-suite') ? 'Resume Suite' : 'Job Application Tracker';
+    const isSuite = heading === 'Resume Suite';
     await expect(page.getByRole('heading', { level: 1, name: heading, exact: true })).toBeVisible();
     const list = page.locator('[data-jobtrack="entry-list"]');
     const rows = list.locator('[data-jobtrack-row]');
     const search = page.locator('#jobtrack-entry-search');
     const sort = page.locator('#jobtrack-entry-sort');
+    const filters = page.getByRole('button', { name: 'Filters', exact: true });
+    const record = page.locator('.suite-record');
     const selection = page.locator('[data-jobtrack="entry-bulk-tools"]');
     const empty = list.locator('[data-jobtrack-row="empty"]');
     const prepare = empty.getByRole('button', { name: 'Prepare resume links' });
     await expect(prepare).toBeVisible();
     await expect(rows).toHaveCount(3);
-    await expect(page.getByRole('tab', { name: 'Applications' })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.locator('#jobtrack-tab-entries')).toHaveAttribute('aria-selected', 'true');
+    await expect(prepare).toHaveText('Prepare links');
+    await expect(filters).toHaveAttribute('aria-expanded', 'false');
+    await expect(sort).toBeHidden();
+    await expect(page.getByRole('link', { name: 'All links & QR codes' })).toHaveAttribute('href', '/tools/short-links?mode=links');
     await expect(selection).toBeHidden();
     await page.evaluate(() => document.fonts.ready);
     const first = await rows.first().boundingBox();
     const searchBox = await search.boundingBox();
+    const filtersBox = await filters.boundingBox();
     assert(first.y >= 0 && first.y + first.height <= height, width + 'px: an entire application fits in the first viewport');
     assert(searchBox.y >= 0 && searchBox.y + searchBox.height < first.y);
+    assert(filtersBox.height <= searchBox.height + 2, 'Filters stays on one line beside search');
+    if (isSuite && width <= 390) assert(first.y < 360, width + 'px: the application list starts close to the search tools');
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    const original = list.locator('[data-jobtrack-row="' + jobId + '"]');
+    await expect(original.locator('.suite-row-job strong')).toHaveText('Reporting Analyst');
+    await expect(original.locator('.suite-row-job span')).toHaveText('Mesa Research');
+    await expect(original.locator('.suite-row-links')).toHaveText('2 visits');
+    const preview = page.getByRole('complementary', { name: 'Selected application' });
+    if (isSuite && width >= 1024) {
+      await original.focus();
+      await page.keyboard.press('Enter');
+      await expect(preview).toContainText('Mesa Research');
+      await expect(preview).toBeFocused();
+      await expect(original).toHaveAttribute('data-preview-selected', '');
+      assert.equal(new URL(page.url()).searchParams.has('job'), false);
+      await page.keyboard.press('Escape');
+      await expect(original).toBeFocused();
+      await expect(preview).toBeHidden();
+      await original.locator('.suite-row-job').click();
+      await search.fill('Pinyon');
+      await expect(rows).toHaveCount(1);
+      await expect(preview).toBeHidden();
+      await page.getByRole('button', { name: 'Add application' }).click();
+      await page.getByRole('tab', { name: 'Applications' }).click();
+      await expect(search).toHaveValue('Pinyon');
+      await expect(preview).toBeHidden();
+      await search.fill('');
+      await expect(preview).toContainText('Mesa Research');
+      await empty.locator('.suite-row-job').click();
+      await expect(preview).toContainText('Pinyon Research');
+      await expect(original).not.toHaveAttribute('data-preview-selected', '');
+      await expect(preview).toContainText('No links prepared');
+      await filters.click();
+      let finishSummaries;
+      pendingSummaries = new Promise(resolve => { finishSummaries = resolve; });
+      emptyLinked = true;
+      const initialLoads = loads;
+      await page.getByRole('button', { name: 'Refresh applications' }).click();
+      await expect.poll(() => loads).toBeGreaterThan(initialLoads);
+      finishSummaries();
+      pendingSummaries = null;
+      await expect(preview.getByRole('button', { name: 'Resume & links' })).toBeVisible();
+      await expect(empty.locator('.suite-row-links')).toHaveText('0 visits');
+      emptyLinked = false;
+      await page.getByRole('button', { name: 'Refresh applications' }).click();
+      await expect(preview).toContainText('No links prepared');
+      await filters.click();
+      await preview.getByRole('button', { name: 'Application details' }).click();
+      await expect(record).toBeVisible();
+      await expect(record.locator('[data-jobtrack="detail-modal-title"]')).toBeFocused();
+      assert.equal(new URL(page.url()).searchParams.get('job'), 'empty');
+      await record.getByRole('button', { name: 'Back to applications' }).click();
+      await expect(preview).toContainText('Pinyon Research');
+      await original.locator('.suite-row-job').click();
+      await expect(preview).toContainText('Mesa Research');
+      await expect(preview.locator('.suite-preview-visits li').first()).toBeVisible();
+      await page.setViewportSize({ width: 768, height });
+      await expect(preview).toBeHidden();
+      await page.setViewportSize({ width, height });
+      await expect(preview.locator('.suite-preview-visits li').first()).toBeVisible();
+    } else {
+      const job = original.locator('.suite-row-job');
+      if (isTouch) await job.tap();
+      else await job.click();
+      await expect(record).toBeVisible();
+      await expect(preview).toBeHidden();
+      await record.getByRole('button', { name: 'Back to applications' }).click();
+    }
     if (process.env.BROWSER_ARTIFACT_DIR) {
       fs.mkdirSync(process.env.BROWSER_ARTIFACT_DIR, { recursive: true });
-      await page.screenshot({ path: path.join(process.env.BROWSER_ARTIFACT_DIR, 'resume-applications-' + width + '.png'), animations: 'disabled' });
+      await page.screenshot({ path: path.join(process.env.BROWSER_ARTIFACT_DIR, (isSuite ? 'resume' : 'tracker') + '-applications-' + width + '.png'), animations: 'disabled' });
+    }
+
+    if (isSuite && width >= 1024) {
+      await preview.getByRole('button', { name: 'Application details' }).click();
+      await record.getByRole('button', { name: 'Edit entry' }).click();
+      const title = page.locator('#jobtrack-title');
+      await title.fill('Unsaved role');
+      await page.getByRole('tab', { name: 'Applications' }).click();
+      const add = page.getByRole('button', { name: 'Add application' });
+      page.once('dialog', dialog => dialog.dismiss());
+      await add.click();
+      await expect(title).toHaveValue('Unsaved role');
+      page.once('dialog', dialog => dialog.accept());
+      await add.click();
+      await expect(title).toBeEmpty();
+      const save = page.getByRole('button', { name: 'Save application' });
+      await save.click();
+      await expect(page.locator('[data-jobtrack="entry-form-status"]')).toHaveText('Company and role title are required.');
+      await page.getByRole('tab', { name: 'Applications' }).click();
+      await expect(original.locator('strong')).toHaveText('Reporting Analyst');
     }
 
     const order = () => rows.evaluateAll(elements => elements.map(el => el.dataset.jobtrackRow));
+    await search.fill('No matching position');
+    await expect(rows).toHaveCount(0);
+    await expect(preview).toBeHidden();
+    await expect(list).toContainText('No entries match');
+    await search.fill('');
+    await filters.click();
+    await expect(filters).toHaveAttribute('aria-expanded', 'true');
+    await page.locator('label:has(> #jobtrack-entry-view-table)').click();
+    await expect(original.locator('[data-label="Applied date"]')).toBeVisible();
+    await page.locator('label:has(> #jobtrack-entry-view-compact)').click();
+    await expect(original.locator('.suite-row-job')).toBeVisible();
     await sort.selectOption('activity-desc');
     await expect.poll(order).toEqual(['unopened', jobId, 'empty']);
     const activityFilter = page.getByLabel('With link activity');
     await activityFilter.check();
     await expect.poll(order).toEqual(['unopened', jobId]);
-    await activityFilter.uncheck();
+    await expect(page.getByRole('button', { name: 'Filters, 1 active' })).toBeVisible();
+    await page.getByRole('button', { name: 'Reset filters' }).click();
+    await expect(activityFilter).not.toBeChecked();
+    await filters.click();
     await search.fill('Operations Analyst');
     await expect.poll(order).toEqual(['empty']);
     await prepare.focus();
     await page.keyboard.press('Enter');
-    const record = page.locator('.suite-record');
     await expect(record).toBeVisible();
     await expect(record.locator('[data-suite-tab="resumes"]')).toHaveAttribute('aria-pressed', 'true');
     assert.equal(new URL(page.url()).searchParams.get('job'), 'empty');
@@ -117,20 +227,21 @@ async function exercise(browser, base, width, route, isTouch) {
     await expect(check).toBeFocused();
     await expect(list.locator('input:checked')).toHaveCount(0);
 
-    const disclosure = page.locator('.suite-list-options > summary');
-    await disclosure.click();
+    await filters.click();
     tied = true;
     const before = loads;
     await page.getByRole('button', { name: 'Refresh applications' }).click();
     await expect.poll(() => loads).toBeGreaterThan(before);
     await expect.poll(order).toEqual([jobId, 'unopened', 'empty']);
-    await disclosure.click();
+    await filters.click();
     await rows.first().getByRole('button', { name: /^View link activity/ }).click();
     await expect(record.locator('[data-suite-tab="clicks"]')).toHaveAttribute('aria-pressed', 'true');
     assert.equal(new URL(page.url()).searchParams.get('job'), jobId);
     await page.reload();
     await expect(record.locator('[data-suite-tab="clicks"]')).toHaveAttribute('aria-pressed', 'true');
     await expect(record.locator('.shortlinks-history-event').first()).toBeVisible();
+    assert(await page.evaluate(() => document.activeElement === document.body || document.activeElement === document.documentElement),
+      'a direct record load leaves initial document focus in place');
     assert.deepEqual(errors, []);
     console.log(route + ' at ' + width + 'px: search and first record visible, contextual actions, history, sort, selection and refresh passed.');
   } finally {
@@ -144,6 +255,7 @@ async function exercise(browser, base, width, route, isTouch) {
   try {
     await verifyBootstrap(browser, server.base);
     await exercise(browser, server.base, 1370, '/tools/job-application-tracker', false);
+    await exercise(browser, server.base, 1370, '/tools/resume-suite', false);
     await exercise(browser, server.base, 390, '/tools/resume-suite', true);
   } finally {
     await browser.close();

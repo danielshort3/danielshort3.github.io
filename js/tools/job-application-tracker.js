@@ -4,6 +4,7 @@
   if (!main) return;
 
   const configSource = document.body || main;
+  const isResumeSuite = configSource.dataset.page === 'resume-suite';
   const resolveTrackerApiBase = (configured) => {
     const localHost = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
     return localHost && ['http:', 'https:'].includes(window.location.protocol)
@@ -83,10 +84,14 @@
     prospectReviewStatus: $('[data-jobtrack="prospect-review-status"]'),
     prospectReviewRefresh: $('[data-jobtrack="prospect-review-refresh"]'),
     entryList: $('[data-jobtrack="entry-list"]'),
+    entryPreview: $('[data-jobtrack="entry-preview"]'),
+    entryFilterToggle: $('[data-jobtrack="list-filter-toggle"]'),
+    activeFilterCount: $('[data-jobtrack="active-filter-count"]'),
     entryListStatus: $('[data-jobtrack="entry-list-status"]'),
     entriesRefresh: $('[data-jobtrack="refresh-entries"]'),
     entryFilter: $('[data-jobtrack="entry-filter"]'),
     entryFilterQuery: $('[data-jobtrack="entry-filter-query"]'),
+    entryActivityFilter: $('[data-suite-activity-filter]'),
     entryFilterGroup: $('[data-jobtrack="entry-filter-group"]'),
     entryFilterType: $('[data-jobtrack="entry-filter-type"]'),
     entryFilterStatus: $('[data-jobtrack="entry-filter-status"]'),
@@ -346,6 +351,7 @@
 	    statusChart: null,
 	    range: null,
     editingEntryId: null,
+    entryFormDirty: false,
     editingEntry: null,
 	    entryType: 'application',
 	    entries: [],
@@ -354,7 +360,7 @@
 	    dashboardEntries: [],
 	    entryItems: new Map(),
 	    entrySort: { key: 'date', direction: 'desc' },
-	    entryView: 'table',
+	    entryView: 'compact',
 	    dashboardView: 'applications',
 	    savedViews: [],
 	    activeViewId: '',
@@ -2257,7 +2263,7 @@
       } else if (entry.appliedDate) {
         subtitleParts.push(`Applied ${formatDateLabel(entry.appliedDate)}`);
       }
-      els.detailModalSubtitle.textContent = subtitleParts.filter(Boolean).join(' · ');
+      els.detailModalSubtitle.textContent = isResumeSuite ? (entry.company || '') : subtitleParts.filter(Boolean).join(' · ');
     }
 
     const appliedValue = entry.appliedDate && parseDateInput(entry.appliedDate)
@@ -2566,21 +2572,66 @@
   let listRequest = 0;
   const pendingDeletes = new Set();
   let scrollBeforeRecord = null;
+  let selectedPreviewId = '', previewEntry = null, previewSummary = null, previewAccess = '';
+  const previewWidth = window.matchMedia('(min-width: 1024px)');
 
   const trackerOwner = () => {
     const auth = window.ToolsAuth?.getAuth ? window.ToolsAuth.getAuth() : state.auth;
     return authIsValid(auth) && !state.trackerReconnectRequired ? window.ToolsAuth?.getUser?.(auth)?.sub || '' : '';
   };
 
+  function updateListPreview(entry) {
+    const host = els.entryPreview;
+    if (!isResumeSuite || !host || !suite) return;
+    const selected = entry && previewWidth.matches && state.entryView === 'compact' && !state.detailModalEntryId
+      && !els.entryList.closest('[role="tabpanel"]').hidden && trackerOwner()
+      && els.entryList.querySelector('[data-jobtrack-row="' + CSS.escape(entry.applicationId) + '"]');
+    if (!selected) {
+      if (previewEntry) {
+        suite.clearPreview();
+        host.replaceChildren();
+        host.hidden = true;
+        previewEntry = previewSummary = null;
+        previewAccess = '';
+      }
+      return;
+    }
+    const summary = suite.listActivity(entry.applicationId);
+    const access = summary ? '' : suite.summaryLabel(entry.applicationId);
+    if (previewEntry === entry && previewSummary === summary && previewAccess === access && host.childElementCount) return;
+    previewEntry = entry;
+    previewSummary = summary;
+    previewAccess = access;
+    host.hidden = false;
+    suite.showPreview(entry, host, (panel, resume = '') => openDetailModal(entry, '', { panel, resume }));
+  }
+
+  function selectEntry(entry, focusPreview = false) {
+    if (!isResumeSuite || !previewWidth.matches || state.entryView !== 'compact') {
+      openDetailModal(entry);
+      return;
+    }
+    selectedPreviewId = entry.applicationId;
+    for (const row of els.entryList.querySelectorAll('[data-jobtrack-row]')) {
+      row.toggleAttribute('data-preview-selected', row.dataset.jobtrackRow === selectedPreviewId);
+    }
+    updateListPreview(entry);
+    if (focusPreview) els.entryPreview.focus({ preventScroll: true });
+  }
+
   const openDetailModal = (entry, focusSelector = '', options = {}) => {
     if (!els.detailModal || !entry || !trackerOwner()) return;
     const firstOpen = !state.detailModalEntryId;
+    const directLoad = firstOpen && options.push === false && !focusSelector &&
+      (document.activeElement === document.body || document.activeElement === document.documentElement);
     if (firstOpen) {
       state.detailModalPrevFocus = document.activeElement;
       const panel = els.detailModal.closest('.site-frame__slot-content');
       scrollBeforeRecord = { panel, top: panel?.scrollTop || 0, y: window.scrollY };
     }
     state.detailModalEntryId = entry.applicationId;
+    if (isResumeSuite) selectedPreviewId = entry.applicationId;
+    updateListPreview();
     renderDetailModal(entry);
     els.detailModal.hidden = false;
     els.detailModal.classList.add('active');
@@ -2588,7 +2639,7 @@
     suite?.open(entry, options);
     if (firstOpen || focusSelector) {
       const target = (focusSelector && els.detailModal.querySelector(focusSelector)) || els.detailModalTitle;
-      target?.focus({ preventScroll: true });
+      if (!directLoad) target?.focus({ preventScroll: true });
       els.detailModal.scrollIntoView({ block: 'nearest' });
     }
   };
@@ -2608,14 +2659,19 @@
     els.detailModalTitle.textContent = 'Application';
     els.detailModalSubtitle.textContent = '';
     const previous = state.detailModalPrevFocus;
+    state.detailModalPrevFocus = state.detailModalEntryId = null;
     const row = id && els.entryList?.querySelector('[data-jobtrack-row="' + CSS.escape(id) + '"]');
+    if (row && isResumeSuite) {
+      for (const item of els.entryList.querySelectorAll('[data-jobtrack-row]')) item.toggleAttribute('data-preview-selected', item === row);
+      updateListPreview(state.entryItems.get(id));
+    }
     const returnTo = previous !== document.body && previous?.getClientRects().length ? previous : rowFocusTarget(row, previous) || els.entryFilterQuery;
     returnTo?.focus({ preventScroll: true });
     if (scrollBeforeRecord) {
       if (scrollBeforeRecord.panel) scrollBeforeRecord.panel.scrollTop = scrollBeforeRecord.top;
       window.scrollTo(window.scrollX, scrollBeforeRecord.y);
     }
-    state.detailModalPrevFocus = state.detailModalEntryId = scrollBeforeRecord = null;
+    scrollBeforeRecord = null;
   };
 
   const closeDetailModal = async (updateUrl = true) => {
@@ -2771,6 +2827,7 @@
     if (getCopilotBridge()?.hasPendingCapture?.()) getCopilotBridge().dismiss?.();
     const entryType = getEntryType(item);
     state.editingEntryId = item.applicationId || null;
+    state.entryFormDirty = false;
     state.editingEntry = item;
     setEntryType(entryType, { preserveStatus: false });
     if (els.companyInput) els.companyInput.value = item.company || '';
@@ -2801,6 +2858,7 @@
 
   const clearEntryEditMode = (message = 'Ready to save entries.', tone = '') => {
     state.editingEntryId = null;
+    state.entryFormDirty = false;
     state.editingEntry = null;
     updateEntrySubmitLabel();
     if (els.entryFormStatus && message) setStatus(els.entryFormStatus, message, tone);
@@ -2818,6 +2876,7 @@
     tabs.panels.forEach((panel) => {
       panel.hidden = panel.dataset.jobtrackPanel !== safeName;
     });
+    updateListPreview(safeName === 'entries' && state.entryItems.get(selectedPreviewId));
     if (shouldFocus) {
       const activeButton = tabs.buttons.find(button => button.dataset.jobtrackTab === safeName);
       if (activeButton) activeButton.focus();
@@ -2867,6 +2926,13 @@
     if (els.jumpEntryButtons.length) {
       els.jumpEntryButtons.forEach((button) => {
         button.addEventListener('click', () => {
+          if (button.hasAttribute('data-jobtrack-new-application') && (state.editingEntryId || state.entryType === 'prospect')) {
+            const hasUnsavedChanges = state.entryFormDirty || (!state.editingEntryId && hasEntryDraftValues(buildEntryDraft()));
+            if (hasUnsavedChanges && !confirmAction('Discard the unsaved entry changes and start a new application?')) return;
+            els.entryForm.reset();
+            setEntryType('application', { preserveStatus: false });
+            resetEntryDateFields('application');
+          }
           activateTab('entry', true);
           if (els.entryForm && typeof els.entryForm.scrollIntoView === 'function') {
             els.entryForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2893,6 +2959,8 @@
 	    const authed = accountAuthed && !state.trackerReconnectRequired;
       const owner = trackerOwner();
       if (listOwner !== owner) {
+        selectedPreviewId = '';
+        updateListPreview();
         listOwner = owner;
         listRequest++;
         hideUndoBanner();
@@ -3354,6 +3422,8 @@
   };
 
   const scheduleEntryDraftSave = () => {
+    state.entryFormDirty = true;
+    if (state.editingEntryId) return;
     if (state.entryDraftTimer) window.clearTimeout(state.entryDraftTimer);
     state.entryDraftTimer = window.setTimeout(saveEntryDraft, 400);
   };
@@ -5103,6 +5173,37 @@
     return sorted;
   };
 
+  function entryActivityControl(entry, label, compact) {
+    const summary = suite.listActivity(entry.applicationId);
+    const description = suite.summaryLabel(entry.applicationId);
+    if (!summary && description !== 'No linked resume') {
+      const status = document.createElement('small');
+      status.className = 'suite-row-activity';
+      status.textContent = description;
+      return status;
+    }
+    const hasResume = Boolean(summary?.resumeCount);
+    const action = document.createElement('button');
+    action.type = 'button';
+    action.className = 'suite-row-activity';
+    action.dataset.id = entry.applicationId;
+    action.dataset.jobtrackEntry = hasResume ? 'link-activity' : 'prepare-links';
+    action.setAttribute('aria-label', hasResume ? 'View link activity for ' + label + '. ' + description : 'Prepare resume links');
+    action.title = description;
+    if (!hasResume) action.textContent = compact ? 'Prepare links' : 'Prepare resume links';
+    else if (!compact) action.textContent = description;
+    else if (summary.activityAvailable === false) action.textContent = 'Review activity';
+    else {
+      const visits = summary.totalOpens || 0;
+      const counts = [visits.toLocaleString() + (visits === 1 ? ' visit' : ' visits')];
+      if (summary.sharedOpens) counts.push(summary.sharedOpens + ' shared');
+      if (summary.beforeAttachmentOpens) counts.push(summary.beforeAttachmentOpens + ' earlier');
+      if (summary.unavailableOpens) counts.push('Earlier totals');
+      action.textContent = counts.join(' · ');
+    }
+    return action;
+  }
+
   const createEntryRow = (entry, { isExample = false } = {}) => {
     const row = document.createElement('div');
     row.className = 'jobtrack-table-row';
@@ -5114,12 +5215,14 @@
       row.dataset.jobtrackRow = entry.applicationId;
       row.tabIndex = 0;
       row.setAttribute('aria-label', `View ${entryLabel}`);
+      if (isResumeSuite && entry.applicationId === selectedPreviewId) row.setAttribute('data-preview-selected', '');
     }
 
     const selectCell = document.createElement('div');
     selectCell.className = 'jobtrack-table-cell jobtrack-table-select';
     selectCell.dataset.label = 'Select';
     selectCell.dataset.cell = 'select';
+    selectCell.setAttribute('role', 'cell');
     if (entry.applicationId) {
       const checkboxLabel = document.createElement('label');
       checkboxLabel.className = 'jobtrack-checkbox';
@@ -5134,6 +5237,38 @@
       selectCell.appendChild(checkboxLabel);
     }
     row.appendChild(selectCell);
+
+    const statusCell = document.createElement('div');
+    statusCell.className = 'jobtrack-table-cell';
+    statusCell.setAttribute('role', 'cell');
+    statusCell.dataset.label = 'Status';
+    const statusLabel = getEntryStatusLabel(entry);
+    const statusPill = document.createElement('span');
+    statusPill.className = 'jobtrack-status-pill';
+    statusPill.dataset.tone = getStatusTone(statusLabel);
+    statusPill.textContent = statusLabel;
+    statusCell.appendChild(statusPill);
+
+    if (state.entryView === 'compact') {
+      if (entryType === 'prospect') {
+        statusPill.textContent = statusLabel === 'Active' ? 'Prospect' : 'Prospect · ' + statusLabel;
+        statusPill.dataset.tone = 'prospect';
+      }
+      const application = document.createElement('div');
+      application.className = 'jobtrack-table-cell suite-row-job';
+      application.setAttribute('role', 'cell');
+      const role = document.createElement('strong');
+      role.textContent = entry.title || 'Untitled role';
+      const employer = document.createElement('span');
+      employer.textContent = entry.company || '';
+      application.append(role, employer);
+      const activity = document.createElement('div');
+      activity.className = 'jobtrack-table-cell suite-row-links';
+      activity.setAttribute('role', 'cell');
+      if (entry.applicationId && suite) activity.append(entryActivityControl(entry, entryLabel, true));
+      row.append(application, statusCell, activity);
+      return row;
+    }
 
     const typeCell = document.createElement('div');
     typeCell.className = 'jobtrack-table-cell';
@@ -5156,32 +5291,10 @@
     titleCell.dataset.label = 'Role';
     titleCell.textContent = entry.title || '—';
     if (entry.applicationId && !isExample && suite) {
-      const summary = suite.listActivity(entry.applicationId);
-      const detail = suite.summaryLabel(entry.applicationId);
-      const activity = document.createElement(summary ? 'button' : 'small');
-      activity.className = 'suite-row-activity';
-      activity.textContent = detail;
-      if (summary) {
-        const hasResume = summary.resumeCount > 0;
-        activity.type = 'button';
-        activity.dataset.jobtrackEntry = hasResume ? 'link-activity' : 'prepare-links';
-        activity.dataset.id = entry.applicationId;
-        if (hasResume) activity.setAttribute('aria-label', 'View link activity for ' + entryLabel + '. ' + detail);
-        else activity.textContent = 'Prepare resume links';
-      }
-      titleCell.appendChild(activity);
+      titleCell.append(entryActivityControl(entry, entryLabel, false));
     }
     row.appendChild(titleCell);
 
-    const statusCell = document.createElement('div');
-    statusCell.className = 'jobtrack-table-cell';
-    statusCell.dataset.label = 'Status';
-    const statusLabel = getEntryStatusLabel(entry);
-    const statusPill = document.createElement('span');
-    statusPill.className = 'jobtrack-status-pill';
-    statusPill.dataset.tone = getStatusTone(statusLabel);
-    statusPill.textContent = statusLabel;
-    statusCell.appendChild(statusPill);
     row.appendChild(statusCell);
 
     const nextActionCell = document.createElement('div');
@@ -5325,8 +5438,12 @@
     if (!items.length) {
       const empty = document.createElement('div');
       empty.className = 'jobtrack-table-empty';
-      empty.textContent = `${emptyLabel} Example row below shows what goes where.`;
+      empty.textContent = emptyLabel;
       els.entryList.appendChild(empty);
+      updateListPreview();
+      if (focusedId) els.entryFilterQuery?.focus({ preventScroll: true });
+      if (isResumeSuite || state.entryView === 'compact') return;
+      empty.append(' Example row below shows what goes where.');
       const example = createEntryRow({
         entryType: 'application',
         company: 'Acme Corp',
@@ -5340,12 +5457,12 @@
         batch: 'March outreach'
       }, { isExample: true });
       els.entryList.appendChild(example);
-      if (focusedId) els.entryFilterQuery?.focus({ preventScroll: true });
       return;
     }
     items.forEach((entry) => {
       els.entryList.appendChild(createEntryRow(entry));
     });
+    updateListPreview(items.find(item => item.applicationId === selectedPreviewId));
     if (focusedId) {
       const row = els.entryList.querySelector('[data-jobtrack-row="' + CSS.escape(focusedId) + '"]');
       (rowFocusTarget(row, previous) || els.entryFilterQuery)?.focus({ preventScroll: true });
@@ -5694,7 +5811,7 @@
     setEntryView(stored || 'compact');
     if (els.entryViewInputs.length) {
       els.entryViewInputs.forEach((input) => {
-        input.addEventListener('change', () => setEntryView(input.value));
+        input.addEventListener('change', () => { setEntryView(input.value); applyEntryFilters(); });
       });
     }
   };
@@ -5708,6 +5825,14 @@
     updateSortIndicators();
     updateEntrySelectionUI();
     updateEntryCount(sorted.length, state.entries.length);
+    if (els.entryFilterToggle && els.activeFilterCount) {
+      const active = [els.entryFilterGroup, els.entryFilterType, els.entryFilterStatus, els.entryFilterSource, els.entryFilterBatch,
+        els.entryFilterLocation, els.entryFilterTags, els.entryFilterStart, els.entryFilterEnd].filter(input => input?.value.trim() && input.value !== 'all').length
+        + Number(Boolean(els.entryActivityFilter?.checked));
+      els.activeFilterCount.textContent = active ? '(' + active + ')' : '';
+      els.activeFilterCount.hidden = !active;
+      els.entryFilterToggle.setAttribute('aria-label', active ? 'Filters, ' + active + ' active' : 'Filters');
+    }
   };
 
   const buildSavedViewFilters = () => ({
@@ -6024,7 +6149,7 @@
         const label = reviewProspects.length === 1 ? '1 prospect' : `${reviewProspects.length} prospects`;
         setStatus(els.prospectReviewStatus, `Loaded ${label} in the queue.`, 'success');
       }
-      setStatus(els.entryListStatus, `Loaded ${items.length} entries.`, 'success');
+      setStatus(els.entryListStatus, `Loaded ${items.length} entries.`, 'count');
       if (apps.truncated || prospects.truncated) {
         setStatus(els.entryListStatus, `Loaded the first ${items.length} entries. Narrow your filters to reduce the result set.`, 'warning');
       }
@@ -6051,6 +6176,20 @@
 
   const initEntryList = () => {
     initEntryView();
+    els.entryFilterToggle?.addEventListener('click', () => {
+      const options = document.getElementById(els.entryFilterToggle.getAttribute('aria-controls'));
+      options.hidden = !options.hidden;
+      els.entryFilterToggle.setAttribute('aria-expanded', String(!options.hidden));
+    });
+    if (isResumeSuite) previewWidth.addEventListener('change', applyEntryFilters);
+    els.entryPreview?.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      const row = els.entryList.querySelector('[data-preview-selected]');
+      selectedPreviewId = '';
+      updateListPreview();
+      row?.removeAttribute('data-preview-selected');
+      row?.focus({ preventScroll: true });
+    });
     let filterInputTimer = null;
     const scheduleFilterApply = () => {
       if (filterInputTimer) window.clearTimeout(filterInputTimer);
@@ -6137,7 +6276,12 @@
         if (els.entryFilterTags) els.entryFilterTags.value = '';
         if (els.entryFilterStart) els.entryFilterStart.value = '';
         if (els.entryFilterEnd) els.entryFilterEnd.value = '';
-        applyEntryFilters();
+        if (els.entryActivityFilter?.checked) {
+          els.entryActivityFilter.checked = false;
+          els.entryActivityFilter.dispatchEvent(new Event('change'));
+        } else {
+          applyEntryFilters();
+        }
       });
     }
     if (els.entrySortButtons.length) {
@@ -6238,7 +6382,7 @@
         const entryId = row.dataset.jobtrackRow;
         if (!entryId) return;
         const entry = state.entryItems.get(entryId);
-        if (entry) openDetailModal(entry);
+        if (entry) selectEntry(entry);
       });
       els.entryList.addEventListener('keydown', (event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -6249,7 +6393,7 @@
         if (!entryId) return;
         event.preventDefault();
         const entry = state.entryItems.get(entryId);
-        if (entry) openDetailModal(entry);
+        if (entry) selectEntry(entry, true);
       });
     }
   };

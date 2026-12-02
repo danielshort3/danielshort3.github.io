@@ -501,4 +501,90 @@
     .resume-view .resume-performance-table tbody tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .resume-performance-table td[data-label="Last opened"] { grid-column: span 2; }
   }
+
+  .suite-resume-editor .resume-view[data-view="new"] { gap: 8px; padding-block: 0; }
+  .resume-picker--panel {
+    min-width: 0;
+    gap: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: white;
+  }
+  .resume-picker--panel .resume-picker-browser { position: relative; display: grid; height: auto; gap: 0; }
+  .resume-picker-choices { min-width: 0; display: grid; gap: 12px; align-content: start; }
+  .resume-picker-choices .resume-new-fields { grid-template-columns: 1fr; gap: 4px; margin-bottom: 4px; }
+  .resume-picker-choices .resume-source-hint { margin: 0; color: var(--resume-muted); line-height: 1.4; }
+  .resume-picker--panel .resume-card-head, .resume-picker--panel .resume-preview-title {
+    margin: 0; color: var(--resume-ink); font-size: clamp(1.15rem, 1.6vw, 1.45rem); font-weight: 700; letter-spacing: -.025em; line-height: 1.2;
+  }
+  .resume-picker--panel .resume-picker-filters { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; align-items: center; }
+  .resume-picker--panel .resume-picker-filters .resume-field { grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; }
+  .resume-picker--panel .resume-picker-filters .resume-search { grid-column: 1 / -1; }
+  .resume-picker--panel .resume-search[hidden] { display: none; }
+  .resume-picker--panel .resume-picker-browser .resume-page-list {
+    height: auto; max-height: clamp(11rem, 29dvh, 19rem); margin: 0; padding: 3px 2px;
+    scrollbar-color: var(--resume-accent-line) transparent;
+  }
+  .resume-picker--panel .resume-group { gap: 0; }
+  .resume-picker--panel .resume-group + .resume-group { margin-top: 8px; }
+  .resume-picker--panel .resume-group-title { margin: 4px 6px; }
+  .resume-picker--panel .resume-page {
+    min-height: 46px; border: 0; border-bottom: 1px solid var(--resume-line); border-radius: 0; background: white;
+  }
+  .resume-picker--panel .resume-page:has(input:checked) { border-color: var(--resume-line); background: white; }
+  .resume-picker--panel .resume-page:is(:hover, :focus-within),
+  .resume-picker--panel .resume-page:has(.resume-preview-toggle[aria-expanded="true"]) { background: var(--resume-wash); }
+  .resume-picker--panel .resume-page-choice { gap: 12px; padding-inline: 6px 0; }
+  .resume-picker--panel .resume-field :is(input, select), .resume-picker--panel .resume-search input { height: 44px; }
+  .resume-picker--panel .resume-picker-actions {
+    position: sticky; z-index: 2; bottom: 0; display: flex; align-items: center; justify-content: flex-end;
+    gap: 6px 12px; margin-top: 14px; padding: 8px 0 max(8px, env(safe-area-inset-bottom)); border-top: 1px solid var(--resume-line); background: white;
+  }
+  .resume-picker--panel .resume-picker-count { color: var(--resume-ink); font-size: .94rem; font-weight: 650; }
+  .resume-picker--panel .resume-picker-actions .resume-create { width: auto; min-width: 0; padding-inline: 16px; }
+  .resume-picker--panel .resume-settings-disclosure { margin-inline-end: auto; min-width: 0; }
+  .resume-settings-disclosure > summary {
+    display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 4px 0 0; list-style: none;
+  }
+  .resume-settings-disclosure > summary::-webkit-details-marker { display: none; }
+  .resume-settings-disclosure > summary .resume-icon { width: 15px; height: 15px; color: var(--resume-accent-dark); }
+  .resume-settings-disclosure[open] > summary .resume-icon { transform: rotate(180deg); }
+  .resume-settings-fields {
+    position: absolute; z-index: 1; inset-inline-start: 0; bottom: calc(100% - 2px); display: grid; gap: 12px;
+    width: min(100%, 24rem); max-height: min(45dvh, 22rem); overflow: auto; padding: 16px;
+    border: 1px solid var(--resume-accent-line); border-radius: 6px; background: white;
+  }
+  .resume-settings-fields .resume-field { max-width: none; }
+  .resume-settings-fields ul { margin: 0; }
+  .resume-settings-fields ul:empty { display: none; }
+  .resume-picker--panel .resume-preview-pane {
+    display: none; position: absolute; inset: 0; overflow-y: auto;
+    height: auto; max-height: none; padding: 2px 2px 4px; border: 0; border-radius: 0; background: white;
+  }
+  .resume-picker--panel .resume-preview-pane[data-explicit] { display: block; }
+  .resume-picker--panel .resume-picker-browser:has(.resume-preview-pane[data-explicit]) .resume-picker-choices { visibility: hidden; }
+  .resume-picker--panel .resume-preview-pane .resume-preview-content { display: grid; gap: 8px; }
+  .resume-picker--panel .resume-preview-pane:not([data-active]) .resume-preview-content { display: none; }
+  .resume-picker--panel .resume-preview-title { margin-bottom: 10px; }
+  .resume-picker--panel .resume-preview-heading { align-items: start; padding: 0; }
+  .resume-picker--panel .resume-preview-heading > div { gap: 2px; }
+  .resume-picker--panel .resume-preview-heading > div > strong { grid-row: 1; font-size: 1rem; }
+  .resume-picker--panel .resume-preview-description { margin: 4px 0 0; line-height: 1.35; }
+  .resume-picker--panel .resume-preview-media { aspect-ratio: auto; min-height: 48px; max-height: 27dvh; background: white; }
+  .resume-picker--panel .resume-preview-media img { height: auto; max-height: 27dvh; object-position: left top; }
+  .resume-picker--panel .resume-preview-media p { width: 100%; padding: 16px 8px; border: 1px solid var(--resume-line); }
+  .resume-picker--panel .resume-preview-address { padding: 0; }
+  @container (min-width: 38rem) {
+    .resume-picker--panel .resume-picker-browser {
+      --resume-preview-side: 1;
+      grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr); gap: clamp(16px, 3cqi, 36px); align-items: stretch;
+    }
+    .resume-picker--panel .resume-picker-browser:has(.resume-preview-pane[data-explicit]) .resume-picker-choices { visibility: visible; }
+    .resume-picker--panel .resume-preview-pane, .resume-picker--panel .resume-preview-pane[data-explicit] {
+      position: static; display: block; padding: 0 0 0 clamp(16px, 3cqi, 36px); overflow: visible; border-inline-start: 1px solid var(--resume-line);
+    }
+    .resume-picker--panel .resume-preview-pane .resume-preview-content { grid-template-rows: auto auto auto; }
+    .resume-picker--panel .resume-preview-placeholder { min-height: 140px; }
+  }
 }

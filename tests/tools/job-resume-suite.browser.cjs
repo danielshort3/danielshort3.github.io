@@ -82,6 +82,9 @@ async function verifyHistoryRefresh(page, base, path, phone) {
   await expect(record.getByRole('heading',{name:'4 visits on this application’s links'})).toBeVisible();
   await expect(record).toContainText('1 shared visit across applications');
   await expect(record).toContainText('1 of 5 recorded visits shown');
+  const filters = record.getByRole('button', { name: 'Filters', exact: true });
+  await expect(filters).toHaveAttribute('aria-expanded', 'false');
+  await filters.click();
   await record.getByRole('button',{name:'View visits for Filing Review · Tourism'}).click();
   await counts(1,0);
   await expect(record.getByLabel('Page',{exact:true})).toBeFocused();
@@ -130,10 +133,17 @@ async function verifyResumeControls(page, base, path, model) {
   await expect(remove).toBeFocused();
 }
 
+async function openRowDetails(page, target) {
+  await target.click();
+  if (page.viewportSize().width >= 1024 && new URL(page.url()).pathname.endsWith('/resume-suite')) {
+    await page.getByRole('complementary', { name: 'Selected application' }).getByRole('button', { name: 'Application details' }).click();
+  }
+}
+
 async function verifyEntryDeletion(page, model) {
   const list = page.locator('[data-jobtrack="entry-list"]');
   const row = list.getByRole('row',{name:/View Operations Analyst/});
-  await row.getByText('Pinyon Research',{exact:true}).click();
+  await openRowDetails(page, row.getByText('Pinyon Research',{exact:true}));
   const record = page.locator('.suite-record');
   const remove = record.getByRole('button', {name:'Delete entry'});
   await remove.click();
@@ -152,7 +162,7 @@ async function verifyEntryDeletion(page, model) {
   await confirm.dblclick();
   await expect(record).toBeHidden();
   await expect(row).toHaveCount(0);
-  await expect(page.getByRole('searchbox',{name:'Search',exact:true})).toBeFocused();
+  await expect(page.getByRole('searchbox',{name:'Search applications',exact:true})).toBeFocused();
   await expect(list.getByRole('row',{name:/View Reporting Analyst/})).toBeVisible();
   assert.deepEqual(model.deletes, ['empty','empty']);
   const undo = page.locator('[data-jobtrack="entry-undo-message"]');
@@ -173,9 +183,20 @@ async function exercise(browser, base, phone) {
   page.on('pageerror',error=>errors.push(error.message));
   const path = phone?'/tools/job-application-tracker':'/tools/resume-suite';
   try {
+    await page.goto(base + path);
+    if (path.endsWith('/resume-suite')) {
+      const account = page.locator('.suite-account-trigger');
+      await account.click();
+      await expect(page.locator('.suite-account-options').getByRole('button', { name: 'Sign out' })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(account).toBeFocused();
+    }
+    await page.getByRole('link', { name: 'All links & QR codes' }).click();
+    await expect(page.getByRole('tab', { name: 'All links & QR codes' })).toHaveAttribute('aria-selected','true');
     await verifyResumeControls(page,base,path,model);
     await verifyHistoryRefresh(page,base,path,phone);
     const record = await openHistory(page,base,path);
+    await record.getByRole('button', { name: 'Filters', exact: true }).click();
     await record.getByLabel('Visit type').selectOption('qr');
     await expect(record.locator('.shortlinks-history-event')).toHaveCount(1);
     await expect(record.locator('.shortlinks-history-event')).toContainText('QR scan');
@@ -217,13 +238,26 @@ async function exercise(browser, base, phone) {
     await expect(record.getByRole('combobox',{name:/Resume version/})).toHaveValue('issued');
     await record.getByRole('button',{name:'Back to applications',exact:false}).click();
     const otherJob = page.locator('[data-jobtrack-row]').filter({hasText:'Pinyon Research'}).first();
-    await otherJob.getByText('Pinyon Research',{exact:true}).click();
+    await openRowDetails(page, otherJob.getByText('Pinyon Research',{exact:true}));
     await record.getByRole('button',{name:'Click history',exact:true}).click();
     await record.getByRole('button',{name:'Prepare resume links',exact:true}).click();
     await expect(record.getByRole('button',{name:'Prepare 0 links'})).toBeDisabled();
     await expect(record.getByLabel('Resume name')).toHaveValue('Pinyon Research — Operations Analyst');
-    await expect(record.getByLabel('Resume name')).toBeFocused();
+    await expect(record.getByLabel('Copy pages from')).toBeFocused();
     await record.getByLabel('Copy pages from').selectOption('issued');
+    const website = record.getByRole('combobox', { name: 'Website', exact: true });
+    await website.selectOption('personal');
+    const contact = record.getByRole('checkbox', { name: /Contact/ });
+    await expect(contact).toBeChecked();
+    const preview = record.getByRole('button', { name: 'Preview Contact', exact: true });
+    await preview.click();
+    await expect(record.locator('.resume-preview-pane[data-explicit]')).toContainText('Contact');
+    await record.getByRole('button', { name: 'Close page preview' }).click();
+    await expect(preview).toBeFocused();
+    await expect(contact).toBeChecked();
+    await contact.uncheck();
+    await expect(record.getByRole('button', { name: 'Prepare 2 links' })).toBeEnabled();
+    await contact.check();
     await record.getByRole('button',{name:'Prepare 3 links',exact:true}).dblclick();
     await expect.poll(()=>model.calls.filter(c=>c.body.action==='create').length).toBe(1);
     await expect(record.getByRole('combobox',{name:/Resume version/})).toHaveValue('fresh');
@@ -243,8 +277,9 @@ async function exercise(browser, base, phone) {
     assert.equal(model.calls.filter(c=>c.body.action==='create').length,1);
     await record.getByRole('button',{name:'Back to applications',exact:false}).click();
     const table = page.locator('[data-jobtrack="entry-list"]');
-    await expect(table).toContainText('No recorded visits yet');
+    await expect(table).toContainText('0 visits');
     await verifyEntryDeletion(page,model);
+    await page.locator('[data-jobtrack="list-filter-toggle"]').click();
     await page.getByLabel('With link activity').check();
     await expect(table).not.toContainText('Operations Analyst');
     await expect(table).toContainText('Reporting Analyst');
@@ -252,7 +287,7 @@ async function exercise(browser, base, phone) {
     model.denied = true;
     await page.reload();
     await expect(table).toContainText('Link access required');
-    await table.getByText('Reporting Analyst',{exact:false}).first().click();
+    await openRowDetails(page, table.getByText('Reporting Analyst',{exact:false}).first());
     await record.getByRole('button',{name:'Click history',exact:true}).click();
     await expect(record.getByRole('button',{name:'Connect link access'})).toBeVisible();
     await record.getByRole('button',{name:'Application details'}).click();
@@ -263,7 +298,7 @@ async function exercise(browser, base, phone) {
     await record.getByRole('button',{name:'Delete application',exact:true}).click();
     await expect.poll(() => model.deletes.at(-1)).toBe(jobId);
     await record.getByRole('button',{name:'Back to applications',exact:false}).click();
-    await table.getByRole('row',{name:/View Reporting Analyst/}).click();
+    await openRowDetails(page, table.getByRole('row',{name:/View Reporting Analyst/}));
     await expect(record.getByRole('button',{name:'Delete entry'})).toBeDisabled();
     await page.evaluate(()=>{ window.fixtureRole='guest'; document.dispatchEvent(new CustomEvent('tools:auth-changed')); });
     await expect(record).toBeHidden();

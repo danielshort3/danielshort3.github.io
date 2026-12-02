@@ -492,6 +492,7 @@ function demoteMainH1(html) {
 
 function renderPersonalToolHeader(options = {}) {
   const itemId = String(options.itemId || 'tool').trim() || 'tool';
+  const suite = itemId === 'resume-suite';
   const title = String(options.title || itemId).trim() || itemId;
   const summary = String(options.summary || '').trim();
   const extraHtml = hydrateToolsAccountBar(options.extraHtml).replace(
@@ -515,13 +516,13 @@ function renderPersonalToolHeader(options = {}) {
 
   return [
     PERSONAL_TOOL_HEADER_START,
-    `<header class="${headerClasses}" data-personal-tool-header="${escapeHtml(itemId)}" data-page-masthead>`,
+    `<header class="${headerClasses}"${suite ? ' id="resume-suite-header"' : ''} data-personal-tool-header="${escapeHtml(itemId)}" data-page-masthead>`,
     '  <div class="wrapper personal-tool-header__inner">',
-    `    <a class="personal-tool-header__parent" href="/tools" aria-label="Back to tool library" data-page-masthead-parent>${renderSectionArrow('tools', 'left')}<span>Tool library</span></a>`,
+    `    <a class="personal-tool-header__parent" href="/tools" aria-label="Back to tool library" data-page-masthead-parent>${suite ? '<span>Tools</span>' : renderSectionArrow('tools', 'left') + '<span>Tool library</span>'}</a>`,
     '    <div class="personal-tool-header__intro" data-page-masthead-intro>',
     '      <div class="personal-tool-header__copy" data-page-masthead-copy>',
     `        <h1 id="personal-tool-title-${escapeHtml(itemId)}">${escapeHtml(title)}</h1>`,
-    summary ? `        <p class="personal-tool-header__summary">${escapeHtml(summary)}</p>` : '',
+    summary && !suite ? `        <p class="personal-tool-header__summary">${escapeHtml(summary)}</p>` : '',
     '      </div>',
     actionsHtml ? `      ${actionsHtml}` : '',
     '    </div>',

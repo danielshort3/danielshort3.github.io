@@ -210,7 +210,7 @@
   }
 
   function mount({ root, request, loadCatalog, pageUrl, drawQr, copy, hasAccess, getCredential, onLinksChanged,
-    embedded = false, applicationTitle = '', navigation: routing, journalKey = STORAGE_KEY, onSaved, onRemoved, getApplicationLinks, qrEditorUrl }){
+    embedded = false, applicationTitle = '', applicationCompany = '', navigation: routing, journalKey = STORAGE_KEY, onSaved, onRemoved, getApplicationLinks, qrEditorUrl }){
     if (!root) return null;
     const readRoute = routing?.read || currentRoute;
     const routeHref = routing?.href || locationFor;
@@ -259,6 +259,13 @@
     let applicationLinksOwner = '';
     let applicationLinksVersion = 0;
     const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let updatePreviewLayout, previewWidth;
+    const previewResize = embedded ? new ResizeObserver(([entry]) => {
+      if (entry.contentRect.width === previewWidth) return;
+      previewWidth = entry.contentRect.width;
+      updatePreviewLayout?.();
+    }) : null;
+    previewResize?.observe(root);
 
     function editableResume(resume){
       return {
@@ -338,7 +345,7 @@
       edition = draft.defaultEdition;
       pageQuery = '';
       render();
-      focusControl('page-filter', false);
+      focusControl(embedded ? 'website' : 'page-filter', false);
     }
 
     function closePicker(apply){
@@ -1138,10 +1145,11 @@
       section.append(tabs);
     }
 
-    function chooser(){
+    function chooser(sourceFields, resumeName){
       const creating = id === 'new';
       const chosen = creating ? draft.pages : pickerPages;
       const panel = element('section', 'resume-card resume-picker');
+      if (embedded) panel.classList.add('resume-picker--panel');
       panel.id = 'resume-page-picker';
       panel.dataset.resumeMotion = 'picker';
       panel.setAttribute('aria-labelledby', 'resume-picker-title');
@@ -1155,30 +1163,37 @@
       pane.setAttribute('aria-label', 'Page preview');
       const placeholder = element('p', 'resume-preview-placeholder', 'Hover over a page or use its Preview button.');
       const content = element('div', 'resume-preview-content');
+      if (embedded) pane.append(element('h4', 'resume-preview-title', 'Page preview'));
       pane.append(placeholder, content);
-      browser.append(pages, pane);
       let currentControl = null;
       let explicit = false;
       let returningFocus = false;
+      const sidePreview = () => getComputedStyle(browser).getPropertyValue('--resume-preview-side').trim() === '1';
 
       function dismissPreview(returnFocus = false){
-        if (returnFocus && currentControl && pane.contains(document.activeElement)) {
-          returningFocus = true;
-          currentControl.focus();
-          returningFocus = false;
-        }
+        const opener = returnFocus && pane.contains(document.activeElement) ? currentControl : null;
         currentControl?.setAttribute('aria-expanded', 'false');
         currentControl = null;
         explicit = false;
         delete pane.dataset.active;
+        delete pane.dataset.explicit;
         content.replaceChildren();
+        if (opener) {
+          returningFocus = true;
+          opener.focus({ preventScroll: embedded });
+          returningFocus = false;
+        }
       }
 
       function displayPreview(control, page, site, details, fromButton){
-        if (returningFocus) return;
+        if (returningFocus || (embedded && !fromButton && !sidePreview())) return;
         if (currentControl === control) {
           if (fromButton && explicit) dismissPreview();
-          else if (fromButton) explicit = true;
+          else if (fromButton) {
+            explicit = true;
+            pane.dataset.explicit = 'true';
+            if (embedded && !sidePreview()) pane.querySelector('button')?.focus({ preventScroll: true });
+          }
           return;
         }
         dismissPreview();
@@ -1186,6 +1201,7 @@
         explicit = fromButton;
         control.setAttribute('aria-expanded', 'true');
         pane.dataset.active = 'true';
+        if (fromButton) pane.dataset.explicit = 'true';
         const heading = element('div', 'resume-preview-heading');
         const title = element('div');
         const address = destinationUrl(page);
@@ -1208,7 +1224,8 @@
         } else fallback();
         content.append(heading, imageContainer);
         if (address) content.append(element('p', 'resume-preview-address', address.host + address.pathname + address.search + address.hash));
-        if (fromButton && pane.getBoundingClientRect().top >= pages.getBoundingClientRect().bottom) pane.scrollIntoView({ block: 'nearest' });
+        if (fromButton && embedded && !sidePreview()) close.focus({ preventScroll: true });
+        else if (fromButton && !embedded && pane.getBoundingClientRect().top >= pages.getBoundingClientRect().bottom) pane.scrollIntoView({ block: 'nearest' });
       }
       const count = element('span', 'resume-picker-count');
       count.setAttribute('role', 'status');
@@ -1219,7 +1236,17 @@
         draft.defaultEdition = value;
         defaultChosen = true;
       }, 'default-website');
-      review.append(reviewToggle, selected, defaultWebsite);
+      if (resumeName) {
+        review.classList.add('resume-settings-disclosure');
+        review.open = !!root.querySelector('.resume-view .resume-settings-disclosure[open]');
+        reviewToggle.replaceChildren(count, icon('down'));
+        const choices = element('div', 'resume-settings-fields');
+        choices.append(resumeName, defaultWebsite, selected);
+        review.append(reviewToggle, choices);
+        review.addEventListener('focusout', event => {
+          if (event.relatedTarget && !review.contains(event.relatedTarget)) review.open = false;
+        });
+      } else review.append(reviewToggle, selected, defaultWebsite);
       const submit = button('', () => {}, 'is-primary resume-create');
       submit.type = 'submit';
       function countPages(){
@@ -1230,7 +1257,8 @@
         submit.textContent = label;
         submit.setAttribute('aria-label', label);
         submit.disabled = !n || n > MAX_PAGES || !!(sourceBusy || flight || pending);
-        review.hidden = !n;
+        review.hidden = !n && !resumeName;
+        if (resumeName) reviewToggle.setAttribute('aria-label', count.textContent + '. Review selection and resume settings');
         selected.replaceChildren(...chosen.map(page => element('li', '', page.label + ' · ' + websiteLabel(page))));
         defaultWebsite.querySelector('select').value = draft.defaultEdition;
       }
@@ -1245,10 +1273,35 @@
         showPages();
         pages.scrollTop = 0;
       }, 'page-filter');
-      filters.append(website, search);
+      if (embedded) {
+        const find = button('Search pages', () => {
+          search.hidden = !search.hidden;
+          find.setAttribute('aria-expanded', String(!search.hidden));
+          if (!search.hidden) search.querySelector('input').focus();
+          else if (pageQuery) {
+            pageQuery = '';
+            search.querySelector('input').value = '';
+            showPages();
+            pages.scrollTop = 0;
+          }
+        }, 'is-icon is-quiet', 'search');
+        find.dataset.resumeFocus = 'toggle-page-search';
+        search.id = previewId + '-search';
+        search.hidden = !pageQuery && root.querySelector('.resume-view .resume-picker--panel .resume-search')?.hidden !== false;
+        find.setAttribute('aria-controls', search.id);
+        find.setAttribute('aria-expanded', String(!search.hidden));
+        filters.append(website, find, search);
+      } else filters.append(website, search);
       const actions = element('div', 'resume-picker-actions');
-      if (creating) actions.append(count, submit);
+      if (creating) actions.append(resumeName ? review : count, submit);
       else actions.append(count, button('Cancel', () => closePicker(false), 'is-quiet'), button('Apply selection', () => closePicker(true), 'is-primary'));
+      let initialPreview = null;
+      if (embedded) updatePreviewLayout = () => {
+        if (!panel.isConnected) return;
+        if (sidePreview()) {
+          if (!currentControl) initialPreview?.show();
+        } else if (currentControl && !explicit) dismissPreview();
+      };
       function addRow(group, page, site, duplicateLabel, details){
         const row = element('div', 'resume-page');
         const choice = element('label', 'resume-page-choice');
@@ -1272,7 +1325,7 @@
             chosen.push(page);
           } else if (!input.checked && index >= 0) chosen.splice(index, 1);
           countPages();
-          dismissPreview();
+          if (!embedded) dismissPreview();
           animate(input, [{ transform: 'scale(.84)' }, { transform: 'none' }], 'resume-check');
         });
         const text = element('span', 'resume-page-copy');
@@ -1284,6 +1337,11 @@
         show.setAttribute('aria-expanded', 'false');
         show.setAttribute('aria-controls', previewId);
         show.dataset.resumeFocus = 'preview-' + (page.slug || targetKey(page.target));
+        // Open one representative real page in the desktop preview without fetching every thumbnail.
+        if (embedded) {
+          const priority = Number(!!details.preview) * 2 + Number(input.checked);
+          if (!initialPreview || priority > initialPreview.priority) initialPreview = { priority, show: () => displayPreview(show, page, site, details, false) };
+        }
         row.addEventListener('pointerenter', event => {
           if (event.pointerType === 'mouse') displayPreview(show, page, site, details, false);
         });
@@ -1295,6 +1353,7 @@
       }
       function showPages(){
         dismissPreview();
+        initialPreview = null;
         pages.replaceChildren();
         const query = pageQuery.trim().toLowerCase();
         let matches = 0;
@@ -1339,17 +1398,19 @@
           pages.append(error);
         }
         if (!matches && !catalogError && !unavailable.length) pages.append(blank(!catalog ? 'Loading pages…' : query ? 'No matching pages.' : 'No pages on this website.'));
+        if (embedded && initialPreview) requestAnimationFrame(() => { if (panel.isConnected) updatePreviewLayout?.(); });
       }
       panel.addEventListener('keydown', event => {
         if (event.key === 'Escape') {
           event.preventDefault();
-          if (currentControl) dismissPreview(true);
+          if (review.open && review.contains(event.target)) { review.open = false; reviewToggle.focus(); }
+          else if (currentControl) dismissPreview(true);
           else if (!creating) closePicker(false);
         }
         if (event.key === 'Enter' && event.target.type === 'search') event.preventDefault();
       });
       countPages();
-      if (creating && draft.sourceId && !editingCopiedPages && chosen.length) {
+      if (!embedded && creating && draft.sourceId && !editingCopiedPages && chosen.length) {
         title.textContent = 'Copied pages';
         selected.className = 'resume-copied-pages';
         const change = button('Change pages', () => {
@@ -1362,8 +1423,17 @@
         return panel;
       }
       showPages();
-      panel.append(title, filters, browser);
-      if (creating) panel.append(review);
+      if (embedded) {
+        const choices = element('div', 'resume-picker-choices');
+        if (sourceFields) choices.append(sourceFields);
+        choices.append(title, filters, pages);
+        browser.append(choices, pane);
+        panel.append(browser);
+      } else {
+        browser.append(pages, pane);
+        panel.append(title, filters, browser);
+        if (creating) panel.append(review);
+      }
       panel.append(actions);
       return panel;
     }
@@ -1475,7 +1545,7 @@
     function nameField(){
       const label = element('label', 'resume-field');
       const input = element('input');
-      input.required = true;
+      input.required = !embedded;
       input.maxLength = 160;
       input.placeholder = 'e.g. Destination Analyst';
       input.value = draft.title;
@@ -1495,31 +1565,34 @@
     function newView(section){
       if (!embedded) section.append(heading('New resume', backLink('My resumes', '', 'list')));
       const form = element('form', 'resume-form resume-new');
+      if (embedded) form.classList.add('resume-new--application');
       const fields = element('div', 'resume-new-fields');
       const name = nameField();
-      fields.append(name);
+      if (!embedded) fields.append(name);
       const sources = list.filter(item => !item.removalPending);
       if (sources.length) {
         const choices = [['', 'Choose pages individually'], ...sources.map(item => [item.id, item.title])];
         const source = selectField('Copy pages from', choices, draft.sourceId, value => void useSource(value), 'source');
-        const hint = element('p', 'resume-source-hint', 'Copied pages get fresh links and their own visit history.');
+        const hint = element('p', 'resume-source-hint', embedded && applicationCompany ? 'Fresh links for ' + applicationCompany + '.' : 'Copied pages get fresh links and their own visit history.');
         hint.id = previewId + '-source-help';
         source.querySelector('select').setAttribute('aria-describedby', hint.id);
         fields.append(source);
-        form.append(fields, hint);
-      } else form.append(fields);
+        if (embedded) fields.append(hint);
+        else form.append(fields, hint);
+      } else if (!embedded) form.append(fields);
       if (sourceBusy) {
         const loadingSource = element('p', 'resume-save', 'Loading selected pages…');
         loadingSource.setAttribute('role', 'status');
         loadingSource.tabIndex = -1;
         loadingSource.dataset.resumeFocus = 'loading-source';
-        form.append(loadingSource);
+        (embedded ? fields : form).append(loadingSource);
       }
-      form.append(chooser());
+      form.append(embedded ? chooser(fields.childElementCount ? fields : null, name) : chooser());
       if (flight || pending || sourceBusy) for (const control of form.querySelectorAll('input, select, button')) control.disabled = true;
       form.addEventListener('submit', event => {
         event.preventDefault();
         if (!form.isConnected || flight || pending || sourceBusy || !draft.pages.length || draft.pages.length > MAX_PAGES) return;
+        if (embedded && !draft.title.trim()) draft.title = applicationTitle.trim() || 'Application resume';
         if (!draft.title.trim()) { name.querySelector('input').focus(); notify('Enter a resume name.', 'error'); return; }
         saveError = null;
         void save();
@@ -1685,6 +1758,7 @@
 
     function render(){
       if (!active || !hasAccess() || !root.isConnected) return;
+      updatePreviewLayout = null;
       const focused = root.contains(document.activeElement) ? document.activeElement : null;
       const historyFocus = focused && historyHost?.contains(focused) ? focused : null;
       const focusKey = focused?.dataset.resumeFocus;
@@ -1806,6 +1880,7 @@
       epoch++;
       routeIntent++;
       active = false;
+      previewResize?.disconnect();
       window.removeEventListener('popstate', onHistory);
       releaseHistory();
       root.replaceChildren();

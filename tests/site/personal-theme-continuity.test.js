@@ -195,7 +195,11 @@ function extractPublishedLiveDemoReferences(assert) {
 function hasNonPersonalRealmEscape(url) {
   return [...url.searchParams.keys()].some((key) => {
     if (!REALM_QUERY_KEYS.has(String(key).toLowerCase())) return false;
-    return url.searchParams.getAll(key).some((value) => String(value).trim().toLowerCase() !== 'personal');
+    return url.searchParams.getAll(key).some((value) => {
+      // The link library owns this view selector on its personal tool route.
+      if (key === 'mode' && url.pathname === '/tools/short-links' && value === 'links') return false;
+      return String(value).trim().toLowerCase() !== 'personal';
+    });
   });
 }
 
@@ -489,6 +493,10 @@ function runPersonalThemeContinuityTests({ assert }) {
     'dist/styles-manifest.json should identify the built personal accordion stylesheet');
   const themedStylesheet = `dist/${stylesManifest.personalAccordionFile}`;
 
+  assert(!hasNonPersonalRealmEscape(new URL('/tools/short-links?mode=links', SITE_ORIGIN)) &&
+    hasNonPersonalRealmEscape(new URL('/tools/short-links?mode=links&audience=professional', SITE_ORIGIN)) &&
+    hasNonPersonalRealmEscape(new URL('/tools/short-links?mode=links&mode=professional', SITE_ORIGIN)),
+    'The personal link library can select its list view while keeping audience checks active');
   assert(!hasNonPersonalRealmEscape(new URL('/?audience=personal&mode=personal', SITE_ORIGIN)),
     'Explicit personal audience/mode query values should remain valid');
   assert(hasNonPersonalRealmEscape(new URL('/?audience=professional', SITE_ORIGIN)) &&

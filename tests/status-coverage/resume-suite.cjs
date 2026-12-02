@@ -30,7 +30,8 @@ function setupSuite(context, base) {
   const jobs = new Map([[jobId,[issued]], ['unopened',[draft]], ['empty',[]]]);
   const events = ['qr','link'].map((channel, i) => ({ slug:page.slug, channel, resumeId:issued.id, resumeTitle:issued.title,
     attribution:'application', clickId:'fixture-' + i, label:page.label, clickedAt:i ? '2026-11-17T09:37:00Z' : timestamp,
-    city:i ? 'Grand Junction' : '', region:i ? 'CO' : '', country:'US', refererHost:'example.test', destination }));
+    city:i ? 'Grand Junction' : '', region:i ? 'CO' : '', country:'US', refererHost:'example.test', destination,
+    userAgent:i ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18.0 Mobile/15E148 Safari/604.1' : '' }));
   const calls = [];
   const model = { app, jobs, rows, calls, denied:false, deletes:[] };
   const detail = id => {
@@ -121,9 +122,12 @@ async function openHistory(page, base, route) {
   await expect(list).toHaveCount(1);
   await record.getByRole('button',{name:'Load older visits'}).click();
   await expect(list).toHaveCount(2);
-  await list.last().locator('summary').click();
-  await expect(list.last()).toContainText('Grand Junction');
-  await expect(list.last()).toContainText('Submitted resume');
+  await list.last().locator('summary').first().click();
+  const details = page.viewportSize().width >= 900 ? record.locator('.shortlinks-visit-inspector') : list.last();
+  await expect(details.getByText('Grand Junction, CO', { exact: true })).toBeVisible();
+  await expect(details.getByText('Mobile', { exact: true })).toBeVisible();
+  await details.getByText('More visit details', { exact: true }).click();
+  await expect(details.getByText('Submitted resume', { exact: true })).toBeVisible();
   return record;
 }
 
