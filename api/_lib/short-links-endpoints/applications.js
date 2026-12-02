@@ -23,7 +23,8 @@ function makeHandler(authenticate = suiteIdentity, getJobs = ownedTrackerJobs, g
       if (!id) return sendJson(res, 200, { ok:true, applications:await service.list(identity.owner, jobs, params.get('resumeId')) });
       const [job] = jobs;
       if (clicks) {
-        const options = { ...historyOptions(req), resumeId:params.get('resumeId'), slug:params.get('slug'), channel:params.get('channel') };
+        const options = { ...historyOptions(req), resumeId:params.get('resumeId'), slug:params.get('slug'),
+          page:params.get('page'), channel:params.get('channel') };
         const result = await service.history(identity.owner, job, options);
         return sendJson(res, 200, { ok:true, ...result });
       }

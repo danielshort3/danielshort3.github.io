@@ -61,6 +61,28 @@ function decodeHtmlEntities(value){
     .replace(/&apos;/g, "'");
 }
 
+function firstSentence(value){
+  const text = decodeHtmlEntities(value).replace(/\s+/g, ' ').trim();
+  // Named products such as "Quick, Draw!" may contain punctuation mid-sentence.
+  return text.match(/^.*?[.!?](?=\s+[A-Z]|$)/u)?.[0] || text;
+}
+
+function pageDescription(html){
+  const meta = html.match(/<meta\b(?=[^>]*\bname=["']description["'])[^>]*\bcontent=(["'])(.*?)\1[^>]*>/i);
+  return firstSentence(meta?.[2]);
+}
+
+function fileDescription(file, project, resourceLabel){
+  if (file.endsWith('.pdf')) return 'Read the PDF report for ' + project + '.';
+  if (file.endsWith('.ipynb')) return 'Explore the Jupyter notebook for ' + project + '.';
+  if (file.endsWith('.xlsx')) return 'Open the Excel workbook for ' + project + '.';
+  if (file.endsWith('.zip')) {
+    const contents = /pdf/i.test(resourceLabel) ? 'PDFs' : /notebook/i.test(resourceLabel) ? 'notebooks' : 'supporting files';
+    return 'Download the ' + contents + ' for ' + project + ' as a ZIP archive.';
+  }
+  return 'Download the supporting file for ' + project + '.';
+}
+
 function normalizeLabel(title){
   let label = String(title || '').trim();
   label = decodeHtmlEntities(label);
@@ -115,7 +137,7 @@ function loadDemoRoutes(){
     const html = readFileSafe(filePath);
     if (isNoindex(html)) continue;
     const title = normalizeLabel(extractTitle(html)) || slug;
-    routes.push({ path: clean, label: title, group: 'Demos' });
+    routes.push({ path: clean, label: title, group: 'Demos', description: pageDescription(html) });
   }
 
   return routes;
@@ -153,7 +175,7 @@ function buildManifest(){
     const finalLabel = pathname === '/'
       ? 'Home'
       : (DESTINATION_LABELS.get(pathname) || label);
-    if (!seen.has(pathname)) seen.set(pathname, { path: pathname, label: finalLabel, group });
+    if (!seen.has(pathname)) seen.set(pathname, { path: pathname, label: finalLabel, group, description: pageDescription(html) });
   });
 
   loadDemoRoutes().forEach(route => {
@@ -196,27 +218,33 @@ function personalPageId(pathname){
 
 function managedPersonalExtras(manifest){
   const rows = new Map();
-  const add = (id, label, route, group) => rows.set(id, { id, label, path: route, group });
+  const add = (id, label, route, group, description) => rows.set(id, { id, label, path: route, group, description });
   const audience = require('../content/audiences/personal.json');
   const home = audience.page.sections.find(section => section.enabled !== false && section.type === 'home-accordion');
   for (const category of home?.props?.categories || []) {
-    add('section:' + category.id, category.label, '/#' + category.id, 'Home sections');
+    add('section:' + category.id, category.label, '/#' + category.id, 'Home sections', firstSentence(category.lead));
   }
-  if (fs.existsSync(path.join(root, 'pages/search.html'))) add('search', 'Search', '/search', 'Pages');
+  const search = readFileSafe(path.join(root, 'pages/search.html'));
+  if (search) add('search', 'Search', '/search', 'Pages', pageDescription(search));
   const { getProjectDemoId } = require('./lib/project-demo-routes');
   for (const page of manifest.pages.filter(entry => entry.path.startsWith('/portfolio/'))) {
     const html = readFileSafe(path.join(root, 'pages', page.path + '.html'));
+    const projectFile = path.join(root, 'content/projects', path.basename(page.path) + '.json');
+    const project = fs.existsSync(projectFile) ? JSON.parse(fs.readFileSync(projectFile, 'utf8')) : {};
+    const takeaway = firstSentence(project.outcomeIntro);
+    if (takeaway) add(personalPageId(page.path), page.label, page.path, page.group, takeaway);
     for (const match of html.matchAll(/<a\b[^>]*?\bhref="([^"]+)"[^>]*>/gi)) {
       let url;
       try { url = new URL(decodeHtmlEntities(match[1]), manifest.origin); } catch { continue; }
       if (url.origin !== manifest.origin) continue;
       const demoId = getProjectDemoId(url.href);
       if (demoId && fs.existsSync(path.join(root, 'pages/demos', demoId + '.html'))) {
-        add('demo:' + demoId, page.label + ' demo', '/' + demoId, 'Demos');
+        add('demo:' + demoId, page.label + ' demo', '/' + demoId, 'Demos', firstSentence(project.embed?.description) || page.description);
       }
       const doc = /^\/documents\/([\w.-]+)$/.exec(url.pathname);
       if (doc && fs.existsSync(path.join(root, 'documents', doc[1]))) {
-        add('document:' + doc[1], page.label + ' · ' + doc[1], url.pathname, 'Documents');
+        const resource = project.resources?.find(link => link.url === url.pathname);
+        add('document:' + doc[1], page.label + ' · ' + doc[1], url.pathname, 'Documents', fileDescription(doc[1], page.label, resource?.label));
       }
     }
   }
@@ -228,7 +256,7 @@ function managedPersonalExtras(manifest){
     if (!canonical) continue;
     const route = new URL(canonical, manifest.origin);
     if (route.origin !== manifest.origin || !route.pathname.startsWith('/games/') || excluded.has(normalizePathname(route.pathname))) continue;
-    add('page:' + route.pathname.slice(1), normalizeLabel(extractTitle(html)), route.pathname, 'Games');
+    add('page:' + route.pathname.slice(1), normalizeLabel(extractTitle(html)), route.pathname, 'Games', pageDescription(html));
   }
   return [...rows.values()];
 }
@@ -240,7 +268,7 @@ function writeManifest(){
   // Package the broader Personal list with the admin function. Public discovery keeps its original filters.
   const pages = new Map(manifest.pages.map(page => {
     const id = personalPageId(page.path);
-    return [id, { id, label: page.label, path: page.path, group: page.group }];
+    return [id, { id, label: page.label, path: page.path, group: page.group, description: page.description }];
   }));
   for (const extra of managedPersonalExtras(manifest)) pages.set(extra.id, extra);
   const previews = require('./resume-page-previews.json');

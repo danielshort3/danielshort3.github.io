@@ -102,6 +102,8 @@
     entryViewWrap: $('[data-jobtrack="entry-view-wrap"]'),
     entryViewInputs: $$('[data-jobtrack="entry-view"] input[name="entryView"]'),
     entrySelectAll: $('[data-jobtrack="entry-select-all"]'),
+    entryBulkTools: $('[data-jobtrack="entry-bulk-tools"]'),
+    entryBulkClear: $('[data-jobtrack="entry-bulk-clear"]'),
     entryBulkDelete: $('[data-jobtrack="entry-bulk-delete"]'),
     entrySelectedCount: $('[data-jobtrack="entry-selected-count"]'),
     entryCount: $('[data-jobtrack="entry-count"]'),
@@ -2591,6 +2593,11 @@
     }
   };
 
+  function rowFocusTarget(row, previous) {
+    const action = previous?.dataset.jobtrackEntry;
+    return (action && row?.querySelector('[data-jobtrack-entry="' + CSS.escape(action) + '"]')) || row;
+  }
+
   const hideRecord = () => {
     if (!els.detailModal || els.detailModal.hidden) return;
     const id = state.detailModalEntryId;
@@ -2602,7 +2609,7 @@
     els.detailModalSubtitle.textContent = '';
     const previous = state.detailModalPrevFocus;
     const row = id && els.entryList?.querySelector('[data-jobtrack-row="' + CSS.escape(id) + '"]');
-    const returnTo = previous !== document.body && previous?.getClientRects().length ? previous : row || els.entryFilterQuery;
+    const returnTo = previous !== document.body && previous?.getClientRects().length ? previous : rowFocusTarget(row, previous) || els.entryFilterQuery;
     returnTo?.focus({ preventScroll: true });
     if (scrollBeforeRecord) {
       if (scrollBeforeRecord.panel) scrollBeforeRecord.panel.scrollTop = scrollBeforeRecord.top;
@@ -5036,6 +5043,22 @@
     const { key, direction } = state.entrySort;
     const multiplier = direction === 'asc' ? 1 : -1;
     const sorted = [...items];
+    if (key === 'activity') {
+      const times = new Map();
+      for (const item of sorted) {
+        const summary = suite?.listActivity(item.applicationId);
+        const time = summary?.activityAvailable !== false && Date.parse(summary?.lastActivityAt || summary?.lastOpenedAt);
+        if (Number.isFinite(time)) times.set(item.applicationId, time);
+      }
+      return sorted.sort((a, b) => {
+        const aTime = times.get(a.applicationId);
+        const bTime = times.get(b.applicationId);
+        if (aTime === bTime) return 0;
+        if (aTime === undefined) return 1;
+        if (bTime === undefined) return -1;
+        return bTime - aTime;
+      });
+    }
     sorted.sort((a, b) => {
       let aVal = '';
       let bVal = '';
@@ -5133,9 +5156,19 @@
     titleCell.dataset.label = 'Role';
     titleCell.textContent = entry.title || '—';
     if (entry.applicationId && !isExample && suite) {
-      const activity = document.createElement('small');
+      const summary = suite.listActivity(entry.applicationId);
+      const detail = suite.summaryLabel(entry.applicationId);
+      const activity = document.createElement(summary ? 'button' : 'small');
       activity.className = 'suite-row-activity';
-      activity.textContent = suite.summaryLabel(entry.applicationId);
+      activity.textContent = detail;
+      if (summary) {
+        const hasResume = summary.resumeCount > 0;
+        activity.type = 'button';
+        activity.dataset.jobtrackEntry = hasResume ? 'link-activity' : 'prepare-links';
+        activity.dataset.id = entry.applicationId;
+        if (hasResume) activity.setAttribute('aria-label', 'View link activity for ' + entryLabel + '. ' + detail);
+        else activity.textContent = 'Prepare resume links';
+      }
       titleCell.appendChild(activity);
     }
     row.appendChild(titleCell);
@@ -5286,7 +5319,9 @@
 
   const renderEntryList = (items = [], emptyLabel = 'No entries yet.') => {
     if (!els.entryList) return;
-    els.entryList.innerHTML = '';
+    const previous = document.activeElement;
+    const focusedId = els.entryList.contains(previous) && previous.closest('[data-jobtrack-row]')?.dataset.jobtrackRow;
+    els.entryList.replaceChildren();
     if (!items.length) {
       const empty = document.createElement('div');
       empty.className = 'jobtrack-table-empty';
@@ -5305,11 +5340,16 @@
         batch: 'March outreach'
       }, { isExample: true });
       els.entryList.appendChild(example);
+      if (focusedId) els.entryFilterQuery?.focus({ preventScroll: true });
       return;
     }
     items.forEach((entry) => {
       els.entryList.appendChild(createEntryRow(entry));
     });
+    if (focusedId) {
+      const row = els.entryList.querySelector('[data-jobtrack-row="' + CSS.escape(focusedId) + '"]');
+      (rowFocusTarget(row, previous) || els.entryFilterQuery)?.focus({ preventScroll: true });
+    }
   };
 
   const buildProspectApplyAttachments = (form) => {
@@ -5588,6 +5628,11 @@
       const item = state.entryItems.get(id);
       return item?.entryType === 'application';
     }).length;
+    if (els.entryBulkTools) {
+      if (els.entryBulkTools.hidden && selectedCount) els.entryBulkTools.open = true;
+      els.entryBulkTools.hidden = selectedCount === 0;
+      if (!selectedCount) els.entryBulkTools.open = false;
+    }
     if (els.entrySelectedCount) {
       els.entrySelectedCount.textContent = `${selectedCount} selected`;
     }
@@ -6126,6 +6171,13 @@
         applyEntryFilters();
       });
     }
+    els.entryBulkClear?.addEventListener('click', () => {
+      const first = els.entryList?.querySelector('input[data-jobtrack-entry="select"]:checked');
+      for (const input of els.entryList?.querySelectorAll('input[data-jobtrack-entry="select"]:checked') || []) input.checked = false;
+      state.selectedEntryIds.clear();
+      updateEntrySelectionUI();
+      (first || els.entryFilterQuery)?.focus();
+    });
     if (els.entryBulkDelete) {
       els.entryBulkDelete.addEventListener('click', () => {
         deleteEntriesBulk(Array.from(state.selectedEntryIds));
@@ -6156,6 +6208,11 @@
           }
           const entryId = button.dataset.id;
           if (!entryId) return;
+          if (action === 'prepare-links' || action === 'link-activity') {
+            const item = state.entryItems.get(entryId);
+            if (item) openDetailModal(item, '', action === 'prepare-links' ? { panel: 'resumes', resume: 'new' } : { panel: 'clicks' });
+            return;
+          }
           if (action === 'edit') {
             const item = state.entryItems.get(entryId);
             if (item) setEntryEditMode(item);

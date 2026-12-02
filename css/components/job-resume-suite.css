@@ -64,8 +64,41 @@
   .suite-version-actions { padding-top: 8px; }
   .suite-version-actions p { margin: 0; }
   .suite-resume-editor:empty, .suite-resume-extras:empty { display: none; }
-  .suite-list-search { display: flex; align-items: end; flex-wrap: wrap; gap: 8px 16px; }
-  .suite-list-search > .jobtrack-field { flex: 1 1 17rem; }
+  .jobtrack-page:has(#jobtrack-tab-entries[aria-selected="true"]) [data-page-masthead] {
+    --masthead-padding-start: 12px;
+    --masthead-padding-end: 12px;
+    --masthead-title-size: clamp(1.45rem, 2vw, 1.8rem);
+    margin-bottom: 12px;
+  }
+  .jobtrack-page .jobtrack-tablist {
+    gap: 3px; padding: 4px; border: 1px solid var(--resume-line); border-radius: 9px;
+    box-shadow: none; background: #fff;
+  }
+  .jobtrack-tablist .jobtrack-tab { color: var(--resume-muted); border-radius: 6px; }
+  .jobtrack-tablist .jobtrack-tab[aria-selected="true"] { color: var(--resume-accent-dark); background: var(--resume-wash); }
+  .jobtrack-page .jobtrack-list-card { gap: 12px; padding: clamp(12px, 2vw, 24px); }
+  .jobtrack-list-card .jobtrack-panel-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+  #jobtrack-panel-entries .jobtrack-panel-head h2 { margin: 0; font-size: clamp(1.25rem, 2vw, 1.65rem); line-height: 1.2; }
+  .suite-list-summary { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; margin-top: 4px; }
+  .suite-list-summary .jobtrack-progress-summary { margin: 0; font-size: .82rem; }
+  .suite-list-search { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(10rem, 14rem); align-items: end; gap: 8px 16px; }
+  .suite-list-search .jobtrack-field { min-width: 0; gap: 3px; }
+  .suite-list-sort { grid-column: -2; }
+  .suite-list-search .suite-activity-filter { align-self: end; font-size: .88rem; }
+  .jobtrack-list-card :is(.jobtrack-filter-details, .jobtrack-bulk-details) {
+    border: 1px solid var(--resume-line); border-radius: 8px; background: #fff; box-shadow: none;
+  }
+  .jobtrack-list-card :is(.jobtrack-filter-summary, .jobtrack-bulk-summary) { padding: 7px 12px; min-height: 40px; }
+  .jobtrack-list-card .jobtrack-bulk-summary { gap: 8px; color: var(--resume-accent-dark); }
+  .jobtrack-list-card .jobtrack-bulk-actions { padding: 10px 12px; }
+  .jobtrack-list-card .jobtrack-bulk-details[hidden] { display: none; }
+  .jobtrack-list-card .jobtrack-table-row { background: #fff; }
+  .jobtrack-list-card .jobtrack-table-row[data-jobtrack-row]:is(:hover, :focus-within) { background: var(--resume-wash); }
+  .jobtrack-table-row button.suite-row-activity {
+    min-width: 0; max-width: 100%; margin-inline: 0; padding: 0; border: 0; background: transparent; color: var(--resume-accent-dark);
+    font-family: inherit; font-weight: 600; text-align: start; text-decoration: underline; text-underline-offset: .18em; cursor: pointer;
+  }
+  .jobtrack-table-row button.suite-row-activity:focus-visible { outline: 2px solid var(--resume-accent); outline-offset: 2px; }
   .suite-list-options > :not(summary) { margin-top: 12px; }
   .jobtrack-page .jobtrack-entries-toolbar { position: static; }
   .jobtrack-entry-view[data-view="compact"] .jobtrack-table { min-width: 0; }
@@ -80,7 +113,7 @@
   .jobtrack-entry-view[data-view="compact"] [data-label="Role"] { color: var(--resume-ink); font-weight: 650; }
   .jobtrack-entry-view[data-view="compact"] .suite-row-activity { font-weight: 500; }
   @media (max-width: 760px) {
-    .jobtrack-entry-view[data-view="compact"] .jobtrack-table-row { grid-template-columns: 32px 1fr auto; gap: 0 4px; padding: 8px 4px; }
+    .jobtrack-entry-view[data-view="compact"] .jobtrack-table-row { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 0 4px; padding: 8px 4px; }
     .jobtrack-entry-view[data-view="compact"] [data-label="Select"] { grid-column: 1; grid-row: 1 / 4; }
     .jobtrack-entry-view[data-view="compact"] [data-label="Company"] { grid-column: 2; grid-row: 1; }
     .jobtrack-entry-view[data-view="compact"] [data-label="Role"] { grid-column: 2 / 4; grid-row: 2; }
@@ -89,6 +122,38 @@
     .jobtrack-entry-view[data-view="compact"] .jobtrack-table-cell { padding: 4px; }
   }
   @media (max-width: 640px) {
+    .jobtrack-page .jobtrack-tabs { gap: 8px; }
+    .jobtrack-page .jobtrack-tablist:not(:has([data-jobtrack-locked="true"])) {
+      display: flex; flex-wrap: nowrap; justify-content: start; overflow-x: auto; padding: 2px; gap: 0;
+    }
+    .jobtrack-tablist .jobtrack-tab { flex: 1 0 auto; min-height: 44px; padding: 3px; font-size: clamp(.75rem, 3.2vw, .8rem); white-space: nowrap; }
+    .jobtrack-page:has(#jobtrack-tab-entries[aria-selected="true"]) [data-page-masthead] { margin-bottom: 8px; --masthead-padding-start: 8px; --masthead-padding-end: 8px; }
+    .jobtrack-page:has(#jobtrack-tab-entries[aria-selected="true"]) [data-page-masthead-intro] {
+      display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px;
+    }
+    .jobtrack-page:has(#jobtrack-tab-entries[aria-selected="true"]) [data-page-masthead-copy] { flex: 1 1 8.5rem; width: auto; }
+    .jobtrack-page:has(#jobtrack-tab-entries[aria-selected="true"]) [data-page-masthead-actions] { flex: 0 1 auto; width: auto; }
+    .jobtrack-page:has(#jobtrack-tab-entries[aria-selected="true"]) [data-page-masthead] [data-page-masthead-copy] p { display: none; }
+    .jobtrack-page .jobtrack-list-card { gap: 8px; padding: 10px; }
+    #jobtrack-panel-entries .jobtrack-panel-head h2 { font-size: 1.15rem; }
+    .jobtrack-list-card .jobtrack-panel-head { row-gap: 3px; }
+    .jobtrack-list-card .jobtrack-panel-head > :first-child { display: contents; }
+    .jobtrack-list-card .jobtrack-panel-actions { grid-column: 2; grid-row: 1; }
+    .suite-list-summary { grid-column: 1 / -1; grid-row: 2; margin: 0; column-gap: 8px; }
+    .suite-list-summary :is(.jobtrack-progress-summary, .jobtrack-entry-count) { font-size: .75rem; }
+    .jobtrack-list-card .jobtrack-panel-actions button { min-height: 44px; padding: 6px 10px; }
+    .suite-list-search { grid-template-columns: auto minmax(0, 1fr); gap: 2px 8px; }
+    .suite-list-query { grid-column: 1 / -1; }
+    .suite-list-sort { grid-column: 2; }
+    .suite-list-search .suite-activity-filter { justify-content: start; font-size: .8rem; width: auto; }
+    .suite-list-search .suite-list-sort select { font-size: .87rem; }
+    .suite-list-search .suite-activity-filter input, .jobtrack-list-card .jobtrack-checkbox-input {
+      width: 1rem; height: 1rem; min-width: 1rem; min-height: 1rem; margin: 0;
+    }
+    .jobtrack-list-card :is(.jobtrack-filter-summary, .jobtrack-bulk-summary) { min-height: 44px; }
+    .jobtrack-table-select .jobtrack-checkbox { display: grid; place-items: center; min-height: 44px; min-width: 44px; }
+    .jobtrack-entry-view[data-view="compact"] .jobtrack-table-select { padding: 0; }
+    .jobtrack-table-row button.suite-row-activity { min-height: 44px; }
     .suite-record { border: 0; padding: 6px 2px; }
     .suite-tabs { flex-wrap: nowrap; gap: 2px; }
     .suite-tabs button { flex: 1; padding: 6px; line-height: 1.2; }

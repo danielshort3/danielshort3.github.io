@@ -63,8 +63,8 @@
     if (!root) return;
     // Reserve the first-visit mobile banner's space before the first paint.
     // The deferred consent bundle replaces this space with its in-flow banner.
-    const path = String(window.location.pathname || '').replace(/\.html$/i, '');
-    if (!/^(?:\/pages\/|\/tools\/|\/)job-application-tracker$/i.test(path)) {
+    const path = String(window.location.pathname || '').replace(/\/+$/, '').replace(/\.html$/i, '');
+    if (!/^\/(?:pages\/|tools\/)?(?:job-application-tracker|resume-suite)$/i.test(path)) {
       let needsConsent = true;
       try {
         const query = new URLSearchParams(window.location.search || '');
@@ -217,7 +217,7 @@
         <p class="project-subtitle">I estimated each state’s risk of exceeding 90% ICU occupancy within the next seven days.</p>
           </div>
           <nav data-page-masthead-actions class="project-intro-actions" aria-label="Project actions">
-        <a class="project-intro-action project-intro-action--demo" href="/covid-outbreak-demo" data-content-open="true" data-content-id="covidAnalysis" data-content-type="project_resource" data-resource-type="demo" data-source-surface="project_intro">Open demo</a>
+        <a class="project-intro-action project-intro-action--demo" href="/covid-outbreak-demo" data-content-open="true" data-content-id="covidAnalysis" data-content-type="project_resource" data-resource-type="demo" data-source-surface="project_intro">Try the demo</a>
 
 
       </nav>
@@ -290,14 +290,16 @@
       </dl>
     </section>
         <section class="project-section project-resources project-resources--flat" id="links" aria-labelledby="covidAnalysis-links-title">
-      <h2 class="section-title" id="covidAnalysis-links-title">Links</h2>
-      <div class="project-links-groups project-links-groups--flat">
+      <details class="project-disclosure">
+        <summary class="project-disclosure-summary"><h2 class="section-title" id="covidAnalysis-links-title">Data and methods</h2></summary>
+        <div class="project-links-groups project-links-groups--flat">
         <ul class="project-links" role="list">
         <li><a class="project-link" href="https://github.com/danielshort3/Covid-Analysis" target="_blank" rel="noopener noreferrer"><img class="project-link-icon" src="/img/icons/github-icon-64.webp?v=16ea8b5855c8" alt="" aria-hidden="true" loading="lazy" decoding="async" width="20" height="20"><span class="project-link-label">GitHub</span></a></li>
         <li><a class="project-link" href="https://github.com/danielshort3/Covid-Analysis/blob/main/covid_analysis.ipynb" target="_blank" rel="noopener noreferrer"><img class="project-link-icon" src="img/icons/jupyter-icon.png" alt="" aria-hidden="true" loading="lazy" decoding="async" width="20" height="20"><span class="project-link-label">Current Notebook (GitHub) · IPYNB</span></a></li>
         <li><a class="project-link" href="https://healthdata.gov/Hospital/COVID-19-Reported-Patient-Impact-and-Hospital-Capa/anag-cw7u" target="_blank" rel="noopener noreferrer"><img class="project-link-icon" src="/img/icons/website-icon-64.webp?v=8dd14621da4e" alt="" aria-hidden="true" loading="lazy" decoding="async" width="20" height="20"><span class="project-link-label">HHS Dataset</span></a></li>
       </ul>
       </div>
+      </details>
     </section>
         <nav class="project-next-steps" aria-label="Continue exploring">
       <a class="project-next-link" href="/portfolio/targetEmptyPackage" data-content-open="true" data-content-id="targetEmptyPackage" data-content-type="project" data-resource-type="case_study" data-source-surface="project_next"><span>Explore next</span><strong>Empty-Package Shrink Dashboard <svg class="site-direction-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg></strong></a>

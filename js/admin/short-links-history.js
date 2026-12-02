@@ -52,7 +52,8 @@
     if (event.clickedAt && Number.isFinite(timestamp.getTime())) time.dateTime = timestamp.toISOString();
     const channel = textValue(event.channel).toLowerCase();
     const source = { qr: 'QR scan', link: 'Link click', shortlink: 'Link click' }[channel];
-    const context = [event.resumeTitle, showLink ? event.label || event.slug : '', event.placementName || event.placementId, event.refererHost || event.country]
+    const attribution = { shared:'Shared across applications', 'before-attachment':'Before attachment' }[event.attribution];
+    const context = [event.resumeTitle, showLink ? event.label || event.slug : '', attribution, event.placementName || event.placementId, event.refererHost || event.country]
       .map(textValue).filter(Boolean).join(' · ');
     const info = element('span', 'shortlinks-history-event-info');
     info.append(time, element('span', 'shortlinks-history-context', [source || 'Source unavailable', context].filter(Boolean).join(' · ')));
@@ -64,7 +65,7 @@
     const [browser, system] = agentDetails(event.userAgent);
     const httpStatus = Number(event.statusCode);
     const fields = [
-      ['Resume', event.resumeTitle], ['Attribution', { shared: 'Shared across applications', 'before-attachment': 'Before attachment' }[event.attribution]],
+      ['Resume', event.resumeTitle], ['Attribution', attribution],
       ['Link', event.slug], ['Link label', event.label], ['Source', source], ['Placement', event.placementName],
       ['Placement ID', event.placementId], ['Destination', event.destination], ['Redirect status', httpStatus >= 100 && httpStatus <= 599 ? httpStatus : ''],
       ['Request host', event.host], ['Request path', event.path], ['Referring page', event.referer],
@@ -82,7 +83,7 @@
     return row;
   }
 
-  function mount(host, { resumeId, slug, request, endpoint, filters, onSummary, title = 'Click history' }) {
+  function mount(host, { resumeId, slug, request, endpoint, filters, onSummary, applicationHistory = false, title = 'Click history' }) {
     const base = endpoint || (resumeId
       ? '/api/short-links/_resumes/' + encodeURIComponent(resumeId) + '/clicks'
       : '/api/short-links/clicks/' + encodeURIComponent(slug));
@@ -97,7 +98,8 @@
     const list = element('div', 'shortlinks-history-list');
     const status = element('p', 'shortlinks-history-status');
     status.setAttribute('role', 'status');
-    const more = action('Load older clicks');
+    const olderLabel = applicationHistory ? 'Load older visits' : 'Load older clicks';
+    const more = action(olderLabel);
     more.hidden = true;
     root.append(head, totals, baseline, list, status, more);
     host.replaceChildren(root);
@@ -114,15 +116,17 @@
       const records = count(summary.recordedEventCount);
       const historical = count(summary.historicalClicks);
       totals.textContent = [
-        aggregate == null ? '' : quantity(aggregate, 'total click', 'total clicks'),
+        aggregate == null || applicationHistory ? '' : quantity(aggregate, 'total click', 'total clicks'),
         records == null ? quantity(shown, 'event shown', 'events shown') :
-          shown.toLocaleString() + ' of ' + quantity(records, 'recorded event shown', 'recorded events shown')
+          shown.toLocaleString() + ' of ' + (applicationHistory ? quantity(records, 'recorded visit shown', 'recorded visits shown') :
+            quantity(records, 'recorded event shown', 'recorded events shown'))
       ].filter(Boolean).join(' · ');
       baseline.textContent = historical > 0
-        ? 'Historical baseline includes ' + quantity(historical, 'earlier click', 'earlier clicks') + ' without individual event details.'
+        ? (applicationHistory ? quantity(historical, 'earlier visit has', 'earlier visits have') + ' totals only.' :
+          'Historical baseline includes ' + quantity(historical, 'earlier click', 'earlier clicks') + ' without individual event details.')
         : '';
       if (!baseline.textContent && historical === null && aggregate > shown && !next && summary.baselineAvailable !== true) {
-        baseline.textContent = 'Some clicks in the total have no individual event details.';
+        baseline.textContent = applicationHistory ? 'Earlier visits include totals without individual details.' : 'Some clicks in the total have no individual event details.';
       }
     }
 
@@ -155,12 +159,13 @@
         showTotals(data.summary || {});
         // The first page starts a snapshot. Loading older visits continues its
         // cursor even when a new visit arrives between requests.
-        if (!older) onSummary?.(data.summary || null);
-        const message = count(data.summary?.aggregateClicks) === 0 ? 'No clicks yet.' : 'No individual click details are available.';
+        if (!older) onSummary?.(data.summary || null, data.pages);
+        const message = count(data.summary?.aggregateClicks) === 0 ? (applicationHistory ? 'No recorded visits yet.' : 'No clicks yet.') :
+          (applicationHistory ? 'No individual visit details are available.' : 'No individual click details are available.');
         status.textContent = shown ? '' : message;
         const followPage = returnToOlderEvents && !next && document.activeElement === more;
         more.hidden = !next;
-        more.textContent = 'Load older clicks';
+        more.textContent = olderLabel;
         if (followPage) {
           const firstNew = list.querySelectorAll('summary')[shown - data.clicks.length];
           (firstNew || refresh).focus({ preventScroll: true });

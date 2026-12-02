@@ -15,14 +15,17 @@ const blank = { totalOpens: 0, linkOpens: 0, qrOpens: 0, unclassifiedOpens: 0, s
 function setupSuite(context, base) {
   const app = { applicationId: jobId, company: 'Mesa Research', title: 'Reporting Analyst', appliedDate: '2026-11-12',
     recordType: 'application', status: 'Applied', createdAt: timestamp, updatedAt: timestamp, attachments: [] };
-  const second = { ...app, applicationId: 'empty', title: 'Operations Analyst' };
+  const second = { ...app, applicationId: 'empty', company:'Pinyon Research', title: 'Operations Analyst' };
   const third = { ...app, applicationId: 'unopened', company:'Valley Research', title:'Data Analyst' };
   const entries = new Map([app, second, third].map(entry => [entry.applicationId, entry]));
   const sums = { ...blank, totalOpens: 2, linkOpens: 1, qrOpens: 1, lastOpenedAt: timestamp };
   const page = { label: 'Analytics home', target, slug: 'aC971r', destination, selected: true, status: 'active', opens: 2 };
+  const selected = [page,
+    { ...page, label:'Filing Review', target:{edition:'tourism', id:'filing-review'}, slug:'fS82xr', destination:'https://danielshort.me/tourism/portfolio/filing-review', opens:0 },
+    { ...page, label:'Contact', target:{edition:'personal', id:'contact'}, slug:'cS79rt', destination:'https://www.danielshort.me/contact', opens:0 }];
   const issued = { id: 'issued', title: 'Submitted resume', defaultEdition: 'analytics', revision: 1, updatedAt: timestamp,
-    active: true, pages: [page], createdAt: timestamp, summary: { ...sums, linkCount:1 } };
-  const draft = { ...issued, id: 'draft', title: 'November revision', pages: [{...page, slug: 'other'}], summary: blank };
+    active: true, pages: selected, createdAt: timestamp, summary: { ...sums, linkCount:selected.length } };
+  const draft = { ...issued, id: 'draft', title: 'November revision', pages: [{...page, slug: 'other'},{...selected[1],slug:'second-page'}], summary: blank };
   const rows = new Map([['issued',issued], ['draft',draft]]);
   const jobs = new Map([[jobId,[issued]], ['unopened',[draft]], ['empty',[]]]);
   const events = ['qr','link'].map((channel, i) => ({ slug:page.slug, channel, resumeId:issued.id, resumeTitle:issued.title,
@@ -60,17 +63,28 @@ function setupSuite(context, base) {
         if (path === applicationPath) return ok({ applications:[...jobs.keys()].map(id => ({ ...app,...detail(id) })) });
         const [,id,channel] = path.slice(applicationPath.length).split('/');
         if (channel === 'clicks') {
-          const filtered = events.filter(e => (!url.searchParams.get('channel') || url.searchParams.get('channel') === e.channel) &&
+          const filtered = events.filter(e => id === jobId && (!url.searchParams.get('channel') || url.searchParams.get('channel') === e.channel) &&
             (!url.searchParams.get('resumeId') || e.resumeId === url.searchParams.get('resumeId')) &&
+            (!url.searchParams.get('page') || e.slug === url.searchParams.get('page')) &&
             (!url.searchParams.get('slug') || e.slug === url.searchParams.get('slug')));
           const skip = url.searchParams.has('cursor') ? 1 : 0;
+          const scoped = { ...blank, totalOpens:filtered.length, linkOpens:filtered.filter(e=>e.channel==='link').length,
+            qrOpens:filtered.filter(e=>e.channel==='qr').length, lastOpenedAt:filtered[0]?.clickedAt || '' };
           return ok({clicks:filtered.slice(skip,skip+1),nextCursor:!skip && filtered.length>1 ? 'older' : null,
-            summary:{aggregateClicks:filtered.length,recordedEventCount:filtered.length,historicalClicks:0} });
+            pages:filtered.length ? [{...scoped,slug:page.slug,label:page.label,edition:'analytics'}] : [],
+            summary:{...scoped,aggregateClicks:filtered.length,recordedEventCount:filtered.length,historicalClicks:0} });
         }
         if (method === 'POST') {
           assert(body.requestId && body.revision);
           if (body.action === 'create') {
-            const resume = { ...issued, id:'fresh', title:body.title, summary:blank, pages:[{...page,slug:'Z2fxyz',opens:0}] };
+            const source = rows.get(body.sourceResumeId);
+            const pages = body.pages.map((ref,i) => {
+              const match = ref.slug ? source?.pages.find(p=>p.slug===ref.slug) :
+                selected.find(p=>p.target.id===ref.target?.id && p.target.edition===ref.target?.edition);
+              assert(match,'Issued resume must contain a selected destination');
+              return {...match,slug:'Z2fxy'+i,opens:0};
+            });
+            const resume = { ...issued, id:'fresh', title:body.title, summary:blank, pages };
             rows.set(resume.id,resume); jobs.get(id).push(resume);
             return ok({resume,application:detail(id)});
           }
@@ -84,9 +98,10 @@ function setupSuite(context, base) {
         if (model.resumeDelay) await model.resumeDelay;
         return ok({resume:rows.get(path.slice(resumePath.length+1))});
       }
-      if (path === rootPath+'/sets/_destinations') return ok({version:1,editions:{
-        personal:[], tourism:[], analytics:[{...target,label:page.label,group:'Pages',path:'/analytics'}], 'data-science':[]
-      }});
+      if (path === rootPath+'/sets/_destinations') return ok({version:1,editions:Object.fromEntries(
+        ['personal','tourism','analytics','data-science'].map(site=>[site,selected.filter(p=>p.target.edition===site).map(p=>({
+          ...p.target,label:p.label,group:'Pages',path:new URL(p.destination).pathname,description:p.label + ' example.'
+        }))]))});
       if (path === rootPath+'/health') return ok({status:'ok',configured:true});
       return ok({link:page,links:[page]});
     })
@@ -98,13 +113,13 @@ async function openHistory(page, base, route) {
   const response = await page.goto(base + route);
   assert.equal(response.status(),200);
   const row = page.locator('[data-jobtrack-row]').filter({hasText:'Reporting Analyst'}).first();
-  await expect(row).toContainText('2 opens');
-  await row.click();
+  await expect(row).toContainText('2 visits');
+  await row.getByRole('button',{name:/View link activity for/}).click();
   const record = page.locator('.suite-record');
   await record.getByRole('button',{name:'Click history',exact:true}).click();
   const list = record.locator('.shortlinks-history-event');
   await expect(list).toHaveCount(1);
-  await record.getByRole('button',{name:'Load older clicks'}).click();
+  await record.getByRole('button',{name:'Load older visits'}).click();
   await expect(list).toHaveCount(2);
   await list.last().locator('summary').click();
   await expect(list.last()).toContainText('Grand Junction');

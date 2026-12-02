@@ -64,8 +64,8 @@
     if (!root) return;
     // Reserve the first-visit mobile banner's space before the first paint.
     // The deferred consent bundle replaces this space with its in-flow banner.
-    const path = String(window.location.pathname || '').replace(/\.html$/i, '');
-    if (!/^(?:\/pages\/|\/tools\/|\/)job-application-tracker$/i.test(path)) {
+    const path = String(window.location.pathname || '').replace(/\/+$/, '').replace(/\.html$/i, '');
+    if (!/^\/(?:pages\/|tools\/)?(?:job-application-tracker|resume-suite)$/i.test(path)) {
       let needsConsent = true;
       try {
         const query = new URLSearchParams(window.location.search || '');

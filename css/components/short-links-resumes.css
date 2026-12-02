@@ -226,6 +226,8 @@
   .resume-page:has(input:checked) { border-color: var(--resume-accent-line); background: #f6fbfb; }
   .resume-view .resume-page input[type="checkbox"] {
     flex: none;
+    min-width: 0;
+    min-height: 0;
     width: 19px;
     height: 19px;
     margin: 0;
@@ -257,11 +259,11 @@
   .resume-settings { grid-template-columns: minmax(160px, 2fr) minmax(130px, 1fr) auto auto; align-items: end; padding: 16px; border: 1px solid var(--resume-line); border-radius: 8px; }
 
   .resume-new-fields {
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.2fr);
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
     align-items: end;
     gap: 12px 16px;
   }
-  .resume-new .resume-pages { padding-top: 18px; border-top: 1px solid var(--resume-line); }
+  .resume-source-hint { margin: -10px 0 0; color: var(--resume-muted); font-size: .9rem; }
   .resume-pages { min-width: 0; }
   .resume-pages-heading { display: flex; align-items: center; gap: 8px; }
   .resume-page-count {
@@ -289,7 +291,7 @@
   .resume-picker { container-type: inline-size; }
   .resume-picker-browser { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px; }
   .resume-picker .resume-page { display: flex; align-items: stretch; gap: 2px; padding: 0; cursor: default; }
-  .resume-page-choice { display: flex; flex: 1; align-items: center; min-width: 0; gap: 10px; padding: 7px 0 7px 10px; cursor: pointer; }
+  .resume-page-choice { display: flex; flex: 1; align-items: center; min-width: 0; min-height: 44px; gap: 10px; padding: 7px 0 7px 10px; cursor: pointer; }
   .resume-page-copy { min-width: 0; overflow-wrap: anywhere; }
   .resume-picker .resume-preview-toggle { align-self: center; }
   .resume-preview-toggle .resume-icon { width: 18px; height: 18px; }
@@ -304,6 +306,7 @@
   .resume-preview-media img { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
   .resume-preview-media p, .resume-preview-placeholder { color: var(--resume-muted); font-size: .87rem; text-align: center; padding: 12px; }
   .resume-preview-address { color: var(--resume-muted); font-size: .78rem; line-height: 1.35; overflow-wrap: anywhere; padding: 6px 10px; }
+  .resume-preview-description { margin: 4px 0 0; color: var(--resume-ink); font-size: .91rem; line-height: 1.4; overflow-wrap: anywhere; }
   .resume-preview-pane[data-active] .resume-preview-placeholder, .resume-preview-pane:not([data-active]) .resume-preview-content { display: none; }
   @container (min-width: 38rem) {
     .resume-picker-browser { grid-template-columns: minmax(0, 1fr) minmax(230px, .78fr); height: clamp(250px, 38dvh, 395px); }
@@ -317,6 +320,11 @@
   .resume-picker .resume-page-list { max-height: clamp(190px, 32dvh, 340px); margin: 0; padding: 3px; }
   .resume-picker-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 5px 12px; }
   .resume-picker-count { margin-inline-end: auto; color: var(--resume-muted); font-size: .88rem; }
+  .resume-selection-review { font-size: .9rem; }
+  .resume-selection-review summary { width: fit-content; color: var(--resume-accent-dark); cursor: pointer; padding-block: 6px; font-weight: 600; }
+  .resume-selection-review ul { padding-inline-start: 1.3rem; margin: 4px 0 12px; overflow-wrap: anywhere; }
+  .resume-selection-review .resume-field { max-width: 16rem; }
+  .resume-copied-pages { max-height: 10em; overflow: auto; margin: 0; padding-inline-start: 1.3rem; overflow-wrap: anywhere; }
   .resume-selected-list { margin: 0; padding: 0; list-style: none; }
   .resume-selected-list .resume-link-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 14px; }
   .resume-selected-list .resume-row-actions { flex-wrap: wrap; justify-content: flex-end; }
@@ -453,6 +461,8 @@
     .resume-picker-actions { display: grid; grid-template-columns: 1fr auto; column-gap: 12px; }
     .resume-picker-count { grid-column: 1 / -1; }
     .resume-picker-actions .is-quiet { justify-self: end; }
+    .resume-new .resume-picker-actions { display: flex; justify-content: space-between; }
+    .resume-new .resume-picker-actions .resume-create { min-width: 0; }
   }
   @media (max-width: 700px) {
     .resume-new-fields, .resume-picker-filters { grid-template-columns: minmax(0, 1fr); }

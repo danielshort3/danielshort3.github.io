@@ -107,7 +107,13 @@ function catalogForRequest({ personal = loadPersonalPages, professional = loadPr
     const editions = {};
     const unavailableEditions = [];
     await Promise.all(EDITIONS.map(async edition => {
-      try { editions[edition] = await pagesFor(edition); }
+      try {
+        const pages = await pagesFor(edition);
+        // Version-one catalogs deployed before page previews can omit the description.
+        editions[edition] = pages.map(page => ({
+          ...page, description: typeof page.description === 'string' ? page.description.replace(/\s+/g, ' ').trim() : ''
+        }));
+      }
       catch { editions[edition] = []; unavailableEditions.push(edition); }
     }));
     return { ok: true, version: 1, editions, unavailableEditions };

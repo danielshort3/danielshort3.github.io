@@ -607,10 +607,13 @@ function renderProjectPage(project, { nextProject: nextProjectCandidate } = {}) 
     return extension === '.pdf' || extension === '.docx'
       || (extension === '.zip' && /\b(?:pdfs?|reports?)\b/i.test(String(resource.label || '')));
   });
+  const primaryReport = !demoLaunchHref && !androidRelease ? reportResource : null;
+  const methodsResources = supportingResources.filter((resource) => resource !== primaryReport);
+  const groupMethods = Boolean(demoLaunchHref || androidRelease || primaryReport) && methodsResources.length >= 2;
   const introActions = [
     ...(androidRelease ? [{ href: androidRelease.apk.url, label: 'Download Android review APK', type: 'download' }] : []),
-    ...(demoLaunchHref ? [{ href: demoLaunchHref, label: dashboard ? 'Open dashboard' : 'Open demo', type: 'demo' }] : []),
-    ...(reportResource ? [{ href: String(reportResource.url || '').trim(), label: formatResourceLabel(reportResource).replace(/^Project reports?\b/, (label) => label.endsWith('s') ? 'Reports' : 'Report'), type: 'report' }] : [])
+    ...(demoLaunchHref ? [{ href: demoLaunchHref, label: dashboard ? 'Open dashboard' : 'Try the demo', type: 'demo' }] : []),
+    ...(reportResource && (!groupMethods || primaryReport) ? [{ href: String(reportResource.url || '').trim(), label: formatResourceLabel(reportResource).replace(/^Project reports?\b/, (label) => label.endsWith('s') ? 'Reports' : 'Report'), type: 'report' }] : [])
   ];
   const introActionsHtml = introActions.length
     ? `<nav class="project-intro-actions" aria-label="Project actions">
@@ -663,8 +666,6 @@ function renderProjectPage(project, { nextProject: nextProjectCandidate } = {}) 
 
   const safeProblem = normalizeWhitespace(typeof project.problem === 'string' ? project.problem : '');
 
-  const hasResources = supportingResources.length > 0;
-
   // Safari can suppress list semantics when CSS removes the markers.
   const renderResourceCards = (list) => `<ul class="project-links" role="list">
         ${list.map((r) => {
@@ -677,19 +678,26 @@ function renderProjectPage(project, { nextProject: nextProjectCandidate } = {}) 
           const iconSource = compactIcon ? `/img/icons/${compactIcon[1]}-icon-64.webp${icon.slice(iconPath.length)}` : icon;
           const isExternal = /^https?:\/\//i.test(href);
           const attrs = isExternal ? ' target="_blank" rel="noopener noreferrer"' : '';
+          const tracking = groupMethods && r === reportResource
+            ? ` data-content-open="true" data-content-id="${escapeHtml(id)}" data-content-type="project_resource" data-resource-type="report" data-source-surface="project_links"` : '';
           const iconMarkup = icon
             ? `<img class="project-link-icon" src="${escapeHtml(iconSource)}" alt="" aria-hidden="true" loading="lazy" decoding="async" width="20" height="20">`
             : '';
-          return `<li><a class="project-link" href="${escapeHtml(href)}"${attrs}>${iconMarkup}<span class="project-link-label">${escapeHtml(label)}</span></a></li>`;
+          return `<li><a class="project-link" href="${escapeHtml(href)}"${attrs}${tracking}>${iconMarkup}<span class="project-link-label">${escapeHtml(label)}</span></a></li>`;
         }).join('\n        ')}
       </ul>`;
 
-  const safeResources = hasResources
-    ? `<section class="project-section project-resources project-resources--flat" id="links" aria-labelledby="${escapeHtml(toDomIdSafe(id))}-links-title">
-      <h2 class="section-title" id="${escapeHtml(toDomIdSafe(id))}-links-title">Links</h2>
-      <div class="project-links-groups project-links-groups--flat">
-        ${renderResourceCards(supportingResources)}
-      </div>
+  const linksTitleId = `${escapeHtml(toDomIdSafe(id))}-links-title`;
+  const linksTitle = `<h2 class="section-title" id="${linksTitleId}">${groupMethods ? 'Data and methods' : 'Links'}</h2>`;
+  const linkCards = `<div class="project-links-groups project-links-groups--flat">
+        ${renderResourceCards(groupMethods ? methodsResources : supportingResources)}
+      </div>`;
+  const safeResources = supportingResources.length
+    ? `<section class="project-section project-resources project-resources--flat" id="links" aria-labelledby="${linksTitleId}">
+      ${groupMethods ? `<details class="project-disclosure">
+        <summary class="project-disclosure-summary">${linksTitle}</summary>
+        ${linkCards}
+      </details>` : `${linksTitle}\n      ${linkCards}`}
     </section>`
     : '';
 

@@ -4,6 +4,7 @@
     "label": "Browser Games & Interactive Simulations",
     "path": "/games",
     "group": "Pages",
+    "description": "Browser games and simulations by Daniel Short focused on systems, probability, progression, and feedback loops.",
     "preview": "/img/resume-previews/feaedca57f704934b8de.webp"
   },
   {
@@ -11,6 +12,7 @@
     "label": "Contact",
     "path": "/contact",
     "group": "Pages",
+    "description": "Send Daniel Short a note about projects, tools, ideas, or questions.",
     "preview": "/img/resume-previews/6d0e078c68157ab5f420.webp"
   },
   {
@@ -18,6 +20,7 @@
     "label": "Home",
     "path": "/",
     "group": "Pages",
+    "description": "Solving everyday problems with data and thoughtful tools.",
     "preview": "/img/resume-previews/9d85fe93182b1aa89c74.webp"
   },
   {
@@ -25,6 +28,7 @@
     "label": "Ocean Wave Simulator",
     "path": "/games/ocean-wave-simulation",
     "group": "Pages",
+    "description": "Explore a free ocean wave simulator in your browser.",
     "preview": "/img/resume-previews/182a0c9782abf407b687.webp"
   },
   {
@@ -32,6 +36,7 @@
     "label": "Privacy & Your Data",
     "path": "/privacy",
     "group": "Pages",
+    "description": "How Daniel Short's website and Android app handle local data, analytics, saved work, recordings, and your choices.",
     "preview": "/img/resume-previews/cba13e7f7075d3349b44.webp"
   },
   {
@@ -39,6 +44,7 @@
     "label": "Sitemap",
     "path": "/sitemap",
     "group": "Pages",
+    "description": "Browse tools, portfolio projects, and key pages across Daniel Short’s site.",
     "preview": "/img/resume-previews/868944c437e2aac310dc.webp"
   },
   {
@@ -46,6 +52,7 @@
     "label": "Solutions",
     "path": "/solutions",
     "group": "Pages",
+    "description": "Ways to combine my tools, dashboards, and automation into a working analytics solution — from campaign UTM tracking to end-to-end job pipelines.",
     "preview": "/img/resume-previews/d28f54fa106f7fa17736.webp"
   },
   {
@@ -53,6 +60,7 @@
     "label": "Background Remover",
     "path": "/tools/background-remover",
     "group": "Tools",
+    "description": "Remove photo backgrounds with AI matting, refine edges, and export transparent PNG/TIFF files locally in your browser.",
     "preview": "/img/resume-previews/3cc042c8953da28cf398.webp"
   },
   {
@@ -60,6 +68,7 @@
     "label": "Browser Tools for Writing, Images & Campaigns",
     "path": "/tools",
     "group": "Tools",
+    "description": "Use free, privacy-conscious browser tools for text comparison, writing cleanup, UTM links, QR codes, image optimization, and screen recording.",
     "preview": "/img/resume-previews/8ac554e19ba21da56176.webp"
   },
   {
@@ -67,6 +76,7 @@
     "label": "Image Optimizer",
     "path": "/tools/image-optimizer",
     "group": "Tools",
+    "description": "Resize, compress, and convert images (PNG, JPEG, WebP, AVIF) locally in your browser.",
     "preview": "/img/resume-previews/1c5a1eb18bf091dc4c53.webp"
   },
   {
@@ -74,6 +84,7 @@
     "label": "Non-breaking Space Cleaner",
     "path": "/tools/nbsp-cleaner",
     "group": "Tools",
+    "description": "Detects non-breaking spaces and replaces them with regular spaces.",
     "preview": "/img/resume-previews/6ee7a02960d3ea2af523.webp"
   },
   {
@@ -81,6 +92,7 @@
     "label": "Oxford Comma Checker",
     "path": "/tools/oxford-comma-checker",
     "group": "Tools",
+    "description": "Scan text for Oxford comma usage in serial lists.",
     "preview": "/img/resume-previews/d5fbbb0ad2846b7e28ec.webp"
   },
   {
@@ -88,6 +100,7 @@
     "label": "Point of View Checker",
     "path": "/tools/point-of-view-checker",
     "group": "Tools",
+    "description": "Paste text to detect first-person, second-person, and third-person pronouns.",
     "preview": "/img/resume-previews/5fd5a2c30bb3f4902e6a.webp"
   },
   {
@@ -95,6 +108,7 @@
     "label": "QR Code Generator",
     "path": "/tools/qr-code-generator",
     "group": "Tools",
+    "description": "Generate business-grade QR codes with templates, customization controls, logo embedding, and high-resolution exports.",
     "preview": "/img/resume-previews/1bb439fa5f65257884e7.webp"
   },
   {
@@ -102,6 +116,7 @@
     "label": "Screen Recorder",
     "path": "/tools/screen-recorder",
     "group": "Tools",
+    "description": "Record your screen with optional system audio and download the clip in browser-supported formats.",
     "preview": "/img/resume-previews/44273d80d6f99ccb8ba6.webp"
   },
   {
@@ -109,6 +124,7 @@
     "label": "Stopword-Free Word Frequency",
     "path": "/tools/word-frequency",
     "group": "Tools",
+    "description": "Paste long-form text, strip out stopwords, and view the most frequent words processed locally in your browser.",
     "preview": "/img/resume-previews/027184f376a2e74ed468.webp"
   },
   {
@@ -116,6 +132,7 @@
     "label": "Text Compare",
     "path": "/tools/text-compare",
     "group": "Tools",
+    "description": "Compare two versions of text and see insertions, deletions, and replacements inline.",
     "preview": "/img/resume-previews/046c5d9d58f416780453.webp"
   },
   {
@@ -123,6 +140,7 @@
     "label": "UTM Batch Builder",
     "path": "/tools/utm-batch-builder",
     "group": "Tools",
+    "description": "Generate large batches of UTM URLs with CSV mapping, naming helpers, and fast export.",
     "preview": "/img/resume-previews/8842857607f532afcf38.webp"
   },
   {
@@ -130,27 +148,31 @@
     "label": "Baby Name Predictor",
     "path": "/portfolio/babynames",
     "group": "Portfolio",
-    "preview": "/img/resume-previews/06f4c6bf99ea487baad1.webp"
+    "description": "I built this to help my wife and me narrow our baby-name list.",
+    "preview": "/img/resume-previews/73fa30d18bb3512918f8.webp"
   },
   {
     "id": "project:chatbotLora",
     "label": "Chatbot (LoRA + RAG)",
     "path": "/portfolio/chatbotLora",
     "group": "Portfolio",
-    "preview": "/img/resume-previews/7ef622b959a0d69e5305.webp"
+    "description": "I built a travel assistant that answers Grand Junction questions and links to the local sources behind its answers.",
+    "preview": "/img/resume-previews/726f8a49321bc2d07e7c.webp"
   },
   {
     "id": "project:covidAnalysis",
     "label": "COVID-19 Outbreak Drivers",
     "path": "/portfolio/covidAnalysis",
     "group": "Portfolio",
-    "preview": "/img/resume-previews/705037a740086c1cf40c.webp"
+    "description": "I estimated each state’s risk of exceeding 90% ICU occupancy within the next seven days.",
+    "preview": "/img/resume-previews/05b0e06db6e31acdb026.webp"
   },
   {
     "id": "project:androidApp",
     "label": "Daniel Short for Android",
     "path": "/portfolio/androidApp",
     "group": "Portfolio",
+    "description": "I brought my portfolio, tools, and games into one Android app with signed updates.",
     "preview": "/img/resume-previews/bd4e2f7ccacdeffeb8e7.webp"
   },
   {
@@ -158,6 +180,7 @@
     "label": "danielshort.me",
     "path": "/portfolio/website",
     "group": "Portfolio",
+    "description": "I built this site to keep my projects, tools, and games easy to find and share.",
     "preview": "/img/resume-previews/96720c666e307ce461fc.webp"
   },
   {
@@ -165,6 +188,7 @@
     "label": "Data & Machine Learning Portfolio",
     "path": "/portfolio",
     "group": "Portfolio",
+    "description": "Explore machine learning, data analytics, dashboards, browser tools, and interactive software case studies by Daniel Short.",
     "preview": "/img/resume-previews/f8bc232c45ee5e4cd895.webp"
   },
   {
@@ -172,6 +196,7 @@
     "label": "Delivery Tip",
     "path": "/portfolio/deliveryTip",
     "group": "Portfolio",
+    "description": "My delivery records showed that Friday evenings tended to earn the most in tips per hour.",
     "preview": "/img/resume-previews/8f60bd6cf36c814370b0.webp"
   },
   {
@@ -179,27 +204,31 @@
     "label": "Empty-Package Shrink Dashboard",
     "path": "/portfolio/targetEmptyPackage",
     "group": "Portfolio",
-    "preview": "/img/resume-previews/29f1f10fc9b00066fe8f.webp"
+    "description": "I used recovered empty packages to identify the stores and departments driving the most recorded losses.",
+    "preview": "/img/resume-previews/9eb3a2ae59daa2d764ba.webp"
   },
   {
     "id": "project:handwritingRating",
     "label": "Handwriting Legibility Scoring",
     "path": "/portfolio/handwritingRating",
     "group": "Portfolio",
-    "preview": "/img/resume-previews/ba4bfaa13c41400b2433.webp"
+    "description": "The model recognized 76% of my handwritten digit samples.",
+    "preview": "/img/resume-previews/e79fd715d174851b7b26.webp"
   },
   {
     "id": "project:nonogram",
     "label": "Nonogram Solver",
     "path": "/portfolio/nonogram",
     "group": "Portfolio",
-    "preview": "/img/resume-previews/ef0a942e44157b3002d2.webp"
+    "description": "I trained an agent to solve 5 × 5 picture puzzles one move at a time.",
+    "preview": "/img/resume-previews/98341e7887dacb048d83.webp"
   },
   {
     "id": "project:pizzaDashboard",
     "label": "Pizza Delivery Dashboard",
     "path": "/portfolio/pizzaDashboard",
     "group": "Portfolio",
+    "description": "I tracked $8,933.49 in delivery tips to see which shifts paid best.",
     "preview": "/img/resume-previews/b235d3befa42b7b165d1.webp"
   },
   {
@@ -207,20 +236,23 @@
     "label": "Pizza Tips Regression Modeling",
     "path": "/portfolio/pizza",
     "group": "Portfolio",
-    "preview": "/img/resume-previews/7236944a5ff73b342990.webp"
+    "description": "Order value was the strongest predictor of tip size in my pizza delivery records.",
+    "preview": "/img/resume-previews/37d481e13a4f7ee853f4.webp"
   },
   {
     "id": "project:shapeClassifier",
     "label": "Shape Classifier Demo",
     "path": "/portfolio/shapeClassifier",
     "group": "Portfolio",
-    "preview": "/img/resume-previews/8003318b9929ca507a28.webp"
+    "description": "I built a classifier that recognizes five hand-drawn shapes, from circles to octagons.",
+    "preview": "/img/resume-previews/6f28682929bd88b680a8.webp"
   },
   {
     "id": "project:sheetMusicUpscale",
     "label": "Sheet Music Watermark Removal & Upscale",
     "path": "/portfolio/sheetMusicUpscale",
     "group": "Portfolio",
+    "description": "I restored scanned sheet music so the notes are easier to read.",
     "preview": "/img/resume-previews/0a914c14a0c18af48f2f.webp"
   },
   {
@@ -228,27 +260,31 @@
     "label": "Smart Sentence Retriever",
     "path": "/portfolio/smartSentence",
     "group": "Portfolio",
-    "preview": "/img/resume-previews/eb9e567ee64a766e81a8.webp"
+    "description": "I built a search that finds passages in Alice in Wonderland by meaning, even when the wording differs.",
+    "preview": "/img/resume-previews/aad144606341216ea528.webp"
   },
   {
     "id": "project:retailStore",
     "label": "Store-Level Loss & Sales ETL",
     "path": "/portfolio/retailStore",
     "group": "Portfolio",
-    "preview": "/img/resume-previews/4dd8c8bcd915a718f416.webp"
+    "description": "I combined sales and loss records so investigators could narrow their review to a few store-level hotspots.",
+    "preview": "/img/resume-previews/15ee3c062eec7cce15aa.webp"
   },
   {
     "id": "project:digitGenerator",
     "label": "Synthetic Digit Generator",
     "path": "/portfolio/digitGenerator",
     "group": "Portfolio",
-    "preview": "/img/resume-previews/803eead728773b051c96.webp"
+    "description": "I trained a model to generate fresh variations of handwritten digits from a single choice.",
+    "preview": "/img/resume-previews/fbf48f0df182a718b3d1.webp"
   },
   {
     "id": "project:ufoDashboard",
     "label": "UFO Sightings Dashboard",
     "path": "/portfolio/ufoDashboard",
     "group": "Portfolio",
+    "description": "I mapped 6,334 UFO reports across 48 states to explore where and when sightings clustered in 2013.",
     "preview": "/img/resume-previews/8c88426c368b8b480a10.webp"
   },
   {
@@ -256,6 +292,7 @@
     "label": "About",
     "path": "/#about",
     "group": "Home sections",
+    "description": "I use data, AI, and machine learning to solve everyday problems.",
     "preview": "/img/resume-previews/41c56893daa18f970060.webp"
   },
   {
@@ -263,6 +300,7 @@
     "label": "Projects",
     "path": "/#projects",
     "group": "Home sections",
+    "description": "A few projects that started with a real question, curiosity, or problem I wanted to solve.",
     "preview": "/img/resume-previews/742edf69042d5c3ea94d.webp"
   },
   {
@@ -270,6 +308,7 @@
     "label": "Tools",
     "path": "/#tools",
     "group": "Home sections",
+    "description": "Small browser utilities for repeated text, links, media, and recurring workflow tasks.",
     "preview": "/img/resume-previews/f60a7071d510d64188e9.webp"
   },
   {
@@ -277,6 +316,7 @@
     "label": "Games",
     "path": "/#games",
     "group": "Home sections",
+    "description": "Games and simulations where I explore progression, probability, feedback loops, and feel.",
     "preview": "/img/resume-previews/25f86e55edc04a75d8c5.webp"
   },
   {
@@ -284,6 +324,7 @@
     "label": "Contact",
     "path": "/#contact",
     "group": "Home sections",
+    "description": "Send a note about a project, tool, idea, or question.",
     "preview": "/img/resume-previews/675640dcd4d6ff162794.webp"
   },
   {
@@ -291,6 +332,7 @@
     "label": "Search",
     "path": "/search",
     "group": "Pages",
+    "description": "Search Daniel Short’s site for tools, projects, games, and pages.",
     "preview": "/img/resume-previews/3bda55ff5209a5354608.webp"
   },
   {
@@ -298,6 +340,7 @@
     "label": "Baby Name Predictor demo",
     "path": "/baby-names-demo",
     "group": "Demos",
+    "description": "Explore my wife's name ratings and predicted favorites.",
     "preview": "/img/resume-previews/be7dcd2c13432a6ef2d9.webp"
   },
   {
@@ -305,19 +348,22 @@
     "label": "Baby Name Predictor · Project_2.pdf",
     "path": "/documents/Project_2.pdf",
     "group": "Documents",
+    "description": "Read the PDF report for Baby Name Predictor.",
     "preview": "/img/resume-previews/e298877d113e60445e3b.webp"
   },
   {
     "id": "document:Project_2.ipynb",
     "label": "Baby Name Predictor · Project_2.ipynb",
     "path": "/documents/Project_2.ipynb",
-    "group": "Documents"
+    "group": "Documents",
+    "description": "Explore the Jupyter notebook for Baby Name Predictor."
   },
   {
     "id": "demo:chatbot-demo",
     "label": "Chatbot (LoRA + RAG) demo",
     "path": "/chatbot-demo",
     "group": "Demos",
+    "description": "Explore Grand Junction with a source-grounded chat.",
     "preview": "/img/resume-previews/c55bf031366e2589b619.webp"
   },
   {
@@ -325,6 +371,7 @@
     "label": "COVID-19 Outbreak Drivers demo",
     "path": "/covid-outbreak-demo",
     "group": "Demos",
+    "description": "Explore historical ICU utilization and an experimental risk score by state and date.",
     "preview": "/img/resume-previews/9bfee463a6de28a5dfee.webp"
   },
   {
@@ -332,19 +379,22 @@
     "label": "Delivery Tip · Project_11.pdf",
     "path": "/documents/Project_11.pdf",
     "group": "Documents",
+    "description": "Read the PDF report for Delivery Tip.",
     "preview": "/img/resume-previews/882e683f1a506bb392e5.webp"
   },
   {
     "id": "document:Project_11.xlsx",
     "label": "Delivery Tip · Project_11.xlsx",
     "path": "/documents/Project_11.xlsx",
-    "group": "Documents"
+    "group": "Documents",
+    "description": "Open the Excel workbook for Delivery Tip."
   },
   {
     "id": "demo:target-empty-package-demo",
     "label": "Empty-Package Shrink Dashboard demo",
     "path": "/target-empty-package-demo",
     "group": "Demos",
+    "description": "Explore anonymized recovery records by location, department, and time.",
     "preview": "/img/resume-previews/fe40082ecf8ba7e113a8.webp"
   },
   {
@@ -352,19 +402,22 @@
     "label": "Empty-Package Shrink Dashboard · Project_7.pdf",
     "path": "/documents/Project_7.pdf",
     "group": "Documents",
+    "description": "Read the PDF report for Empty-Package Shrink Dashboard.",
     "preview": "/img/resume-previews/b81d1900a74723eb7ab8.webp"
   },
   {
     "id": "document:Project_7.xlsx",
     "label": "Empty-Package Shrink Dashboard · Project_7.xlsx",
     "path": "/documents/Project_7.xlsx",
-    "group": "Documents"
+    "group": "Documents",
+    "description": "Open the Excel workbook for Empty-Package Shrink Dashboard."
   },
   {
     "id": "demo:handwriting-rating-demo",
     "label": "Handwriting Legibility Scoring demo",
     "path": "/handwriting-rating-demo",
     "group": "Demos",
+    "description": "Draw a digit to see how the model recognizes it.",
     "preview": "/img/resume-previews/ec65ccf3648b0a40cb69.webp"
   },
   {
@@ -372,6 +425,7 @@
     "label": "Nonogram Solver demo",
     "path": "/nonogram-demo",
     "group": "Demos",
+    "description": "Watch an AI agent reveal a 5 × 5 picture from its row and column clues.",
     "preview": "/img/resume-previews/73225416c4a8c3ec8775.webp"
   },
   {
@@ -379,6 +433,7 @@
     "label": "Pizza Tips Regression Modeling demo",
     "path": "/pizza-tips-demo",
     "group": "Demos",
+    "description": "Explore how delivery and order details affect the estimated tip.",
     "preview": "/img/resume-previews/afe5767c3be1f3b2a563.webp"
   },
   {
@@ -386,38 +441,44 @@
     "label": "Pizza Tips Regression Modeling · Project_1.pdf",
     "path": "/documents/Project_1.pdf",
     "group": "Documents",
+    "description": "Read the PDF report for Pizza Tips Regression Modeling.",
     "preview": "/img/resume-previews/3f70b015778cb4e00086.webp"
   },
   {
     "id": "document:Project_1.xlsx",
     "label": "Pizza Tips Regression Modeling · Project_1.xlsx",
     "path": "/documents/Project_1.xlsx",
-    "group": "Documents"
+    "group": "Documents",
+    "description": "Open the Excel workbook for Pizza Tips Regression Modeling."
   },
   {
     "id": "demo:shape-demo",
     "label": "Shape Classifier Demo demo",
     "path": "/shape-demo",
     "group": "Demos",
+    "description": "Draw a circle, triangle, square, hexagon, or octagon to see the model's prediction.",
     "preview": "/img/resume-previews/97e7f3ecd8161bae0587.webp"
   },
   {
     "id": "document:Project_10_pdf.zip",
     "label": "Sheet Music Watermark Removal & Upscale · Project_10_pdf.zip",
     "path": "/documents/Project_10_pdf.zip",
-    "group": "Documents"
+    "group": "Documents",
+    "description": "Download the PDFs for Sheet Music Watermark Removal & Upscale as a ZIP archive."
   },
   {
     "id": "document:Project_10.zip",
     "label": "Sheet Music Watermark Removal & Upscale · Project_10.zip",
     "path": "/documents/Project_10.zip",
-    "group": "Documents"
+    "group": "Documents",
+    "description": "Download the notebooks for Sheet Music Watermark Removal & Upscale as a ZIP archive."
   },
   {
     "id": "demo:sentence-demo",
     "label": "Smart Sentence Retriever demo",
     "path": "/sentence-demo",
     "group": "Demos",
+    "description": "Describe an idea to find related sentences in Alice in Wonderland.",
     "preview": "/img/resume-previews/a1899947634525429ae5.webp"
   },
   {
@@ -425,6 +486,7 @@
     "label": "Store-Level Loss & Sales ETL demo",
     "path": "/retail-loss-sales-demo",
     "group": "Demos",
+    "description": "Explore monthly sales, compare incident hotspots, and follow shrink trends.",
     "preview": "/img/resume-previews/a03059d9eff947146e2d.webp"
   },
   {
@@ -432,19 +494,22 @@
     "label": "Store-Level Loss & Sales ETL · Project_12.pdf",
     "path": "/documents/Project_12.pdf",
     "group": "Documents",
+    "description": "Read the PDF report for Store-Level Loss & Sales ETL.",
     "preview": "/img/resume-previews/537b8554f4928e5e69b5.webp"
   },
   {
     "id": "document:Project_12.ipynb",
     "label": "Store-Level Loss & Sales ETL · Project_12.ipynb",
     "path": "/documents/Project_12.ipynb",
-    "group": "Documents"
+    "group": "Documents",
+    "description": "Explore the Jupyter notebook for Store-Level Loss & Sales ETL."
   },
   {
     "id": "demo:digit-generator-demo",
     "label": "Synthetic Digit Generator demo",
     "path": "/digit-generator-demo",
     "group": "Demos",
+    "description": "Choose a digit and generate a collection of handwritten variations.",
     "preview": "/img/resume-previews/235608bb821878bee3fb.webp"
   },
   {
@@ -452,6 +517,7 @@
     "label": "Probability Engine",
     "path": "/games/probability-engine",
     "group": "Games",
+    "description": "Construct slot reels, chain synergies, automate a casino floor, and test long-run probability systems.",
     "preview": "/img/resume-previews/9add3fbcf155538f17ec.webp"
   },
   {
@@ -459,6 +525,7 @@
     "label": "Double-Zero Roulette",
     "path": "/games/roulette",
     "group": "Games",
+    "description": "Run a double-zero table, inspect bet layouts, and track recent-spin distributions over time.",
     "preview": "/img/resume-previews/72e9f41cde36f2e6c659.webp"
   },
   {
@@ -466,6 +533,7 @@
     "label": "Stellar Dogfight",
     "path": "/games/stellar-dogfight",
     "group": "Games",
+    "description": "Pilot a nimble fighter, duel adaptive AI opponents, and tune upgrades across repeated combat loops.",
     "preview": "/img/resume-previews/926396dcd6414956b895.webp"
   },
   {
@@ -473,6 +541,7 @@
     "label": "Stormbreak: Idle Olympus",
     "path": "/games/stormbreak",
     "group": "Games",
+    "description": "Command Zeus, farm mythic hordes, and turn lightning, loot, and offline gains into a compounding idle-action loop.",
     "preview": "/img/resume-previews/0d09eebb064540830dd2.webp"
   },
   {
@@ -480,6 +549,7 @@
     "label": "Wayfarers' Guild",
     "path": "/games/wayfarers-guild",
     "group": "Games",
+    "description": "Follow an automatic trail, build your guild, and connect gathering, crafting, research, and expeditions.",
     "preview": "/img/resume-previews/d02237674b37f5de7797.webp"
   }
 ]

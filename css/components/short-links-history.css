@@ -154,6 +154,19 @@
 
   .shortlinks-history-action[aria-disabled="true"], .shortlinks-history-action:disabled { cursor: progress; opacity: .65; }
   .shortlinks-history-action[hidden] { display: none; }
+  .suite-visit-headline { margin: 0 0 .45rem; font-size: 1.1rem; }
+  .suite-visited-pages:empty { display: none; }
+  .suite-visited-pages { display: grid; margin: .75rem 0; }
+  .suite-visited-pages h4 { margin: 0 0 .25rem; font-size: .96rem; }
+  .suite-visited-pages summary { width: fit-content; padding: .45rem 0; color: var(--resume-accent-dark, #06636d); cursor: pointer; }
+  .suite-visit-page {
+    width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: .35rem .25rem; border: 0; border-bottom: 1px solid var(--resume-line, #cadadb); background: transparent;
+    color: var(--resume-accent-dark, #06636d); font: inherit; text-align: left; cursor: pointer;
+  }
+  .suite-visit-page > :first-child { overflow-wrap: anywhere; }
+  .suite-visit-page > :last-child { flex: none; font-size: .875rem; }
+  .suite-visit-page:hover { background: var(--resume-wash, #edf7f7); }
   .shortlinks-history-action:hover, .shortlinks-history-link:hover { border-color: var(--resume-accent, #087f8c); }
 
   .shortlinks-history-list { display: grid; border-top: 1px solid var(--resume-line, #cadadb); }

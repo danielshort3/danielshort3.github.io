@@ -49,7 +49,7 @@ function applicationService(storage = store, catalog = catalogForRequest(), cloc
     return mapInGroups(jobs, async job => {
       const result = await describe(index, owner, job, metrics, false);
       if (result.summary.activityAvailable === false) {
-        for (const key of Object.keys(summary())) result.summary[key] = key === 'lastOpenedAt' ? '' : null;
+        for (const [key, empty] of Object.entries(summary())) result.summary[key] = empty === '' ? '' : null;
       }
       return result;
     });
@@ -60,7 +60,7 @@ function applicationService(storage = store, catalog = catalogForRequest(), cloc
   }
 
   async function history(owner, job, options = {}){
-    const { resumeId, slug, channel } = options;
+    const { resumeId, slug, page, channel } = options;
     if (resumeId) validId(resumeId);
     if (channel && !['link','qr'].includes(channel)) throw inputError('Unknown visit type.');
     const index = await snapshot(owner, [job]);
@@ -73,18 +73,40 @@ function applicationService(storage = store, catalog = catalogForRequest(), cloc
     const bySlug = new Map();
     const metrics = pageMetrics(storage);
     const totals = summary();
-    const input = groups.flatMap(group => group.links.filter(link => (!slug || slug === link.slug) &&
+    const eligible = groups.flatMap(group => group.links.filter(link =>
       group.pageEvents.get(link.slug).some(event => belongs(event, owner, job))).map(link => ({ group, link })));
+    // The page filter groups fresh codes that lead to the same edition and URL.
+    // Resolve its representative code only among this application's visible links.
+    const destination = link => link.destination || link.slug;
+    const selected = page && eligible.find(item => item.link.slug === page);
+    if (page && !selected) throw inputError('Page not found for this job.', 404);
+    const input = eligible.filter(({ link }) => (!slug || slug === link.slug) &&
+      (!selected || destination(link) === destination(selected.link)));
     if (slug && !input.length) throw inputError('Page not found for this job.', 404);
+    const destinations = new Map();
     const links = await mapInGroups(input, async ({ group, link }) => {
       bySlug.set(link.slug, group);
       const value = await metrics(group, link, recipient, channel);
       addSummary(totals, value);
+      if (!options.cursor) {
+        const key = destination(link);
+        let row = destinations.get(key);
+        if (!row) {
+          row = { slug:link.slug, label:link.label || key, edition:link.target?.edition || '', ...summary() };
+          destinations.set(key, row);
+        } else if (link.slug < row.slug) {
+          row.slug = link.slug;
+          row.label = link.label || key;
+          row.edition = link.target?.edition || '';
+        }
+        addSummary(row, value);
+      }
       const events = group.pageEvents.get(link.slug);
       const onlyOrigin = events.length === 1 && (events[0].origin || link.createdAt >= events[0].at);
       return { ...link, clicks:value.totalOpens + value.sharedOpens + value.beforeAttachmentOpens + (onlyOrigin ? 0 : value.unavailableOpens) };
     });
-    const scope = hash([owner, job.applicationId, index.revision(job), resumeId || '', slug || '', channel || '']);
+    const scope = hash([owner, job.applicationId, index.revision(job), resumeId || '', slug || '', channel || '',
+      ...(selected ? [destination(selected.link)] : [])]);
     const result = await readClickHistory('application:' + scope, links, options, {
       getClickBaseline:async () => null,
       attachHistoryLocations:storage.attachHistoryLocations,
@@ -95,7 +117,9 @@ function applicationService(storage = store, catalog = catalogForRequest(), cloc
       Object.assign(click,{ resumeId:group.id, resumeTitle:group.info.title,
         attribution:attribution(group.pageEvents.get(click.slug), recipient, eventDate(click)) });
     }
-    return { ...result, summary:{ ...result.summary, ...totals } };
+    const pages = [...destinations.values()].sort((a,b) => b.totalOpens - a.totalOpens || b.sharedOpens - a.sharedOpens ||
+      a.label.localeCompare(b.label) || a.slug.localeCompare(b.slug));
+    return { ...result, summary:{ ...result.summary, ...totals }, ...(!options.cursor && { pages }) };
   }
 
   async function change(owner, job, body){

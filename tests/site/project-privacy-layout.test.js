@@ -9,24 +9,30 @@ const ROOT = path.resolve(__dirname, '../..');
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 const project = (id) => JSON.parse(read(`content/projects/${id}.json`));
 const intro = (html) => html.match(/<section class="project-hero project-hero--compact">([\s\S]*?)<\/section>/)?.[1] || '';
+const methods = (html) => html.match(/<details class="project-disclosure">([\s\S]*?)<\/details>/)?.[1] || '';
 
 function runProjectPrivacyLayoutTests({ assert }) {
   const babyNames = renderProjectPage(project('babynames'));
   assert(!/^[\t ]+$/m.test(babyNames), 'Omitted project sections do not leave whitespace-only generated lines.');
   const babyIntro = intro(babyNames);
+  const babyMethods = methods(babyNames);
+  const report = babyMethods.match(/<a\b[^>]* href="\/documents\/Project_2\.pdf"[^>]*>[\s\S]*?<\/a>/)?.[0] || '';
   assert(babyIntro.includes('class="project-intro-actions" aria-label="Project actions"'),
     'Project introductions expose a named navigation group for existing project actions.');
-  assert(/class="project-intro-action project-intro-action--demo" href="\/baby-names-demo"[^>]*>Open demo<\/a>/.test(babyIntro),
-    'The early Baby Names demo link opens the canonical shared wrapper, not its raw iframe.');
-  assert(/class="project-intro-action project-intro-action--report" href="\/documents\/Project_2.pdf"[^>]*>Report · PDF · \d+ KB<\/a>/.test(babyIntro),
-    'The early Baby Names report retains its real PDF destination, format, and file size.');
-  assert(!babyIntro.includes('target="_blank"') && babyNames.indexOf('project-intro-actions') < babyNames.indexOf('class="project-star"'),
-    'Local actions stay in the current tab and precede the full project narrative.');
-  assert((babyIntro.match(/data-content-open="true"/g) || []).length === 2
-    && (babyIntro.match(/data-content-type="project_resource"/g) || []).length === 2,
-  'Intro actions enter existing content-click measurement as resources rather than counting another project view.');
-  assert(babyNames.includes('class="project-demo-shell"') && babyNames.includes('project-link-label">Notebook'),
-    'Promoting two actions preserves the embedded demo and supporting resources.');
+  assert(/class="project-intro-action project-intro-action--demo" href="\/baby-names-demo"[^>]*>Try the demo<\/a>/.test(babyIntro),
+    'The primary Baby Names action opens the canonical shared demo wrapper.');
+  assert(!babyIntro.includes('/documents/Project_2.pdf') && /Project report · PDF · \d+ KB<\/span>/.test(report),
+    'The supporting report retains its real PDF destination, format and file size under Data and methods.');
+  assert(!babyIntro.includes('target="_blank"') && !report.includes('target="_blank"')
+    && babyNames.indexOf('project-intro-actions') < babyNames.indexOf('class="project-star"'),
+    'Local project actions stay in the current tab and the primary demo precedes the narrative.');
+  assert((babyIntro.match(/data-content-open="true"/g) || []).length === 1
+    && babyIntro.includes('data-content-type="project_resource" data-resource-type="demo" data-source-surface="project_intro"')
+    && report.includes('data-content-open="true"')
+    && report.includes('data-content-type="project_resource" data-resource-type="report" data-source-surface="project_links"'),
+  'The primary demo and supporting report record resource clicks at their respective locations.');
+  assert(babyNames.includes('class="project-demo-shell"') && babyMethods.includes('project-link-label">Notebook'),
+    'The primary demo and grouped methods preserve the embedded demo and notebook.');
   assert(!babyNames.includes('class="project-demo-header"') && babyIntro.includes('aria-label="Demo instructions"')
     && babyNames.includes('class="project-demo-launch-image"') && !babyNames.includes('class="project-demo-preview-label"'),
   'Baby Names keeps one heading and accessible help with the masthead actions above a quiet phone preview.');
@@ -78,8 +84,8 @@ function runProjectPrivacyLayoutTests({ assert }) {
     && !musicIntro.includes('href="/documents/Project_10.zip"'),
   'A report archive is identified as ZIP and is not confused with the notebook archive.');
 
-  const externalIntro = intro(renderProjectPage(project('smartSentence')));
-  assert(/project-intro-action--report" href="https:[^"]+\.pdf" target="_blank" rel="noopener noreferrer"/.test(externalIntro),
+  const externalMethods = methods(renderProjectPage(project('smartSentence')));
+  assert(/class="project-link" href="https:[^"]+\.pdf" target="_blank" rel="noopener noreferrer"/.test(externalMethods),
     'External reports retain explicit safe new-tab behavior.');
   const starContent = {
     problem: 'Readers need to inspect the project deliverable.',

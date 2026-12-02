@@ -37,16 +37,29 @@ async function checkEvidenceAbsent(page) {
 }
 
 async function checkResourceLinks(page) {
+  const group = page.locator('#links details');
+  const grouped = await group.count() > 0;
+  const summary = group.locator('summary');
+  if (grouped) {
+    assert.equal((await summary.textContent()).trim(), 'Data and methods');
+    assert.equal(await group.getAttribute('open'), null, 'Supporting materials begin collapsed');
+    await summary.focus();
+    await page.keyboard.press('Enter');
+  }
   const labels = await page.locator('#links .project-link-label:visible').allTextContents();
   assert(labels.length > 0, 'Published project cases must show resource links');
-  const list = page.getByRole('region', { name: 'Links', exact: true }).getByRole('list');
-  assert.equal(await list.count(), 1, 'Project resources must share a list under Links');
+  const list = page.getByRole('region', { name: grouped ? 'Data and methods' : 'Links', exact: true }).getByRole('list');
+  assert.equal(await list.count(), 1, 'Project resources must share one named list region');
   const items = list.getByRole('listitem');
   assert.equal(await items.count(), labels.length, 'Each project resource must occupy one list item');
   for (const [index, label] of labels.entries()) {
     assert(label.trim(), 'Each project resource must have a visible name');
     assert.equal(await items.nth(index).getByRole('link', { name: label, exact: true }).count(), 1,
       `Resource "${label}" must be exposed as a link in its list item`);
+  }
+  if (grouped) {
+    await page.keyboard.press('Space');
+    await list.waitFor({ state: 'hidden' });
   }
 }
 
@@ -152,7 +165,32 @@ async function checkViewport({ browser, base, artifactDir }, viewport) {
 
 async function runProjectContentChecks(options) {
   fs.mkdirSync(options.artifactDir, { recursive: true });
-  for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) await checkViewport(options, viewport);
+  for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
+    await checkViewport(options, viewport);
+    const context = await options.browser.newContext({ viewport, javaScriptEnabled: false, serviceWorkers: 'block' });
+    try {
+      const page = await context.newPage();
+      await page.goto(`${options.base}/portfolio/babynames`);
+      const demo = page.getByRole('link', { name: 'Try the demo', exact: true });
+      assert.equal(await demo.getAttribute('href'), '/baby-names-demo');
+      assert.equal(await page.locator('.project-intro-actions a').count(), 1, 'The demo is the primary Baby Name Predictor action');
+      await checkResourceLinks(page);
+      await page.locator('#links summary').click();
+      const materials = page.locator('#links .project-link');
+      const targets = await materials.evaluateAll(links => links.map(link => link.getAttribute('href')));
+      assert.deepEqual(new Set(targets), new Set(['/documents/Project_2.pdf', '/documents/Project_2.ipynb',
+        'https://github.com/danielshort3/Baby-Names', 'https://www.ssa.gov/oact/babynames/']));
+      await page.screenshot({ path: path.join(options.artifactDir, `baby-name-methods-${viewport.width}-native.png`) });
+      await demo.click();
+      await page.waitForURL(`${options.base}/baby-names-demo`);
+      await page.locator('main.project-demo-wrapper-main').waitFor();
+      await page.goBack();
+      await demo.waitFor();
+      console.log(`Baby Name Predictor native navigation passed at ${viewport.width}px.`);
+    } finally {
+      await context.close();
+    }
+  }
 }
 
 module.exports = runProjectContentChecks;

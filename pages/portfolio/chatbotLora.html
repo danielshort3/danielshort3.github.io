@@ -63,8 +63,8 @@
     if (!root) return;
     // Reserve the first-visit mobile banner's space before the first paint.
     // The deferred consent bundle replaces this space with its in-flow banner.
-    const path = String(window.location.pathname || '').replace(/\.html$/i, '');
-    if (!/^(?:\/pages\/|\/tools\/|\/)job-application-tracker$/i.test(path)) {
+    const path = String(window.location.pathname || '').replace(/\/+$/, '').replace(/\.html$/i, '');
+    if (!/^\/(?:pages\/|tools\/)?(?:job-application-tracker|resume-suite)$/i.test(path)) {
       let needsConsent = true;
       try {
         const query = new URLSearchParams(window.location.search || '');
@@ -217,7 +217,7 @@
         <p class="project-subtitle">I built a travel assistant that answers Grand Junction questions and links to the local sources behind its answers.</p>
           </div>
           <nav data-page-masthead-actions class="project-intro-actions" aria-label="Project actions">
-        <a class="project-intro-action project-intro-action--demo" href="/chatbot-demo" data-content-open="true" data-content-id="chatbotLora" data-content-type="project_resource" data-resource-type="demo" data-source-surface="project_intro">Open demo</a>
+        <a class="project-intro-action project-intro-action--demo" href="/chatbot-demo" data-content-open="true" data-content-id="chatbotLora" data-content-type="project_resource" data-resource-type="demo" data-source-surface="project_intro">Try the demo</a>
 
 
       </nav>

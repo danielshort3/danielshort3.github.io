@@ -54,6 +54,7 @@ function fixture(){
   };
   const catalog = catalogForRequest({ personal: async () => personal, professional: async () => professional });
   professional.tourism[1].preview = '/tourism/_previews/' + '1'.repeat(20) + '.webp';
+  professional.tourism[1].description = 'Compares fictional hotel filings to flag unusual revenue declines.';
   const service = resumeService(storage, catalog);
   function seed(id, title, edition, records){
     const links = records.map(([slug, entry, site, linkOpens = 0, qrOpens = 0]) => {
@@ -141,7 +142,10 @@ function fixture(){
       return route.fulfill({ status: 503, json: { ok: false, error: 'Resume service unavailable.' } });
     }
     try {
-      if (req.method() === 'GET') return id ? ok({ resume: await service.detail(id) }) : ok({ resumes: await service.list() });
+      if (req.method() === 'GET') {
+        if (id) await releaseWhenReady('resume-detail');
+        return id ? ok({ resume: await service.detail(id) }) : ok({ resumes: await service.list() });
+      }
       if (req.method() === 'DELETE') {
         await releaseWhenReady('remove');
         return ok(await service.remove(id, body.revision, body));
@@ -191,6 +195,36 @@ async function assertQr(page, slug){
   const contents = fs.readFileSync(await download.path());
   assert.equal(contents.subarray(1, 4).toString(), 'PNG');
   assert(contents.readUInt32BE(16) >= 600);
+  await page.evaluate(() => {
+    const original = CanvasRenderingContext2D.prototype.fillText;
+    const captions = [];
+    CanvasRenderingContext2D.prototype.fillText = function(...args){
+      captions.push(args[0]);
+      return original.apply(this, args);
+    };
+    window.finishQrCaptions = () => {
+      CanvasRenderingContext2D.prototype.fillText = original;
+      delete window.finishQrCaptions;
+      return captions;
+    };
+  });
+  const printDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Save QR with short URL' }).click();
+  const printed = await printDownload;
+  const captions = await page.evaluate(() => window.finishQrCaptions());
+  assert.deepEqual(captions, ['Filing Review', 'dshort.me/' + slug], 'The printed URL is the ordinary link');
+  assert.equal(printed.suggestedFilename(), slug + '-print.png');
+  const image = fs.readFileSync(await printed.path());
+  const sharp = require('sharp');
+  const size = contents.readUInt32BE(16);
+  assert(image.readUInt32BE(20) > size);
+  assert.deepEqual(await sharp(image).extract({left:0,top:0,width:size,height:size}).raw().toBuffer(), await sharp(contents).raw().toBuffer(),
+    'The printed QR has the same modules and quiet zone as the verified scan URL');
+  const captionInk = await sharp(image).extract({left:0,top:size,width:size,height:image.readUInt32BE(20)-size}).raw().toBuffer();
+  assert(captionInk.some(value => value < 80), 'The downloadable image visibly includes its caption');
+  if (process.env.BROWSER_ARTIFACT_DIR) {
+    fs.writeFileSync(path.join(process.env.BROWSER_ARTIFACT_DIR, 'printed-' + page.viewportSize().width + '-' + slug + '.png'), image);
+  }
 }
 
 async function run(browser, base, width){
@@ -349,6 +383,7 @@ async function run(browser, base, width){
       else await check('Filing Review').hover();
       const image = pane.getByRole('img', { name: 'Preview of Filing Review on Tourism' });
       await image.evaluate(img => img.decode());
+      await pane.getByText('Compares fictional hotel filings to flag unusual revenue declines.').waitFor();
       assert((await image.getAttribute('src')).startsWith('https://danielshort.me/tourism/_previews/'));
       assert(await check('Filing Review').isChecked());
       assert.match(await pane.innerText(), /danielshort\.me\/tourism\/portfolio\/filing-review/);
@@ -423,24 +458,47 @@ async function run(browser, base, width){
     await keepFrame();
 
     if (phone) await link('My resumes').click();
+    const original = await lab.service.detail('previous');
     await link('New resume').click();
-    assert(await action('Use 0 pages').isDisabled());
+    assert(await action('Prepare 0 links').isDisabled());
+    assert(await area.getByPlaceholder('Find a page').isVisible());
+    const sourceChooser = area.getByLabel('Copy pages from');
+    const firstLoad = lab.holdNext('resume-detail');
+    try {
+      await sourceChooser.focus();
+      await sourceChooser.selectOption('reporting');
+      await firstLoad.started;
+      const outside = page.locator('header a[href]:visible').first();
+      await outside.focus();
+      firstLoad.release();
+      await action('Prepare 1 link').waitFor();
+      assert(await outside.evaluate(el => document.activeElement === el), 'Completing a source load preserves a new focus target');
+    } finally { firstLoad.release(); }
+    const secondLoad = lab.holdNext('resume-detail');
+    try {
+      await sourceChooser.focus();
+      await sourceChooser.selectOption('previous');
+      await secondLoad.started;
+    } finally { secondLoad.release(); }
+    await action('Prepare 3 links').waitFor();
+    assert(await sourceChooser.evaluate(el => document.activeElement === el), 'Focus returns to the source when its copied pages arrive');
+    await action('Prepare 3 links').click();
+    assert(await area.getByLabel('Resume name').evaluate(input => input === document.activeElement && !input.validity.valid));
     await area.getByLabel('Resume name').fill('Tourism application');
-    await area.getByLabel('Use pages from').selectOption('previous');
-    await area.getByRole('button', { name: 'Use 3 pages' }).waitFor();
-    assert.equal(await area.getByLabel('Default website').inputValue(), 'tourism');
-    assert.equal(await action('Copy link for Filing Review').count(), 0, 'A source resume supplies destinations, never its existing codes');
+    assert.equal(await area.locator('.resume-copied-pages li').count(), 3);
+    assert.equal(await area.getByPlaceholder('Find a page').count(), 0);
     await shot(page, 'new');
-    await action('Add pages').click();
+    await action('Change pages').click();
+    assert.equal(await area.getByLabel('Default website').inputValue(), 'tourism');
+    assert.equal(await action('Copy URL for Filing Review').count(), 0, 'A source resume supplies destinations, never its existing codes');
     assert(await check('Filing Review').isChecked());
     await check('Filing Review').uncheck();
     await check('Booking Mix').check();
     await shot(page, 'page-picker');
-    await page.keyboard.press('Escape');
-    assert.equal(await selectedRows.count(), 3);
-    assert.equal(await page.evaluate(() => document.activeElement.dataset.resumeFocus), 'add-pages');
-    assert.equal(await action('Remove Booking Mix from resume').count(), 0);
-    await action('Add pages').click();
+    await area.getByText('Review selected pages', {exact:true}).click();
+    assert.match(await area.locator('.resume-selection-review ul').innerText(), /Booking Mix · Tourism/);
+    await check('Booking Mix').uncheck();
+    await check('Filing Review').check();
     await area.getByRole('combobox', { name: 'Website', exact: true }).selectOption('analytics');
     assert.equal(await check('Filing Review').count(), 0);
     await check('Analytics home').check();
@@ -449,7 +507,7 @@ async function run(browser, base, width){
     assert.equal(await area.locator('.resume-picker input[type=checkbox]').count(), 1);
     await area.getByPlaceholder('Find a page').press('Enter');
     assert.equal(lab.requests.filter(item => item.method === 'POST').length, 0);
-    await action('Apply selection').click();
+    assert(await action('Prepare 4 links').isEnabled());
     await area.locator('.resume-new').evaluate(form => { form.requestSubmit(); form.requestSubmit(); });
     await action('Retry save').waitFor();
     const creates = () => lab.requests.filter(item => item.method === 'POST');
@@ -468,8 +526,27 @@ async function run(browser, base, width){
     const filing = fresh.pages.find(item => item.label === 'Filing Review');
     assert.notEqual(filing.slug, 'm2Q8r5');
     assert.equal(fresh.summary.totalOpens, 0);
-    await action('Copy link for Filing Review').click();
+    assert(fresh.pages.every(page => !original.pages.some(source => source.slug === page.slug)));
+    const sourceAfterCopy = await lab.service.detail('previous');
+    assert.deepEqual(sourceAfterCopy.pages, original.pages, 'Copying destinations leaves every original code and its history unchanged');
+    assert.equal(await action('Copy URL for Filing Review').innerText(), 'Copy URL');
+    await action('Copy URL for Filing Review').click();
     assert.equal(await clipboard(), 'https://dshort.me/' + filing.slug);
+    assert.equal(await action('Copy linked title for Filing Review').innerText(), 'Copy linked title');
+    await action('Copy linked title for Filing Review').click();
+    await area.getByText('Linked project title copied.', { exact:true }).waitFor();
+    const paste = await page.evaluate(async () => {
+      const [item] = await navigator.clipboard.read();
+      const html = new DOMParser().parseFromString(await (await item.getType('text/html')).text(), 'text/html');
+      const link = html.querySelector('a');
+      return { title:link?.textContent, href:link?.href, plain:await (await item.getType('text/plain')).text() };
+    });
+    assert.deepEqual(paste, { title:'Filing Review', href:'https://dshort.me/' + filing.slug, plain:'Filing Review — https://dshort.me/' + filing.slug });
+    await page.evaluate(() => { navigator.clipboard.write = async () => { throw new DOMException('Unavailable', 'NotAllowedError'); }; });
+    await action('Copy linked title for Filing Review').click();
+    await area.getByText('Title and URL copied as plain text.', { exact:true }).waitFor();
+    assert.equal(await clipboard(), paste.plain);
+    await page.evaluate(() => { delete navigator.clipboard.write; });
     await action('Copy all 4 links').click();
     const copied = await clipboard();
     assert.equal(copied.split('\n').length, 4);
@@ -533,7 +610,7 @@ async function run(browser, base, width){
     await action('Apply selection').click();
     await page.waitForFunction(() => !document.querySelector('.resume-save'));
     assert.equal(lab.requests.filter(item => item.method === 'PATCH').length, beforeMulti + 1, 'Applying selections across editions makes a single save');
-    await action('Copy link for Shared project · Analytics').click();
+    await action('Copy URL for Shared project · Analytics').click();
     await action('QR code for Shared project · Tourism').click();
     await area.getByRole('heading', { name: 'QR for Shared project · Tourism' }).waitFor();
     await action('Copy all 8 links').click();
@@ -652,7 +729,7 @@ async function run(browser, base, width){
       pages: [{ target: { id: 'contact', edition: 'personal' } }] })).id;
     const keepSlug = (await lab.service.detail(keepId)).pages[0].slug;
     await page.goto(base + '/tools/short-links?resume=' + keepId + '&view=ready');
-    await action('Copy link for Personal contact').waitFor();
+    await action('Copy URL for Personal contact').waitFor();
     await action('Remove Personal contact from resume').click();
     await saved();
     assert.equal(await selectedRows.count(), 0, 'The last selected page can be removed');
@@ -732,8 +809,8 @@ async function run(browser, base, width){
     assert.equal(await link('Research Analyst').count(), 0);
     assert.equal(await link('Revised name').count(), 0);
     await link('New resume').click();
-    assert.equal(await area.getByLabel('Use pages from').locator('option[value="research"]').count(), 0);
-    assert.equal(await area.getByLabel('Use pages from').locator('option[value="' + freshId + '"]').count(), 0);
+    assert.equal(await area.getByLabel('Copy pages from').locator('option[value="research"]').count(), 0);
+    assert.equal(await area.getByLabel('Copy pages from').locator('option[value="' + freshId + '"]').count(), 0);
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'No horizontal viewport overflow');
     assert.deepEqual(errors, []);
     await page.evaluate(() => {

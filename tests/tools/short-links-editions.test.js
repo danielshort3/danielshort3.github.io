@@ -10,7 +10,7 @@ async function run(){
   const page = (id, path) => ({ id, label: id, path, group: 'Portfolio' });
   let reads = 0;
   const catalog = catalogForRequest({
-    personal: async () => [page('project:sharedCase', '/portfolio/sharedCase')],
+    personal: async () => [{ ...page('project:sharedCase', '/portfolio/sharedCase'), description: '  Compare   reports.\n' }],
     professional: async () => {
       reads++;
       return {
@@ -23,7 +23,14 @@ async function run(){
   const api = await catalog.catalog();
   assert.equal(reads, 1);
   assert.equal(api.editions.personal[0].id, 'project:sharedCase');
+  assert.equal(api.editions.personal[0].description, 'Compare reports.');
+  assert.equal(api.editions.analytics[0].description, '', 'an older edition still resolves without preview text');
   const personal = require('../../api/_lib/short-links-personal-pages.json');
+  assert(personal.every(entry => entry.description && !/[<>]|&(?:quot|amp|#39);/.test(entry.description)), 'Each personal destination supplies plain preview text.');
+  assert.equal(personal.find(entry => entry.id === 'project:babynames').description, require('../../content/projects/babynames.json').outcomeIntro);
+  assert.equal(personal.find(entry => entry.id === 'project:pizzaDashboard').description, require('../../content/projects/pizzaDashboard.json').outcomeIntro, 'Preserve decimal amounts in project findings.');
+  assert.match(personal.find(entry => entry.id === 'demo:baby-names-demo').description, /ratings and predicted favorites/i);
+  assert.match(personal.find(entry => entry.id === 'document:Project_2.ipynb').description, /Jupyter notebook for Baby Name Predictor/);
   assert(personal.some(entry => entry.id === 'project:retailStore' && entry.path === '/portfolio/retailStore'));
   assert(personal.some(entry => entry.id === 'demo:retail-loss-sales-demo'));
   assert.deepEqual(api.unavailableEditions, []);

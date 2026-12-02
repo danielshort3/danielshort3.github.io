@@ -75,6 +75,22 @@ function runProjectContentClarityTests({ assert }) {
     'Explore next must visit every published project once before returning to its start');
 
   const fixture = { ...byId.get('handwritingRating'), metaDescription: undefined, outcomeIntro: undefined, subtitle: 'One clear sentence.', problem: 'This should remain in the case study.' };
+  const baby = renderProjectPage(byId.get('babynames'));
+  const babyActions = baby.match(/<nav class="project-intro-actions"[^>]*>([\s\S]*?)<\/nav>/)[1];
+  const babyMethods = baby.match(/<details class="project-disclosure">([\s\S]*?)<\/details>/)[1];
+  assert(babyActions.includes('>Try the demo</a>') && (babyActions.match(/<a\b/g) || []).length === 1,
+    'Baby Name Predictor should lead with one link to the working demo.');
+  assert(babyMethods.includes('>Data and methods</h2>') && (babyMethods.match(/class="project-link"/g) || []).length === 4 &&
+    byId.get('babynames').resources.filter(resource => resource.label !== 'Live Demo').every(resource => babyMethods.includes(`href="${escape(resource.url)}"`)),
+    'The native methods disclosure should retain the original report, source, notebook and dataset.');
+  for (const id of ['deliveryTip', 'sheetMusicUpscale']) {
+    const html = renderProjectPage(byId.get(id));
+    const primary = html.match(/<a class="project-intro-action project-intro-action--report" href="([^"]+)"/)[1];
+    assert(html.includes('>Data and methods</h2>') && html.split(`href="${primary}"`).length === 2,
+      `${id} should retain its report as the primary action and group the supporting material separately.`);
+  }
+  assert(!renderProjectPage(byId.get('chatbotLora')).includes('>Data and methods</h2>'),
+    'A project with one supporting link should expose it directly.');
   assert(descriptions(renderProjectPage(fixture))[0] === 'One clear sentence.', 'Metadata fallback should choose one clear source instead of joining complete sentences with a colon');
   assert(renderProjectPage(fixture).includes('<p class="project-subtitle">One clear sentence.</p>'),
     'A project without a separate outcome retains its subtitle.');

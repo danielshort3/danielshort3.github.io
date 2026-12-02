@@ -27,6 +27,7 @@
     return field;
   };
   const countLabel = (n, singular, plural) => Number(n || 0).toLocaleString() + ' ' + (n === 1 ? singular : plural);
+  const editions = { personal:'Personal', tourism:'Tourism', analytics:'Analytics', 'data-science':'Data Science' };
   const tabNames = ['details', 'resumes', 'clicks'];
   const safeTab = value => tabNames.includes(value) ? value : 'details';
   function route() {
@@ -51,7 +52,7 @@
     let owner = '', epoch = 0, run = 0, listRun = 0;
     let listState = 'loading', summaries = new Map(), record = null, entry = null;
     let tab = 'details', version = '', editor, viewer, catalog, detailLoad, pendingHistory;
-    let detailBusy = false;
+    let detailBusy = false, focusNewResume = false;
     const isCurrent = token => epoch === token && owner && owner === identity();
     const resource = id => '/' + encodeURIComponent(id);
     function stateUrl(replace = false) {
@@ -64,7 +65,7 @@
       pendingHistory = null;
     }
     function loseDetail() {
-      run++; releaseControls(); record = entry = detailLoad = null; detailBusy = false; tab = 'details'; version = '';
+      run++; releaseControls(); record = entry = detailLoad = null; detailBusy = focusNewResume = false; tab = 'details'; version = '';
       panels.get('resumes').replaceChildren(); panels.get('clicks').replaceChildren();
     }
     function syncIdentity() {
@@ -108,12 +109,12 @@
       const item = summaries.get(id);
       if (!item?.resumeCount) return 'No linked resume';
       if (item.activityAvailable === false) return 'Open application for link activity';
-      if (!item.totalOpens && !item.sharedOpens && !item.unavailableOpens && !item.beforeAttachmentOpens) return 'No opens yet';
-      const parts = [countLabel(item.totalOpens, 'open', 'opens')];
+      if (!item.totalOpens && !item.sharedOpens && !item.unavailableOpens && !item.beforeAttachmentOpens) return 'No recorded visits yet';
+      const parts = [countLabel(item.totalOpens, 'visit', 'visits')];
       if (item.sharedOpens) parts.push(item.sharedOpens + ' shared');
       if (item.beforeAttachmentOpens) parts.push(item.beforeAttachmentOpens + ' before attachment');
       if (item.unavailableOpens) parts.push('Earlier totals only');
-      const latest = when(item.lastOpenedAt);
+      const latest = when(item.lastActivityAt || item.lastOpenedAt);
       if (latest) parts.push(latest);
       return parts.join(' · ');
     }
@@ -154,54 +155,100 @@
       host.append(button('Retry', () => { void refreshSummaries(); void paint(true); }));
     }
     function statBar(host, summary) {
+      const available = summary?.activityAvailable !== false && Number.isSafeInteger(summary?.totalOpens);
+      const headline = text('h3', available ? countLabel(summary.totalOpens, 'visit', 'visits') + ' on this application’s links' :
+        'Visit totals unavailable', 'suite-visit-headline');
+      host.replaceChildren(headline);
       const metrics = text('div', '', 'suite-metrics');
-      for (const [label, count] of [['Link clicks', summary?.linkOpens], ['QR scans', summary?.qrOpens]]) {
+      for (const [label, count] of [[summary?.linkOpens === 1 ? 'Link click' : 'Link clicks', summary?.linkOpens],
+        [summary?.qrOpens === 1 ? 'QR scan' : 'QR scans', summary?.qrOpens]]) {
         const known = summary?.activityAvailable !== false && Number.isSafeInteger(count) && count >= 0;
         const item = text('div'); item.append(text('strong', known ? count.toLocaleString() : 'Unavailable'), text('span', label)); metrics.append(item);
       }
       if (summary?.lastOpenedAt) {
-        const item = text('div'); item.append(text('strong', when(summary.lastOpenedAt)), text('span', 'Last opened')); metrics.append(item);
+        const item = text('div'); item.append(text('strong', when(summary.lastOpenedAt)), text('span', 'Last visit on these links')); metrics.append(item);
       }
-      host.replaceChildren(metrics);
+      host.append(metrics);
       if (!summary) return;
       const notes = [];
-      if (summary.sharedOpens) notes.push(countLabel(summary.sharedOpens, 'shared visit', 'shared visits'));
+      if (summary.sharedOpens) notes.push(countLabel(summary.sharedOpens, 'shared visit', 'shared visits') + ' across applications');
       if (summary.beforeAttachmentOpens) notes.push(countLabel(summary.beforeAttachmentOpens, 'visit before attachment', 'visits before attachment'));
-      if (summary.unclassifiedOpens) notes.push(countLabel(summary.unclassifiedOpens, 'open with an unknown channel', 'opens with an unknown channel'));
-      if (summary.unavailableOpens) notes.push(countLabel(summary.unavailableOpens, 'earlier open without attributable detail', 'earlier opens without attributable detail'));
+      if (summary.unclassifiedOpens) notes.push(countLabel(summary.unclassifiedOpens, 'visit with an unknown channel', 'visits with an unknown channel'));
+      if (summary.unavailableOpens) notes.push(countLabel(summary.unavailableOpens, 'earlier visit with limited detail', 'earlier visits with limited detail'));
       if (notes.length) host.append(text('p', notes.join(' · '), 'suite-status'));
     }
+    function prepareResume() {
+      if (tab === 'resumes') { void selectVersion('new'); return; }
+      focusNewResume = true;
+      version = 'new';
+      void switchTab('resumes');
+    }
     function historyView(host) {
-      if (!record.resumes.length) { host.append(text('p', 'Attach a resume to see visits for this application.', 'suite-status')); return; }
+      if (!record.resumes.length) {
+        host.append(text('p', 'This application has no resume links yet.', 'suite-status'),
+          button('Prepare resume links', prepareResume, 'btn-primary'));
+        return;
+      }
       const stats = text('div');
+      const ranking = text('div', '', 'suite-visited-pages');
       const jobId = entry.applicationId, token = epoch;
       const controls = text('div', '', 'suite-filter-grid');
       const log = text('div');
-      const options = pendingHistory || { resumeId: '', slug: '', channel: '' };
+      const options = pendingHistory || { resumeId: '', page: '', channel: '' };
       pendingHistory = options;
-      function refresh() {
+      function showPages(pages) {
+        ranking.replaceChildren();
+        const active = (pages || []).filter(p => p.totalOpens || p.sharedOpens);
+        if (!active.length || options.page) return;
+        ranking.append(text('h4','Pages visited'));
+        const overflow = text('details');
+        if (active.length > 3) overflow.append(text('summary', countLabel(active.length - 3, 'more page', 'more pages')));
+        active.forEach((p, i) => {
+          const label = [p.label, editions[p.edition]].filter(Boolean).join(' · ');
+          const row = button('', () => {
+            options.page = p.slug;
+            refresh('Page');
+          }, 'suite-visit-page');
+          row.setAttribute('aria-label', 'View visits for ' + label);
+          const counts = [];
+          if (p.totalOpens) counts.push(countLabel(p.totalOpens, 'visit', 'visits'));
+          if (p.sharedOpens) counts.push(p.sharedOpens + ' shared');
+          row.append(text('span', label), text('span', counts.join(' · ')));
+          (i < 3 ? ranking : overflow).append(row);
+        });
+        if (active.length > 3) ranking.append(overflow);
+      }
+      function refresh(focusLabel) {
         controls.replaceChildren();
         stats.replaceChildren();
+        ranking.replaceChildren();
         const versions = record.resumes.filter(r => !options.resumeId || r.id === options.resumeId);
         const pages = new Map();
-        for (const r of versions) for (const p of r.pages || []) pages.set(p.slug, p.label + ' · ' + p.slug);
+        for (const r of versions) for (const p of r.pages || []) {
+          const key = p.destination || p.slug;
+          if (!pages.has(key) || p.slug < pages.get(key).slug) pages.set(key, p);
+        }
+        const choices = [...pages.values()].map(p => [p.slug, [p.label, editions[p.target?.edition]].filter(Boolean).join(' · ')]);
+        choices.sort((a,b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0]));
         controls.append(
-          select('Resume version', [['', 'All versions'], ...record.resumes.map(r => [r.id, r.title])], options.resumeId, v => { options.resumeId = v; options.slug = ''; refresh(); }),
-          select('Page', [['', 'All pages'], ...pages], options.slug, v => { options.slug = v; refresh(); }),
-          select('Visit type', [['', 'All visits'], ['link', 'Link clicks'], ['qr', 'QR scans']], options.channel, v => { options.channel = v; refresh(); })
+          select('Resume version', [['', 'All versions'], ...record.resumes.map(r => [r.id, r.title])], options.resumeId, v => { options.resumeId = v; options.page = ''; refresh('Resume version'); }),
+          select('Page', [['', 'All pages'], ...choices], options.page, v => { options.page = v; refresh('Page'); }),
+          select('Visit type', [['', 'All visits'], ['link', 'Link clicks'], ['qr', 'QR scans']], options.channel, v => { options.channel = v; refresh('Visit type'); })
         );
+        if (focusLabel) controls.querySelector('[aria-label="' + focusLabel + '"]')?.focus({ preventScroll:true });
         viewer?.destroy();
         const filters = Object.fromEntries(Object.entries(options).filter(([,value]) => value));
         viewer = window.ShortLinksHistory.mount(log, { title: '', endpoint: resource(jobId) + '/clicks',
-          filters, request: client.applicationRequest, onSummary: summary => {
+          filters, applicationHistory:true, request: client.applicationRequest, onSummary: (summary, pages) => {
             if (entry?.applicationId !== jobId || tab !== 'clicks' || !isCurrent(token)) return;
             statBar(stats, summary);
+            showPages(pages);
             if (!summary || Object.keys(filters).length) return;
             const complete = summary.activityAvailable !== false && Number.isSafeInteger(summary.totalOpens);
             setRecord({ ...record, summary:{ ...record.summary, ...summary, activityAvailable:complete } });
           } });
       }
-      host.append(stats, controls, log); refresh();
+      host.append(stats, ranking, controls, log); refresh();
     }
     function notify(host, value) { const status = text('p', value, 'suite-status'); status.setAttribute('role','status'); host.append(status); }
     async function editAssociation(action, resumeId, host, controls) {
@@ -236,9 +283,9 @@
         else {
           let selected = '';
           const field = select('Existing resume', [['','Choose a resume'], ...options.map(r => [r.id,r.title])], '', v => { selected = v; attach.disabled = !v; });
-          const attach = button('Attach resume', () => editAssociation('attach', selected, row, [attach, cancel]), 'btn-primary');
+          const attach = button('Attach these links', () => editAssociation('attach', selected, row, [attach, cancel]), 'btn-primary');
           attach.disabled = true;
-          row.append(field, text('p','Visits to links used on multiple applications are shown as shared.', 'suite-status'), attach);
+          row.append(field, text('p','These printed links keep their codes. Once another application uses the same codes, later visits appear as shared.', 'suite-status'), attach);
           field.querySelector('select').focus();
         }
         const cancel = button('Cancel', () => { row.remove(); opener.disabled = false; opener.focus(); });
@@ -273,7 +320,8 @@
         extra.replaceChildren(); decorateResume(extra,chosen);
       };
       editor = window.ShortLinksResumes.mount({
-        root: host, embedded: true, journalKey: 'job_resume_' + owner + '_' + activeEntry.applicationId,
+        root: host, embedded: true, applicationTitle:[activeEntry.company, activeEntry.title].filter(Boolean).join(' — ').slice(0,160),
+        journalKey: 'job_resume_' + owner + '_' + activeEntry.applicationId,
         navigation: {
           read: () => ({ id:editorId, view: editorId === 'new' ? 'new' : 'links' }),
           href: (next) => jobUrl(activeEntry.applicationId,'resumes',next),
@@ -317,28 +365,39 @@
           updateVersionSelector(); showIssued();
         }
       });
-      editor.open(id, id === 'new' ? 'new' : 'links');
+      const workspace = editor, origin = document.activeElement;
+      const moveFocus = id === 'new' && focusNewResume;
+      focusNewResume = false;
+      workspace.open(id, id === 'new' ? 'new' : 'links').then(() => {
+        if (moveFocus && editor === workspace && valid() && version === 'new' &&
+          (document.activeElement === origin || document.activeElement === document.body)) {
+          host.querySelector('[data-resume-focus="new-name"]')?.focus();
+        }
+      });
     }
     function updateVersionSelector() {
       const control = panels.get('resumes').querySelector('[data-suite-versions]');
       if (!control || !record) return;
       control.replaceChildren();
-      if (record.resumes.length || version === 'new') {
+      if (record.resumes.length) {
         const choices = record.resumes.map(r => [r.id, r.title + (r.removed ? ' (removed)' : !r.active ? ' (previous)' : '')]);
-        if (version === 'new') choices.push(['new','New resume']);
+        if (version === 'new') choices.push(['new','New resume links']);
         control.append(select('Resume version', choices, version, v => void selectVersion(v)));
       }
     }
     async function selectVersion(id) {
       if (editor && await editor.flush() === false) return;
+      focusNewResume = id === 'new';
       version = id; stateUrl(); void paint();
     }
     function resumeView(host) {
       const controls = text('div','','suite-resume-toolbar');
       const switcher = text('div'); switcher.dataset.suiteVersions = '';
-      const fresh = button('New resume', () => selectVersion('new'), 'btn-primary');
-      const attach = button('Attach existing', () => attachChooser(host, attach));
-      controls.append(switcher, fresh, attach); host.append(controls);
+      const fresh = button('Prepare resume links', prepareResume, 'btn-primary');
+      const attach = button('Attach links already sent', () => attachChooser(host, attach));
+      controls.append(switcher);
+      if (version !== 'new') controls.append(fresh);
+      controls.append(attach); host.append(controls);
       const chosen = record.resumes.find(r => r.id === version) || record.resumes.find(r => r.active) || record.resumes[0];
       if (version !== 'new') version = chosen?.id || '';
       updateVersionSelector();
@@ -366,6 +425,7 @@
       if (!entry || next === tab) return;
       if (editor && await editor.flush() === false) return;
       if (tab !== 'details') panels.get(tab).replaceChildren();
+      if (next !== 'resumes') focusNewResume = false;
       tab = next;
       if (push) stateUrl();
       void paint();
@@ -375,6 +435,7 @@
       if (!owner || !job?.applicationId) return;
       if (job.applicationId !== entry?.applicationId) loseDetail();
       entry = job; tab = safeTab(panel); version = resume;
+      focusNewResume = push && tab === 'resumes' && version === 'new';
       if (push) stateUrl();
       void paint();
     }
@@ -403,6 +464,7 @@
       return false;
     }
     return { open, close, prepareNavigation, route, refreshSummaries, summaryLabel, syncIdentity,
+      listActivity: id => listState === 'ready' ? summaries.get(id) || null : null,
       matches: id => {
         const item = summaries.get(id);
         return !filter?.checked || Boolean(item && item.activityAvailable !== false && (item.totalOpens || item.sharedOpens || item.beforeAttachmentOpens || item.unavailableOpens));

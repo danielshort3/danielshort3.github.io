@@ -4,13 +4,13 @@ const { attribution, eventDate, party } = require('./short-links-application-rec
 
 function summary(){
   return { totalOpens:0, linkOpens:0, qrOpens:0, unclassifiedOpens:0, sharedOpens:0,
-    beforeAttachmentOpens:0, unavailableOpens:0, lastOpenedAt:'' };
+    beforeAttachmentOpens:0, unavailableOpens:0, lastOpenedAt:'', lastActivityAt:'' };
 }
 
 function addSummary(target, source){
   if (source.activityAvailable === false) target.activityAvailable = false;
   for (const key of Object.keys(summary())) {
-    if (key === 'lastOpenedAt') {
+    if (key === 'lastOpenedAt' || key === 'lastActivityAt') {
       if (source[key] > target[key]) target[key] = source[key];
     } else target[key] += source[key];
   }
@@ -18,6 +18,7 @@ function addSummary(target, source){
 }
 
 function countEvent(value, type, event, at){
+  if ((type === 'application' || type === 'shared') && at > value.lastActivityAt) value.lastActivityAt = at;
   if (type === 'shared') value.sharedOpens++;
   if (type === 'before-attachment') value.beforeAttachmentOpens++;
   if (type !== 'application') return;
@@ -50,7 +51,7 @@ function pageMetrics(storage, { bounded = false } = {}){
     const unavailable = () => {
       if (exclusive && count !== null && !channel) {
         Object.assign(sole, { totalOpens:count, linkOpens:knownLink, qrOpens:knownQr,
-          unclassifiedOpens:Math.max(0,count - knownLink - knownQr), lastOpenedAt:link.lastOpenedAt || '' });
+          unclassifiedOpens:Math.max(0,count - knownLink - knownQr), lastOpenedAt:link.lastOpenedAt || '', lastActivityAt:link.lastOpenedAt || '' });
       } else {
         for (const value of values.values()) value.activityAvailable = false;
       }
@@ -58,7 +59,7 @@ function pageMetrics(storage, { bounded = false } = {}){
     };
     if (exclusive && counted === count && link.lastOpenedAt && !channel) {
       Object.assign(sole, { totalOpens:count, linkOpens:knownLink, qrOpens:knownQr,
-        unclassifiedOpens:count - knownLink - knownQr, lastOpenedAt:link.lastOpenedAt });
+        unclassifiedOpens:count - knownLink - knownQr, lastOpenedAt:link.lastOpenedAt, lastActivityAt:link.lastOpenedAt });
       return values;
     }
     if (bounded) {
@@ -99,6 +100,7 @@ function pageMetrics(storage, { bounded = false } = {}){
       sole.qrOpens = Math.max(sole.qrOpens, knownQr);
       sole.unclassifiedOpens = Math.max(0, sole.totalOpens - sole.linkOpens - sole.qrOpens);
       if (link.lastOpenedAt > sole.lastOpenedAt) sole.lastOpenedAt = link.lastOpenedAt;
+      sole.lastActivityAt = sole.lastOpenedAt;
     }
     if (!channel) {
       for (const value of values.values()) value.unavailableOpens = Math.max(0, count - seen);

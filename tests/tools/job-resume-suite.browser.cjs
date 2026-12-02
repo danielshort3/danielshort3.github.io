@@ -36,7 +36,8 @@ async function verifyHistoryRefresh(page, base, path, phone) {
   let responseMode = 'complete';
   await page.route(base + '/api/short-links/_applications/unopened/clicks*', async route => {
     const params = new URL(route.request().url()).searchParams;
-    const filtered = events.filter(row => ['resumeId','channel','slug'].every(key => !params.get(key) || params.get(key) === row[key]));
+    const filtered = events.filter(row => ['resumeId','channel','slug'].every(key => !params.get(key) || params.get(key) === row[key]) &&
+      (!params.get('page') || params.get('page') === row.slug));
     const owned = filtered.filter(row => row.attribution === 'application');
     const cursor = params.get('cursor');
     const index = cursor ? filtered.findIndex(row => row.clickId === cursor) + 1 : 0;
@@ -47,12 +48,16 @@ async function verifyHistoryRefresh(page, base, path, phone) {
     if (responseMode === 'older totals') return route.fulfill({json:{ok:true,clicks:[],nextCursor:null,
       summary:{aggregateClicks:8,historicalClicks:8,recordedEventCount:0}}});
     if (responseMode === 'unavailable') Object.assign(summary,{ activityAvailable:false,linkOpens:null,qrOpens:null });
-    return route.fulfill({json:{ok:true,clicks:filtered.slice(index,index+1),
+    const pages = [...new Set(filtered.map(row=>row.slug))].map(slug => ({
+      slug, label:slug === 'other' ? 'Analytics home' : 'Filing Review', edition:slug === 'other' ? 'analytics' : 'tourism',
+      totalOpens:owned.filter(row=>row.slug===slug).length, sharedOpens:filtered.filter(row=>row.slug===slug && row.attribution==='shared').length
+    }));
+    return route.fulfill({json:{ok:true,pages,clicks:filtered.slice(index,index+1),
       nextCursor:index+1 < filtered.length ? filtered[index].clickId : null,summary}});
   });
   await page.goto(base + path + '?job=unopened&panel=resumes&resume=draft');
   const record = page.locator('.suite-record');
-  await expect(record.getByRole('button',{name:'Copy link for Analytics home'})).toBeVisible();
+  await expect(record.getByRole('button',{name:'Copy URL for Analytics home'})).toBeVisible();
   add(summaries[0]); add(summaries[1]); // The open job still has its previously loaded zero summary.
   await record.getByRole('button',{name:'Click history',exact:true}).click();
   const stats = record.locator('.suite-metrics');
@@ -69,10 +74,19 @@ async function verifyHistoryRefresh(page, base, path, phone) {
   await counts(2,1);
   await expect(record).toContainText('1 shared visit');
   add(summaries[0]); // A newer visit must not change the current paged snapshot.
-  await record.getByRole('button',{name:'Load older clicks'}).click();
+  await record.getByRole('button',{name:'Load older visits'}).click();
   await expect(rows).toHaveCount(2);
   await counts(2,1);
   await record.getByRole('button',{name:'Refresh',exact:true}).click();
+  await counts(3,1);
+  await expect(record.getByRole('heading',{name:'4 visits on this application’s links'})).toBeVisible();
+  await expect(record).toContainText('1 shared visit across applications');
+  await expect(record).toContainText('1 of 5 recorded visits shown');
+  await record.getByRole('button',{name:'View visits for Filing Review · Tourism'}).click();
+  await counts(1,0);
+  await expect(record.getByLabel('Page',{exact:true})).toBeFocused();
+  await expect(record.getByLabel('Page',{exact:true})).toHaveValue('second-page');
+  await record.getByLabel('Page',{exact:true}).selectOption('');
   await counts(3,1);
   if (process.env.SUITE_EVIDENCE) await page.screenshot({path:require('node:path').join(process.env.SUITE_EVIDENCE,'current-history-'+(phone?'phone':'desktop')+'.png')});
   await record.getByLabel('Resume version').selectOption('draft');
@@ -89,10 +103,10 @@ async function verifyHistoryRefresh(page, base, path, phone) {
   await counts('Unavailable','Unavailable');
   responseMode = 'older totals';
   await record.getByRole('button',{name:'Refresh',exact:true}).click();
-  await expect(record).toContainText('8 earlier clicks');
+  await expect(record).toContainText('8 earlier visits');
   await counts('Unavailable','Unavailable');
   await record.getByRole('button',{name:'Back to applications',exact:false}).click();
-  await expect(page.locator('[data-jobtrack-row]').filter({hasText:'Data Analyst'}).first()).toContainText('4 opens');
+  await expect(page.locator('[data-jobtrack-row]').filter({hasText:'Data Analyst'}).first()).toContainText('4 visits');
 }
 
 async function verifyResumeControls(page, base, path, model) {
@@ -109,7 +123,7 @@ async function verifyResumeControls(page, base, path, model) {
   await expect(panel.getByLabel('Resume name')).toHaveValue('Submitted resume');
   await panel.getByRole('button', {name:'Cancel',exact:true}).click();
   await remove.click();
-  await expect(panel).toContainText('1 issued link belongs to this resume');
+  await expect(panel).toContainText('3 issued links belong to this resume');
   await panel.getByRole('radio', {name:'Delete all issued links'}).check();
   await expect(panel.getByRole('button', {name:'Remove resume and delete links'})).toBeEnabled();
   await panel.getByRole('button', {name:'Cancel',exact:true}).click();
@@ -119,11 +133,11 @@ async function verifyResumeControls(page, base, path, model) {
 async function verifyEntryDeletion(page, model) {
   const list = page.locator('[data-jobtrack="entry-list"]');
   const row = list.getByRole('row',{name:/View Operations Analyst/});
-  await row.click();
+  await row.getByText('Pinyon Research',{exact:true}).click();
   const record = page.locator('.suite-record');
   const remove = record.getByRole('button', {name:'Delete entry'});
   await remove.click();
-  await expect(record).toContainText('Delete Operations Analyst · Mesa Research from your tracker?');
+  await expect(record).toContainText('Delete Operations Analyst · Pinyon Research from your tracker?');
   const cancel = record.getByRole('button', {name:'Cancel',exact:true});
   await expect(cancel).toBeFocused();
   await cancel.click();
@@ -165,11 +179,11 @@ async function exercise(browser, base, phone) {
     await record.getByLabel('Visit type').selectOption('qr');
     await expect(record.locator('.shortlinks-history-event')).toHaveCount(1);
     await expect(record.locator('.shortlinks-history-event')).toContainText('QR scan');
-    await expect(record.getByRole('button',{name:'Load older clicks'})).toBeHidden();
+    await expect(record.getByRole('button',{name:'Load older visits'})).toBeHidden();
     if (process.env.SUITE_EVIDENCE) await page.screenshot({path:require('node:path').join(process.env.SUITE_EVIDENCE,'suite-history-'+(phone?'phone':'desktop')+'.png')});
     await record.getByRole('button',{name:'Resume & links',exact:true}).click();
     await expect(record.getByRole('combobox',{name:/Resume version/})).toHaveValue('issued');
-    await expect(record.getByRole('button',{name:'Copy link for Analytics home'})).toBeVisible();
+    await expect(record.getByRole('button',{name:'Copy URL for Analytics home'})).toBeVisible();
     await page.goBack();
     await expect(record.getByRole('button',{name:'Click history',exact:true})).toHaveAttribute('aria-pressed','true');
     await page.goForward();
@@ -201,19 +215,35 @@ async function exercise(browser, base, phone) {
     }
     await page.reload();
     await expect(record.getByRole('combobox',{name:/Resume version/})).toHaveValue('issued');
-    await record.getByRole('button',{name:'New resume',exact:true}).click();
-    await expect(record.getByRole('button',{name:'Use 0 pages'})).toBeDisabled();
-    await record.getByLabel('Resume name').fill('Second submission');
-    await record.getByLabel('Use pages from').selectOption('issued');
-    await record.getByRole('button',{name:'Use 1 page',exact:true}).dblclick();
+    await record.getByRole('button',{name:'Back to applications',exact:false}).click();
+    const otherJob = page.locator('[data-jobtrack-row]').filter({hasText:'Pinyon Research'}).first();
+    await otherJob.getByText('Pinyon Research',{exact:true}).click();
+    await record.getByRole('button',{name:'Click history',exact:true}).click();
+    await record.getByRole('button',{name:'Prepare resume links',exact:true}).click();
+    await expect(record.getByRole('button',{name:'Prepare 0 links'})).toBeDisabled();
+    await expect(record.getByLabel('Resume name')).toHaveValue('Pinyon Research — Operations Analyst');
+    await expect(record.getByLabel('Resume name')).toBeFocused();
+    await record.getByLabel('Copy pages from').selectOption('issued');
+    await record.getByRole('button',{name:'Prepare 3 links',exact:true}).dblclick();
     await expect.poll(()=>model.calls.filter(c=>c.body.action==='create').length).toBe(1);
     await expect(record.getByRole('combobox',{name:/Resume version/})).toHaveValue('fresh');
     assert.equal(model.calls.find(c=>c.body.action==='create').body.sourceResumeId,'issued');
-    assert.equal(model.jobs.get(jobId).length,2);
+    const first = model.jobs.get(jobId)[0], copied = model.jobs.get('empty')[0];
+    assert.equal(model.jobs.get(jobId).length,1);
+    assert.deepEqual(copied.pages.map(p=>p.destination),first.pages.map(p=>p.destination));
+    assert.equal(new Set([...first.pages,...copied.pages].map(p=>p.slug)).size,6);
+    await record.getByRole('button',{name:'Attach links already sent'}).click();
+    await record.getByLabel('Existing resume').selectOption('issued');
+    await expect(record).toContainText('These printed links keep their codes.');
+    await record.getByRole('button',{name:'Attach these links',exact:true}).click();
+    await expect(record.getByRole('combobox',{name:'Resume version'})).toHaveValue('issued');
+    const shared = model.jobs.get('empty').find(resume=>resume.id==='issued');
+    assert.equal(shared.shared,true);
+    assert.deepEqual(shared.pages.map(p=>p.slug),first.pages.map(p=>p.slug));
+    assert.equal(model.calls.filter(c=>c.body.action==='create').length,1);
     await record.getByRole('button',{name:'Back to applications',exact:false}).click();
     const table = page.locator('[data-jobtrack="entry-list"]');
-    await expect(table).toContainText('No opens yet');
-    await expect(table).toContainText('No linked resume');
+    await expect(table).toContainText('No recorded visits yet');
     await verifyEntryDeletion(page,model);
     await page.getByLabel('With link activity').check();
     await expect(table).not.toContainText('Operations Analyst');

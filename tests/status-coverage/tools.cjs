@@ -956,12 +956,9 @@ async function shortLinks({ context, page, base, item }) {
   const workspace = page.locator('[data-resumes-root]');
   await workspace.getByRole('link', { name: 'New resume' }).click();
   await workspace.getByLabel('Resume name').fill('Fixture resume');
-  await workspace.getByLabel('Default website').selectOption('tourism');
-  await workspace.getByRole('button', { name: 'Add pages', exact: true }).click();
   await workspace.locator('.resume-picker').getByRole('combobox', { name: 'Website', exact: true }).selectOption('tourism');
   await workspace.getByRole('checkbox', { name: 'Tourism home', exact: true }).check();
-  await workspace.getByRole('button', { name: 'Apply selection', exact: true }).click();
-  await workspace.getByRole('button', { name: 'Use 1 page' }).click();
+  await workspace.getByRole('button', { name: 'Prepare 1 link' }).click();
   await workspace.getByRole('button', { name: 'QR code for Tourism home' }).click();
   await visible(page, '.resume-qr-tray canvas');
   await expect(workspace.getByRole('button', { name: 'Save QR image' })).toBeEnabled();

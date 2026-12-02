@@ -3,6 +3,7 @@
   'use strict';
 
   const ENDPOINT = '/api/short-links/_resumes';
+  const MAX_PAGES = 40;
   const STORAGE_KEY = 'shortlinks_resume_request_v1';
   const EDITIONS = { personal: 'Personal', tourism: 'Tourism', analytics: 'Analytics', 'data-science': 'Data Science' };
   let workspaceCount = 0;
@@ -152,6 +153,42 @@
     return pages.filter(usable).map(page => pageLabel(page, pages) + ': ' + shortUrl(page)).join('\n');
   }
 
+  function printQrImage(code, label, address){
+    const image = document.createElement('canvas');
+    image.width = code.width;
+    const ctx = image.getContext('2d');
+    const textWidth = image.width - 56;
+    const titleFont = '600 38px Arial, sans-serif';
+    ctx.font = titleFont;
+    const lines = [];
+    let line = '';
+    for (const word of label.trim().split(/\s+/)) {
+      const next = line ? line + ' ' + word : word;
+      if (line && ctx.measureText(next).width > textWidth) { lines.push(line); line = word; }
+      else line = next;
+    }
+    if (line) lines.push(line);
+    image.height = code.height + lines.length * 48 + 68;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, image.width, image.height);
+    ctx.drawImage(code, 0, 0);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#102c46';
+    ctx.font = titleFont;
+    lines.forEach((text, i) => ctx.fillText(text, image.width / 2, code.height + i * 48, textWidth));
+    ctx.font = '34px Arial, sans-serif';
+    ctx.fillText(address, image.width / 2, code.height + lines.length * 48 + 4, textWidth);
+    return image;
+  }
+
+  function downloadQr(canvas, filename){
+    const link = element('a');
+    link.download = filename;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+  }
+
   function endpoint(id){
     return ENDPOINT + '/' + encodeURIComponent(id);
   }
@@ -173,7 +210,7 @@
   }
 
   function mount({ root, request, loadCatalog, pageUrl, drawQr, copy, hasAccess, getCredential, onLinksChanged,
-    embedded = false, navigation: routing, journalKey = STORAGE_KEY, onSaved, onRemoved, getApplicationLinks, qrEditorUrl }){
+    embedded = false, applicationTitle = '', navigation: routing, journalKey = STORAGE_KEY, onSaved, onRemoved, getApplicationLinks, qrEditorUrl }){
     if (!root) return null;
     const readRoute = routing?.read || currentRoute;
     const routeHref = routing?.href || locationFor;
@@ -199,6 +236,7 @@
     let sourceSequence = 0;
     let sourceBusy = false;
     let sourcePages = [];
+    let editingCopiedPages = false;
     let defaultChosen = false;
     let owner = '';
     let pending = null;
@@ -224,7 +262,7 @@
 
     function editableResume(resume){
       return {
-        title: resume?.title || '', defaultEdition: resume?.defaultEdition || 'personal',
+        title: resume ? resume.title || '' : applicationTitle.trim().slice(0, 160), defaultEdition: resume?.defaultEdition || 'personal',
         sourceId: '', pages: (resume?.pages || []).filter(page => page.selected !== false)
       };
     }
@@ -453,14 +491,17 @@
         render();
         return;
       }
+      const sourceFocused = root.contains(document.activeElement) && document.activeElement.dataset.resumeFocus === 'source';
       sourceBusy = true;
       draft.sourceId = sourceId;
       render();
+      if (sourceFocused) focusControl('loading-source');
       try {
         const data = await request(endpoint(sourceId));
         if (!current(token) || seq !== sourceSequence || id !== 'new') return;
         sourcePages = data.resume.pages;
         draft.pages = sourcePages.filter(page => page.selected !== false);
+        editingCopiedPages = false;
         if (!defaultChosen) draft.defaultEdition = data.resume.defaultEdition;
         edition = draft.defaultEdition;
         notify('');
@@ -471,8 +512,10 @@
         notify(err.message || 'Could not load this resume.', 'error');
       } finally {
         if (current(token) && seq === sourceSequence && id === 'new') {
+          const returnFocus = root.contains(document.activeElement) && document.activeElement.dataset.resumeFocus === 'loading-source';
           sourceBusy = false;
           render();
+          if (returnFocus) focusControl('source');
         }
       }
     }
@@ -512,6 +555,7 @@
       loading = true;
       sourceBusy = false;
       sourcePages = [];
+      editingCopiedPages = false;
       defaultChosen = false;
       render();
       try {
@@ -660,6 +704,28 @@
       if (!ok) { showManualCopy(text); return; }
       if (manualCopy) { manualCopy = ''; render(); }
       notify(successMessage, 'success');
+    }
+
+    async function copyLinkedTitle(page, label){
+      const address = shortUrl(page);
+      const plain = label + ' — ' + address;
+      const token = epoch, route = latestRoute;
+      if (window.ClipboardItem && navigator.clipboard?.write) {
+        try {
+          const link = element('a', '', label);
+          link.href = address;
+          await navigator.clipboard.write([new ClipboardItem({
+            'text/html': new Blob([link.outerHTML], { type: 'text/html' }),
+            'text/plain': new Blob([plain], { type: 'text/plain' })
+          })]);
+          if (current(token) && route === latestRoute) {
+            if (manualCopy) { manualCopy = ''; render(); }
+            notify('Linked project title copied.', 'success');
+          }
+          return;
+        } catch { /* Browsers without rich clipboard access can still copy the title and URL as text. */ }
+      }
+      if (current(token) && route === latestRoute) await copyValue(plain, 'Title and URL copied as plain text.');
     }
 
     function showManualCopy(text){
@@ -1073,6 +1139,8 @@
     }
 
     function chooser(){
+      const creating = id === 'new';
+      const chosen = creating ? draft.pages : pickerPages;
       const panel = element('section', 'resume-card resume-picker');
       panel.id = 'resume-page-picker';
       panel.dataset.resumeMotion = 'picker';
@@ -1106,7 +1174,7 @@
         content.replaceChildren();
       }
 
-      function displayPreview(control, page, site, url, fromButton){
+      function displayPreview(control, page, site, details, fromButton){
         if (returningFocus) return;
         if (currentControl === control) {
           if (fromButton && explicit) dismissPreview();
@@ -1125,16 +1193,17 @@
         const website = EDITIONS[site] || address?.hostname || 'Saved destination';
         title.append(element('small', '', file ? website + ' · ' + file : website), element('strong', '', page.label));
         const close = button('Close page preview', () => dismissPreview(true), 'is-icon is-quiet', 'close');
+        if (details.description) title.append(element('p', 'resume-preview-description', details.description));
         heading.append(title, close);
         const imageContainer = element('div', 'resume-preview-media');
         const fallback = () => imageContainer.replaceChildren(element('p', '', file ? 'No image available for this file.' : 'Page image unavailable.'));
-        if (url) {
+        if (details.preview) {
           const image = element('img');
           image.alt = 'Preview of ' + page.label + ' on ' + website;
           image.referrerPolicy = 'no-referrer';
           image.decoding = 'async';
           image.addEventListener('error', fallback, { once: true });
-          image.src = url;
+          image.src = details.preview;
           imageContainer.append(image);
         } else fallback();
         content.append(heading, imageContainer);
@@ -1143,9 +1212,31 @@
       }
       const count = element('span', 'resume-picker-count');
       count.setAttribute('role', 'status');
-      const countPages = () => { count.textContent = pickerPages.length + ' of 40 selected'; };
+      const review = element('details', 'resume-selection-review');
+      const reviewToggle = element('summary', '', 'Review selected pages');
+      const selected = element('ul');
+      const defaultWebsite = selectField('Default website', Object.entries(EDITIONS), draft.defaultEdition, value => {
+        draft.defaultEdition = value;
+        defaultChosen = true;
+      }, 'default-website');
+      review.append(reviewToggle, selected, defaultWebsite);
+      const submit = button('', () => {}, 'is-primary resume-create');
+      submit.type = 'submit';
+      function countPages(){
+        const n = chosen.length;
+        count.textContent = n + (n === 1 ? ' page selected' : ' pages selected') + (n >= MAX_PAGES - 5 ? ' · maximum ' + MAX_PAGES : '');
+        if (!creating) return;
+        const label = 'Prepare ' + n + (n === 1 ? ' link' : ' links');
+        submit.textContent = label;
+        submit.setAttribute('aria-label', label);
+        submit.disabled = !n || n > MAX_PAGES || !!(sourceBusy || flight || pending);
+        review.hidden = !n;
+        selected.replaceChildren(...chosen.map(page => element('li', '', page.label + ' · ' + websiteLabel(page))));
+        defaultWebsite.querySelector('select').value = draft.defaultEdition;
+      }
       const website = selectField('Website', [['', 'All websites'], ...Object.entries(EDITIONS)], edition, value => {
         edition = value;
+        if (creating && edition && !chosen.length && !draft.sourceId && !defaultChosen) draft.defaultEdition = edition;
         showPages();
         pages.scrollTop = 0;
       }, 'website');
@@ -1156,9 +1247,9 @@
       }, 'page-filter');
       filters.append(website, search);
       const actions = element('div', 'resume-picker-actions');
-      actions.append(count, button('Cancel', () => closePicker(false), 'is-quiet'), button('Apply selection', () => closePicker(true), 'is-primary'));
-      const chosen = pickerPages;
-      function addRow(group, page, site, duplicateLabel, snapshot){
+      if (creating) actions.append(count, submit);
+      else actions.append(count, button('Cancel', () => closePicker(false), 'is-quiet'), button('Apply selection', () => closePicker(true), 'is-primary'));
+      function addRow(group, page, site, duplicateLabel, details){
         const row = element('div', 'resume-page');
         const choice = element('label', 'resume-page-choice');
         const input = element('input');
@@ -1169,14 +1260,15 @@
         input.setAttribute('aria-label', distinction ? label + ' · ' + distinction : label);
         input.dataset.resumeFocus = 'pick-' + (page.slug || targetKey(page.target));
         input.addEventListener('change', () => {
-          if (pickerPages !== chosen) return;
+          if (!panel.isConnected || (creating ? draft.pages : pickerPages) !== chosen) return;
           const index = chosen.findIndex(entry => samePage(entry, page));
           if (input.checked && index < 0) {
-            if (chosen.length >= 40) {
+            if (chosen.length >= MAX_PAGES) {
               input.checked = false;
-              count.textContent = '40 of 40 selected. Remove a page before adding another.';
+              count.textContent = chosen.length + ' pages selected. Remove a page before adding another.';
               return;
             }
+            if (creating && !chosen.length && !draft.sourceId && !defaultChosen && EDITIONS[site]) draft.defaultEdition = site;
             chosen.push(page);
           } else if (!input.checked && index >= 0) chosen.splice(index, 1);
           countPages();
@@ -1186,17 +1278,17 @@
         const text = element('span', 'resume-page-copy');
         text.append(element('strong', '', page.label));
         if (distinction) text.append(element('small', 'resume-badge', page.slug && !record ? 'Source code ' + page.slug : distinction));
-        if (draft.pages.some(entry => samePage(entry, page))) text.append(element('small', 'resume-badge', 'On this resume'));
+        if (!creating && draft.pages.some(entry => samePage(entry, page))) text.append(element('small', 'resume-badge', 'On this resume'));
         choice.append(input, text);
-        const show = button('Preview ' + label, () => displayPreview(show, page, site, snapshot, true), 'is-icon is-quiet resume-preview-toggle', 'eye');
+        const show = button('Preview ' + label, () => displayPreview(show, page, site, details, true), 'is-icon is-quiet resume-preview-toggle', 'eye');
         show.setAttribute('aria-expanded', 'false');
         show.setAttribute('aria-controls', previewId);
         show.dataset.resumeFocus = 'preview-' + (page.slug || targetKey(page.target));
         row.addEventListener('pointerenter', event => {
-          if (event.pointerType === 'mouse') displayPreview(show, page, site, snapshot, false);
+          if (event.pointerType === 'mouse') displayPreview(show, page, site, details, false);
         });
         row.addEventListener('focusin', event => {
-          if (event.target.matches(':focus-visible')) displayPreview(show, page, site, snapshot, false);
+          if (event.target.matches(':focus-visible')) displayPreview(show, page, site, details, false);
         });
         row.append(choice, show);
         group.append(row);
@@ -1209,10 +1301,10 @@
         for (const site of edition ? [edition] : [...Object.keys(EDITIONS), '']) {
           const issued = (record?.pages || sourcePages).filter(page => pageWebsite(page) === site);
           const shownSlugs = new Set();
-          const snapshots = new Map();
+          const previews = new Map();
           const entries = (catalog?.editions?.[site] || []).map(item => {
             const targetPage = { label: item.label, destination: String(pageUrl(item, site)), target: { id: item.id, edition: site } };
-            snapshots.set(destinationUrl(targetPage)?.href, snapshotUrl(site, item.preview));
+            previews.set(destinationUrl(targetPage)?.href, { preview: snapshotUrl(site, item.preview), description: item.description || '' });
             const matching = issued.filter(entry => samePage(entry, targetPage));
             const saved = matching.find(entry => draft.pages.some(selected => selected.slug === entry.slug)) || matching[0];
             if (saved) shownSlugs.add(saved.slug);
@@ -1233,7 +1325,7 @@
             if (!edition || groups.size > 1) group.append(element('h5', 'resume-group-title', edition ? name : allSitesLabel));
             for (const page of rows) {
               const duplicate = entries.some(entry => entry.page !== page && entry.page.label === page.label);
-              addRow(group, page, site, duplicate, snapshots.get(destinationUrl(page)?.href));
+              addRow(group, page, site, duplicate, previews.get(destinationUrl(page)?.href) || {});
             }
             pages.append(group);
             matches += rows.length;
@@ -1252,13 +1344,27 @@
         if (event.key === 'Escape') {
           event.preventDefault();
           if (currentControl) dismissPreview(true);
-          else closePicker(false);
+          else if (!creating) closePicker(false);
         }
         if (event.key === 'Enter' && event.target.type === 'search') event.preventDefault();
       });
-      showPages();
       countPages();
-      panel.append(title, filters, browser, actions);
+      if (creating && draft.sourceId && !editingCopiedPages && chosen.length) {
+        title.textContent = 'Copied pages';
+        selected.className = 'resume-copied-pages';
+        const change = button('Change pages', () => {
+          editingCopiedPages = true;
+          render();
+          focusControl('page-filter', false);
+        }, 'is-quiet');
+        actions.insertBefore(change, submit);
+        panel.append(title, selected, actions);
+        return panel;
+      }
+      showPages();
+      panel.append(title, filters, browser);
+      if (creating) panel.append(review);
+      panel.append(actions);
       return panel;
     }
 
@@ -1282,15 +1388,13 @@
       const canvas = element('canvas');
       if (!drawQr(canvas, { ...page, label: name }, 768)) { tray.append(blank('The QR image could not be drawn.')); return tray; }
       const image = element('div', 'resume-qr-body');
-      const saveImage = button('Save QR image', () => {
-        const link = element('a');
-        link.download = page.slug.replace(/[^a-zA-Z0-9_-]+/g, '-') + '-qr.png';
-        link.href = canvas.toDataURL('image/png');
-        link.click();
-      });
+      const filename = page.slug.replace(/[^a-zA-Z0-9_-]+/g, '-');
+      const address = shortUrl(page).replace(/^https?:\/\//, '');
+      const saveImage = button('Save QR image', () => downloadQr(canvas, filename + '-qr.png'));
       saveImage.dataset.resumeFocus = 'save-qr-' + page.slug;
       const actions = element('div', 'resume-actions');
-      actions.append(saveImage);
+      const print = button('Save QR with short URL', () => downloadQr(printQrImage(canvas, name, address), filename + '-print.png'), 'is-primary');
+      actions.append(saveImage, print);
       const editor = qrEditorUrl ? qrEditorUrl(page) : window.ShortLinksClient?.qrEditorUrl?.(page.slug);
       if (editor) {
         const customize = element('a', 'resume-button is-quiet', 'Customize QR');
@@ -1334,15 +1438,18 @@
         if (issued && !usable(page)) text.append(element('small', 'resume-badge', page.status === 'disabled' ? 'Disabled' : 'Expired'));
         const actions = element('div', 'resume-row-actions');
         if (issued) {
-          const one = button('Copy', () => void copyValue(shortUrl(page), 'Link copied.'), 'is-quiet', 'copy');
-          one.setAttribute('aria-label', 'Copy link for ' + name);
+          const one = button('Copy URL', () => void copyValue(shortUrl(page), 'Link copied.'), 'is-quiet', 'copy');
+          one.setAttribute('aria-label', 'Copy URL for ' + name);
           one.dataset.resumeFocus = 'copy-' + page.slug;
+          const linkedTitle = button('Copy linked title', () => void copyLinkedTitle(page, name), 'is-quiet');
+          linkedTitle.setAttribute('aria-label', 'Copy linked title for ' + name);
+          linkedTitle.dataset.resumeFocus = 'copy-title-' + page.slug;
           const qr = button('QR', () => toggleQr(page), 'is-quiet', 'qr');
           qr.setAttribute('aria-label', 'QR code for ' + name);
           qr.dataset.resumeFocus = 'qr-' + page.slug;
           qr.setAttribute('aria-expanded', String(qrSlug === page.slug));
-          one.disabled = qr.disabled = !usable(page) || !!record.removalPending;
-          actions.append(one, qr);
+          linkedTitle.disabled = one.disabled = qr.disabled = !usable(page) || !!record.removalPending;
+          actions.append(linkedTitle, one, qr);
         }
         const remove = button('Remove', () => removePage(page), 'is-quiet resume-remove-page');
         remove.setAttribute('aria-label', 'Remove ' + name + ' from resume');
@@ -1390,23 +1497,29 @@
       const form = element('form', 'resume-form resume-new');
       const fields = element('div', 'resume-new-fields');
       const name = nameField();
-      const website = selectField('Default website', Object.entries(EDITIONS), draft.defaultEdition, value => {
-        defaultChosen = true;
-        draft.defaultEdition = value;
-        if (!pickerPages) edition = value;
-      }, 'default-website');
-      const choices = [['', 'Start with a blank resume'], ...list.filter(item => !item.removalPending).map(item => [item.id, item.title])];
-      fields.append(name, website, selectField('Use pages from', choices, draft.sourceId, value => void useSource(value), 'source'));
-      form.append(fields, pagesPanel());
-      const submit = button('Use ' + draft.pages.length + (draft.pages.length === 1 ? ' page' : ' pages'), () => {}, 'is-primary resume-create');
-      submit.type = 'submit';
-      submit.disabled = !draft.pages.length || !!pickerPages || sourceBusy || !!flight || !!pending;
-      form.append(submit);
-      if (sourceBusy) form.append(element('p', 'resume-save', 'Loading selected pages…'));
+      fields.append(name);
+      const sources = list.filter(item => !item.removalPending);
+      if (sources.length) {
+        const choices = [['', 'Choose pages individually'], ...sources.map(item => [item.id, item.title])];
+        const source = selectField('Copy pages from', choices, draft.sourceId, value => void useSource(value), 'source');
+        const hint = element('p', 'resume-source-hint', 'Copied pages get fresh links and their own visit history.');
+        hint.id = previewId + '-source-help';
+        source.querySelector('select').setAttribute('aria-describedby', hint.id);
+        fields.append(source);
+        form.append(fields, hint);
+      } else form.append(fields);
+      if (sourceBusy) {
+        const loadingSource = element('p', 'resume-save', 'Loading selected pages…');
+        loadingSource.setAttribute('role', 'status');
+        loadingSource.tabIndex = -1;
+        loadingSource.dataset.resumeFocus = 'loading-source';
+        form.append(loadingSource);
+      }
+      form.append(chooser());
       if (flight || pending || sourceBusy) for (const control of form.querySelectorAll('input, select, button')) control.disabled = true;
       form.addEventListener('submit', event => {
         event.preventDefault();
-        if (!form.isConnected || pickerPages || flight || pending || sourceBusy || !draft.pages.length) return;
+        if (!form.isConnected || flight || pending || sourceBusy || !draft.pages.length || draft.pages.length > MAX_PAGES) return;
         if (!draft.title.trim()) { name.querySelector('input').focus(); notify('Enter a resume name.', 'error'); return; }
         saveError = null;
         void save();

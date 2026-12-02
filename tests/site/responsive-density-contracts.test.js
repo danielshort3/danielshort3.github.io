@@ -487,8 +487,7 @@ function runResponsiveDensityContractTests({ assert }) {
   const projectIframe = projectPage.match(/<iframe\b[^>]*class="project-embed-frame"[^>]*>/)?.[0] || '';
   assert(
       projectPage.includes('class="project-demo-mobile-launch"') &&
-      projectPage.includes('class="project-intro-action project-intro-action--demo"') &&
-      projectPage.includes('>Open demo</a>') &&
+      /class="project-intro-action project-intro-action--demo" href="\/sentence-demo"[^>]*>Try the demo<\/a>/.test(projectPage) &&
       projectIframe.includes('data-src="/demos/sentence-demo.html"') &&
       !/\ssrc="/.test(projectIframe),
     'same-origin content demos should defer iframe loading and provide a mobile launch card',
@@ -497,8 +496,8 @@ function runResponsiveDensityContractTests({ assert }) {
     projectPage.includes('class="project-section project-resources project-resources--flat"') &&
       countMatches(projectPage, /class="project-links"/g) === 1 &&
       !projectPage.includes('data-project-mobile-disclosure') &&
-      !projectPage.includes('class="project-disclosure-summary"'),
-    'simplified project details should render one flat Links section without legacy disclosures',
+      /<details class="project-disclosure">\s*<summary class="project-disclosure-summary"><h2[^>]*>Data and methods<\/h2><\/summary>\s*<div[^>]*>\s*<ul class="project-links"/.test(projectPage),
+    'supporting project resources share one flat list in a native Data and methods disclosure across screen sizes',
   );
 
   const commonJs = read('js/common/common.js');

@@ -19,7 +19,11 @@ const job = (prefix, title) => ({
 });
 const a = job('APP','Analyst'), b = job('PROSPECT','Engineer');
 const status = n => err => err.statusCode === n;
-const catalog = catalogForRequest({ personal:async () => [{ id:'contact', label:'Contact', path:'/contact', group:'Pages' }] });
+const catalog = catalogForRequest({ personal:async () => [
+  { id:'contact', label:'Contact', path:'/contact', group:'Pages' },
+  { id:'home', label:'Overview', path:'/', group:'Pages' },
+  { id:'projects', label:'Projects', path:'/projects', group:'Pages' }
+] });
 
 function fixture(){
   const rows = new Map(), histories = new Map(), reads = { full:0, metrics:0 };
@@ -56,7 +60,8 @@ function fixture(){
   }
   function click(slug, n, channel, suffix = 'a'){
     const link = rows.get(slug);
-    const event = { slug, clickId:day(n) + '#' + suffix, clickedAt:day(n), channel, country:'US', refererHost:'example.test' };
+    const at = typeof n === 'string' ? n : day(n);
+    const event = { slug, clickId:at + '#' + suffix, clickedAt:at, channel, country:'US', refererHost:'example.test' };
     const all = [...(histories.get(slug) || []),event].sort((a,b) => b.clickId.localeCompare(a.clickId));
     histories.set(slug,all);
     link.clicks++;
@@ -246,10 +251,18 @@ test('mixed retained visits, page/channel filters, cursor isolation, multiple ve
   const detail = await f.service.detail(owner,a), other = await f.service.detail(owner,b);
   assert.deepEqual([detail.summary.totalOpens,detail.summary.linkOpens,detail.summary.qrOpens,detail.summary.beforeAttachmentOpens,detail.summary.sharedOpens],[3,2,1,2,2]);
   assert.deepEqual([other.summary.totalOpens,other.summary.beforeAttachmentOpens,other.summary.sharedOpens],[0,0,2]);
+  assert.equal(other.summary.lastOpenedAt,'');
+  assert.equal(other.summary.lastActivityAt,day(18));
   const version = detail.resumes.find(r => r.id === 'old');
   assert.equal(version.active,false); assert.equal(version.shared,true); assert.equal(version.pages[0].opens,2);
   const first = await f.service.history(owner,a,{ limit:2 });
   assert.ok(first.nextCursor);
+  assert.equal(first.pages.length,1,'both versions point to the same Contact destination');
+  assert.equal(first.pages[0].totalOpens,3);
+  assert.equal(first.pages[0].sharedOpens,2);
+  const destination = await f.service.history(owner,a,{ page:first.pages[0].slug, channel:'link' });
+  assert.deepEqual(new Set(destination.clicks.map(row=>row.slug)),new Set(['masked','version2']));
+  await assert.rejects(f.service.history(owner,b,{ page:'version2' }),status(404));
   const all = [...first.clicks];
   let cursor = first.nextCursor;
   while (cursor) {
@@ -303,6 +316,28 @@ test('atomic creation/reuse, reload, changed settings, discarded records and opt
   marker.removedAt = day(30);
   await assert.rejects(f.service.change(owner,a,create),status(404));
   assert.equal(f.rows.get(slug).batchId,id,'printed link remains');
+});
+
+test('copying three pages to a second employer issues three independent codes and retains both histories', async () => {
+  const f = fixture();
+  const secondEmployer = { ...b, company:'Second employer', recordType:'application' };
+  const first = await write(f,a,'create',{ title:'First employer', defaultEdition:'personal',
+    pages:['home','projects','contact'].map(id => ({ target:{edition:'personal',id} })) });
+  const original = first.resume.pages;
+  const second = await write(f,secondEmployer,'create',{ title:'Second employer', defaultEdition:'personal',
+    sourceResumeId:first.resume.id, pages:original.map(({slug}) => ({slug})) });
+  assert.deepEqual(second.resume.pages.map(p=>p.destination),original.map(p=>p.destination));
+  assert.equal(new Set([...original,...second.resume.pages].map(p=>p.slug)).size,6);
+  const visitedAt = new Date(Math.max(Date.parse(first.resume.createdAt),Date.parse(second.resume.createdAt)) + 1000).toISOString();
+  f.click(original[0].slug,visitedAt,'link');
+  f.click(second.resume.pages[0].slug,visitedAt,'qr');
+  const firstTotals = (await f.service.detail(owner,a)).summary;
+  const secondTotals = (await f.service.detail(owner,secondEmployer)).summary;
+  assert.deepEqual([firstTotals.linkOpens,firstTotals.qrOpens,firstTotals.sharedOpens],[1,0,0]);
+  assert.deepEqual([secondTotals.linkOpens,secondTotals.qrOpens,secondTotals.sharedOpens],[0,1,0]);
+  assert.deepEqual((await f.service.history(owner,a)).clicks.map(event=>event.slug),[original[0].slug]);
+  assert.deepEqual((await f.service.history(owner,secondEmployer)).clicks.map(event=>event.slug),[second.resume.pages[0].slug]);
+  await assert.rejects(f.service.history(owner,a,{page:second.resume.pages[0].slug}),status(404));
 });
 
 test('a page issued after a previous job detached belongs to the recipient of that edition', async () => {
