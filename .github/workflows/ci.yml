@@ -30,7 +30,10 @@ jobs:
 
   build-and-test:
     runs-on: ubuntu-24.04
-    # Pinned browser provisioning can take 20 minutes before the rendered checks begin.
+    # The Noble image supplies the pinned browsers and their Linux libraries.
+    container: &playwright-runtime
+      image: mcr.microsoft.com/playwright:v1.63.0-noble@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
+      options: --user 1001 --shm-size=1g
     timeout-minutes: 55
     steps:
       - name: Checkout
@@ -41,6 +44,21 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      - &verify-playwright-version
+        name: Verify the browser image matches the lockfile
+        run: |
+          node <<'NODE'
+          const { readFileSync } = require('node:fs');
+          const { driverVersion } = JSON.parse(readFileSync('/ms-playwright/.docker-info', 'utf8'));
+          const locked = require('./package-lock.json').packages['node_modules/playwright-core'].version;
+          require('node:assert/strict').equal(driverVersion, locked, 'Update the CI browser image to match the Playwright lockfile');
+          NODE
+
+      - name: Set up Python for the workbook check
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
 
       - name: npm ci (root)
         run: npm ci
@@ -79,9 +97,6 @@ jobs:
           name: site-performance
           path: tmp/performance/
           if-no-files-found: ignore
-
-      - name: Install pinned browsers for rendered smoke tests
-        run: npx playwright install --with-deps chromium firefox webkit
 
       - name: Test rendered desktop and mobile flows
         run: npm run test:browser
@@ -130,6 +145,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Verify fresh Guild play inside the website shell
+        shell: bash
         timeout-minutes: 4
         env:
           WAYFARERS_BASE_URL: http://127.0.0.1:4224
@@ -154,17 +170,17 @@ jobs:
 
   release-quality:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    container: *playwright-runtime
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - *verify-playwright-version
       - run: npm ci
       - run: npm run build
-      - name: Install pinned release browsers
-        run: npx playwright install --with-deps chromium firefox webkit
       - name: Cross-browser accessibility, interaction and reviewed screenshots
         run: npm run test:release
         timeout-minutes: 12
