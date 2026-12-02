@@ -178,7 +178,7 @@
     width:max-content;
     max-width:100%;
     border-radius:999px;
-    background:color-mix(in srgb,var(--surface) 92%, #02070d 8%);
+    background:var(--tool-surface, #fff);
     border:1px solid color-mix(in srgb,var(--primary) 20%, transparent);
   }
   .povcheck-mode-option{

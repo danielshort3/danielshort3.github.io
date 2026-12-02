@@ -1,7 +1,7 @@
 /* File Transcriber tool styles */
 @layer components {
   .transcribe-shell{
-    --transcribe-panel:var(--surface-light);
+    --transcribe-panel:var(--tool-surface, #fff);
     --transcribe-rule:var(--surface-border);
     --transcribe-space:clamp(12px,2vw,24px);
     --transcribe-file-columns:minmax(0,1fr) minmax(4.1rem,.33fr) 44px;

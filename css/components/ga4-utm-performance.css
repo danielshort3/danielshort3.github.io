@@ -69,7 +69,7 @@
     flex:0 0 auto;
     appearance:none;
     border:1px solid color-mix(in srgb,var(--primary) 22%, transparent);
-    background:color-mix(in srgb,var(--surface) 92%, #000 8%);
+    background:var(--tool-surface, #fff);
     color:color-mix(in srgb,var(--text-light) 92%, #ffffff 8%);
     border-radius:999px;
     padding:8px 13px;
@@ -240,7 +240,7 @@
     padding:12px;
     border-radius:14px;
     border:1px solid color-mix(in srgb,var(--primary) 16%, transparent);
-    background:color-mix(in srgb,var(--surface) 92%, #000 8%);
+    background:var(--tool-surface, #fff);
   }
 
   body[data-page="ga4-utm-performance"] .ga4-toggle-row{
@@ -271,7 +271,7 @@
     padding:10px 12px;
     border-radius:12px;
     border:1px solid color-mix(in srgb,var(--primary) 14%, transparent);
-    background:color-mix(in srgb,var(--surface) 92%, #000 8%);
+    background:var(--tool-surface, #fff);
     color:var(--text-light);
     font-weight:500;
     line-height:1.35;
@@ -282,7 +282,7 @@
   body[data-page="ga4-utm-performance"] .ga4-checklist label:hover{
     border-color:color-mix(in srgb,var(--primary) 34%, transparent);
     transform:translateY(-1px);
-    background:color-mix(in srgb,var(--surface) 88%, #0a1220 12%);
+    background:var(--interactive-bg-hover);
   }
 
   body[data-page="ga4-utm-performance"] .ga4-checklist label:focus-within{
@@ -313,9 +313,8 @@
     padding:12px;
     border-radius:16px;
     border:1px solid color-mix(in srgb,var(--primary) 20%, transparent);
-    background:color-mix(in srgb,var(--surface) 90%, #03070e 10%);
-    box-shadow:0 14px 30px rgba(0,0,0,.24);
-    backdrop-filter:blur(6px);
+    background:var(--tool-surface, #fff);
+    box-shadow:0 2px 8px rgb(18 53 59 / .08);
   }
 
   body[data-page="ga4-utm-performance"] .ga4-quota-row{
@@ -324,7 +323,7 @@
 
   body[data-page="ga4-utm-performance"] .ga4-quota-row .tool-pill{
     border-color:color-mix(in srgb,var(--primary) 26%, transparent);
-    background:color-mix(in srgb,var(--surface) 88%, #09111c 12%);
+    background:var(--tool-surface-strong, #f4f8f8);
   }
 
   body[data-page="ga4-utm-performance"] .ga4-output-region{
@@ -384,8 +383,7 @@
     padding:12px;
     border-radius:14px;
     border:1px solid color-mix(in srgb,var(--primary) 16%, transparent);
-    background:color-mix(in srgb,var(--surface) 91%, #000 9%);
-    box-shadow:0 10px 22px rgba(0,0,0,.2);
+    background:var(--tool-surface, #fff);
   }
 
   body[data-page="ga4-utm-performance"] .ga4-summary-label{
@@ -415,7 +413,7 @@
     padding:18px;
     border-radius:14px;
     border:1px dashed color-mix(in srgb,var(--primary) 28%, transparent);
-    background:color-mix(in srgb,var(--surface) 90%, #000 10%);
+    background:var(--tool-surface, #fff);
   }
 
   body[data-page="ga4-utm-performance"] .ga4-empty-title{
@@ -464,15 +462,15 @@
   body[data-page="ga4-utm-performance"] .ga4-table thead th{
     top:0;
     z-index:2;
-    background:color-mix(in srgb,var(--surface) 95%, #040910 5%);
+    background:var(--tool-surface, #fff);
   }
 
   body[data-page="ga4-utm-performance"] .ga4-table tbody tr:nth-child(even){
-    background:color-mix(in srgb,var(--surface) 91%, #0a1320 9%);
+    background:var(--tool-surface-strong, #f4f8f8);
   }
 
   body[data-page="ga4-utm-performance"] .ga4-table tbody tr:hover{
-    background:color-mix(in srgb,var(--surface) 84%, #0b1626 16%);
+    background:var(--interactive-bg-hover);
   }
 
   body[data-page="ga4-utm-performance"] .ga4-row-actions{
@@ -515,7 +513,7 @@
     padding:10px 12px;
     border-radius:12px;
     border:1px solid color-mix(in srgb,var(--text-light) 16%, transparent);
-    background:color-mix(in srgb,var(--surface) 90%, #000 10%);
+    background:var(--tool-surface, #fff);
   }
 
   body[data-page="ga4-utm-performance"] .ga4-panel-body > .contact-form-status[data-tone='success']{

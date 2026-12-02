@@ -39832,13 +39832,15 @@ try {
       handler.includes('Too much application data to process at once.') &&
       handler.includes("throw httpError(400, 'Invalid cursor.')"),
       'Job Tracker queries should use scoped cursors plus bounded pages, records, and serialized data');
-    assert(trackerClient.includes('const requestAllItems = async (path, maxPages = 100) =>') &&
+    assert(/const requestAllItems = async \(path, [^\n]*maxPages = 100/.test(trackerClient) &&
       trackerClient.includes("new URLSearchParams({ limit: '500' })") &&
       trackerClient.includes("params.set('cursor', cursor)") &&
-      trackerClient.includes('if (apps.truncated || prospects.truncated)') &&
+      trackerClient.includes('page < maxPages') &&
+      trackerClient.includes('seenCursors?.has(cursor)') &&
+      trackerClient.includes('truncated: true, continuation:') &&
       template.includes("RouteKey: 'DELETE /api/prospects/{id}'") &&
       trackerClient.includes("method: 'DELETE'"),
-      'Job Tracker should consume paginated application/prospect lists and expose a real prospect delete route');
+      'Job Tracker should bound each application/prospect list request, support continuation, and expose a real prospect delete route');
     assert(handler.includes("routeKey.startsWith('GET /api/analytics/dashboard')") &&
       template.includes("RouteKey: 'GET /api/analytics/dashboard'") &&
       trackerClient.includes("requestJson(`/api/analytics/dashboard?${query}`)") &&
