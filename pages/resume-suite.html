@@ -34,10 +34,10 @@
   <script src="js/common/no-js.js"></script>
   <link rel="stylesheet" href="dist/styles.dd1d31f0.css">
   <link rel="stylesheet" href="dist/styles-tools.42b20630.css">
-  <link rel="stylesheet" href="css/components/job-resume-suite.css?v=a3f129316724">
+  <link rel="stylesheet" href="css/components/job-resume-suite.css?v=eacce5a5dea4">
   <link rel="stylesheet" href="css/components/short-links-history.css?v=d5a2e637b301">
-  <link rel="stylesheet" href="css/components/short-links-resumes.css?v=75f4501ec5c9">
-  <link rel="stylesheet" href="css/components/job-application-tracker.css?v=fc13a0c06146">
+  <link rel="stylesheet" href="css/components/short-links-resumes.css?v=8bc6d7a9b00c">
+  <link rel="stylesheet" href="css/components/job-application-tracker.css?v=6c8da0d0fabf">
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/png" sizes="16x16" href="img/ui/logo-16.png?v=c5ae3655697b">
   <link rel="icon" type="image/png" sizes="32x32" href="img/ui/logo-32.png?v=b85b9f96ebf9">
@@ -52,7 +52,7 @@
   <script defer src="dist/site-shell.80515cd6.js"></script>
 
 <link rel="stylesheet" href="dist/styles-personal-accordion.8280a83d.css">
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:resume-suite","path":"/tools/resume-suite","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.dd1d31f0.css","/dist/styles-tools.42b20630.css","/css/components/job-resume-suite.css?v=a3f129316724","/css/components/short-links-history.css?v=d5a2e637b301","/css/components/short-links-resumes.css?v=75f4501ec5c9","/css/components/job-application-tracker.css?v=fc13a0c06146","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/js/common/service-worker-register.js","/js/common/no-js.js","/dist/site-shell.80515cd6.js","/js/portfolio/projects-data.js","/js/tools/tool-share-link.js","/js/tools/job-application-copilot-bridge.js","/js/tools/short-links-client.js?v=cfef1a2839b1","/js/tools/qr-core.js","/js/admin/short-links-history.js?v=78c323a1322c","/js/admin/short-links-resumes.js?v=fe3375ef18db","/js/tools/job-resume-word.js?v=4edbfdaf5d41","/js/tools/job-resume-suite.js?v=5902b456efd9","/js/tools/job-application-tracker.js?v=8758ba45bed9","/dist/site-tools-account.2ba057f8.js"],"module":"tools:resume-suite"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:resume-suite","path":"/tools/resume-suite","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.dd1d31f0.css","/dist/styles-tools.42b20630.css","/css/components/job-resume-suite.css?v=eacce5a5dea4","/css/components/short-links-history.css?v=d5a2e637b301","/css/components/short-links-resumes.css?v=8bc6d7a9b00c","/css/components/job-application-tracker.css?v=6c8da0d0fabf","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/js/common/service-worker-register.js","/js/common/no-js.js","/dist/site-shell.80515cd6.js","/js/portfolio/projects-data.js","/js/tools/tool-share-link.js","/js/tools/job-application-copilot-bridge.js","/js/tools/short-links-client.js?v=cfef1a2839b1","/js/tools/qr-core.js","/js/admin/short-links-history.js?v=78c323a1322c","/js/admin/short-links-resumes.js?v=53ebc70d3a67","/js/tools/job-resume-word.js?v=4edbfdaf5d41","/js/tools/job-resume-suite.js?v=18ea1e2d4e24","/js/tools/job-application-tracker.js?v=9e346917af6e","/dist/site-tools-account.2ba057f8.js"],"module":"tools:resume-suite"}</script>
 </head>
 <body data-page="resume-suite" class="jobtrack-page tools-tool-page site-page personal-accordion-page" data-tools-layout="admin" data-api-base="https://fhp2is6v8h.execute-api.us-east-2.amazonaws.com/prod" data-max-attachment-bytes="10485760" data-max-attachment-count="12" data-tools-autosave="false" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="tools" data-personal-item="resume-suite" data-personal-fit="viewport" data-site-route-id="tools:resume-suite" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="hard" data-personal-chrome="compact" data-site-route-module="tools:resume-suite">
   <a href="/tools/resume-suite#main" class="skip-link" data-navigation="hard">Skip to main content</a>
@@ -238,6 +238,15 @@
             <section id="jobtrack-panel-entry" class="jobtrack-tab-panel" role="tabpanel" aria-labelledby="jobtrack-tab-entry" data-jobtrack-panel="entry" hidden>
               <div class="jobtrack-entry-grid">
                 <article class="jobtrack-card jobtrack-entry-card">
+                  <section class="jobtrack-saved-application" data-jobtrack="saved-application" aria-labelledby="jobtrack-saved-title" hidden>
+                    <h2 id="jobtrack-saved-title" tabindex="-1">Application saved</h2>
+                    <p data-jobtrack="saved-role"></p>
+                    <div class="jobtrack-saved-actions">
+                      <button type="button" class="btn-primary" data-jobtrack="saved-links" aria-label="Prepare resume links for this application">Prepare resume links</button>
+                      <button type="button" class="btn-secondary" data-jobtrack="saved-list">Back to applications</button>
+                      <button type="button" class="btn-ghost" data-jobtrack="saved-another">Add another application</button>
+                    </div>
+                  </section>
                   <div class="jobtrack-panel-head">
                     <div>
                       <p class="jobtrack-kicker">Log entry</p>
@@ -481,6 +490,11 @@
                   <h2 id="suite-applications-title">Applications</h2>
                   <button type="button" class="btn-primary suite-add-application" data-jobtrack="jump-entry" data-jobtrack-new-application aria-label="Add application"><span aria-hidden="true">+</span> Add<span class="suite-add-label"> application</span></button>
                 </header>
+                <div class="suite-first-application" data-jobtrack="first-application" hidden>
+                  <p>Give each job its own resume links and QR codes so you can see which pages get visits.</p>
+                  <button type="button" class="btn-primary" data-jobtrack="jump-entry" data-jobtrack-new-application>Add your first application</button>
+                </div>
+                <div class="suite-list-browser">
                 <div class="suite-app-tools">
                   <label class="suite-app-query">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"></circle><path d="m16 16 5 5"></path></svg>
@@ -724,6 +738,7 @@
                   </div>
                 </div>
                 <aside class="suite-list-preview" data-jobtrack="entry-preview" aria-label="Selected application" tabindex="-1" hidden></aside>
+                </div>
                 </div>
                 <a class="suite-link-library" href="/tools/short-links?mode=links" data-navigation="hard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M10 13a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.7-5.7l-2 2m2.7 4.2a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.7 5.7l2-2"></path></svg>All links &amp; QR codes</a>
                 <div class="jobtrack-undo-banner" data-jobtrack="entry-undo" data-state="hidden" role="status" aria-live="polite">
@@ -1085,10 +1100,10 @@
   <script defer src="js/tools/short-links-client.js?v=cfef1a2839b1"></script>
   <script defer src="js/tools/qr-core.js"></script>
   <script defer src="js/admin/short-links-history.js?v=78c323a1322c"></script>
-  <script defer src="js/admin/short-links-resumes.js?v=fe3375ef18db"></script>
+  <script defer src="js/admin/short-links-resumes.js?v=53ebc70d3a67"></script>
   <script defer src="js/tools/job-resume-word.js?v=4edbfdaf5d41"></script>
-  <script defer src="js/tools/job-resume-suite.js?v=5902b456efd9"></script>
-  <script defer src="js/tools/job-application-tracker.js?v=8758ba45bed9"></script>
+  <script defer src="js/tools/job-resume-suite.js?v=18ea1e2d4e24"></script>
+  <script defer src="js/tools/job-application-tracker.js?v=9e346917af6e"></script>
 
   <script defer src="dist/site-tools-account.2ba057f8.js"></script>
 </body>

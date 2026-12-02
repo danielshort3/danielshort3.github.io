@@ -125,9 +125,27 @@
   .suite-filter-grid, .suite-resume-toolbar, .suite-attach, .suite-connect, .suite-version-actions {
     display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end;
   }
-  .suite-filter-grid > label, .suite-resume-toolbar > div { flex: 1 1 11rem; }
-  .suite-resume-toolbar [data-suite-versions]:empty { display: none; }
-  .suite-resume-toolbar.is-preparing { border-top: 1px solid var(--resume-line); align-items: center; }
+  .suite-filter-grid > label { flex: 1 1 11rem; }
+  .suite-resume-editor { display: grid; gap: 12px; min-width: 0; }
+  .suite-versions { width: min(100%, 27rem); }
+  .suite-versions .suite-field { gap: 4px 10px; }
+  .suite-resume-management {
+    min-width: 0; padding-block: 2px; border-block: 1px solid var(--resume-line);
+  }
+  .suite-resume-management > summary {
+    width: fit-content; min-height: 44px; align-content: center; padding-inline-end: 8px;
+    color: var(--resume-accent-dark); font-weight: 650; cursor: pointer;
+  }
+  .suite-resume-management > summary:hover { text-decoration: underline; }
+  .suite-resume-management[open] { padding-bottom: 8px; }
+  .suite-resume-management .suite-managed-fields {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 0;
+  }
+  .suite-managed-fields > :is(.resume-picker, .resume-form, .resume-remove-confirm) { flex: 1 0 100%; }
+  .suite-managed-fields .resume-manage { justify-content: start; }
+  .suite-resume-actions { display: grid; gap: 4px; }
+  .suite-resume-editor .suite-managed-fields:empty, .suite-versions:empty,
+  .suite-resume-management[hidden], .suite-version-actions:empty { display: none; }
   .suite-record :is(.suite-field, .suite-word) :is(select, input) {
     width: 100%; min-width: 0; min-height: 38px; padding: 6px 9px; border: 1px solid var(--resume-line);
     border-radius: 6px; font: inherit; color: var(--resume-ink); background-color: #fff;
@@ -139,7 +157,6 @@
   .suite-word label span { overflow-wrap: anywhere; }
   .suite-word-review { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
   .suite-word-review button { align-self: end; justify-self: start; }
-  .suite-version-actions { padding-top: 8px; }
   .suite-version-actions p { margin: 0; }
   .suite-resume-editor:empty, .suite-resume-extras:empty { display: none; }
   .jobtrack-page:has(#jobtrack-tab-entries[aria-selected="true"]) [data-page-masthead] {
@@ -181,7 +198,8 @@
     .suite-record [data-suite-panel]:not([hidden]), .suite-word[open] > :not(summary), .suite-attach {
       animation: suite-panel-in 160ms ease-out;
     }
-    .suite-history-filters:not([hidden]), .suite-account-menu[open] > .suite-account-options { animation: suite-panel-in 120ms ease-out; }
+    .suite-history-filters:not([hidden]), .suite-account-menu[open] > .suite-account-options,
+    .suite-resume-management[open] > :not(summary), .suite-managed-fields > .resume-picker { animation: suite-panel-in 120ms ease-out; }
     .suite-tabs button { transition: color 160ms, background-color 160ms, border-color 160ms; }
     @keyframes suite-panel-in { from { opacity: .3; transform: translateY(3px); } to { opacity: 1; transform: none; } }
   }

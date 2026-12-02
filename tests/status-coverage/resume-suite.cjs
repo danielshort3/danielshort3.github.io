@@ -12,12 +12,12 @@ const destination = 'https://danielshort.me/analytics';
 const timestamp = '2026-11-29T14:00:00Z';
 const blank = { totalOpens: 0, linkOpens: 0, qrOpens: 0, unclassifiedOpens: 0, sharedOpens: 0, unavailableOpens: 0, beforeAttachmentOpens: 0 };
 
-function setupSuite(context, base) {
+function setupSuite(context, base, { empty = false } = {}) {
   const app = { applicationId: jobId, company: 'Mesa Research', title: 'Reporting Analyst', appliedDate: '2026-11-12',
     recordType: 'application', status: 'Applied', createdAt: timestamp, updatedAt: timestamp, attachments: [] };
   const second = { ...app, applicationId: 'empty', company:'Pinyon Research', title: 'Operations Analyst' };
   const third = { ...app, applicationId: 'unopened', company:'Valley Research', title:'Data Analyst' };
-  const entries = new Map([app, second, third].map(entry => [entry.applicationId, entry]));
+  const entries = new Map((empty ? [] : [app, second, third]).map(entry => [entry.applicationId, entry]));
   const sums = { ...blank, totalOpens: 2, linkOpens: 1, qrOpens: 1, lastOpenedAt: timestamp };
   const page = { label: 'Analytics home', target, slug: 'aC971r', destination, selected: true, status: 'active', opens: 2 };
   const selected = [page,
@@ -26,22 +26,31 @@ function setupSuite(context, base) {
   const issued = { id: 'issued', title: 'Submitted resume', defaultEdition: 'analytics', revision: 1, updatedAt: timestamp,
     active: true, pages: selected, createdAt: timestamp, summary: { ...sums, linkCount:selected.length } };
   const draft = { ...issued, id: 'draft', title: 'November revision', pages: [{...page, slug: 'other'},{...selected[1],slug:'second-page'}], summary: blank };
-  const rows = new Map([['issued',issued], ['draft',draft]]);
-  const jobs = new Map([[jobId,[issued]], ['unopened',[draft]], ['empty',[]]]);
+  const rows = new Map(empty ? [] : [['issued',issued], ['draft',draft]]);
+  const jobs = new Map(empty ? [] : [[jobId,[issued]], ['unopened',[draft]], ['empty',[]]]);
   const events = ['qr','link'].map((channel, i) => ({ slug:page.slug, channel, resumeId:issued.id, resumeTitle:issued.title,
     attribution:'application', clickId:'fixture-' + i, label:page.label, clickedAt:i ? '2026-11-17T09:37:00Z' : timestamp,
     city:i ? 'Grand Junction' : '', region:i ? 'CO' : '', country:'US', refererHost:'example.test', destination,
     userAgent:i ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Version/18.0 Mobile/15E148 Safari/604.1' : '' }));
   const calls = [];
-  const model = { app, jobs, rows, calls, denied:false, deletes:[] };
+  const model = { app, entries, jobs, rows, calls, denied:false, deletes:[] };
+  let nextJobNumber = 1;
   const detail = id => {
     const resumes = jobs.get(id) || [];
     return { applicationId:id, revision:'rev-' + calls.filter(c => c.method === 'POST').length, resumes,
       summary: { ...(id === jobId ? sums : blank), resumeCount:resumes.length } };
   };
   model.ready = Promise.all([
-    context.route('**/api/job-tracker/**', async route => {
+    context.route(url => url.pathname.startsWith('/api/job-tracker/') ||
+      (url.origin === 'https://fhp2is6v8h.execute-api.us-east-2.amazonaws.com' && url.pathname.startsWith('/prod/')), async route => {
       const url = new URL(route.request().url());
+      if (url.pathname.endsWith('/api/applications') && route.request().method() === 'POST') {
+        const applicationId = 'APP#first-application#' + nextJobNumber++;
+        const entry = { ...app, ...route.request().postDataJSON(), applicationId };
+        entries.set(applicationId, entry);
+        jobs.set(applicationId, []);
+        return route.fulfill({ status:201, json:entry });
+      }
       if (route.request().method() === 'DELETE') {
         const id = decodeURIComponent(url.pathname.split('/').pop());
         model.deletes.push(id);
@@ -61,7 +70,7 @@ function setupSuite(context, base) {
       const ok = data => route.fulfill({ json:{ ok:true, ...data } });
       if (path.startsWith(applicationPath)) {
         if (model.denied) return route.fulfill({status:403,json:{ok:false,error:'Connect Short Links to see resume activity.'}});
-        if (path === applicationPath) return ok({ applications:[...jobs.keys()].map(id => ({ ...app,...detail(id) })) });
+        if (path === applicationPath) return ok({ applications:[...jobs.keys()].map(id => ({ ...entries.get(id), ...detail(id) })) });
         const [,id,channel] = path.slice(applicationPath.length).split('/');
         if (channel === 'clicks') {
           const filtered = events.filter(e => id === jobId && (!url.searchParams.get('channel') || url.searchParams.get('channel') === e.channel) &&

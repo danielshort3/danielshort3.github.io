@@ -503,6 +503,12 @@
   }
 
   .suite-resume-editor .resume-view[data-view="new"] { gap: 8px; padding-block: 0; }
+  .suite-resume-editor > .resume-view[data-view="pages"] { gap: 8px; padding: 0; }
+  .suite-resume-editor .resume-pages { gap: 8px; }
+  .suite-resume-editor .resume-pages .resume-button { padding-inline: 10px; }
+  .suite-resume-editor .resume-copy-url { color: var(--resume-accent-dark); border-color: var(--resume-accent-line); }
+  .suite-resume-editor .resume-copy-url:hover { border-color: var(--resume-accent); background: var(--resume-wash); }
+  .suite-resume-editor [data-resume-issued-heading]:focus-visible { outline: 2px solid var(--resume-accent); outline-offset: 2px; }
   .resume-picker--panel {
     min-width: 0;
     gap: 0;

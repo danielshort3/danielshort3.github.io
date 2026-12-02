@@ -411,35 +411,32 @@
         row.append(cancel);
       } catch (error) { notify(row, error.message); opener.disabled = false; row.append(button('Close', () => row.remove())); }
     }
-    function decorateResume(host, chosen) {
+    function decorateResume(host, chosen, association) {
+      host.replaceChildren();
+      association.replaceChildren();
       if (!chosen) return;
       if (chosen.active && !chosen.removed) {
-        const actions = text('div', '', 'suite-version-actions');
-        actions.append(button('Unlink from application', () => {
-          actions.replaceChildren(text('p','Keep its printed codes and end this association?'));
-          const confirm = button('Unlink resume', () => editAssociation('detach', chosen.id, actions, [confirm]));
-          actions.append(confirm, button('Cancel', () => paint()));
-        }));
-        host.append(actions);
-      }
-      if (chosen.active && !chosen.removed) {
+        const unlink = button('Unlink from application', () => {
+          association.replaceChildren(text('p','Keep its printed codes and end this association?'));
+          const confirm = button('Unlink resume', () => editAssociation('detach', chosen.id, association, [confirm]));
+          const cancel = button('Cancel', () => { association.replaceChildren(unlink); unlink.focus(); });
+          association.append(confirm, cancel);
+          cancel.focus();
+        }, 'suite-text-action');
+        association.append(unlink);
         window.JobResumeWord.mount(host, { entry, resume: chosen, ...wordOptions });
       } else {
         notify(host, chosen.removed ? 'This resume compilation was removed. Available visits are in Click history.' :
           'This version was previously linked. Its recorded visits are in Click history.');
       }
     }
-    function resumeEditor(host, id, extra) {
+    function resumeEditor(host, id, extra, managementRoot, association) {
       const activeEntry = entry, token = epoch;
       let editorId = id;
       const addr = resource(activeEntry.applicationId);
-      const valid = () => entry === activeEntry && isCurrent(token) && tab === 'resumes';
-      const showIssued = () => {
-        const chosen = record.resumes.find(r => r.id === version);
-        extra.replaceChildren(); decorateResume(extra,chosen);
-      };
+      const valid = () => host.isConnected && entry === activeEntry && isCurrent(token) && tab === 'resumes';
       editor = window.ShortLinksResumes.mount({
-        root: host, embedded: true, applicationCompany: activeEntry.company,
+        root: host, embedded: true, managementRoot, applicationCompany: activeEntry.company,
         applicationTitle: [activeEntry.company, activeEntry.title].filter(Boolean).join(' — ').slice(0,160),
         journalKey: 'job_resume_' + owner + '_' + activeEntry.applicationId,
         navigation: {
@@ -482,7 +479,8 @@
           editorId = version = r.id; stateUrl(true);
           if (!created) { try { await getDetail(true); } catch { return; } }
           if (!valid()) return;
-          updateVersionSelector(); showIssued();
+          updateVersionSelector();
+          decorateResume(extra, record.resumes.find(resume => resume.id === version), association);
         }
       });
       const workspace = editor, origin = document.activeElement;
@@ -497,15 +495,20 @@
       });
     }
     function updateVersionSelector() {
-      const control = panels.get('resumes').querySelector('[data-suite-versions]');
+      const panel = panels.get('resumes');
+      const control = panel.querySelector('[data-suite-versions]');
       if (!control || !record) return;
-      const toolbar = control.parentElement;
-      const body = panels.get('resumes').querySelector('.suite-resume-editor');
+      const body = panel.querySelector('.suite-resume-editor');
+      const management = body.querySelector('.suite-resume-management');
+      const actions = body.querySelector('.suite-resume-actions');
       const preparing = version === 'new';
-      toolbar.classList.toggle('is-preparing', preparing);
-      toolbar.querySelector('[data-suite-fresh]').hidden = preparing;
-      if (preparing && body.nextElementSibling !== toolbar) body.after(toolbar);
-      if (!preparing && toolbar.nextElementSibling !== body) body.before(toolbar);
+      management.hidden = preparing;
+      actions.querySelector('[data-suite-fresh]').hidden = preparing;
+      const target = preparing ? body : management;
+      if (actions.parentElement !== target) target.append(actions);
+      // Keep a single version below its links. A choice between versions comes first.
+      if (!preparing && record.resumes.length > 1) body.before(control);
+      else management.before(control);
       control.replaceChildren();
       if (record.resumes.length) {
         const choices = record.resumes.map(r => [r.id, r.title + (r.removed ? ' (removed)' : !r.active ? ' (previous)' : '')]);
@@ -520,18 +523,28 @@
     }
     function resumeView(host) {
       const controls = text('div','','suite-resume-toolbar');
-      const switcher = text('div'); switcher.dataset.suiteVersions = '';
-      const fresh = button('Prepare resume links', prepareResume, 'btn-primary');
+      const switcher = text('div', '', 'suite-versions'); switcher.dataset.suiteVersions = '';
+      const fresh = button('Prepare resume links', prepareResume, 'suite-text-action');
       fresh.dataset.suiteFresh = '';
       const attach = button('Attach links already sent', () => attachChooser(host, attach), 'suite-text-action');
       const chosen = record.resumes.find(r => r.id === version) || record.resumes.find(r => r.active) || record.resumes[0];
       if (version !== 'new') version = chosen?.id || 'new';
       const body = text('div','','suite-resume-editor'), extra = text('div','','suite-resume-extras');
-      controls.append(switcher, fresh, attach);
-      host.append(controls, body, extra);
+      const management = text('details', '', 'suite-resume-management');
+      const fields = text('div', '', 'resume-view suite-managed-fields');
+      const actions = text('div', '', 'suite-resume-actions');
+      const association = text('div', '', 'suite-version-actions');
+      controls.append(fresh, attach);
+      actions.append(controls, association);
+      management.append(text('summary', 'Manage resume'), fields, actions);
+      body.append(switcher, management);
+      host.append(body, extra);
       updateVersionSelector();
-      if (version === 'new' || (chosen?.active && !chosen.removed)) resumeEditor(body, version, extra);
-      if (version !== 'new') decorateResume(extra, chosen);
+      if (version === 'new' || (chosen?.active && !chosen.removed)) resumeEditor(body, version, extra, fields, association);
+      if (version !== 'new') {
+        decorateResume(extra, chosen, association);
+        if (!chosen.active || chosen.removed) body.before(extra);
+      }
     }
     async function paint(force = false) {
       const task = ++run, token = epoch;

@@ -1189,9 +1189,6 @@
     border-color:color-mix(in srgb,var(--text-muted) 30%, transparent);
     color:var(--text-muted);
   }
-  .jobtrack-table-example{
-    opacity:.7;
-  }
   .jobtrack-table-empty{
     padding:16px;
     color:var(--text-muted);
@@ -2111,6 +2108,7 @@
 
 @layer overrides {
   [data-page="resume-suite"] .jobtrack-tabs:has(#jobtrack-tab-entries[aria-selected="true"]) > .jobtrack-tablist,
+  [data-page="resume-suite"] .jobtrack-tabs:has(#jobtrack-panel-entry:not([hidden]) .jobtrack-saved-application:not([hidden])) > .jobtrack-tablist,
   [data-page="resume-suite"] #jobtrack-panel-entries > :is(.jobtrack-followup-card, .jobtrack-export-card),
   [data-page="job-application-tracker"] .suite-tracker-link { display: none; }
 
@@ -2125,7 +2123,25 @@
     background: #fff;
     border: 0; border-radius: 0; box-shadow: none;
   }
-  .jobtrack-list-card > * { grid-column: 1 / -1; }
+  .jobtrack-list-card > *, .suite-list-browser > * { grid-column: 1 / -1; min-width: 0; }
+  .suite-list-browser { display: contents; }
+  .suite-first-application:not([hidden]), .jobtrack-saved-application:not([hidden]) {
+    display: grid; justify-items: start; gap: 12px; color: var(--resume-ink);
+  }
+  .suite-first-application p, .jobtrack-saved-application p { margin: 0; max-width: 48ch; color: var(--resume-muted); }
+  .jobtrack-saved-application h2 { margin: 0; line-height: 1.15; }
+  .jobtrack-saved-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+  .suite-first-application .btn-primary, .jobtrack-saved-actions .btn-primary {
+    min-height: 44px; padding: 8px 15px; border-radius: 6px; background: var(--resume-accent); color: white;
+  }
+  :is(.suite-first-application, .jobtrack-saved-actions) .btn-primary:hover { background: var(--resume-accent-dark); }
+  .jobtrack-saved-actions :is(.btn-secondary, .btn-ghost) { min-height: 44px; color: var(--resume-accent-dark); }
+  .jobtrack-saved-actions .btn-secondary { padding: 8px 12px; border: 1px solid var(--resume-accent-line); border-radius: 6px; background: #fff; box-shadow: none; }
+  .jobtrack-saved-actions .btn-ghost { padding: 8px 0; border: 0; background: transparent; box-shadow: none; text-decoration: underline; text-underline-offset: .18em; }
+  .jobtrack-entry-card:has(> .jobtrack-saved-application:not([hidden])) > :is(.jobtrack-panel-head, .jobtrack-form, .jobtrack-import),
+  .jobtrack-list-card:has(> .suite-first-application:not([hidden])) :is(.suite-add-application, .suite-list-browser, [data-jobtrack="entry-list-status"][data-tone="count"]) {
+    display: none;
+  }
   .suite-app-heading { display: contents; }
   #suite-applications-title {
     grid-column: 1; grid-row: 1; align-self: center; margin: 0;

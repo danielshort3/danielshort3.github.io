@@ -210,7 +210,7 @@
   }
 
   function mount({ root, request, loadCatalog, pageUrl, drawQr, copy, hasAccess, getCredential, onLinksChanged,
-    embedded = false, applicationTitle = '', applicationCompany = '', navigation: routing, journalKey = STORAGE_KEY, onSaved, onRemoved, getApplicationLinks, qrEditorUrl }){
+    embedded = false, managementRoot, applicationTitle = '', applicationCompany = '', navigation: routing, journalKey = STORAGE_KEY, onSaved, onRemoved, getApplicationLinks, qrEditorUrl }){
     if (!root) return null;
     const readRoute = routing?.read || currentRoute;
     const routeHref = routing?.href || locationFor;
@@ -342,7 +342,7 @@
     function openPicker(){
       if (pickerPages || record?.removalPending || removal?.busy || sourceBusy) return;
       pickerPages = [...draft.pages];
-      edition = draft.defaultEdition;
+      edition = managementRoot ? '' : draft.defaultEdition;
       pageQuery = '';
       render();
       focusControl(embedded ? 'website' : 'page-filter', false);
@@ -392,7 +392,7 @@
 
     function focusHeading(){
       if (!active) return;
-      const title = root.querySelector('.resume-title');
+      const title = root.querySelector('.resume-title, [data-resume-issued-heading]');
       title?.focus({ preventScroll: true });
       if (!title) return;
       const { top, bottom } = title.getBoundingClientRect();
@@ -1477,22 +1477,28 @@
       return tray;
     }
 
-    function pagesPanel(){
+    function pagesPanel(management){
       const panel = element('section', 'resume-card resume-pages');
       panel.setAttribute('aria-labelledby', 'resume-pages-title');
       const head = element('div', 'resume-pages-heading');
-      const title = element('h3', 'resume-card-head', 'Selected pages');
+      const title = element('h3', 'resume-card-head', management ? 'Resume links' : 'Selected pages');
       title.id = 'resume-pages-title';
+      if (management) {
+        title.dataset.resumeIssuedHeading = '';
+        title.tabIndex = -1;
+      }
       const count = element('span', 'resume-page-count', String(draft.pages.length));
       count.setAttribute('aria-label', draft.pages.length + ' selected pages');
-      const add = button('Add pages', () => pickerPages ? closePicker(false) : openPicker(), 'is-primary resume-add-pages', 'add');
+      const add = button(management ? 'Edit pages' : 'Add pages', () => pickerPages ? closePicker(false) : openPicker(),
+        management ? 'is-quiet' : 'is-primary resume-add-pages', management ? '' : 'add');
       add.dataset.resumeFocus = 'add-pages';
       add.setAttribute('aria-expanded', String(!!pickerPages));
       if (pickerPages) add.setAttribute('aria-controls', 'resume-page-picker');
       add.disabled = !!record?.removalPending || !!removal?.busy;
-      head.append(title, count, add);
+      head.append(title, count);
+      (management || head).append(add);
       panel.append(head);
-      if (pickerPages) panel.append(chooser());
+      if (pickerPages) (management || panel).append(chooser());
       const list = element('ul', 'resume-ready resume-selected-list');
       for (const page of draft.pages) {
         const name = pageLabel(page, draft.pages);
@@ -1508,36 +1514,40 @@
         if (issued && !usable(page)) text.append(element('small', 'resume-badge', page.status === 'disabled' ? 'Disabled' : 'Expired'));
         const actions = element('div', 'resume-row-actions');
         if (issued) {
-          const one = button('Copy URL', () => void copyValue(shortUrl(page), 'Link copied.'), 'is-quiet', 'copy');
+          const one = button('Copy URL', () => void copyValue(shortUrl(page), 'Link copied.'), management ? 'resume-copy-url' : 'is-quiet', 'copy');
           one.setAttribute('aria-label', 'Copy URL for ' + name);
           one.dataset.resumeFocus = 'copy-' + page.slug;
           const linkedTitle = button('Copy linked title', () => void copyLinkedTitle(page, name), 'is-quiet');
           linkedTitle.setAttribute('aria-label', 'Copy linked title for ' + name);
           linkedTitle.dataset.resumeFocus = 'copy-title-' + page.slug;
-          const qr = button('QR', () => toggleQr(page), 'is-quiet', 'qr');
+          const qr = button(management ? 'QR code' : 'QR', () => toggleQr(page), 'is-quiet', 'qr');
           qr.setAttribute('aria-label', 'QR code for ' + name);
           qr.dataset.resumeFocus = 'qr-' + page.slug;
           qr.setAttribute('aria-expanded', String(qrSlug === page.slug));
           linkedTitle.disabled = one.disabled = qr.disabled = !usable(page) || !!record.removalPending;
-          actions.append(linkedTitle, one, qr);
+          if (management) actions.append(one, qr, linkedTitle);
+          else actions.append(linkedTitle, one, qr);
         }
-        const remove = button('Remove', () => removePage(page), 'is-quiet resume-remove-page');
-        remove.setAttribute('aria-label', 'Remove ' + name + ' from resume');
-        remove.dataset.resumeFocus = 'remove-page-' + key;
-        remove.disabled = !!pickerPages || !!removal?.busy || !!record?.removalPending;
-        actions.append(remove);
+        if (!management) {
+          const remove = button('Remove', () => removePage(page), 'is-quiet resume-remove-page');
+          remove.setAttribute('aria-label', 'Remove ' + name + ' from resume');
+          remove.dataset.resumeFocus = 'remove-page-' + key;
+          remove.disabled = !!pickerPages || !!removal?.busy || !!record?.removalPending;
+          actions.append(remove);
+        }
         row.append(text, actions);
         if (issued && usable(page) && qrSlug === page.slug) row.append(qrTray(page));
         list.append(row);
       }
       if (draft.pages.length) panel.append(list);
-      else panel.append(blank('Add pages to include them in this resume.'));
+      else panel.append(blank(management ? 'Choose Edit pages in Manage resume to add a link.' : 'Add pages to include them in this resume.'));
       const available = record ? draft.pages.filter(usable) : [];
       if (available.length) {
-        const all = button('Copy all ' + available.length + (available.length === 1 ? ' link' : ' links'),
+        const single = management && available.length === 1;
+        const all = button(single ? 'Copy link with page name' : 'Copy all ' + available.length + (available.length === 1 ? ' link' : ' links'),
           () => void copyValue(bulkText(draft.pages), 'Resume links copied.'), 'resume-copy-all');
         all.disabled = draft.pages.some(page => !page.slug) || !!record.removalPending;
-        panel.append(all);
+        (single ? management : panel).append(all);
       }
       return panel;
     }
@@ -1764,11 +1774,12 @@
       const focusKey = focused?.dataset.resumeFocus;
       const selection = focused?.matches('input[type="search"], input:not([type])') ? [focused.selectionStart, focused.selectionEnd] : null;
       const scrollTop = root.querySelector('.resume-view .resume-page-list')?.scrollTop || 0;
-      const previous = root.querySelector('.resume-view');
+      const previous = root.querySelector(':scope > .resume-view');
       const routeKey = id + '/' + view;
       const routeChange = !loading && displayedRoute !== routeKey;
       const oldItems = previous && displayedRoute === routeKey && !loading && !motionPreference.matches && root.animate ? motionItems(previous) : null;
       const section = element('div', 'resume-view');
+      const management = managementRoot ? document.createDocumentFragment() : null;
       section.dataset.view = view === 'links' ? 'pages' : view;
       if (loading || loadError) {
         if (!embedded) section.append(heading(view === 'list' ? 'My resumes' : view === 'new' ? 'New resume' : 'Resume links', id ? backLink('My resumes', '', 'list') : null));
@@ -1777,10 +1788,13 @@
       } else if (view === 'list') { if (!embedded) listView(section); }
       else if (view === 'new') newView(section);
       else if (record && draft) {
-        detailHead(section);
-        if (record.removalPending && !removal) section.append(blank('Link deletion is unfinished. Choose Retry removal to finish.'));
+        if (!management) detailHead(section);
+        if (record.removalPending && !removal) {
+          section.append(blank(management ? 'Link deletion is unfinished. Open Manage resume to retry removal.' : 'Link deletion is unfinished. Choose Retry removal to finish.'));
+        }
         if (view === 'performance') performance(section);
-        else section.append(pagesPanel());
+        else section.append(pagesPanel(management));
+        if (management) detailHead(management);
       }
       saveState(section);
       const status = element('p', 'resume-status', feedback);
@@ -1797,6 +1811,7 @@
         fallback.append(element('span', 'resume-field-label', 'Links to copy'), input);
         section.append(fallback);
       }
+      if (management) managementRoot.replaceChildren(management);
       replaceView(previous, section, routeChange, oldItems);
       if (!loading) displayedRoute = routeKey;
       if (view === 'performance' && !loading && !loadError) mountHistory();

@@ -9,6 +9,7 @@ const zip = require('../../js/vendor/fflate/fflate.min.js');
 const { startServer } = require('../status-coverage/static-server.cjs');
 const { fixtureAuth } = require('../status-coverage/tools.cjs');
 const { setupSuite, openHistory, jobId } = require('../status-coverage/resume-suite.cjs');
+const { checkFirstApplication } = require('./first-application-flow.cjs');
 const root = path.resolve(__dirname, '../..');
 const wordRel = 'word/_rels/document.xml.rels';
 
@@ -122,6 +123,17 @@ async function verifyResumeControls(page, base, path, model) {
   await expect(remove).toHaveCount(0);
   allowLoad();
   model.resumeDelay = null;
+  await expect(panel.getByRole('button', {name:'Copy URL for Analytics home'})).toBeVisible();
+  await expect(remove).toBeHidden();
+  await panel.locator('summary').filter({hasText:'Manage resume'}).click();
+  const editPages = panel.getByRole('button', {name:'Edit pages', exact:true});
+  await editPages.click();
+  const analytics = panel.getByRole('checkbox', {name:/Analytics home/});
+  await expect(analytics).toBeChecked();
+  await analytics.uncheck();
+  await panel.getByRole('button', {name:'Cancel', exact:true}).click();
+  await expect(editPages).toBeFocused();
+  await expect(panel.getByRole('button', {name:'Copy URL for Analytics home'})).toBeVisible();
   await panel.getByRole('button', {name:'Edit resume details'}).click();
   await expect(panel.getByLabel('Resume name')).toHaveValue('Submitted resume');
   await panel.getByRole('button', {name:'Cancel',exact:true}).click();
@@ -266,6 +278,7 @@ async function exercise(browser, base, phone) {
     assert.equal(model.jobs.get(jobId).length,1);
     assert.deepEqual(copied.pages.map(p=>p.destination),first.pages.map(p=>p.destination));
     assert.equal(new Set([...first.pages,...copied.pages].map(p=>p.slug)).size,6);
+    await record.locator('summary').filter({hasText:'Manage resume'}).click();
     await record.getByRole('button',{name:'Attach links already sent'}).click();
     await record.getByLabel('Existing resume').selectOption('issued');
     await expect(record).toContainText('These printed links keep their codes.');
@@ -319,6 +332,8 @@ async function exercise(browser, base, phone) {
   try {
     await exercise(browser,server.base,false);
     await exercise(browser,server.base,true);
+    await checkFirstApplication(browser, server.base, 1370);
+    await checkFirstApplication(browser, server.base, 390);
     console.log('Resume Suite and tracker passed application, history, resume, Word and permission flows on desktop and phone.');
   } finally { await browser.close(); await server.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

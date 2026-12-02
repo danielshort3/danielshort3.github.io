@@ -30,6 +30,9 @@
 	    jumpEntryButtons: $$('[data-jobtrack="jump-entry"]'),
 	    jumpTabButtons: $$('[data-jobtrack-jump]'),
     entryForm: $('[data-jobtrack="entry-form"]'),
+    savedApplication: $('[data-jobtrack="saved-application"]'),
+    savedRole: $('[data-jobtrack="saved-role"]'),
+    firstApplication: $('[data-jobtrack="first-application"]'),
     entryFormStatus: $('[data-jobtrack="entry-form-status"]'),
     entryDraftStatus: $('[data-jobtrack="entry-draft-status"]'),
     entryType: $('[data-jobtrack="entry-type"]'),
@@ -367,6 +370,7 @@
 	    entryType: 'application',
 	    entries: [],
 	    entriesLoaded: false,
+    entryLoadError: '',
 	    followups: [],
 	    dashboardEntries: [],
 	    entryItems: new Map(),
@@ -2588,6 +2592,10 @@
   let suite;
   let listOwner = '';
   let listRequest = 0;
+  let pendingApplicationSave = null;
+  let entryFormRevision = 0;
+  const confirmedApplications = new Map();
+  let savedApplication = null;
   const pendingDeletes = new Set();
   let scrollBeforeRecord = null;
   let selectedPreviewId = '', previewEntry = null, previewSummary = null, previewAccess = '';
@@ -2597,6 +2605,28 @@
     const auth = window.ToolsAuth?.getAuth ? window.ToolsAuth.getAuth() : state.auth;
     return authIsValid(auth) && !state.trackerReconnectRequired ? window.ToolsAuth?.getUser?.(auth)?.sub || '' : '';
   };
+
+  const listFocusTarget = () => els.firstApplication && !els.firstApplication.hidden
+    ? els.firstApplication.querySelector('button') : els.entryFilterQuery;
+
+  function showFirstApplication(visible) {
+    if (!els.firstApplication || visible === !els.firstApplication.hidden) return;
+    const previous = document.activeElement;
+    els.firstApplication.hidden = !visible;
+    if (els.firstApplication.parentElement.contains(previous) && !canRestoreFocus(previous)) {
+      listFocusTarget()?.focus({ preventScroll: true });
+    }
+  }
+
+  function setSavedApplication(entry = null) {
+    savedApplication = entry;
+    if (!els.savedApplication) return;
+    els.savedRole.textContent = entry ? [entry.title, entry.company].filter(Boolean).join(' · ') : '';
+    els.savedApplication.hidden = !entry;
+    if (entry && !els.savedApplication.closest('[hidden]') && !state.detailModalEntryId) {
+      els.savedApplication.querySelector('h2').focus();
+    }
+  }
 
   function updateListPreview(entry) {
     const host = els.entryPreview;
@@ -2696,7 +2726,7 @@
       for (const item of els.entryList.querySelectorAll('[data-jobtrack-row]')) item.toggleAttribute('data-preview-selected', item === row);
       updateListPreview(state.entryItems.get(id));
     }
-    const returnTo = row && (canRestoreFocus(previous) ? previous : rowFocusTarget(row, previous)) || els.entryFilterQuery;
+    const returnTo = row && (canRestoreFocus(previous) ? previous : rowFocusTarget(row, previous)) || listFocusTarget();
     returnTo?.focus({ preventScroll: true });
     if (scrollBeforeRecord) {
       if (scrollBeforeRecord.panel) scrollBeforeRecord.panel.scrollTop = scrollBeforeRecord.top;
@@ -2860,6 +2890,8 @@
 
   const setEntryEditMode = (item) => {
     if (!item) return;
+    entryFormRevision++;
+    setSavedApplication();
     if (getCopilotBridge()?.hasPendingCapture?.()) getCopilotBridge().dismiss?.();
     const entryType = getEntryType(item);
     state.editingEntryId = item.applicationId || null;
@@ -2893,6 +2925,7 @@
   };
 
   const clearEntryEditMode = (message = 'Ready to save entries.', tone = '') => {
+    setSavedApplication();
     state.editingEntryId = null;
     state.entryFormDirty = false;
     state.editingEntry = null;
@@ -2904,6 +2937,7 @@
     if (!tabs.buttons.length || !tabs.panels.length) return;
     const authed = authIsValid(state.auth);
     const safeName = authed || name === 'account' ? name : 'account';
+    if (safeName !== 'entry' && savedApplication) setSavedApplication();
     tabs.buttons.forEach((button) => {
       const selected = button.dataset.jobtrackTab === safeName;
       button.setAttribute('aria-selected', selected ? 'true' : 'false');
@@ -2969,6 +3003,7 @@
             setEntryType('application', { preserveStatus: false });
             resetEntryDateFields('application');
           }
+          setSavedApplication();
           activateTab('entry', true);
           if (els.entryForm && typeof els.entryForm.scrollIntoView === 'function') {
             els.entryForm.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -2995,12 +3030,17 @@
 	    const authed = accountAuthed && !state.trackerReconnectRequired;
       const owner = trackerOwner();
       if (listOwner !== owner) {
+        confirmedApplications.clear();
+        pendingApplicationSave = null;
+        if (els.entrySubmit) els.entrySubmit.disabled = false;
+        setSavedApplication();
         selectedPreviewId = '';
         updateListPreview();
         listOwner = owner;
         listRequest++;
         hideUndoBanner();
         state.entriesLoaded = false;
+        state.entryLoadError = '';
         state.entryContinuation = null;
         state.entryCursorStalled = false;
         state.selectedEntryIds.clear();
@@ -5247,7 +5287,7 @@
     return action;
   }
 
-  const createEntryRow = (entry, { isExample = false } = {}) => {
+  const createEntryRow = (entry) => {
     const detailed = state.entryView === 'table';
     const makeCell = (column, label, extraClass = '') => {
       const cell = document.createElement('div');
@@ -5260,7 +5300,6 @@
     };
     const row = document.createElement('div');
     row.className = 'jobtrack-table-row';
-    if (isExample) row.classList.add('jobtrack-table-example');
     row.setAttribute('role', 'row');
     const entryType = entry.entryType || getEntryType(entry);
     const entryLabel = [entry.title, entry.company].filter(Boolean).join(' · ') || 'entry';
@@ -5331,7 +5370,7 @@
 
     const titleCell = makeCell('title', 'Role');
     titleCell.textContent = entry.title || '—';
-    if (!detailed && entry.applicationId && !isExample && suite) {
+    if (!detailed && entry.applicationId && suite) {
       titleCell.append(entryActivityControl(entry, entryLabel, false));
     }
     row.appendChild(titleCell);
@@ -5478,22 +5517,7 @@
       empty.textContent = emptyLabel;
       els.entryList.appendChild(empty);
       updateListPreview();
-      if (focusedId) els.entryFilterQuery?.focus({ preventScroll: true });
-      if (isResumeSuite || state.entryView !== 'cards') return;
-      empty.append(' Example row below shows what goes where.');
-      const example = createEntryRow({
-        entryType: 'application',
-        company: 'Acme Corp',
-        title: 'Data Analyst',
-        status: 'Interview',
-        statusDate: '2025-03-10',
-        location: 'Remote - US',
-        postingDate: '2025-03-01',
-        appliedDate: '2025-03-05',
-        source: 'Company site',
-        batch: 'March outreach'
-      }, { isExample: true });
-      els.entryList.appendChild(example);
+      if (focusedId) listFocusTarget()?.focus({ preventScroll: true });
       return;
     }
     items.forEach((entry) => {
@@ -5955,7 +5979,9 @@
   };
 
   const applyEntryFilters = ({ revealId } = {}) => {
-    const filterKey = JSON.stringify([readEntryFilters(), Boolean(els.entryActivityFilter?.checked)]);
+    const filters = readEntryFilters();
+    const withActivity = Boolean(els.entryActivityFilter?.checked);
+    const filterKey = JSON.stringify([filters, withActivity]);
     if (filterKey !== state.entryPageFilter) {
       state.entryPageFilter = filterKey;
       state.entryPage = 1;
@@ -5966,18 +5992,28 @@
       const index = sorted.findIndex(entry => entry.applicationId === revealId);
       if (index >= 0) state.entryPage = Math.floor(index / Number(state.entryPageSize)) + 1;
     }
-    const emptyLabel = state.entries.length ? 'No entries match your filters yet.' : 'No entries yet.';
+    const activeFilters = [filters.statusGroup, filters.type, filters.status, filters.source, filters.batch,
+      filters.location, filters.start, filters.end].filter(value => value && value !== 'all').length
+      + Number(Boolean(filters.tags.length)) + Number(withActivity);
+    const hasFilters = Boolean(activeFilters || filters.query);
+    const incomplete = Boolean(state.entryContinuation || state.entryCursorStalled);
+    const owner = trackerOwner();
+    const first = Boolean(owner && state.entriesLoaded && !state.entryLoadError && !incomplete && !state.entries.length && !hasFilters);
+    showFirstApplication(first);
+    let emptyLabel = 'No entries yet.';
+    if (state.entryLoadError) emptyLabel = state.entryLoadError;
+    else if (!owner) emptyLabel = 'Sign in to load your entries.';
+    else if (!state.entriesLoaded) emptyLabel = 'Loading entries…';
+    else if (hasFilters || state.entries.length) emptyLabel = 'No entries match your filters yet.';
+    else if (incomplete) emptyLabel = 'No entries on the loaded pages.';
     const [start, end] = updateEntryCount(sorted.length, state.entries.length);
     renderEntryList(sorted.slice(start, end), emptyLabel);
     updateSortIndicators();
     updateEntrySelectionUI();
     if (els.entryFilterToggle && els.activeFilterCount) {
-      const active = [els.entryFilterGroup, els.entryFilterType, els.entryFilterStatus, els.entryFilterSource, els.entryFilterBatch,
-        els.entryFilterLocation, els.entryFilterTags, els.entryFilterStart, els.entryFilterEnd].filter(input => input?.value.trim() && input.value !== 'all').length
-        + Number(Boolean(els.entryActivityFilter?.checked));
-      els.activeFilterCount.textContent = active ? '(' + active + ')' : '';
-      els.activeFilterCount.hidden = !active;
-      els.entryFilterToggle.setAttribute('aria-label', active ? 'Filters, ' + active + ' active' : 'Filters');
+      els.activeFilterCount.textContent = activeFilters ? '(' + activeFilters + ')' : '';
+      els.activeFilterCount.hidden = !activeFilters;
+      els.entryFilterToggle.setAttribute('aria-label', activeFilters ? 'Filters, ' + activeFilters + ' active' : 'Filters');
     }
   };
 
@@ -6223,7 +6259,7 @@
     }
   };
 
-	  const refreshEntries = async ({ more = false } = {}) => {
+	  const refreshEntries = async ({ more = false, afterSave = false } = {}) => {
 	    if (!els.entryList) return;
       const previous = state.entryContinuation;
       if (more && (!previous || els.entryLoadMore?.disabled)) return;
@@ -6231,7 +6267,12 @@
       const owner = trackerOwner();
       const isCurrent = () => request === listRequest && owner === trackerOwner();
       if (!more) {
-        state.entriesLoaded = false;
+        if (!afterSave) {
+          confirmedApplications.clear();
+          state.entriesLoaded = false;
+        }
+        state.entryLoadError = '';
+        showFirstApplication(false);
         state.entryContinuation = null;
         state.entryCursorStalled = false;
       }
@@ -6240,6 +6281,7 @@
         els.entryLoadMore.hidden = !more;
       }
 	    if (!config.apiBase) {
+        state.entryLoadError = 'Set the API base URL to load entries.';
 	      storeEntries([]);
 	      updateProspectDashboard();
 	      state.selectedEntryIds.clear();
@@ -6271,6 +6313,7 @@
     }
 	    try {
 	      setStatus(els.entryListStatus, more ? 'Loading more entries...' : 'Loading entries...', 'info');
+      if (!more && !state.entries.length) renderEntryList([], 'Loading entries…');
       const readStream = (name) => more && !previous[name] ? { items: [] }
         : requestAllItems('/api/' + name, { isCurrent, continuation: more ? previous[name] : null });
 	      const [apps, prospects] = await Promise.all([
@@ -6283,13 +6326,18 @@
       state.entryCursorStalled ||= Boolean(apps.repeated || prospects.repeated);
       const merged = new Map(more ? state.entryItems : []);
       for (const item of apps.items) {
-        if (item?.applicationId) merged.set(item.applicationId, normalizeEntry(item, 'application'));
+        if (item?.applicationId) {
+          confirmedApplications.delete(item.applicationId);
+          merged.set(item.applicationId, normalizeEntry(item, 'application'));
+        }
       }
       for (const item of prospects.items) {
         if (item?.applicationId && merged.get(item.applicationId)?.entryType !== 'application') {
           merged.set(item.applicationId, normalizeEntry(item, 'prospect'));
         }
       }
+      // A successful create can reach the browser before both list streams see it.
+      for (const [id, entry] of confirmedApplications) merged.set(id, entry);
       const items = Array.from(merged.values());
       const sortedProspects = items.filter(entry => entry.entryType === 'prospect').sort((a, b) => {
         const aDate = getProspectSortDate(a);
@@ -6335,13 +6383,12 @@
           setStatus(els.entryListStatus, 'Unable to load more entries. ' + (err?.message || 'Try again.'), 'error');
           return;
         }
-	      storeEntries([]);
+	      storeEntries([...confirmedApplications.values()]);
 	      state.entriesLoaded = true;
+        state.entryLoadError = 'Unable to load entries.';
 	      updateProspectDashboard();
-	      renderEntryList([], 'Unable to load entries.');
+        applyEntryFilters();
 	      renderProspectReviewList([]);
-	      updateEntrySelectionUI();
-	      updateEntryCount(0, 0);
       setStatus(els.entryListStatus, err?.message || 'Unable to load entries.', 'error');
       if (els.prospectReviewStatus) {
         setStatus(els.prospectReviewStatus, err?.message || 'Unable to load prospects.', 'error');
@@ -7252,6 +7299,7 @@
     bridge.configure({
       onReview: () => {
         if (!authIsValid(state.auth) || !els.entryForm) return false;
+        entryFormRevision++;
         state.isResettingEntry = true;
         els.entryForm.reset();
         state.isResettingEntry = false;
@@ -7274,6 +7322,7 @@
       },
       onDismiss: ({ wasReviewed } = {}) => {
         if (!wasReviewed || !els.entryForm) return;
+        entryFormRevision++;
         state.isResettingEntry = true;
         els.entryForm.reset();
         state.isResettingEntry = false;
@@ -7302,9 +7351,16 @@
     const initialAttachments = Array.isArray(editingItem?.attachments) ? editingItem.attachments : [];
     const initialAttachmentPlan = filterAttachmentsForRetry(attachments, initialAttachments);
     if (!validateAttachmentFiles(initialAttachmentPlan.pending, els.entryFormStatus, initialAttachments.length)) return false;
+    const operation = { owner: trackerOwner() };
+    const revision = entryFormRevision;
+    const ownsForm = () => revision === entryFormRevision;
+    pendingApplicationSave = operation;
+    const isCurrent = () => pendingApplicationSave === operation && trackerOwner() === operation.owner;
+    els.entrySubmit.disabled = true;
     try {
       setStatus(els.entryFormStatus, editingId ? 'Updating application...' : 'Saving application...', 'info');
       let applicationId = editingId;
+      let created = null;
       let currentAttachments = Array.isArray(editingItem?.attachments) ? editingItem.attachments : [];
       let currentUpdatedAt = String(editingItem?.updatedAt || '').trim();
       if (editingId) {
@@ -7337,10 +7393,11 @@
           pendingCapture ? '/api/applications/capture' : '/api/applications',
           { method: 'POST', body: captureBody }
         );
+        if (!isCurrent()) return false;
         if (pendingCapture && response?.captureId && response.captureId !== pendingCapture.captureId) {
           throw new Error('The saved capture ID did not match this Copilot handoff.');
         }
-        const created = pendingCapture && response?.item && typeof response.item === 'object'
+        created = pendingCapture && response?.item && typeof response.item === 'object'
           ? response.item
           : response;
         applicationId = created?.applicationId;
@@ -7350,6 +7407,7 @@
           throw new Error('The capture endpoint did not return an application ID.');
         }
       }
+      if (!isCurrent()) return false;
       const attachmentPlan = filterAttachmentsForRetry(attachments, currentAttachments);
       if (!validateAttachmentFiles(attachmentPlan.pending, els.entryFormStatus, currentAttachments.length)) return false;
       let attachmentError = null;
@@ -7358,6 +7416,7 @@
           const label = attachmentPlan.pending.length === 1 ? 'attachment' : 'attachments';
           setStatus(els.entryFormStatus, `Uploading ${attachmentPlan.pending.length} ${label}...`, 'info');
           const uploaded = await uploadAttachments(applicationId, attachmentPlan.pending, null, els.entryFormStatus);
+          if (!isCurrent()) return false;
           const merged = [...currentAttachments, ...uploaded];
           await requestJson(`/api/applications/${encodeURIComponent(applicationId)}`, {
             method: 'PATCH',
@@ -7366,50 +7425,82 @@
               ...(currentUpdatedAt ? { expectedUpdatedAt: currentUpdatedAt } : {})
             }
           });
+          currentAttachments = merged;
         } catch (err) {
           attachmentError = err;
         }
       }
+      if (!isCurrent()) return false;
       if (attachmentError) {
         reportRequestError('Attachment upload failed', attachmentError);
         if (pendingCapture) {
-          clearEntryDraft();
-          setDraftStatus('Copilot capture is held in memory until every attachment succeeds.');
-          setStatus(
-            els.entryFormStatus,
-            `Application saved, but attachments failed: ${attachmentError?.message || 'upload failed'}. Keep this form open and retry Save application.`,
-            'error'
-          );
+          if (ownsForm()) {
+            clearEntryDraft();
+            setDraftStatus('Copilot capture is held in memory until every attachment succeeds.');
+            setStatus(els.entryFormStatus, `Application saved, but attachments failed: ${attachmentError?.message || 'upload failed'}. Keep this form open and retry Save application.`, 'error');
+          }
           await Promise.all([refreshDashboard(), refreshEntries()]);
           return false;
         }
-        clearEntryEditMode(
-          editingId ? 'Updated application, but attachments failed to upload.' : 'Saved application, but attachments failed to upload.',
-          'error'
-        );
-      } else {
-        if (pendingCapture && !await copilotBridge?.complete?.(applicationId)) {
-          throw new Error('The application saved, but the extension acknowledgement could not be sent. Retry Save application.');
-        }
-        clearEntryEditMode(
-          editingId ? 'Application updated. Refreshing dashboards...' : 'Application saved. Updating dashboards...',
-          'success'
-        );
+      } else if (pendingCapture && !await copilotBridge?.complete?.(applicationId)) {
+        throw new Error('The application saved, but the extension acknowledgement could not be sent. Retry Save application.');
       }
-      clearEntryDraft();
-      setDraftStatus('Saved to tracker.');
-      await sleep(200);
-      await Promise.all([refreshDashboard(), refreshEntries()]);
-      return true;
+      if (!isCurrent()) return false;
+      if (ownsForm()) {
+        if (attachmentError) {
+          clearEntryEditMode(editingId ? 'Updated application, but attachments failed to upload.' : 'Saved application, but attachments failed to upload.', 'error');
+        } else {
+          clearEntryEditMode(editingId ? 'Application updated.' : 'Application saved.', 'success');
+        }
+        clearEntryDraft();
+        setDraftStatus('Saved to tracker.');
+      }
+      const newApplication = suite && operation.owner && created && applicationId && !attachmentError
+        ? normalizeEntry({ ...payload, ...created, applicationId, attachments: currentAttachments }, 'application') : null;
+      if (newApplication) {
+        confirmedApplications.set(applicationId, newApplication);
+        state.entryItems.set(applicationId, newApplication);
+        storeEntries([...state.entryItems.values()]);
+        applyEntryFilters();
+        void refreshDashboard();
+        void refreshEntries({ afterSave: true });
+      } else {
+        await sleep(200);
+        if (!isCurrent()) return false;
+        await Promise.all([refreshDashboard(), refreshEntries()]);
+      }
+      return isCurrent() && ownsForm() ? { newApplication } : false;
     } catch (err) {
+      if (!isCurrent()) return false;
       reportRequestError('Application save failed', err);
-      setStatus(els.entryFormStatus, err?.message || 'Unable to save application.', 'error');
+      if (ownsForm()) setStatus(els.entryFormStatus, err?.message || 'Unable to save application.', 'error');
       return false;
+    } finally {
+      if (pendingApplicationSave === operation) {
+        pendingApplicationSave = null;
+        els.entrySubmit.disabled = false;
+      }
     }
   };
 
   const initEntryForm = () => {
     if (!els.entryForm) return;
+    const returnToApplications = (prepare) => {
+      if (!savedApplication || !listOwner || listOwner !== trackerOwner()) return;
+      const entry = state.entryItems.get(savedApplication.applicationId) || savedApplication;
+      setSavedApplication();
+      activateTab('entries');
+      applyEntryFilters({ revealId: entry.applicationId });
+      const row = els.entryList?.querySelector('[data-jobtrack-row="' + CSS.escape(entry.applicationId) + '"]');
+      (row || listFocusTarget())?.focus();
+      if (prepare) openDetailModal(entry, '', { panel: 'resumes', resume: 'new' });
+    };
+    $('[data-jobtrack="saved-links"]')?.addEventListener('click', () => returnToApplications(true));
+    $('[data-jobtrack="saved-list"]')?.addEventListener('click', () => returnToApplications(false));
+    $('[data-jobtrack="saved-another"]')?.addEventListener('click', () => {
+      clearEntryEditMode('Ready to save applications.');
+      els.companyInput?.focus();
+    });
     updateAttachmentLimitText();
     if (els.customFieldAdd) {
       els.customFieldAdd.addEventListener('click', () => {
@@ -7454,6 +7545,7 @@
     }
     const handleDraftInput = () => {
       if (state.isResettingEntry) return;
+      entryFormRevision++;
       if (getCopilotBridge()?.hasPendingCapture?.()) {
         clearEntryDraft();
         setDraftStatus('Copilot capture is held in memory until saved.');
@@ -7465,6 +7557,7 @@
     els.entryForm.addEventListener('change', handleDraftInput);
     els.entryForm.addEventListener('submit', async (event) => {
       event.preventDefault();
+      if (pendingApplicationSave || savedApplication) return;
       const formData = new FormData(els.entryForm);
       const entryType = (formData.get('entryType') || state.entryType).toString().trim();
       const company = (formData.get('company') || '').toString().trim();
@@ -7550,8 +7643,8 @@
         if (!editing || !existingStatus || status.toLowerCase() !== existingStatus) {
           payload.status = status;
         }
-        const ok = await submitApplication(payload, attachments);
-        if (ok) {
+        const result = await submitApplication(payload, attachments);
+        if (result) {
           const nextType = entryType;
           state.isResettingEntry = true;
           els.entryForm.reset();
@@ -7560,6 +7653,7 @@
           clearAttachmentInputs();
           setEntryType(nextType);
           resetEntryDateFields(nextType);
+          if (result.newApplication) setSavedApplication(result.newApplication);
         }
         return;
       }
@@ -7618,6 +7712,7 @@
       const nextType = state.entryType;
       resetEntryDateFields(nextType);
       if (state.isResettingEntry) return;
+      entryFormRevision++;
       setEntryType(nextType);
       clearEntryEditMode();
       clearEntryDraft();
