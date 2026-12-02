@@ -3030,6 +3030,7 @@
 	    const authed = accountAuthed && !state.trackerReconnectRequired;
       const owner = trackerOwner();
       if (listOwner !== owner) {
+        setStatus(els.entryListStatus, '');
         confirmedApplications.clear();
         pendingApplicationSave = null;
         if (els.entrySubmit) els.entrySubmit.disabled = false;
@@ -3110,9 +3111,7 @@
       const entryLabel = state.entryType === 'prospect' ? 'prospects' : 'applications';
       setStatus(els.entryFormStatus, authed ? `Ready to save ${entryLabel}.` : 'Sign in to save entries.', authed ? '' : 'info');
     }
-    if (els.entryListStatus) {
-      setStatus(els.entryListStatus, authed ? 'Use filters and sorting to review your entries.' : 'Sign in to load your entries.', authed ? '' : 'info');
-    }
+    if (!authed) setStatus(els.entryListStatus, 'Sign in to load your entries.', 'info');
     if (els.entrySummary && !authed) {
       els.entrySummary.textContent = 'Sign in to view summary.';
     }

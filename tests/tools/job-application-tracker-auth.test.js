@@ -17,6 +17,7 @@ function section(startMarker, endMarker) {
 const authHelpers = section('  const syncAuthState =', '  const getSignedInLabel =');
 const requestSource = section('const requestJson =', '  const requestAllItems =');
 const uiSource = section('const updateAuthUI =', 'const requestJson =');
+const statusSource = section('  const setStatus =', '  const setAuthMessage =');
 
 function harness(initialAuth, response) {
   let auth = initialAuth;
@@ -111,21 +112,25 @@ test('reconnect UI distinguishes tracker access from shared account sign-in', ()
   const state = { auth: { valid: true }, trackerReconnectRequired: true, entryType: 'application' };
   const els = {
     authReconnect: { hidden: true }, authReconnectMessage: { textContent: '' },
+    entryListStatus: { textContent: '', dataset: {} },
     signIn: button('sign-in'), signOut: button('sign-out'), jumpEntryButtons: [], jumpTabButtons: []
   };
   const tabs = { buttons: [button('account'), button('dashboard')] };
-  const update = vm.runInNewContext(`${uiSource}\nupdateAuthUI;`, {
+  const update = vm.runInNewContext(`${statusSource}\n${uiSource}\nupdateAuthUI;`, {
     state, els, tabs, listOwner: '', trackerOwner: () => '', authIsValid: (auth) => auth.valid, startAuthWatcher() {}, closeAuthModal() {}
   });
   update();
   assert.equal(els.authReconnect.hidden, false);
+  assert.equal(els.entryListStatus.textContent, 'Sign in to load your entries.');
   assert.match(els.authReconnectMessage.textContent, /account is still signed in/);
   assert.equal(els.signIn.disabled, false);
   assert.equal(els.signOut.disabled, false);
   assert.equal(tabs.buttons[0].disabled, false);
   assert.equal(tabs.buttons[1].disabled, true);
   state.trackerReconnectRequired = false;
+  els.entryListStatus.textContent = 'Loaded 4 entries.';
   update();
+  assert.equal(els.entryListStatus.textContent, 'Loaded 4 entries.');
   assert.equal(els.authReconnect.hidden, true);
   assert.equal(tabs.buttons[1].disabled, false);
 

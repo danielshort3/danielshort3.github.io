@@ -23,6 +23,10 @@ async function checkFirstApplication(browser, base, width, { route = '/tools/res
     await model.ready;
     const page = await context.newPage(), errors = [];
     page.on('pageerror', error => errors.push(error.message));
+    const finishAccountBootstrap = () => page.evaluate(async () => {
+      document.dispatchEvent(new CustomEvent('tools:auth-changed', {detail:{source:'tools-account-bootstrap'}}));
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    });
     const capture = name => screenshots && page.screenshot({ path: path.join(screenshots, name + '-' + width + '.png'), animations: 'disabled' });
     const first = page.getByRole('button', { name: 'Add your first application', exact: true });
     const filters = page.getByRole('button', { name: 'Filters', exact: true });
@@ -72,6 +76,8 @@ async function checkFirstApplication(browser, base, width, { route = '/tools/res
     if (!phone) {
       const status = page.locator('[data-jobtrack="entry-list-status"]');
       await expect(status).toContainText('Temporary tracker failure');
+      await finishAccountBootstrap();
+      await expect(status).toContainText('Temporary tracker failure');
       await expect(first).toBeHidden();
       initialRead = 'stalled';
       await page.reload();
@@ -81,6 +87,8 @@ async function checkFirstApplication(browser, base, width, { route = '/tools/res
       await page.reload();
     }
     await expect(first).toBeVisible();
+    await finishAccountBootstrap();
+    await expect(page.locator('[data-jobtrack="entry-list-status"]')).toBeHidden();
     await expect(page.getByRole('button', { name: 'Add application', exact: true })).toBeHidden();
     await expect(filters).toBeHidden();
     await expect(columns).toBeHidden();
