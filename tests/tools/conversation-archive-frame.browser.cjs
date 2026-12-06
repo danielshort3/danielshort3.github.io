@@ -8,12 +8,13 @@ const { chromium, webkit, expect } = require('@playwright/test');
 const { createLocalServer } = require('../../build/dev');
 const { COOKIE_NAME, createSessionFromClaims } = require('../../api/_lib/tools-auth-session');
 const { zipSync, strToU8 } = require('../../js/vendor/fflate/fflate.min.js');
+const { sampleChat, checkFormatting } = require('./conversation-archive-format.cjs');
 
 const route = '/tools/conversation-archive';
 const cloudUrl = 'https://fixture.lambda-url.us-east-2.on.aws/';
 const sample = {
   name: 'layout.zip', mimeType: 'application/zip',
-  buffer: Buffer.from(zipSync({ 'conversations.json': strToU8('[]'), 'first.txt': strToU8('First'), 'second.txt': strToU8('Second') }))
+  buffer: Buffer.from(zipSync({ 'conversations.json': strToU8(JSON.stringify([sampleChat])), 'first.txt': strToU8('First'), 'second.txt': strToU8('Second') }))
 };
 const bounds = () => {
   const active = document.querySelector('[data-site-tab="tools"]');
@@ -103,6 +104,7 @@ async function check(context, origin, width, input, full) {
   await reader.locator('#list button.row').first().click();
   await reader.locator('#next').click();
   await expect(reader.locator('#prev')).toBeEnabled();
+  if (!full && (width === 1440 || width === 390)) await checkFormatting(reader);
   await page.close();
   console.log(width + ' px: Tools frame, stable reader entry, files and Next passed.');
 }
