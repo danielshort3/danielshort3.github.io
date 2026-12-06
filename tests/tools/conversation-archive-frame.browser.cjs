@@ -10,6 +10,7 @@ const { COOKIE_NAME, createSessionFromClaims } = require('../../api/_lib/tools-a
 const { zipSync, strToU8 } = require('../../js/vendor/fflate/fflate.min.js');
 
 const route = '/tools/conversation-archive';
+const cloudUrl = 'https://fixture.lambda-url.us-east-2.on.aws/';
 const sample = {
   name: 'layout.zip', mimeType: 'application/zip',
   buffer: Buffer.from(zipSync({ 'conversations.json': strToU8('[]'), 'first.txt': strToU8('First'), 'second.txt': strToU8('Second') }))
@@ -26,6 +27,50 @@ const bounds = () => {
     inset: rect(card).left - rect(SiteFrame.viewport()).left,
     border: parseFloat(style.borderLeftWidth), width: card.clientWidth, readerWidth: iframe?.clientWidth };
 };
+
+function expectStableFrame(before, after) {
+  for (const key of ['windowTop', 'panelTop', 'railTop', 'headingTop', 'cardTop']) {
+    assert(Math.abs(after[key] - before[key]) <= 2, key + ' moved on open: ' + JSON.stringify({ before, after }));
+  }
+}
+
+async function checkCloudRestore(context, origin, width) {
+  const page = await context.newPage();
+  let libraryRequested = false;
+  const releaseLibrary = Promise.withResolvers();
+  // A returning tab restores its cloud source while the parent page is at rest.
+  await page.addInitScript(() => sessionStorage.setItem('archive-aws-active', '1'));
+  await page.route(origin + '/api/tools/conversation-archive/cloud/session', request => request.fulfill({ json: {
+    region: 'us-east-2', url: cloudUrl, credentials: { accessKeyId: 'fixture', secretAccessKey: 'fixture',
+      sessionToken: 'fixture', expiration: new Date(Date.now() + 900000).toISOString() }
+  } }));
+  await page.route(cloudUrl, async request => {
+    const headers = { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'POST' };
+    if (request.request().method() === 'OPTIONS') return request.fulfill({ status: 200, headers });
+    const { action } = request.request().postDataJSON();
+    let result = { ready: true };
+    if (action === 'library') {
+      libraryRequested = true;
+      await releaseLibrary.promise;
+      result = { identity: 'fixture', name: 'Layout test', files: [], chats: [] };
+    } else if (action === 'status') {
+      result = { ...result, identity: 'fixture', stats: { conversations: 0, files: 0, passages: 0 } };
+    } else assert.equal(action, 'warmup');
+    await request.fulfill({ headers, json: result });
+  });
+  try {
+    await page.goto(origin + route);
+    await expect.poll(() => libraryRequested, { timeout: 10000 }).toBe(true);
+    await page.evaluate(() => SiteFrame.whenSettled());
+    const before = await page.evaluate(bounds);
+    releaseLibrary.resolve();
+    // Inspect from the parent. Bringing an iframe control into view can itself scroll the mobile document.
+    await page.waitForFunction(() => document.querySelector('#archive-reader')?.contentDocument?.body?.dataset.screen === 'search', undefined, { timeout: 10000 });
+    await page.waitForTimeout(550);
+    expectStableFrame(before, await page.evaluate(bounds));
+    console.log(width + ' px: automatic AWS restore kept the outer frame in place.');
+  } finally { releaseLibrary.resolve(); await page.close(); }
+}
 
 async function check(context, origin, width, input, full) {
   const page = await context.newPage();
@@ -50,9 +95,7 @@ async function check(context, origin, width, input, full) {
   }
   await page.waitForTimeout(550);
   const after = await page.evaluate(bounds);
-  for (const key of ['windowTop', 'panelTop', 'railTop', 'headingTop', 'cardTop']) {
-    assert(Math.abs(after[key] - before[key]) <= 2, key + ' moved on open: ' + JSON.stringify({ before, after }));
-  }
+  expectStableFrame(before, after);
   if (process.env.ARCHIVE_FRAME_SCREENSHOTS && !full) await page.screenshot({ path: path.join(process.env.ARCHIVE_FRAME_SCREENSHOTS, width + '-open.png') });
   const toggle = reader.locator('#drawerToggle');
   if (await toggle.isVisible() && await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
@@ -67,6 +110,7 @@ async function check(context, origin, width, input, full) {
 (async () => {
   process.env.TOOLS_SESSION_SECRETS = randomBytes(32).toString('hex');
   process.env.TOOLS_ADMIN_GROUPS = 'admin';
+  process.env.ARCHIVE_READER_FUNCTION_URL = cloudUrl;
   const server = createLocalServer({ envDir: os.tmpdir() });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -98,6 +142,7 @@ async function check(context, origin, width, input, full) {
         cookie = COOKIE_NAME + '=' + createSessionFromClaims({ sub: 'fixture-admin', 'cognito:groups': ['admin'] }).value;
         const full = engine === chromium && width === 390 && process.env.ARCHIVE_FRAME_LOCAL_ZIP;
         await check(context, origin, width, full || sample, Boolean(full));
+        if (width === 390 || width === 980) await checkCloudRestore(context, origin, width);
       } finally { await browser.close(); }
     }
   } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
