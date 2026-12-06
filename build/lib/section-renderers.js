@@ -864,6 +864,7 @@ function renderHomeAccordion(section) {
     const colorEnd = String(category && category.colorEnd || color).trim();
     const libraryHtml = renderHomeLibraryView(category, id);
     const hasInlineLibrary = Boolean(libraryHtml);
+    const hasLibrary = hasInlineLibrary || id === 'tools';
     const cards = items.map((item) => renderHomeAccordionCard(item, id)).join('\n');
     const timelineHtml = renderHomeTimeline(category && category.timeline, id);
     const featuredItems = Array.isArray(category.featuredItems) ? category.featuredItems : [];
@@ -885,7 +886,7 @@ function renderHomeAccordion(section) {
     const contextHtml = context && !profile
       ? `          <p class="home-accordion__context">${escapeHtml(context)}</p>`
       : '';
-    const ctaClass = hasInlineLibrary || id === 'tools' ? 'home-accordion__panel-cta home-accordion__panel-cta--primary' : 'home-accordion__panel-cta';
+    const ctaClass = hasLibrary ? 'home-accordion__panel-cta home-accordion__panel-cta--primary' : 'home-accordion__panel-cta';
     const inlineControls = hasInlineLibrary
       ? ` aria-controls="home-library-view-${escapeHtml(id)}" aria-expanded="false" data-home-library-open="${escapeHtml(id)}"` : '';
     const cta = category && category.cta && category.cta.href && category.cta.label
@@ -946,7 +947,7 @@ function renderHomeAccordion(section) {
     ].filter(Boolean).join('\n');
 
     return [
-      `    <article class="home-accordion__item home-accordion__item--${escapeHtml(id)}${hasInlineLibrary ? ' home-accordion__item--has-library' : ''}${isActive ? ' is-active' : ''}" data-home-accordion-item="${escapeHtml(id)}" aria-labelledby="${escapeHtml(triggerId)}" style="--panel-color: ${escapeHtml(color)}; --panel-color-end: ${escapeHtml(colorEnd)};">`,
+      `    <article class="home-accordion__item home-accordion__item--${escapeHtml(id)}${hasLibrary ? ' home-accordion__item--has-library' : ''}${isActive ? ' is-active' : ''}" data-home-accordion-item="${escapeHtml(id)}" aria-labelledby="${escapeHtml(triggerId)}" style="--panel-color: ${escapeHtml(color)}; --panel-color-end: ${escapeHtml(colorEnd)};">`,
       '      <h2 class="home-accordion__heading">',
       `        <button class="home-accordion__rail" id="${escapeHtml(triggerId)}" type="button" aria-expanded="${isActive}" aria-controls="${escapeHtml(panelId)}"${isActive ? ' aria-disabled="true"' : ''} data-home-accordion-trigger="${escapeHtml(id)}" data-site-tab="${escapeHtml(id)}" data-site-tab-category="${escapeHtml(id)}"${isActive ? ' data-site-tab-active="true"' : ''}>`,
       `          <span class="home-accordion__rail-icon" data-home-icon="${escapeHtml(categoryIconId)}" aria-hidden="true">${homeAccordionIcon(categoryIconId)}</span>`,
