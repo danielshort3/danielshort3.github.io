@@ -58,13 +58,22 @@ module.exports = async function checkArchive({ context, page, base, item, siteRo
       assert.equal(response.status(), code);
       assert.match(response.headers()['cache-control'], /no-store/i);
       if (code !== 200) {
-        await expect(page.locator('#pick')).toHaveCount(0);
+        await expect(page.locator('iframe')).toHaveCount(0);
+        const embedded = await page.evaluate(async () => {
+          const response = await fetch('/api/tools/conversation-archive', { credentials: 'same-origin' });
+          return { status: response.status, text: await response.text() };
+        });
+        assert.equal(embedded.status, code);
+        assert.doesNotMatch(embedded.text, /id="pick"|id="appShell"/);
         assert.equal(preparationRequests.length, 0);
       }
     }
 
     await page.waitForLoadState('load');
-    await expect(page.locator('#cloudFeedback')).toHaveText('Open AWS conversations to connect.');
+    await expect(page.locator('[data-site-shell-header]')).toBeVisible();
+    await expect(page.getByTitle('Conversation archive reader')).toBeVisible();
+    const reader = page.frameLocator('#archive-reader');
+    await expect(reader.locator('#cloudFeedback')).toHaveText('Open AWS conversations to connect.');
     assert.deepEqual(preparationRequests, [['POST', '{}']]);
     // Hold the signed response so a local file is selected while AWS is still starting.
     let releaseWarmup;
@@ -79,9 +88,9 @@ module.exports = async function checkArchive({ context, page, base, item, siteRo
     offline = false;
     await page.reload();
     await expect.poll(() => cloudRequests).toEqual([{ action: 'warmup' }]);
-    await page.locator('#cloudOpen').click();
-    await expect(page.locator('#cloudFeedback')).toHaveText('Preparing AWS search…');
-    await expect(page.locator('#choose')).toBeEnabled();
+    await reader.locator('#cloudOpen').click();
+    await expect(reader.locator('#cloudFeedback')).toHaveText('Preparing AWS search…');
+    await expect(reader.locator('#choose')).toBeEnabled();
     let unexpectedTransfers = 0;
     page.on('request', request => {
       const target = new URL(request.url());
@@ -92,28 +101,37 @@ module.exports = async function checkArchive({ context, page, base, item, siteRo
         unexpectedTransfers++;
       }
     });
-    const [choose] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#choose').click()]);
+    const [choose] = await Promise.all([page.waitForEvent('filechooser'), reader.locator('#choose').click()]);
     await choose.setFiles({ name: 'trail-guide-status.zip', mimeType: 'application/zip', buffer: sampleArchive() });
-    await page.locator('#chatsTab').click();
-    await page.locator('#list').getByRole('button', { name: new RegExp(title) }).click();
-    const reply = page.locator('#detail .turn[data-role="assistant"]').filter({ hasText: passage });
+    await reader.locator('#chatsTab').click();
+    await reader.locator('#list').getByRole('button', { name: new RegExp(title) }).click();
+    const reply = reader.locator('#detail .turn[data-role="assistant"]').filter({ hasText: passage });
     await expect(reply).toContainText(passage);
     releaseWarmup();
     await reply.hover();
     await reply.getByRole('button', { name: 'Save passage', exact: true }).click();
     await expect(reply.getByRole('button', { name: 'Remove saved passage' })).toHaveAttribute('aria-pressed', 'true');
 
-    await page.locator('#filesTab').click();
-    await page.locator('#list').getByRole('button', { name: /Packing list\.txt/ }).click();
-    await expect(page.locator('#browseHeading')).toHaveText(filename);
-    await page.locator('#savedTab').click();
-    await page.locator('#collectionPanel').getByRole('button', { name: new RegExp(passage) }).click();
-    await expect(page.locator('#browseHeading')).toHaveText(title);
+    await reader.locator('#filesTab').click();
+    await reader.locator('#list').getByRole('button', { name: /Packing list\.txt/ }).click();
+    await expect(reader.locator('#browseHeading')).toHaveText(filename);
+    await reader.locator('#savedTab').click();
+    await reader.locator('#collectionPanel').getByRole('button', { name: new RegExp(passage) }).click();
+    await expect(reader.locator('#browseHeading')).toHaveText(title);
     await expect(reply.getByRole('button', { name: 'Remove saved passage' })).toHaveAttribute('aria-pressed', 'true');
+    await reader.locator('#filesTab').click();
+    await page.evaluate(() => { location.hash = 'conversation=status-trail-guide&message=reply'; });
+    await expect(reader.locator('#browseHeading')).toHaveText(title);
+    await expect(reply).toContainText(passage);
+    await expect(page).toHaveURL(url);
     assert.equal(unexpectedTransfers, 0);
     assert.deepEqual(preparationRequests, [['POST', '{}'], ['POST', '{}']]);
     assert.deepEqual(cloudRequests, [{ action: 'warmup' }]);
-    return { status: 'pass', reason: 'Only administrators could start preparation. Opening AWS shared one request, and the local ZIP and saved passages worked while it was pending.' };
+    await setIdentity('member');
+    await reader.locator('body').evaluate(body => body.ownerDocument.defaultView.dispatchEvent(new Event('focus')));
+    await expect(page.locator('#sign-in')).toHaveText('Switch account');
+    await expect(page.locator('iframe')).toHaveCount(0);
+    return { status: 'pass', reason: 'An administrator opened a ZIP and reopened a saved passage in the embedded reader. Guests and members were denied, including after a session change.' };
   } finally {
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[key];

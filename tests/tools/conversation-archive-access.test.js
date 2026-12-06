@@ -58,7 +58,7 @@ test('all document and companion entry points check the real Tools session', asy
       } else {
         assert.match(result.body, status === 401 ? />Sign in<\/button>/ : />Switch account<\/button>/);
         assert.match(result.body, /\/js\/accounts\/tools-auth\.js/);
-        assert.doesNotMatch(result.body, /type="file"|id="appShell"|\/api\/tools\/conversation-archive\/cloud/);
+        assert.doesNotMatch(result.body, /<iframe|type="file"|id="appShell"|\/api\/tools\/conversation-archive\/cloud/);
       }
       const head = await request({ method: 'HEAD', action, cookie });
       assert.equal(head.statusCode, status);
@@ -76,13 +76,28 @@ test('only a verified administrator receives the server-only artifacts', async (
     assert.equal(head.body, undefined);
     assert.equal(head.headers['cross-origin-resource-policy'], 'same-origin');
     assert.match(head.headers['content-security-policy'], /connect-src 'self';/);
-    assert.match(head.headers['content-security-policy'], /frame-src blob:;/);
+    assert.match(head.headers['content-security-policy'], /frame-src 'self';/);
+    assert.equal(head.headers['x-frame-options'], 'DENY');
     assert.match(head.headers['content-security-policy'], /frame-ancestors 'none'/);
   }
-  const reader = await request({ cookie: admin });
+  const page = await request({ cookie: admin });
+  assert.match(page.body, /data-site-shell-header/);
+  assert.match(page.body, /<iframe [^>]*data-src="\/api\/tools\/conversation-archive"/);
+  assert.doesNotMatch(page.body, /id="pick"|id="appShell"|googletagmanager|tools-account-ui/);
+  const reader = await request({ cookie: admin, url: '/api' + canonical, headers: {
+    'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'iframe'
+  } });
   assert.equal(reader.statusCode, 200);
   assert.deepEqual(reader.body, fs.readFileSync(path.join(root, 'api/_lib/archive-reader/reader.html')));
   assert.equal(reader.headers['content-type'], 'text/html; charset=utf-8');
+  assert.equal(reader.headers['x-frame-options'], 'SAMEORIGIN');
+  assert.match(reader.headers['content-security-policy'], /frame-ancestors 'self'/);
+  assert.match(reader.headers['content-security-policy'], /frame-src blob:/);
+  const direct = await request({ cookie: admin, url: '/api' + canonical, headers: {
+    'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document'
+  } });
+  assert.equal(direct.statusCode, 302);
+  assert.equal(direct.headers.location, canonical);
   assert.doesNotMatch(reader.body.toString(), /<script[^>]+src=["'][^"']*(googletagmanager|analytics|tools-account-ui)/i);
   const download = await request({ cookie: admin, slug: ['conversation-archive/companion'] });
   assert.equal(download.statusCode, 200);
@@ -98,7 +113,7 @@ test('foreign fetches, embedding and writes cannot download the reader', async (
     { origin: 'https://foreign.example' }, { 'sec-fetch-site': 'same-site', 'sec-fetch-mode': 'no-cors' },
     { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'iframe' }
   ]) {
-    assert.equal((await request({ cookie, headers })).statusCode, 403);
+    for (const url of [canonical, '/api' + canonical]) assert.equal((await request({ cookie, headers, url })).statusCode, 403);
   }
   assert.equal((await request({ cookie, headers: { origin }, method: 'HEAD' })).statusCode, 200);
   for (const method of ['POST', 'PUT', 'DELETE']) assert.equal((await request({ cookie, method })).statusCode, 405);
@@ -112,7 +127,7 @@ test('the reader can only connect to its own origin and the configured private A
       [allowed.replace('https://', 'https://user@'), ''], [allowed.replace('us-east-2', 'us-east-1'), ''], ['', '']]) {
       process.env.ARCHIVE_READER_FUNCTION_URL = value;
       assert.equal(getArchiveFunctionOrigin(), expected);
-      const head = await request({ method: 'HEAD', cookie });
+      const head = await request({ method: 'HEAD', cookie, url: '/api' + canonical });
       const policy = head.headers['content-security-policy'];
       assert.equal(policy.split(';').map(s => s.trim()).find(s => s.startsWith('connect-src')), "connect-src 'self'" + (expected ? ' ' + expected : ''));
       assert.doesNotMatch(policy, /localhost|127\.0\.0\.1|tailscale|\*\.lambda-url/i);
@@ -139,7 +154,7 @@ test('local HTTP routing enforces access for aliases, bookmarks and direct asset
     const admin = await fetch(base + pathname, { method: 'HEAD', headers: { cookie: cookieFor({ 'cognito:groups': ['admin'] }) } });
     assert.equal(admin.status, 200, pathname);
   }
-  for (const pathname of ['/api/_lib/archive-reader/reader.html', '/api/_lib/archive-reader/companion.zip']) {
+  for (const pathname of ['/api/_lib/archive-reader/tool.html', '/api/_lib/archive-reader/reader.html', '/api/_lib/archive-reader/companion.zip']) {
     assert.equal((await fetch(base + pathname)).status, 404, pathname);
   }
   const redirect = await fetch(base + '/pages/conversation-archive.html', { redirect: 'manual' });
@@ -175,18 +190,21 @@ test('clean links and API aliases reach the private handler without a public rea
   assert.match(rewrite('/api/tools/conversation-archive/companion'), /%2Fcompanion$/);
   assert.match(rewrite('/api/tools/conversation-archive/cloud/session'), /%2Fcloud%2Fsession$/);
   assert.equal(rewrite('/api/tools/conversation-archive/cloud/:action'), undefined);
-  for (const relative of ['pages/conversation-archive.html', 'public/pages/conversation-archive.html', 'public/api/_lib/archive-reader/reader.html', 'public/api/_lib/archive-reader/companion.zip']) {
+  for (const relative of ['pages/conversation-archive.html', 'public/pages/conversation-archive.html', 'public/api/_lib/archive-reader/tool.html', 'public/api/_lib/archive-reader/reader.html', 'public/api/_lib/archive-reader/companion.zip']) {
     assert.equal(fs.existsSync(path.join(root, relative)), false, relative);
   }
   const broad = config.headers.find(rule => rule.source.startsWith('/:path((?!tools/background-remover'));
   assert.ok(broad.source.includes('tools/conversation-archive') && broad.source.includes('api/tools/conversation-archive'));
 });
 
-test('production clean-URL rewrites support original request URLs without a catch-all parameter', async () => {
+test('production clean-URL rewrites return the embedding page with or without a catch-all parameter', async () => {
   for (const [url, query] of [[canonical, {}], [canonical + '.html?view=search', {}],
-    [canonical, { slug: ['tools', 'conversation-archive'] }], ['/api/tools/[...slug]', { __archiveReaderPage: '1' }]]) {
+    [canonical, { slug: ['tools', 'conversation-archive'] }], ['/api/tools/[...slug]', { __archiveReaderPage: '1' }],
+    ['/api' + canonical + '?__archiveReaderPage=1', { slug: 'conversation-archive', __archiveReaderPage: '1' }],
+    ['/api/tools/[...slug]', { slug: ['conversation-archive'], __archiveReaderPage: '1' }]]) {
     assert.equal((await request({ url, query })).statusCode, 401);
     const admin = cookieFor({ 'cognito:groups': ['admin'] });
     assert.equal((await request({ url, query, cookie: admin, method: 'HEAD' })).statusCode, 200);
+    assert.match((await request({ url, query, cookie: admin })).body, /id="archive-reader"/);
   }
 });

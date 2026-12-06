@@ -2,6 +2,8 @@
 
 The admin reader sends signed requests directly from the browser to a CPU Lambda in Ohio. The website verifies the existing administrator session, then exchanges its production Vercel OIDC token for a 15-minute role scoped to the reader function URL. Search terms, results, conversation text and local files do not pass through the website's API. Saved passages and history live in the browser.
 
+The Admin tools entry opens `/tools/conversation-archive` beneath the shared site header. The page embeds `/api/tools/conversation-archive` on the same origin. Both requests enforce the administrator role. Conversation and message bookmarks stay in the URL fragment as the page opens the passage.
+
 The snapshot contains conversation titles, visible message text, branch relationships, a case-folded trigram index, text-only passage vectors and the Nomic query encoder. The local companion reads the original ZIP, previews attachments and searches the complete local file index. AWS has no attachment lookup route.
 
 Opening the visible admin reader sends a signed, content-free `warmup` request. It opens the exact-search database, initializes the CPU encoder with a fixed input and touches the vector index. Pending cloud actions share that request. After ten minutes without a warm-up or theme search, returning to the reader or typing in search can prepare it again. The local ZIP reader works independently. AWS can recycle individual execution environments between requests.
