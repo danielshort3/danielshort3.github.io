@@ -8,12 +8,12 @@ const { chromium } = require('playwright');
 const { createLocalServer } = require('../../build/dev');
 const { isolateRequests, settle } = require('../release/fixtures.cjs');
 
-async function checkMobilePlacement(page, label, { atTop = true } = {}) {
+async function checkMobilePlacement(page, label, { atTop = true, game = false } = {}) {
   await page.locator('#pcz-banner.pcz-visible').waitFor();
-  await page.waitForFunction(() => {
+  await page.waitForFunction(game => {
     const banner = document.querySelector('#pcz-banner');
-    return banner && getComputedStyle(banner).position !== 'fixed';
-  });
+    return banner && getComputedStyle(banner).position === (game ? 'static' : 'fixed');
+  }, game);
   const geometry = await page.evaluate(() => {
     const banner = document.querySelector('#pcz-banner');
     const masthead = document.querySelector('[data-mobile-site-masthead]');
@@ -26,6 +26,8 @@ async function checkMobilePlacement(page, label, { atTop = true } = {}) {
       banner: rect(banner),
       masthead: rect(masthead),
       content: rect(content),
+      footer: rect(document.querySelector('[data-site-shell-footer]')),
+      viewportHeight: innerHeight,
       bottomNav: Boolean(document.querySelector('[data-mobile-section-nav]')),
       beforeContent: !!content && !!(banner.compareDocumentPosition(content) & Node.DOCUMENT_POSITION_FOLLOWING),
       documentWidth: document.documentElement.scrollWidth,
@@ -33,14 +35,15 @@ async function checkMobilePlacement(page, label, { atTop = true } = {}) {
     };
   });
   assert(geometry.masthead && geometry.content && !geometry.bottomNav, `${label}: top-only mobile shell exists`);
-  assert(['relative', 'static'].includes(geometry.position), `${label}: banner participates in layout`);
+  assert.equal(geometry.position, game ? 'static' : 'fixed');
   assert(geometry.beforeContent, `${label}: banner precedes main content in focus order`);
   if (atTop) {
     assert(geometry.banner.top >= geometry.masthead.bottom - 2,
       `${label}: banner starts below masthead: ${JSON.stringify(geometry)}`);
   }
-  assert(geometry.content.top >= geometry.banner.bottom - 2,
-    `${label}: content starts after the banner: ${JSON.stringify(geometry)}`);
+  if (game) assert(geometry.content.top >= geometry.banner.bottom - 2, 'The game canvas stays clear of the consent controls');
+  else assert(geometry.banner.bottom <= geometry.viewportHeight && (!geometry.footer || geometry.banner.bottom <= geometry.footer.top + 3),
+    `${label}: the floating choices leave visible footer controls reachable: ${JSON.stringify(geometry)}`);
   assert(geometry.banner.left >= -1 && geometry.banner.right <= geometry.viewportWidth + 1,
     `${label}: banner is fully inside the narrow viewport: ${JSON.stringify(geometry)}`);
   assert(geometry.documentWidth <= geometry.viewportWidth + 1,
@@ -126,7 +129,7 @@ async function run() {
     try {
       await starfall.goto(`${base}/games/project-starfall`);
       await settle(starfall);
-      await checkMobilePlacement(starfall, 'Starfall first visit');
+      await checkMobilePlacement(starfall, 'Starfall first visit', { game: true });
       await starfall.screenshot({ path: path.join(artifactDir, 'starfall-first-visit-320.png') });
       await starfall.locator('#pcz-reject').click();
       await starfall.locator('#pcz-banner').waitFor({ state: 'hidden' });

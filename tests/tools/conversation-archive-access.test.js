@@ -58,6 +58,7 @@ test('all document and companion entry points check the real Tools session', asy
       } else {
         assert.match(result.body, status === 401 ? />Sign in<\/button>/ : />Switch account<\/button>/);
         assert.match(result.body, /\/js\/accounts\/tools-auth\.js/);
+        assert.match(result.body, /data-personal-detail-panel="tools"[\s\S]*class="tool-workspace-card" data-archive-access=/);
         assert.doesNotMatch(result.body, /<iframe|type="file"|id="appShell"|\/api\/tools\/conversation-archive\/cloud/);
       }
       const head = await request({ method: 'HEAD', action, cookie });
@@ -83,7 +84,7 @@ test('only a verified administrator receives the server-only artifacts', async (
   const page = await request({ cookie: admin });
   assert.match(page.body, /data-site-shell-header/);
   assert.match(page.body, /data-site-tab-rail/);
-  assert.match(page.body, /data-personal-detail-panel="tools"[\s\S]*data-personal-tool-header="conversation-archive"[\s\S]*<main id="main"[^>]*>\s*<iframe id="archive-reader"/);
+  assert.match(page.body, /data-personal-detail-panel="tools"[\s\S]*data-personal-tool-header="conversation-archive"[\s\S]*<main id="main"[^>]*>[\s\S]*class="tool-workspace-card archive-reader-card"[\s\S]*<iframe id="archive-reader"/);
   assert.match(page.body, /href="\/tools" aria-label="Back to tool library"/);
   const manifest = JSON.parse(page.body.toString().match(/<script [^>]*id="site-route-manifest"[^>]*>([^<]+)<\/script>/)[1]);
   assert.equal(manifest.id, 'tools:conversation-archive');
@@ -113,6 +114,15 @@ test('only a verified administrator receives the server-only artifacts', async (
   assert.match(download.headers['content-disposition'], /^attachment;/);
   assert.deepEqual(download.body, fs.readFileSync(path.join(root, 'api/_lib/archive-reader/companion.zip')));
   assert.equal(download.body.readUInt32LE(0), 0x04034b50);
+});
+
+test('an origin-rejected document offers a native path back to Tools in the public access panel', async () => {
+  const response = await request({ headers: {
+    origin: 'https://foreign.example', 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document'
+  } });
+  assert.equal(response.statusCode, 403);
+  assert.match(response.body, /data-personal-detail-panel="tools"[\s\S]*class="tool-workspace-card"[\s\S]*<a class="btn-primary" href="\/tools">Open Tools<\/a>/);
+  assert.doesNotMatch(response.body, /<iframe|id="sign-in"|type="file"/);
 });
 
 test('foreign fetches, embedding and writes cannot download the reader', async () => {
@@ -174,7 +184,7 @@ test('unauthorized page signs in through Tools and returns to the canonical page
   const script = fs.readFileSync(path.join(root, 'js/tools/conversation-archive-sign-in.js'), 'utf8');
   const signIns = [], requests = [], redirects = [];
   let click;
-  const button = { addEventListener(name, handler) { if (name === 'click') click = handler; } };
+  const button = { closest: () => ({ dataset: { archiveAccess: '401' } }), addEventListener(name, handler) { if (name === 'click') click = handler; } };
   const doc = { body: { dataset: { access: '401' } }, getElementById(id) { return id === 'sign-in' ? button : {}; } };
   const auth = { getAuth: () => null, signIn: async ({ returnTo }) => signIns.push(returnTo) };
   const context = { document: doc, window: { ToolsAuth: auth, location: { replace: v => redirects.push(v) } },

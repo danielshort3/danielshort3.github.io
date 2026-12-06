@@ -14,36 +14,47 @@
   <link rel="stylesheet" href="/dist/{{toolsStyles}}">
   <link rel="stylesheet" href="/dist/{{panelStyles}}">
   <style>
-    .archive-tool #main {
-      display: grid;
-      width: 100%;
-      min-width: 0;
-      min-height: var(--archive-workspace-height);
-      margin: 0;
-      padding: 0;
-    }
-    .archive-tool { --archive-workspace-height: calc(100svh - var(--mobile-site-masthead-height, 62px) - 8px) }
-    .archive-tool .site-frame[data-frame-compact="false"] {
-      --archive-workspace-height: calc(var(--frame-height) - 2 * var(--frame-panel-border-width, 4px));
-    }
-    .archive-tool #archive-reader { display: block; width: 100%; height: var(--archive-workspace-height); border: 0; background: #fff }
+    .archive-tool #archive-reader { display: block; width: 100%; height: max(22rem, calc(var(--frame-height, 100svh) - 5rem)); border: 0; background: #fff }
+    .archive-tool .site-frame[data-frame-compact="true"] #archive-reader { height: max(22rem, calc(100svh - 5rem)) }
+    .archive-tool .archive-reader-card { padding: 0; overflow: clip }
+    .archive-tool #reader-error, .archive-tool noscript { display: block; padding: var(--workspace-card-padding) }
     .archive-tool :is(#archive-reader, #reader-error)[hidden] { display: none }
-    .archive-tool #reader-error, .archive-tool noscript { align-self: center; justify-self: center; padding: 20px }
   </style>
   <script defer src="/dist/{{shellScript}}" blocking="render"></script>
+  <!-- reader -->
   <script defer src="/dist/{{accountScript}}"></script>
   <script defer src="/js/tools/conversation-archive-embed.js?v={{embedVersion}}"></script>
+  <!-- /reader -->
+  <!-- access -->
+  <script defer src="/js/accounts/tools-config.js"></script>
+  <script defer src="/js/accounts/tools-auth.js"></script>
+  <script defer src="/js/tools/conversation-archive-sign-in.js"></script>
+  <!-- /access -->
 </head>
 <body class="tools-tool-page site-page archive-tool" data-page="conversation-archive" data-tools-layout="admin" data-tools-autosave="false">
   <a href="#main" class="skip-link">Skip to archive</a>
   {{siteHeader}}
   <main id="main" aria-labelledby="personal-tool-title-conversation-archive" tabindex="-1">
-    <iframe id="archive-reader" title="Conversation archive reader" data-site-reading-frame data-src="/api/tools/conversation-archive" referrerpolicy="no-referrer" hidden></iframe>
-    <div id="reader-error" hidden role="status">
-      <p>The archive reader could not open.</p>
-      <button class="btn-secondary" id="reader-retry" type="button">Try again</button>
+    <div class="tool-workspace">
+      <!-- reader -->
+      <div class="tool-workspace-card archive-reader-card">
+        <iframe id="archive-reader" title="Conversation archive reader" data-site-reading-frame data-src="/api/tools/conversation-archive" referrerpolicy="no-referrer" hidden></iframe>
+        <div id="reader-error" hidden role="status">
+          <p>The archive reader could not open.</p>
+          <button class="btn-secondary" id="reader-retry" type="button">Try again</button>
+        </div>
+        <noscript>Enable JavaScript to open the archive reader.</noscript>
+      </div>
+      <!-- /reader -->
+      <!-- access -->
+      <div class="tool-workspace-card" data-archive-access="{{status}}">
+        <p>{{reason}}</p>
+        {{accessAction}}
+        <p id="message" role="status"></p>
+        <noscript>Enable JavaScript to sign in.</noscript>
+      </div>
+      <!-- /access -->
     </div>
-    <noscript>Enable JavaScript to open the archive reader.</noscript>
   </main>
   {{siteFooter}}
 </body>

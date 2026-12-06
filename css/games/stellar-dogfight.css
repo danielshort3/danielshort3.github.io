@@ -3667,6 +3667,16 @@ body.personal-accordion-page[data-personal-item="stellar-dogfight"].is-hangar .c
   top: max(var(--page-pad), var(--mobile-site-masthead-height, var(--nav-height, 62px)));
 }
 
+/* In the desktop hangar the drawer belongs to the framed game surface. */
+body[data-personal-item="stellar-dogfight"].is-hangar .site-frame[data-frame-compact="false"] .site-frame__viewport {
+  contain: layout;
+}
+
+body[data-personal-item="stellar-dogfight"].is-hangar .site-frame[data-frame-compact="false"] .command-drawer {
+  inset-block: var(--page-pad);
+  height: auto;
+}
+
 @container site-content (max-width: 760px) {
   body.personal-accordion-page[data-personal-item="stellar-dogfight"].is-hangar .mission-shell {
     grid-template-rows: max-content minmax(0, 1fr);

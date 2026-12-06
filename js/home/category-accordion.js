@@ -4,8 +4,7 @@
   let lastCompletedUrl = window.location.href;
 
   // Older history entries used the home document for the Tools directory.
-  function restoreToolsDirectory() {
-    const url = new URL(window.location.href);
+  function restoreToolsDirectory(url = new URL(window.location.href)) {
     if (url.pathname.replace(/\/$/, '') !== '/tools' &&
       !(url.searchParams.get('view') === 'library' && url.hash === '#tools')) return false;
     window.location.replace('/tools');
@@ -114,6 +113,8 @@
   if (window.SiteFrame?.homeState()) {
     const frame = window.SiteFrame;
     const initial = frame.homeState();
+    const mount = window.SiteRoutes?.current?.();
+    const entryUrl = mount?.id === 'home' && ['push', 'pop'].includes(mount.navigationType) ? mount.url : new URL(window.location.href);
     const items = initial.items;
     const tabs = frame.tabs();
     const routes = { projects: '/portfolio', games: '/games' };
@@ -124,7 +125,7 @@
     let operation = 0;
     let requested = { category: initial.category, view: initial.view };
     let disposed = false;
-    const active = () => !disposed && frame.homeState()?.items === items;
+    const active = () => !disposed && !mount?.signal?.aborted && frame.homeState()?.items === items;
 
     function render(id) {
       const view = items.get(id)?.querySelector('[data-home-library-view]');
@@ -215,10 +216,12 @@
       if (closed) category = '';
       if (!active() || (!closed && !items.has(category)) || (view === 'library' && !routes[category])) return false;
       const previous = frame.homeState();
-      if (!options.initial && !options.force && options.history !== false && requested.category === category && requested.view === view &&
+      if (!options.initial && !options.force && (options.history !== false || options.reveal === false) && requested.category === category && requested.view === view &&
         frame.root().dataset.frameCategory === category && frame.root().dataset.frameView === view) return false;
       const sequence = ++operation;
       requested = { category, view };
+      const historyAddress = options.focus === 'history' && window.location.href;
+      const canFocus = window.SiteNavigation?.focusGuard?.(options.focus === 'history');
       const targetUrl = view === 'library' ? routes[category] : closed ? '/' : `/#${category}`;
       if (!options.initial && options.history !== false && window.SiteNavigation?.isNavigating?.() && !window.SiteNavigation.cancelPending()) {
         return window.SiteNavigation.navigate(new URL(targetUrl, window.location.href));
@@ -228,9 +231,10 @@
         animate: options.animate !== false,
         scroll: options.reveal === false ? null : { top: closed ? 0 : undefined, category, offset: headerBottom() }
       });
-      if (!complete || !active() || sequence !== operation) return false;
+      if (!complete || !active() || sequence !== operation || (historyAddress && window.location.href !== historyAddress)) return false;
       activateContactMap(items.get(category));
       const url = new URL(targetUrl, window.location.href);
+      if (options.initial && entryUrl.pathname === url.pathname) url.search = entryUrl.search;
       document.title = view === 'library' ? titles[category] : initial.title;
       const canonical = document.querySelector('link[rel="canonical"]');
       if (canonical) canonical.href = view === 'library' ? new URL(routes[category], initial.canonical || window.location.origin).href : initial.canonical;
@@ -239,10 +243,10 @@
         if (window.SiteNavigation?.recordHome) window.SiteNavigation.recordHome(url, state, options.history === 'replace');
         else window.history[options.history === 'replace' ? 'replaceState' : 'pushState']({ ...window.history.state, ...state }, '', url);
       }
-      if (options.focus !== false) {
+      if (options.focus !== false && (!canFocus || canFocus())) {
         const target = closed ? tabs.get(options.triggerCategory || previous.category) :
           view === 'library' ? items.get(category).querySelector('[data-home-library-heading]') : tabs.get(category);
-        target?.focus({ preventScroll: true });
+        if (target && !target.closest('[hidden], [inert], [aria-hidden="true"]')) target.focus({ preventScroll: true });
       }
       frame.root().dispatchEvent(new CustomEvent('home:category-change', { bubbles: true, detail: { category, view } }));
       frame.root().dispatchEvent(new CustomEvent('home:library-change', { bubbles: true, detail: { category, expanded: view === 'library' } }));
@@ -263,7 +267,7 @@
         event.preventDefault();
         const id = tab.dataset.siteTab;
         const collapse = requested.view === 'overview' && requested.category === id;
-        select(collapse ? '' : id, collapse ? 'closed' : 'overview', { triggerCategory: id });
+        select(collapse ? '' : id, collapse ? 'closed' : 'overview', { triggerCategory: id, focus: event.detail?.focus !== false });
       }
     }
 
@@ -312,10 +316,11 @@
       try { hash = decodeURIComponent(hash); } catch (_) {}
       const closed = !library && (!hash || hash === 'closed');
       select(closed ? '' : library || (items.has(hash) ? hash : state?.homePanel) || 'about',
-        closed ? 'closed' : library ? 'library' : 'overview', { history: false, focus: false, reveal: false });
+        closed ? 'closed' : library ? 'library' : 'overview', { history: false, focus: 'history', reveal: false });
     }
 
     frame.root().addEventListener('click', click);
+    frame.root().addEventListener('home:activate-tab', click);
     document.addEventListener('click', returnHome);
     frame.root().addEventListener('keydown', keydown);
     frame.root().addEventListener('home:category-select', explore);
@@ -324,19 +329,20 @@
     window.SiteRoutes?.addCleanup(() => {
       disposed = true; operation += 1;
       frame.root().removeEventListener('click', click);
+      frame.root().removeEventListener('home:activate-tab', click);
       document.removeEventListener('click', returnHome);
       frame.root().removeEventListener('keydown', keydown);
       frame.root().removeEventListener('home:category-select', explore);
       window.removeEventListener('popstate', locationChanged);
       window.removeEventListener('hashchange', locationChanged);
     }, 'home');
-    if (restoreToolsDirectory()) return;
-    const library = Object.keys(routes).find((id) => routes[id] === window.location.pathname);
-    let hash = window.location.hash.slice(1);
+    if (restoreToolsDirectory(entryUrl)) return;
+    const library = Object.keys(routes).find((id) => routes[id] === entryUrl.pathname);
+    let hash = entryUrl.hash.slice(1);
     try { hash = decodeURIComponent(hash); } catch (_) {}
     const closed = !library && (!hash || hash === 'closed');
     select(closed ? '' : library || (items.has(hash) ? hash : 'about'),
-      closed ? 'closed' : library || window.location.search.includes('view=library') ? 'library' : 'overview', {
+      closed ? 'closed' : library || entryUrl.search.includes('view=library') ? 'library' : 'overview', {
       animate: false, history: 'replace', focus: false, reveal: false, notify: false, initial: true
     });
     return;

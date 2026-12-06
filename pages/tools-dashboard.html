@@ -74,8 +74,7 @@
         setTimeout(() => root.removeAttribute('data-site-panel-arrival'), 0);
       }, { once: true });
     }
-    // Reserve the first-visit mobile banner's space before the first paint.
-    // The deferred consent bundle replaces this space with its in-flow banner.
+    // Other controls wait for the first-visit consent UI before taking focus.
     const path = String(window.location.pathname || '').replace(/\/+$/, '').replace(/\.html$/i, '');
     if (!/^\/(?:pages\/|tools\/)?(?:job-application-tracker|resume-suite|conversation-archive)$/i.test(path)) {
       let needsConsent = true;
@@ -126,7 +125,7 @@
     root.className = (root.className || '').replace(/\bno-js\b/g, '').trim();
   } catch (_) {}
 })();</script>
-  <link rel="stylesheet" href="dist/styles.962ea157.css">
+  <link rel="stylesheet" href="dist/styles.6f24a2a7.css">
   <link rel="stylesheet" href="dist/styles-tools.42b20630.css">
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/png" sizes="16x16" href="img/ui/logo-16.png?v=c5ae3655697b">
@@ -135,8 +134,8 @@
   <link rel="icon" type="image/png" sizes="192x192" href="img/ui/logo-192.png?v=49674505c1c5">
   <link rel="apple-touch-icon" sizes="180x180" href="img/ui/logo-180.png?v=02cddde9a923">
   <script defer src="dist/site-tools-account.fd4a95db.js"></script>
-  <script defer src="dist/site-consent.432da435.js"></script>
-  <script defer src="dist/site-shell.ab4cf64a.js" blocking="render"></script>
+  <script defer src="dist/site-consent.08696cbf.js"></script>
+  <script defer src="dist/site-shell.3447757a.js" blocking="render"></script>
 
   <meta property="og:image:type" content="image/png">
   <meta name="author" content="Daniel Short">
@@ -144,7 +143,7 @@
   <meta name="twitter:creator" content="@danielshort3">
 
 <link rel="stylesheet" href="dist/styles-personal-accordion.8280a83d.css">
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:tools-dashboard","path":"/tools/dashboard","category":"tools","view":"detail","navigation":"soft","styles":["/dist/styles.962ea157.css","/dist/styles-tools.42b20630.css","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-tools-account.fd4a95db.js","/dist/site-consent.432da435.js","/dist/site-shell.ab4cf64a.js"],"module":"tools:tools-dashboard"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:tools-dashboard","path":"/tools/dashboard","category":"tools","view":"detail","navigation":"soft","styles":["/dist/styles.6f24a2a7.css","/dist/styles-tools.42b20630.css","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-tools-account.fd4a95db.js","/dist/site-consent.08696cbf.js","/dist/site-shell.3447757a.js"],"module":"tools:tools-dashboard"}</script>
 </head>
 <body data-page="tools-dashboard" class="tools-dashboard-page tools-tool-page site-page personal-accordion-page" data-tools-layout="admin" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="tools" data-personal-item="tools-dashboard" data-personal-fit="viewport" data-site-route-id="tools:tools-dashboard" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="soft" data-personal-chrome="compact" data-site-route-module="tools:tools-dashboard">
   <a href="/tools/dashboard#main" class="skip-link">Skip to main content</a>
@@ -281,7 +280,7 @@
         <a href="mailto:daniel@danielshort.me" class="footer-link">Email</a>
         <a href="https://github.com/danielshort3" class="footer-link" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="privacy" class="footer-link">Privacy</a>
-        <button type="button" class="footer-link" id="privacy-settings-link-footer" aria-haspopup="dialog">Cookie settings</button>
+        <a href="privacy#prefs-title" class="footer-link" id="privacy-settings-link-footer">Cookie settings</a>
       </nav>
     </div>
   </footer>

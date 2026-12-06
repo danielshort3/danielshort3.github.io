@@ -40084,7 +40084,8 @@ try {
       const starIndex = html.indexOf('STAR Summary');
       const linksIndex = html.indexOf('id="links"');
       assert(shellIndex >= 0, `${file} should render a standard demo or preview shell`);
-      assert(starIndex > shellIndex, `${file} should place the demo/preview before the longer STAR Summary`);
+      assert(starIndex >= 0 && starIndex < shellIndex && html.indexOf('id="project-result"') < starIndex,
+        `${file} should lead with the authored results and keep the full narrative in its disclosure`);
       assert(linksIndex < 0 || linksIndex > shellIndex, `${file} should place supporting Links after the demo/preview shell`);
       assertProjectStarSummary({ assert, html, project, file });
       assert((html.match(/class="project-links"/g) || []).length <= 1 &&

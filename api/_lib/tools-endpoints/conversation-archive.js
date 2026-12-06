@@ -25,9 +25,9 @@ const TOOL_POLICY = [
   "form-action 'self'", "base-uri 'self'", "frame-ancestors 'none'"
 ].join('; ');
 const ACCESS_POLICY = [
-  "default-src 'none'", "script-src 'self'", "style-src 'unsafe-inline'",
-  "font-src 'self'", "img-src 'self'", "connect-src 'self'",
-  "form-action 'none'", "base-uri 'none'", "frame-ancestors 'none'"
+  "default-src 'none'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
+  "font-src 'self'", "img-src 'self' data:", "connect-src 'self'",
+  "form-action 'none'", "base-uri 'self'", "frame-ancestors 'none'"
 ].join('; ');
 
 function send(req, res, status, mime, body) {
@@ -36,15 +36,18 @@ function send(req, res, status, mime, body) {
   res.end(req.method === 'HEAD' ? undefined : body);
 }
 
-async function deny(req, res, status, isPage) {
-  const reason = status === 401 ? 'Sign in with your administrator account to open the archive.' : 'An administrator account is required to open the archive.';
+async function accessResponse(req, res, status, isPage, { reason, openTools = false } = {}) {
+  const action = { 401: 'Sign in', 403: 'Switch account', 503: 'Try again' }[status];
+  reason ??= status === 401 ? 'Sign in with your administrator account to open the archive.' : 'An administrator account is required to open the archive.';
   if (req.method === 'GET' && isPage && /text\/html/i.test(req.headers.accept || '')) {
     const template = await readFile(ASSETS.access, 'utf8');
     res.setHeader('Content-Security-Policy', ACCESS_POLICY);
     return send(req, res, status, 'text/html; charset=utf-8', template
       .replace('{{status}}', String(status))
       .replace('{{reason}}', reason)
-      .replace('{{action}}', status === 401 ? 'Sign in' : 'Switch account'));
+      .replace('{{accessAction}}', openTools
+        ? '<a class="btn-primary" href="/tools">Open Tools</a>'
+        : `<button class="btn-primary" type="button" id="sign-in">${action}</button>`));
   }
   return send(req, res, status, 'application/json; charset=utf-8', JSON.stringify({ error: reason }));
 }
@@ -60,17 +63,25 @@ async function handleConversationArchive(req, res, action) {
   // Never return assets to cross-site fetches, scripts or embedded documents.
   const site = req.headers['sec-fetch-site'];
   const navigation = req.headers['sec-fetch-mode'] === 'navigate' && req.headers['sec-fetch-dest'] === 'document';
-  if ((site === 'cross-site' || site === 'same-site') && !navigation) {
+  const isPage = action === 'page' || (!action && navigation);
+  function rejectOrigin() {
+    const destination = req.headers['sec-fetch-dest'];
+    if (isPage && (!destination || destination === 'document')) {
+      return accessResponse(req, res, 403, true, { reason: 'Open the archive from the Tools directory.', openTools: true });
+    }
     return send(req, res, 403, 'text/plain; charset=utf-8', 'Same-origin request required.');
+  }
+  if ((site === 'cross-site' || site === 'same-site') && !navigation) {
+    return rejectOrigin();
   }
   try {
     assertSameOriginRequest(req, { checkReadOrigin: true });
     const { claims } = await authenticateToolsRequest(req, { allowBearer: true });
-    if (!claims?.sub || !isToolsAdminClaims(claims)) return await deny(req, res, 403, action === 'page' || (!action && navigation));
+    if (!claims?.sub || !isToolsAdminClaims(claims)) return await accessResponse(req, res, 403, isPage);
   } catch (err) {
-    if (err.code === 'AUTH_ORIGIN_MISMATCH') return send(req, res, 403, 'text/plain; charset=utf-8', 'Same-origin request required.');
-    if (err.code === 'AUTH_UNAUTHORIZED' || err.statusCode === 401) return deny(req, res, 401, action === 'page' || (!action && navigation));
-    return send(req, res, 503, 'text/plain; charset=utf-8', 'Account verification is temporarily unavailable.');
+    if (err.code === 'AUTH_ORIGIN_MISMATCH') return rejectOrigin();
+    if (err.code === 'AUTH_UNAUTHORIZED' || err.statusCode === 401) return accessResponse(req, res, 401, isPage);
+    return accessResponse(req, res, 503, isPage, { reason: 'Account verification is temporarily unavailable.' });
   }
 
   try {
@@ -93,7 +104,7 @@ async function handleConversationArchive(req, res, action) {
     return send(req, res, 200, 'text/html; charset=utf-8', head ? undefined : await readFile(ASSETS.reader));
   } catch {
     res.removeHeader('Content-Disposition');
-    return send(req, res, 503, 'text/plain; charset=utf-8', 'The archive reader is temporarily unavailable.');
+    return accessResponse(req, res, 503, isPage, { reason: 'The archive reader is temporarily unavailable.' });
   }
 }
 

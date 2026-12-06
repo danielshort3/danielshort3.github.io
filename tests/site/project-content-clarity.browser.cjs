@@ -28,11 +28,15 @@ async function checkEvidenceAbsent(page) {
     const star = document.querySelector('.project-star');
     const demo = document.querySelector('.project-demo-shell');
     return {
-      demoBeforeStar: Boolean(demo.compareDocumentPosition(star) & Node.DOCUMENT_POSITION_FOLLOWING),
+      resultsBeforeDemo: Boolean(star.compareDocumentPosition(demo) & Node.DOCUMENT_POSITION_FOLLOWING),
       overflow: document.documentElement.scrollWidth - innerWidth
     };
   });
-  assert(layout.demoBeforeStar, 'The demo must be available before the longer case study in reading and visual order');
+  assert(layout.resultsBeforeDemo, 'The authored results lead into the demo');
+  const narrative = page.locator('.project-star details');
+  assert.equal(await narrative.getAttribute('open'), null);
+  await narrative.locator('summary').click();
+  assert(await narrative.getByText('Situation', { exact: true }).isVisible());
   assert(layout.overflow <= 1, 'Project content must not create horizontal page overflow');
 }
 

@@ -9,7 +9,7 @@
     html[data-site-panel-arrival="pending"] [data-mobile-site-masthead][hidden] { display: flex !important; }
     html[data-site-panel-arrival="pending"] body:has(> [data-mobile-site-masthead]) > #combined-header-nav { display: none; }
     html[data-site-panel-arrival="pending"] body.personal-accordion-page:has(> [data-mobile-site-masthead]) {
-      padding-top: calc(62px + env(safe-area-inset-top, 0px) + var(--pcz-reserved-height, 0px)) !important;
+      padding-top: calc(62px + env(safe-area-inset-top, 0px)) !important;
     }
   }
   /* A game-owned viewport keeps the site's chrome out of its action area.

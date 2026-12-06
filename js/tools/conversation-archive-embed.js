@@ -26,20 +26,6 @@
     if (ready && bookmark) frame.contentWindow.postMessage({ type: 'archive-open-bookmark', bookmark }, location.origin);
   }
 
-  function bringWorkspaceIntoView() {
-    const viewport = window.SiteFrame?.viewport();
-    if (!viewport || frame.hidden) return;
-    const compact = window.SiteFrame.root().dataset.frameCompact === 'true';
-    const top = compact ? (document.querySelector('[data-site-shell-header]')?.getBoundingClientRect().bottom || 0)
-      : viewport.getBoundingClientRect().top;
-    const distance = frame.getBoundingClientRect().top - Math.max(0, top);
-    if (distance <= 1) return;
-    (compact ? window : viewport).scrollBy({
-      top: distance,
-      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
-    });
-  }
-
   function openReader() {
     ready = false;
     initialBookmark = readBookmark();
@@ -52,7 +38,7 @@
     const response = await fetch(canonical, { method: 'HEAD', credentials: 'same-origin', cache: 'no-store', redirect: 'error' });
     if (response.status === 401 || response.status === 403) {
       frame.hidden = true;
-      location.replace(canonical);
+      location.replace(canonical + location.hash);
       return false;
     }
     return response.ok;
@@ -75,9 +61,7 @@
     if (event.origin !== location.origin || event.source !== frame.contentWindow) return;
     if (event.data === 'archive-session-ended') {
       frame.hidden = true;
-      location.replace(canonical);
-    } else if (event.data === 'archive-workspace-open') {
-      bringWorkspaceIntoView();
+      location.replace(canonical + location.hash);
     } else if (event.data?.type === 'archive-bookmark-opened' && event.data.bookmark && event.data.bookmark === readBookmark()) {
       history.replaceState(history.state, '', location.pathname + location.search);
     }

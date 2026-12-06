@@ -19,9 +19,8 @@
     },
     {
       "label": "Cookie settings",
-      "type": "button",
-      "id": "privacy-settings-link-footer",
-      "ariaHaspopup": "dialog"
+      "href": "privacy#prefs-title",
+      "id": "privacy-settings-link-footer"
     }
   ],
   "identity": {

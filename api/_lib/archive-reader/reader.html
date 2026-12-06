@@ -2020,7 +2020,6 @@ async function localRequest(path,data,asBlob=false){
  return asBlob?res.blob():res.json()
 }
 function view(name){
- if(embeddedReader && screenName==='welcome' && name!=='welcome')window.parent.postMessage('archive-workspace-open',location.origin);
  if(screenName==='browse'&&name!=='browse'){clearTimeout(pending);++token;busy(false)}
  closeLibraryMenu();leaveReading();$('recentSearches').hidden=true;
  screenName=name;updateLayout();$('notice').textContent=''

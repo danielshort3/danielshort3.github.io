@@ -41,8 +41,7 @@
         setTimeout(() => root.removeAttribute('data-site-panel-arrival'), 0);
       }, { once: true });
     }
-    // Reserve the first-visit mobile banner's space before the first paint.
-    // The deferred consent bundle replaces this space with its in-flow banner.
+    // Other controls wait for the first-visit consent UI before taking focus.
     const path = String(window.location.pathname || '').replace(/\/+$/, '').replace(/\.html$/i, '');
     if (!/^\/(?:pages\/|tools\/)?(?:job-application-tracker|resume-suite|conversation-archive)$/i.test(path)) {
       let needsConsent = true;

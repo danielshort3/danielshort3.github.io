@@ -415,6 +415,7 @@ function copyStatic(){
   dirs.forEach(d => copyDir(path.join(root, d), path.join(outDir, d)));
   copyApprovedDocuments(approvedDocuments, outDir);
   copyDistArtifacts(cssManifest, jsManifest);
+  require('./issued-navigation-assets.cjs').publish(path.join(outDir, 'dist'));
   // Publish only the explicit native catalog, never other build files.
   copyFile(path.join(root, 'dist', 'app-content', 'v1', 'catalog.json'), path.join(outDir, 'app-content', 'v1', 'catalog.json'));
   log(`Copied ${copyAppUpdateFeeds(root, outDir)} approved Android update feed(s).`);

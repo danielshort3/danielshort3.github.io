@@ -59,6 +59,8 @@
   const scriptLoads = new Map();
   const routeMotions = new Map();
   let activeNavigation = null;
+  let keyboardInput = false;
+  let inputSequence = 0;
   let navigationSequence = 0;
   let historySequence = 0;
   let committedHistoryIndex = 0;
@@ -1091,16 +1093,40 @@
     return String(value).replace(/[^a-zA-Z0-9_-]/g, '\\$&');
   }
 
-  function focusRouteHeading(navigationType, historyState) {
+  function trackFocusInput(event) {
+    if (!event.isTrusted || (event.repeat && [' ', 'Enter'].includes(event.key))) return;
+    keyboardInput = event.type === 'keydown';
+    inputSequence += 1;
+  }
+
+  function focusGuard(keyboardOnly = false) {
+    const eligible = !keyboardOnly || keyboardInput;
+    const sequence = inputSequence;
+    const origin = document.activeElement;
+    return () => eligible && sequence === inputSequence &&
+      (document.activeElement === origin || document.activeElement === document.body);
+  }
+
+  function focusRouteHeading(navigationType, historyState, homeKeyboard = false) {
+
     if (navigationType === 'pop') {
       const returnFocus = String(historyState?.siteRoute?.returnFocus || '');
       if (returnFocus) {
         const target = document.getElementById(returnFocus) ||
           document.querySelector(`[data-site-route-focus-key="${cssEscape(returnFocus)}"]`);
-        if (target && !target.closest('[hidden], [inert], [aria-hidden="true"]')) {
+        if (target && !target.closest('[hidden], [inert], [aria-hidden="true"]') &&
+            !(homeKeyboard && target.matches('.site-frame__tab[aria-expanded="false"]'))) {
           target.focus({ preventScroll: true });
           return;
         }
+      }
+    }
+    if (homeKeyboard) {
+      const home = window.SiteFrame.homeState();
+      const tab = home && window.SiteFrame.tabs().get(home.category || 'about');
+      if (tab && !tab.closest('[hidden], [inert], [aria-hidden="true"]')) {
+        tab.focus({ preventScroll: true });
+        return;
       }
     }
     const heading = window.SiteFrame?.current()?.view === 'closed'
@@ -1224,8 +1250,9 @@
     }
 
     const targetKey = `${normalizeRouteUrl(url)}${url.hash}`;
-    if (activeNavigation?.key === targetKey) return activeNavigation.promise;
+    if (activeNavigation?.key === targetKey && options.navigationType !== 'pop') return activeNavigation.promise;
     const preceding = activeNavigation;
+    const precedingCommit = preceding?.committed ? preceding.promise : preceding?.precedingCommit;
     preceding?.controller.abort(makeAbortError());
 
     const controller = new AbortController();
@@ -1240,6 +1267,9 @@
       : null;
     const documentUrl = homepageHistoryIntent ? resolveUrl('/', url.href) :
       (navigationType === 'pop' && options.historyState?.siteRoute?.requestUrl ? resolveUrl(options.historyState.siteRoute.requestUrl) : url);
+    const arrivingHome = normalizePathname(documentUrl.pathname) === '/' ? { tabs: [] } : null;
+    const canFocusHome = arrivingHome && focusGuard();
+    const restoreHomeTab = arrivingHome && navigationType === 'pop' && keyboardInput;
     clearRouteError();
     dispatch(NAVIGATION_EVENT, { href: url.href, navigationType });
 
@@ -1262,7 +1292,7 @@
           : routePromise;
         metadataPromise.catch(() => {});
         // A cancelled mount cleans up before the next controller can own the body.
-        if (preceding?.committed) await preceding.promise.catch(() => false);
+        if (precedingCommit) await precedingCommit.catch(() => false);
         throwIfAborted(controller.signal);
         const baseline = committedSnapshot;
         if (baseline) previousManifest = baseline.manifest;
@@ -1307,13 +1337,14 @@
         retireOldStyles(previousManifest, route.manifest);
         const routeKey = registeredRouteKey(route.manifest);
         if (!routeKey) throw new Error(`Route ${route.manifest.id} lost its lifecycle registration.`);
-        if (navigationType === 'push') provisionalHistory = beginProvisionalHistory(documentUrl);
+        if (arrivingHome) arrivingHome.mounting = true;
+        else if (navigationType === 'push') provisionalHistory = beginProvisionalHistory(documentUrl);
         await runtime.mount(routeKey, {
           manifest: route.manifest,
           navigationType,
           root: outlet,
           signal: controller.signal,
-          url: documentUrl
+          url: arrivingHome ? url : documentUrl
         });
         throwIfAborted(controller.signal);
         window.clearTimeout(mountLoadingTimer);
@@ -1321,11 +1352,15 @@
         const frameOwnsWindowScroll = Boolean(window.matchMedia?.('(max-width: 959px), (max-height: 619px)').matches);
         frame.release(frameOwnsWindowScroll ? { scroll: getFrameScrollIntent(savedScroll, url) } : {});
 
-        const displayUrl = resolveUrl(window.location.href) || url;
+        const initialHome = arrivingHome?.initial;
+        const displayUrl = arrivingHome ? (navigationType === 'push' && initialHome ? initialHome.url : url) :
+          resolveUrl(window.location.href) || url;
+        const mountedHome = arrivingHome && frame.homeState();
+        const mountedManifest = mountedHome ? { ...route.manifest, category: mountedHome.category, view: mountedHome.view } : route.manifest;
         if (navigationType === 'push') {
-          const targetState = window.history.state;
+          const targetState = initialHome ? { ...window.history.state, ...initialHome.state } : window.history.state;
           restoreProvisionalHistory(provisionalHistory);
-          pushRouteHistory(displayUrl, route.manifest, {
+          pushRouteHistory(displayUrl, mountedManifest, {
             ...targetState,
             siteRoute: { ...targetState?.siteRoute, requestUrl: documentUrl.href }
           });
@@ -1333,13 +1368,26 @@
         } else {
           acceptPoppedHistory(displayUrl, options.historyState);
         }
+        if (arrivingHome) arrivingHome.mounting = false;
         rememberCommittedRoute();
         const historyState = navigationType === 'pop' ? options.historyState : window.history.state;
         frame.setLoading(false);
-        await Promise.all([frame.wipe(true, { signal: controller.signal }), frame.whenSettled()]);
+        const reveal = Promise.all([frame.wipe(true, { signal: controller.signal }), frame.whenSettled()]);
+        if (arrivingHome) {
+          // Once Home owns its history entry, its accordion can take over the
+          // current animation without waiting for Overview to finish revealing.
+          await Promise.race([reveal, new Promise(resolve => {
+            arrivingHome.yieldToTab = resolve;
+            if (arrivingHome.tabs.length) resolve();
+          })]);
+        } else await reveal;
         throwIfAborted(controller.signal);
-        restoreScroll(navigationType === 'pop' ? historyState?.siteRoute?.scroll : null, url, { window: !frameOwnsWindowScroll });
-        window.requestAnimationFrame(() => { if (sequence === navigationSequence) focusRouteHeading(navigationType, historyState); });
+        if (!arrivingHome?.tabs.length) restoreScroll(navigationType === 'pop' ? historyState?.siteRoute?.scroll : null, url, { window: !frameOwnsWindowScroll });
+        window.requestAnimationFrame(() => {
+          const railHasFocus = arrivingHome && document.activeElement?.matches('[data-home-accordion-trigger]');
+          if (sequence === navigationSequence && !arrivingHome?.tabs.length && (!canFocusHome || canFocusHome()) &&
+              (restoreHomeTab || !railHasFocus)) focusRouteHeading(navigationType, historyState, restoreHomeTab);
+        });
         announce(`${document.title} loaded.`);
         const detail = {
           category: route.manifest.category,
@@ -1417,8 +1465,57 @@
       }
     })();
 
-    activeNavigation = { committed: false, controller, key: targetKey, promise: operation, sequence };
-    return operation;
+    activeNavigation = { arrivingHome, committed: false, controller, key: targetKey, precedingCommit, promise: operation, sequence };
+    const shown = await operation;
+    if (shown && arrivingHome && sequence === navigationSequence) {
+      // The router has released ownership. Use the normal rail handler for
+      // focus, repeated activations, scrolling, animation and Back/Forward.
+      for (const { tab, canFocus } of arrivingHome.tabs) {
+        if (tab.isConnected) tab.dispatchEvent(new CustomEvent('home:activate-tab', {
+          bubbles: true, cancelable: true, detail: { focus: canFocus() }
+        }));
+      }
+    }
+    return shown;
+  }
+
+  function captureArrivingHomeTab(event) {
+    const arrival = activeNavigation?.arrivingHome;
+    const keydown = event.type === 'keydown';
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey ||
+        event.button > 0 || (keydown && ![' ', 'Enter'].includes(event.key))) return;
+    const link = event.target?.closest?.('a[href]');
+    if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self')) return;
+    const frame = window.SiteFrame;
+    const rail = link.dataset.siteTab && frame?.tabs().get(link.dataset.siteTab) === link &&
+      !link.hidden && !link.inert;
+    if (keydown && event.repeat && rail) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (!arrival || (keydown && event.key !== ' ')) return;
+    if (!activeNavigation.committed || !frame.homeState()) {
+      // The outgoing detail's rail is already a Home link. Space should use
+      // the same navigation as Enter while the incoming accordion is absent.
+      if (keydown && rail && link.origin === location.origin && link.pathname === '/' &&
+          link.hash === '#' + link.dataset.siteTab) {
+        event.preventDefault();
+        event.stopPropagation();
+        link.click();
+      }
+      return;
+    }
+    if (!link.hasAttribute('data-home-accordion-trigger')) {
+      if (event.type === 'click') arrival.tabs.length = 0;
+      return;
+    }
+    // The rails can receive input before the accordion and its history entry
+    // are ready. Let Home commit before applying the selected tab.
+    event.preventDefault();
+    if (event.type === 'keydown') event.stopPropagation();
+    arrival.tabs.push({ tab: link, canFocus: focusGuard() });
+    arrival.yieldToTab?.();
   }
 
   async function navigateDocumentPanel(url, trigger) {
@@ -1484,6 +1581,10 @@
     revealDocumentPanel();
     initHistory();
     rememberCommittedRoute();
+    document.addEventListener('keydown', trackFocusInput, true);
+    document.addEventListener('pointerdown', trackFocusInput, { capture: true, passive: true });
+    document.addEventListener('click', captureArrivingHomeTab, true);
+    document.addEventListener('keydown', captureArrivingHomeTab, true);
 
     document.addEventListener('click', (event) => {
       if (event.defaultPrevented || event.__contactHandled) return;
@@ -1529,6 +1630,7 @@
     }, { passive: true });
 
     window.addEventListener('popstate', (event) => {
+      if (activeNavigation?.arrivingHome) activeNavigation.arrivingHome.tabs.length = 0;
       if (restoringVetoedPop) {
         restoringVetoedPop = false;
         committedHistoryIndex = Number(event.state?.siteRoute?.index ?? committedHistoryIndex);
@@ -1538,6 +1640,10 @@
       }
       const url = resolveUrl(window.location.href);
       if (!url || !getPersonalRouteIntent(url) || isHardBoundary(url) || !isCurrentRouteSoft()) return;
+      if (activeNavigation?.arrivingHome) {
+        navigate(url, { historyState: event.state, navigationType: 'pop' });
+        return;
+      }
       const currentManifest = readRouteManifest(document, url, { strict: false });
       // The dashboard restores its own tab, resume and link from the query string.
       const withinShortLinks = currentManifest?.id === 'tools:short-links' &&
@@ -1580,6 +1686,7 @@
   window.SiteNavigation = Object.freeze({
     version: 1,
     hardBoundaryPaths: window.SiteFramePolicy.documentRoutes,
+    focusGuard,
     navigate,
     isNavigating: () => Boolean(activeNavigation || documentDeparture),
     cancelPending: () => {
@@ -1592,7 +1699,10 @@
       if (!previous || previous.id !== 'home') return;
       clearRouteError();
       const manifest = { ...previous, category: state.homePanel, view: state.homeView };
-      if (replace || window.location.href === url.href) {
+      const arrival = activeNavigation?.arrivingHome;
+      if (arrival?.mounting) {
+        arrival.initial = { url, state };
+      } else if (replace || window.location.href === url.href) {
         window.history.replaceState({ ...window.history.state, ...state }, '', url);
       } else {
         saveCurrentHistory();
@@ -1605,6 +1715,7 @@
         const value = JSON.parse(node.textContent || '{}');
         node.textContent = JSON.stringify({ ...value, category: state.homePanel, view: state.homeView });
       }
+      if (arrival?.mounting) return;
       committedUrl = window.location.href;
       committedHistoryState = window.history.state;
       rememberCommittedRoute();

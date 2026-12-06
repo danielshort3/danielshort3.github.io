@@ -152,8 +152,8 @@ module.exports = function runPortfolioRecommendationTests({ assert }) {
     const evaluationIndex = page.indexOf('Evidence &amp; limitations');
     const demoIndex = page.indexOf('project-demo-shell');
     assert(
-      demoIndex >= 0 && evaluationIndex === -1 && starIndex > demoIndex,
-      `${id} should place the demo before STAR without the disabled evidence disclosure`,
+      starIndex >= 0 && evaluationIndex === -1 && demoIndex > starIndex,
+      `${id} should place its original results before the demo and retain the evidence setting`,
     );
   });
   storyIds.forEach((id) => {
@@ -162,8 +162,8 @@ module.exports = function runPortfolioRecommendationTests({ assert }) {
     const storyIndex = page.indexOf('Personal notes');
     const demoIndex = page.indexOf('project-demo-shell');
     assert(
-      demoIndex >= 0 && storyIndex === -1 && starIndex > demoIndex,
-      `${id} should render STAR after the demo or preview without personal notes`,
+      starIndex >= 0 && storyIndex === -1 && demoIndex > starIndex,
+      `${id} should render the original summary before the demo or preview and retain the notes setting`,
     );
   });
 

@@ -5,7 +5,7 @@ const path = require('node:path');
 const { renderProjectPage } = require('../../build/generate-project-pages');
 
 const ROOT = path.resolve(__dirname, '../..');
-const LABELS = ['Situation', 'Task', 'Action', 'Result'];
+const LABELS = ['Result', 'Situation', 'Task', 'Action'];
 const normalize = (value) => String(value).replace(/\s+/g, ' ').trim();
 const sentence = (value) => /[.!?]$/.test(normalize(value)) ? normalize(value) : `${normalize(value)}.`;
 const textContent = (html) => normalize(html.replace(/<[^>]*>/g, '')
@@ -16,7 +16,7 @@ const starRows = (html) => Array.from(html.matchAll(/<dt class="project-star-lab
 function assertProjectStarSummary({ assert, html, project, file }) {
   const rows = starRows(html);
   assert(JSON.stringify(rows.map((row) => row.label)) === JSON.stringify(LABELS),
-    `${file} should render Situation, Task, Action, and Result exactly once in order`);
+    `${file} should lead with the original Result and preserve each STAR field exactly once`);
   for (const [field, label] of [['problem', 'Situation'], ['task', 'Task']]) {
     assert(typeof project[field] === 'string' && project[field].trim().length > 0,
       `${project.id} should supply authored ${label} content`);

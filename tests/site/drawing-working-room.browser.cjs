@@ -56,6 +56,12 @@ async function runDrawingWorkingRoomChecks({ browser, base, artifactDir }) {
           assert.equal(operations.length, 0, `${label}: mobile preview does not load the drawing service.`);
           await page.locator('.project-intro-action--demo').click();
           await page.waitForURL(`**${demo.route}`);
+        } else {
+          // The result leads the project. The launch link is available immediately,
+          // and readers can also scroll from the result to the inline drawing pad.
+          const launch = await page.locator('.project-intro-action--demo').boundingBox();
+          assert(launch && launch.y >= 0 && launch.y + launch.height <= height, `${label}: the demo launch is visible on arrival.`);
+          await page.locator('.project-embed-frame').evaluate(el => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
         }
         const iframe = page.locator(width < 769 ? '.project-demo-wrapper-iframe' : '.project-embed-frame');
         const frame = await (await iframe.elementHandle()).contentFrame();
@@ -75,7 +81,7 @@ async function runDrawingWorkingRoomChecks({ browser, base, artifactDir }) {
           assert(Math.abs(canvas.width - (height <= 800 ? 258 : 298)) <= 2, `${label}: host viewport selects 260/300px canvas frame.`);
           const viewport = await page.locator('.site-frame__viewport').boundingBox();
           const dock = await page.locator('.project-question-dock').boundingBox();
-          assert(action.y + action.height <= viewport.y + viewport.height - 8, `${label}: initial view includes the entire primary action.`);
+          assert(action.y >= viewport.y && action.y + action.height <= viewport.y + viewport.height - 8, `${label}: the working area includes the entire primary action.`);
           assert(dock.height >= 56 && dock.height <= 62, `${label}: question dock is compact without shrinking its button.`);
           assert(dock.y >= viewport.y + viewport.height - 1, `${label}: question dock does not cover project content.`);
           const status = await frame.locator('.drawing-status').boundingBox();
@@ -83,7 +89,7 @@ async function runDrawingWorkingRoomChecks({ browser, base, artifactDir }) {
           assert(Math.abs(status.y - inputHeader.y) <= 1, `${label}: status and input heading align.`);
           if (demo.id === 'handwritingRating') {
             const samples = await frame.locator('.handwriting-sample-buttons').boundingBox();
-            assert(samples.y + samples.height <= viewport.y + viewport.height - 8, `${label}: all ten sample choices fit above the question dock at initial scroll.`);
+            assert(samples.y >= viewport.y && samples.y + samples.height <= viewport.y + viewport.height - 8, `${label}: all ten sample choices fit above the question dock in the working area.`);
           }
         } else if (width === 320) {
           assert.equal(await page.locator('[data-mobile-section-nav]').count(), 0, `${label}: the isolated demo has no bottom section dock.`);

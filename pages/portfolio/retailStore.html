@@ -70,8 +70,7 @@
         setTimeout(() => root.removeAttribute('data-site-panel-arrival'), 0);
       }, { once: true });
     }
-    // Reserve the first-visit mobile banner's space before the first paint.
-    // The deferred consent bundle replaces this space with its in-flow banner.
+    // Other controls wait for the first-visit consent UI before taking focus.
     const path = String(window.location.pathname || '').replace(/\/+$/, '').replace(/\.html$/i, '');
     if (!/^\/(?:pages\/|tools\/)?(?:job-application-tracker|resume-suite|conversation-archive)$/i.test(path)) {
       let needsConsent = true;
@@ -122,8 +121,8 @@
     root.className = (root.className || '').replace(/\bno-js\b/g, '').trim();
   } catch (_) {}
 })();</script>
-  <link rel="stylesheet" href="dist/styles.962ea157.css">
-  <link rel="stylesheet" href="css/components/project-page.css?v=f8e3b0d8ce97">
+  <link rel="stylesheet" href="dist/styles.6f24a2a7.css">
+  <link rel="stylesheet" href="css/components/project-page.css?v=51959a7bf1bb">
   <!-- Legacy source reference retained for tooling: css/components/project-page.css -->
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/svg+xml" href="img/brand/05-ds-favicon-small-icon.svg?v=1fe5b1bd1f72">
@@ -144,12 +143,12 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:image:type" content="image/png">
   <meta name="twitter:creator" content="@danielshort3">
-  <script defer src="dist/site-shell.ab4cf64a.js" blocking="render"></script>
+  <script defer src="dist/site-shell.3447757a.js" blocking="render"></script>
   <link rel="stylesheet" href="dist/styles-personal-accordion.8280a83d.css">
   <script type="application/ld+json" id="site-jsonld">
     {"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.danielshort.me/#website","url":"https://www.danielshort.me/","name":"Daniel Short","publisher":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US"},{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/","image":"https://www.danielshort.me/img/hero/head-avatar-384.jpg","sameAs":["https://github.com/danielshort3"]},{"@type":"WebPage","@id":"https://www.danielshort.me/portfolio/retailStore#webpage","url":"https://www.danielshort.me/portfolio/retailStore","name":"Store-Level Loss & Sales ETL | Daniel Short","description":"Explore a retail loss and sales data pipeline with an interactive dashboard for comparing stores, spotting unusual patterns, and planning investigations.","isPartOf":{"@id":"https://www.danielshort.me/#website"},"about":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US","primaryImageOfPage":{"@type":"ImageObject","url":"https://www.danielshort.me/img/projects/retailStore.png"},"mainEntity":{"@id":"https://www.danielshort.me/portfolio/retailStore#project"},"breadcrumb":{"@id":"https://www.danielshort.me/portfolio/retailStore#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://www.danielshort.me/portfolio/retailStore#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.danielshort.me/"},{"@type":"ListItem","position":2,"name":"Portfolio","item":"https://www.danielshort.me/portfolio"},{"@type":"ListItem","position":3,"name":"Store-Level Loss & Sales ETL","item":"https://www.danielshort.me/portfolio/retailStore"}]}]}
   </script>
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"projects:retailStore","path":"/portfolio/retailStore","category":"projects","view":"detail","navigation":"soft","styles":["/dist/styles.962ea157.css","/css/components/project-page.css?v=f8e3b0d8ce97","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/dist/site-shell.ab4cf64a.js","/dist/site-consent.432da435.js"],"module":"page:content"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"projects:retailStore","path":"/portfolio/retailStore","category":"projects","view":"detail","navigation":"soft","styles":["/dist/styles.6f24a2a7.css","/css/components/project-page.css?v=51959a7bf1bb","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/dist/site-shell.3447757a.js","/dist/site-consent.08696cbf.js"],"module":"page:content"}</script>
 </head>
 <body data-page="project" class="project-page project-page--compact personal-accordion-page" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="projects" data-personal-item="retailStore" data-personal-fit="viewport" data-site-route-id="projects:retailStore" data-site-route-category="projects" data-site-route-view="detail" data-site-route-navigation="soft" data-personal-chrome="compact" data-site-route-module="page:content">
   <a href="/portfolio/retailStore#main" class="skip-link">Skip to main content</a>
@@ -265,6 +264,44 @@
 
     <section class="project-body project-body--compact">
       <div class="wrapper">
+        <section class="project-star" aria-label="STAR summary">
+      <dl class="project-star-grid" id="project-result">
+        <div class="project-star-row">
+          <dt class="project-star-label">Result</dt>
+          <dd class="project-star-value">
+            <ul class="project-star-list">
+              <li>In my retail role, inventory loss fell by 24% and theft reporting improved by 57.6%. I supported investigations and redesigned the reporting dashboards and workflows.</li>
+              <li>The public notebook compares security incidents by store format and recorded theft by state. The dashboard lets you explore sales and incident trends.</li>
+              <li>Narrowed broad incident data into a short, explainable list of hotspots worth investigating.</li>
+              <li>Kept identifiers anonymized so the case study can show the workflow without exposing people or locations.</li>
+            </ul>
+          </dd>
+        </div>
+      </dl>
+      <details class="project-narrative project-disclosure">
+        <summary class="project-disclosure-summary"><h2 class="section-title">STAR Summary</h2></summary>
+        <dl class="project-star-grid">
+          <div class="project-star-row">
+            <dt class="project-star-label">Situation</dt>
+            <dd class="project-star-value">Leaders needed one reliable way to compare security incidents, theft hotspots, and sales signals without stitching together separate reports.</dd>
+          </div>
+          <div class="project-star-row">
+            <dt class="project-star-label">Task</dt>
+            <dd class="project-star-value">Unify incident, sales, and HR data into consistent reporting that highlights unusual patterns and supports investigation planning.</dd>
+          </div>
+          <div class="project-star-row">
+            <dt class="project-star-label">Action</dt>
+            <dd class="project-star-value">
+              <ul class="project-star-list">
+                <li>Modeled incident, sales, and HR data in SQL so stores, regions, time periods, and risk measures use consistent definitions.</li>
+              <li>Built Python reporting views that separate frequency, severity, and sales context for faster investigation planning.</li>
+              <li>Used anomaly detection to flag outlier stores, regions, and associate patterns for review.</li>
+              </ul>
+            </dd>
+          </div>
+        </dl>
+      </details>
+    </section>
         <section class="project-demo-shell" data-demo-fit="content" aria-label="Project demo">
       <div class="project-demo-header">
         <div class="project-demo-heading"><h2 class="section-title project-demo-title">Store Loss and Sales</h2><p class="project-demo-description">Explore monthly sales, compare incident hotspots, and follow shrink trends.</p></div>
@@ -294,40 +331,6 @@
           </div>
         </section>
       </div>
-    </section>
-        <section class="project-star" aria-label="STAR summary">
-      <h2 class="section-title">STAR Summary</h2>
-      <dl class="project-star-grid">
-        <div class="project-star-row">
-          <dt class="project-star-label">Situation</dt>
-          <dd class="project-star-value">Leaders needed one reliable way to compare security incidents, theft hotspots, and sales signals without stitching together separate reports.</dd>
-        </div>
-        <div class="project-star-row">
-          <dt class="project-star-label">Task</dt>
-          <dd class="project-star-value">Unify incident, sales, and HR data into consistent reporting that highlights unusual patterns and supports investigation planning.</dd>
-        </div>
-        <div class="project-star-row">
-          <dt class="project-star-label">Action</dt>
-          <dd class="project-star-value">
-            <ul class="project-star-list">
-              <li>Modeled incident, sales, and HR data in SQL so stores, regions, time periods, and risk measures use consistent definitions.</li>
-              <li>Built Python reporting views that separate frequency, severity, and sales context for faster investigation planning.</li>
-              <li>Used anomaly detection to flag outlier stores, regions, and associate patterns for review.</li>
-            </ul>
-          </dd>
-        </div>
-        <div class="project-star-row">
-          <dt class="project-star-label">Result</dt>
-          <dd class="project-star-value">
-            <ul class="project-star-list">
-              <li>In my retail role, inventory loss fell by 24% and theft reporting improved by 57.6%. I supported investigations and redesigned the reporting dashboards and workflows.</li>
-              <li>The public notebook compares security incidents by store format and recorded theft by state. The dashboard lets you explore sales and incident trends.</li>
-              <li>Narrowed broad incident data into a short, explainable list of hotspots worth investigating.</li>
-              <li>Kept identifiers anonymized so the case study can show the workflow without exposing people or locations.</li>
-            </ul>
-          </dd>
-        </div>
-      </dl>
     </section>
         <section class="project-section project-resources project-resources--flat" id="links" aria-labelledby="retailStore-links-title">
       <details class="project-disclosure">
@@ -371,11 +374,11 @@
         <a href="mailto:daniel@danielshort.me" class="footer-link">Email</a>
         <a href="https://github.com/danielshort3" class="footer-link" target="_blank" rel="noopener noreferrer">GitHub</a>
         <a href="privacy" class="footer-link">Privacy</a>
-        <button type="button" class="footer-link" id="privacy-settings-link-footer" aria-haspopup="dialog">Cookie settings</button>
+        <a href="privacy#prefs-title" class="footer-link" id="privacy-settings-link-footer">Cookie settings</a>
       </nav>
     </div>
   </footer>
 
-  <script defer src="dist/site-consent.432da435.js"></script>
+  <script defer src="dist/site-consent.08696cbf.js"></script>
 </body>
 </html>

@@ -10,30 +10,20 @@
   <link rel="canonical" href="https://www.danielshort.me/tools/conversation-archive">
   <link rel="icon" href="/favicon.ico">
   <script src="/js/common/no-js.js"></script>
-  <link rel="stylesheet" href="/dist/styles.962ea157.css">
+  <link rel="stylesheet" href="/dist/styles.6f24a2a7.css">
   <link rel="stylesheet" href="/dist/styles-tools.42b20630.css">
   <link rel="stylesheet" href="/dist/styles-personal-accordion.8280a83d.css">
   <style>
-    .archive-tool #main {
-      display: grid;
-      width: 100%;
-      min-width: 0;
-      min-height: var(--archive-workspace-height);
-      margin: 0;
-      padding: 0;
-    }
-    .archive-tool { --archive-workspace-height: calc(100svh - var(--mobile-site-masthead-height, 62px) - 8px) }
-    .archive-tool .site-frame[data-frame-compact="false"] {
-      --archive-workspace-height: calc(var(--frame-height) - 2 * var(--frame-panel-border-width, 4px));
-    }
-    .archive-tool #archive-reader { display: block; width: 100%; height: var(--archive-workspace-height); border: 0; background: #fff }
+    .archive-tool #archive-reader { display: block; width: 100%; height: max(22rem, calc(var(--frame-height, 100svh) - 5rem)); border: 0; background: #fff }
+    .archive-tool .site-frame[data-frame-compact="true"] #archive-reader { height: max(22rem, calc(100svh - 5rem)) }
+    .archive-tool .archive-reader-card { padding: 0; overflow: clip }
+    .archive-tool #reader-error, .archive-tool noscript { display: block; padding: var(--workspace-card-padding) }
     .archive-tool :is(#archive-reader, #reader-error)[hidden] { display: none }
-    .archive-tool #reader-error, .archive-tool noscript { align-self: center; justify-self: center; padding: 20px }
   </style>
-  <script defer src="/dist/site-shell.ab4cf64a.js" blocking="render"></script>
+  <script defer src="/dist/site-shell.3447757a.js" blocking="render"></script>
   <script defer src="/dist/site-tools-account.fd4a95db.js"></script>
-  <script defer src="/js/tools/conversation-archive-embed.js?v=1163b31c6d0a"></script>
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:conversation-archive","path":"/tools/conversation-archive","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.962ea157.css","/dist/styles-tools.42b20630.css","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/js/common/no-js.js","/dist/site-shell.ab4cf64a.js","/dist/site-tools-account.fd4a95db.js","/js/tools/conversation-archive-embed.js?v=1163b31c6d0a"],"module":"tools:conversation-archive"}</script>
+  <script defer src="/js/tools/conversation-archive-embed.js?v=6c7021325a91"></script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:conversation-archive","path":"/tools/conversation-archive","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.6f24a2a7.css","/dist/styles-tools.42b20630.css","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/js/common/no-js.js","/dist/site-shell.3447757a.js","/dist/site-tools-account.fd4a95db.js","/js/tools/conversation-archive-embed.js?v=6c7021325a91"],"module":"tools:conversation-archive"}</script>
 </head>
 <body class="tools-tool-page site-page archive-tool personal-accordion-page" data-page="conversation-archive" data-tools-layout="admin" data-tools-autosave="false" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="tools" data-personal-item="conversation-archive" data-personal-fit="viewport" data-site-route-id="tools:conversation-archive" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="hard" data-personal-chrome="compact" data-site-route-module="tools:conversation-archive">
   <a href="/tools/conversation-archive#main" class="skip-link" data-navigation="hard">Skip to archive</a>
@@ -144,12 +134,16 @@
 </header>
 <!-- personal-tool-header:end -->
 <main id="main" aria-labelledby="personal-tool-title-conversation-archive" tabindex="-1">
-    <iframe id="archive-reader" title="Conversation archive reader" data-site-reading-frame data-src="/api/tools/conversation-archive" referrerpolicy="no-referrer" hidden></iframe>
-    <div id="reader-error" hidden role="status">
-      <p>The archive reader could not open.</p>
-      <button class="btn-secondary" id="reader-retry" type="button">Try again</button>
+    <div class="tool-workspace">
+      <div class="tool-workspace-card archive-reader-card">
+        <iframe id="archive-reader" title="Conversation archive reader" data-site-reading-frame data-src="/api/tools/conversation-archive" referrerpolicy="no-referrer" hidden></iframe>
+        <div id="reader-error" hidden role="status">
+          <p>The archive reader could not open.</p>
+          <button class="btn-secondary" id="reader-retry" type="button">Try again</button>
+        </div>
+        <noscript>Enable JavaScript to open the archive reader.</noscript>
+      </div>
     </div>
-    <noscript>Enable JavaScript to open the archive reader.</noscript>
   </main>
         <!-- personal-accordion-content:end -->
       </div>
@@ -165,7 +159,7 @@
       <a href="mailto:daniel@danielshort.me" class="footer-link" data-navigation="hard">Email</a>
       <a href="https://github.com/danielshort3" class="footer-link" target="_blank" rel="noopener noreferrer" data-navigation="hard">GitHub</a>
       <a href="privacy" class="footer-link" data-navigation="hard">Privacy</a>
-      <a href="/privacy#prefs-title" class="footer-link" data-navigation="hard">Cookie settings</a>
+      <a href="privacy#prefs-title" class="footer-link" id="privacy-settings-link-footer" data-navigation="hard">Cookie settings</a>
     </nav>
   </div>
 </footer>

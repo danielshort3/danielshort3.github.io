@@ -329,7 +329,7 @@ function buildProjectPages() {
   return projectFiles.length;
 }
 
-function readArchiveToolTemplate() {
+function readArchiveToolTemplate(mode = 'reader') {
   const styles = exists('dist/styles-manifest.json') ? JSON.parse(read('dist/styles-manifest.json')) : {};
   const scripts = exists('dist/scripts-manifest.json') ? JSON.parse(read('dist/scripts-manifest.json')) : {};
   const values = {
@@ -340,11 +340,12 @@ function readArchiveToolTemplate() {
     accountScript: scripts.toolsAccount || 'site-tools-account.js',
     embedVersion: createHash('sha256').update(fs.readFileSync(path.join(root, 'js/tools/conversation-archive-embed.js'))).digest('hex').slice(0, 12),
     siteHeader: read('build/templates/header.partial.html').trim(),
-    // The private page runs no analytics or consent scripts. Its footer links to the real preference controls.
-    siteFooter: read('build/templates/footer.partial.html').trim().replace(/<button\b[^>]*id="privacy-settings-link-footer"[^>]*>[\s\S]*?<\/button>/,
-      '<a href="/privacy#prefs-title" class="footer-link">Cookie settings</a>')
+    siteFooter: read('build/templates/footer.partial.html').trim()
   };
-  return read('build/templates/conversation-archive-tool.template.html').replace(/{{(\w+)}}/g, (_, key) => {
+  const template = read('build/templates/conversation-archive-tool.template.html')
+    .replace(/ *<!-- (reader|access) -->\r?\n([\s\S]*?) *<!-- \/\1 -->\r?\n/g, (_, name, content) => name === mode ? content : '');
+  return template.replace(/{{(\w+)}}/g, (placeholder, key) => {
+    if (mode === 'access' && ['status', 'reason', 'accessAction'].includes(key)) return placeholder;
     if (!values[key]) throw new Error(`Missing archive tool template value: ${key}`);
     return values[key];
   });
@@ -366,7 +367,7 @@ function buildToolPages() {
     }
     const metadata = getToolDetailMetadata(itemId, source);
     const prepared = preparePersonalToolDetailHtml(source, metadata);
-    const wrapped = wrapPersonalAccordionHtml(prepared, {
+    const panelOptions = {
       category: 'tools',
       itemId,
       view: 'detail',
@@ -377,9 +378,17 @@ function buildToolPages() {
       backCompactLabel: 'Library',
       backAriaLabel: 'Back to tool library',
       includePersonalToolHeader: true
-    });
+    };
+    const wrapped = wrapPersonalAccordionHtml(prepared, panelOptions);
     validateWrappedPage(wrapped, relPath, 'tools');
     write(relPath, wrapped);
+    if (privateArchive) {
+      const gate = preparePersonalToolDetailHtml(readArchiveToolTemplate('access'), metadata);
+      const gatePath = 'api/_lib/archive-reader/access.html';
+      const accessPage = wrapPersonalAccordionHtml(gate, panelOptions);
+      validateWrappedPage(accessPage, gatePath, 'tools');
+      write(gatePath, accessPage);
+    }
   });
   return ALL_TOOL_PAGE_IDS.length;
 }

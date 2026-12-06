@@ -849,23 +849,6 @@
 /* The personal mobile shell keeps Explore in the masthead and one active
    section rail above library and detail content. */
 @layer overrides {
-  @media (max-width: 768px) {
-    html[data-consent-reserve="true"] #pcz-banner {
-      display: none !important;
-    }
-    html[data-consent-reserve="true"] body {
-      --pcz-reserved-height: 132px;
-      padding-top: calc(var(--nav-height, 72px) + var(--pcz-reserved-height)) !important;
-    }
-    html[data-consent-reserve="true"] body.has-mobile-site-masthead[data-page] {
-      padding-top: calc(var(--mobile-site-masthead-height, 62px) + var(--pcz-reserved-height)) !important;
-    }
-  }
-  @media (max-width: 360px) {
-    html[data-consent-reserve="true"] body {
-      --pcz-reserved-height: 160px;
-    }
-  }
   @media (max-width: 768px), (max-width: 959px) and (max-height: 619px) {
     body.has-mobile-scroll-chrome {
       padding-top: var(--mobile-site-masthead-height, 62px) !important;
@@ -922,11 +905,6 @@
   }
   @media (min-width: 769px) and (max-width: 959px) and (max-height: 619px) {
     body:not(.has-mobile-scroll-chrome) .mobile-site-masthead { display: none; }
-    body.has-mobile-scroll-chrome #pcz-banner {
-      bottom: calc(env(safe-area-inset-bottom, 0px) + 8px) !important;
-      max-height: calc(100dvh - var(--mobile-site-masthead-height, 62px) - env(safe-area-inset-bottom, 0px) - 16px);
-      overflow-y: auto;
-    }
   }
   @media print {
     body.has-mobile-scroll-chrome { padding-bottom: 0 !important; }

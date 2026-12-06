@@ -436,10 +436,12 @@
     stage.style.transform = `translateY(${from.frame.y + (from.scroll?.y || 0) - stageBox.y - window.scrollY}px)`;
     Object.assign(panel.style, { position: 'absolute', inset: '0', display: 'block', gridArea: 'auto' });
     const origin = { x: from.frame.x + parseFloat(from.frame.borderWidth || 0), y: from.frame.y + parseFloat(from.frame.borderWidth || 0) };
+    const focusedTab = from.home && document.activeElement;
     tabs.forEach((node, id) => {
       rememberStyle(records, node);
       const bounds = from.tabs.get(id);
-      node.hidden = !bounds || !bounds.width || !bounds.height;
+      const keepFocus = node === focusedTab && !node.hidden && !node.inert && node.matches(':focus-visible');
+      node.hidden = !bounds || ((!bounds.width || !bounds.height) && !keepFocus);
       if (node.hidden) return;
       pinBox(node, bounds, origin);
       [...node.querySelectorAll('.site-frame__tab-icon, .site-frame__tab-label')].forEach((child, index) => {
@@ -1138,6 +1140,14 @@
     if (!frame || !current || resizeFrame) return;
     resizeFrame = window.requestAnimationFrame(() => {
       resizeFrame = 0;
+      // Browser toolbar and keyboard resizes can happen while reading. The
+      // compact layout already reflows in page coordinates without a hold.
+      if (compactQuery.matches && frame.dataset.frameCompact === 'true' &&
+          current === desiredTarget && !held && !geometry && !wipeMotion) {
+        configure(current);
+        updateBoundary();
+        return;
+      }
       const from = capture();
       if (held) {
         // Rotation can happen during an asynchronous mount. Retarget the held

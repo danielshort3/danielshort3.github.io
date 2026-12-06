@@ -73,8 +73,7 @@
         setTimeout(() => root.removeAttribute('data-site-panel-arrival'), 0);
       }, { once: true });
     }
-    // Reserve the first-visit mobile banner's space before the first paint.
-    // The deferred consent bundle replaces this space with its in-flow banner.
+    // Other controls wait for the first-visit consent UI before taking focus.
     const path = String(window.location.pathname || '').replace(/\/+$/, '').replace(/\.html$/i, '');
     if (!/^\/(?:pages\/|tools\/)?(?:job-application-tracker|resume-suite|conversation-archive)$/i.test(path)) {
       let needsConsent = true;
@@ -125,7 +124,7 @@
     root.className = (root.className || '').replace(/\bno-js\b/g, '').trim();
   } catch (_) {}
 })();</script>
-  <link rel="stylesheet" href="dist/styles.962ea157.css">
+  <link rel="stylesheet" href="dist/styles.6f24a2a7.css">
   <link rel="stylesheet" href="dist/styles-tools.42b20630.css">
   <link rel="stylesheet" href="css/components/utm-batch-builder.css?v=33ee59f09712">
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
@@ -141,7 +140,7 @@
   <meta property="og:locale" content="en_US">
   <meta name="twitter:creator" content="@danielshort3">
 
-  <script defer src="dist/site-shell.ab4cf64a.js" blocking="render"></script>
+  <script defer src="dist/site-shell.3447757a.js" blocking="render"></script>
 
 <link rel="stylesheet" href="dist/styles-personal-accordion.8280a83d.css">
   <script type="application/ld+json" id="tool-jsonld">
@@ -150,7 +149,7 @@
   <script type="application/ld+json" id="site-jsonld">
     {"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.danielshort.me/#website","url":"https://www.danielshort.me/","name":"Daniel Short","publisher":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US"},{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/","image":"https://www.danielshort.me/img/hero/head-avatar-384.jpg","sameAs":["https://github.com/danielshort3"]},{"@type":"WebPage","@id":"https://www.danielshort.me/tools/utm-batch-builder#webpage","url":"https://www.danielshort.me/tools/utm-batch-builder","name":"UTM Batch Builder | Daniel Short","description":"Generate large batches of UTM URLs with CSV mapping, naming helpers, and fast export. Runs locally in your browser.","isPartOf":{"@id":"https://www.danielshort.me/#website"},"about":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US","primaryImageOfPage":{"@type":"ImageObject","url":"https://www.danielshort.me/img/social/tool-utm-batch-builder.png?v=6cc47001402b"},"mainEntity":{"@id":"https://www.danielshort.me/tools/utm-batch-builder#app"},"breadcrumb":{"@id":"https://www.danielshort.me/tools/utm-batch-builder#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://www.danielshort.me/tools/utm-batch-builder#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.danielshort.me/"},{"@type":"ListItem","position":2,"name":"Tools","item":"https://www.danielshort.me/tools"},{"@type":"ListItem","position":3,"name":"UTM Batch Builder","item":"https://www.danielshort.me/tools/utm-batch-builder"}]}]}
   </script>
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:utm-batch-builder","path":"/tools/utm-batch-builder","category":"tools","view":"detail","navigation":"soft","styles":["/dist/styles.962ea157.css","/dist/styles-tools.42b20630.css","/css/components/utm-batch-builder.css?v=33ee59f09712","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.ab4cf64a.js","/js/tools/tool-share-link.js","/js/tools/utm-batch-builder.js","/dist/site-tools-account.fd4a95db.js","/dist/site-consent.432da435.js"],"module":"tools:utm-batch-builder"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:utm-batch-builder","path":"/tools/utm-batch-builder","category":"tools","view":"detail","navigation":"soft","styles":["/dist/styles.6f24a2a7.css","/dist/styles-tools.42b20630.css","/css/components/utm-batch-builder.css?v=33ee59f09712","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.3447757a.js","/js/tools/tool-share-link.js","/js/tools/utm-batch-builder.js","/dist/site-tools-account.fd4a95db.js","/dist/site-consent.08696cbf.js"],"module":"tools:utm-batch-builder"}</script>
 </head>
 <body data-page="utm-batch-builder" class="utmtool-page tools-tool-page site-page personal-accordion-page" data-tools-layout="admin" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="tools" data-personal-item="utm-batch-builder" data-personal-fit="viewport" data-site-route-id="tools:utm-batch-builder" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="soft" data-personal-chrome="compact" data-site-route-module="tools:utm-batch-builder">
   <a href="/tools/utm-batch-builder#main" class="skip-link">Skip to main content</a>
@@ -295,7 +294,7 @@
       <a href="mailto:daniel@danielshort.me" class="footer-link">Email</a>
       <a href="https://github.com/danielshort3" class="footer-link" target="_blank" rel="noopener noreferrer">GitHub</a>
       <a href="privacy" class="footer-link">Privacy</a>
-      <button type="button" class="footer-link" id="privacy-settings-link-footer" aria-haspopup="dialog">Cookie settings</button>
+      <a href="privacy#prefs-title" class="footer-link" id="privacy-settings-link-footer">Cookie settings</a>
     </nav>
   </div>
 </footer>
@@ -303,6 +302,6 @@
   <script defer src="js/tools/utm-batch-builder.js"></script>
   <script defer src="dist/site-tools-account.fd4a95db.js"></script>
 
-  <script defer src="dist/site-consent.432da435.js"></script>
+  <script defer src="dist/site-consent.08696cbf.js"></script>
 </body>
 </html>

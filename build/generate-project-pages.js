@@ -722,24 +722,7 @@ function renderProjectPage(project, { nextProject: nextProjectCandidate } = {}) 
   }
 
   const starSummary = `<section class="project-star" aria-label="STAR summary">
-      <h2 class="section-title">STAR Summary</h2>
-      <dl class="project-star-grid">
-        <div class="project-star-row">
-          <dt class="project-star-label">Situation</dt>
-          <dd class="project-star-value">${escapeHtml(starSituation)}</dd>
-        </div>
-        <div class="project-star-row">
-          <dt class="project-star-label">Task</dt>
-          <dd class="project-star-value">${escapeHtml(starTask)}</dd>
-        </div>
-        <div class="project-star-row">
-          <dt class="project-star-label">Action</dt>
-          <dd class="project-star-value">
-            <ul class="project-star-list">
-              ${starActions.map((item) => `<li>${escapeHtml(item)}</li>`).join('\n              ')}
-            </ul>
-          </dd>
-        </div>
+      <dl class="project-star-grid" id="project-result">
         <div class="project-star-row">
           <dt class="project-star-label">Result</dt>
           <dd class="project-star-value">
@@ -749,6 +732,27 @@ function renderProjectPage(project, { nextProject: nextProjectCandidate } = {}) 
           </dd>
         </div>
       </dl>
+      <details class="project-narrative project-disclosure">
+        <summary class="project-disclosure-summary"><h2 class="section-title">STAR Summary</h2></summary>
+        <dl class="project-star-grid">
+          <div class="project-star-row">
+            <dt class="project-star-label">Situation</dt>
+            <dd class="project-star-value">${escapeHtml(starSituation)}</dd>
+          </div>
+          <div class="project-star-row">
+            <dt class="project-star-label">Task</dt>
+            <dd class="project-star-value">${escapeHtml(starTask)}</dd>
+          </div>
+          <div class="project-star-row">
+            <dt class="project-star-label">Action</dt>
+            <dd class="project-star-value">
+              <ul class="project-star-list">
+                ${starActions.map((item) => `<li>${escapeHtml(item)}</li>`).join('\n              ')}
+              </ul>
+            </dd>
+          </div>
+        </dl>
+      </details>
     </section>`;
 
   const nextProject = nextProjectCandidate && nextProjectCandidate.id !== id && nextProjectCandidate.published !== false ? nextProjectCandidate : null;
@@ -1037,7 +1041,7 @@ ${mobileLaunch ? `            ${mobileLaunch}\n` : ''}            ${renderEmbedd
 
   const projectSections = project.promptStory
     ? [renderPromptThemesStory(project, { escapeHtml, resourcesHtml: renderResourceCards(supportingResources) })]
-    : [demoTabs || projectPreview, starSummary, safeResources];
+    : [starSummary, demoTabs || projectPreview, safeResources];
   const projectBodySections = [...projectSections, nextSteps].filter(Boolean).join('\n        ');
 
   return `<!DOCTYPE html>

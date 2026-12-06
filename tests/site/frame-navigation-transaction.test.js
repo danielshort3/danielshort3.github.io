@@ -84,6 +84,7 @@ function setup() {
     isHardBoundary: () => false,
     isCurrentRouteSoft: () => true,
     normalizeRouteUrl: (url) => url.href,
+    normalizePathname: (pathname) => pathname,
     makeAbortError: () => new DOMException('Aborted', 'AbortError'),
     isAbortError: (error) => error.name === 'AbortError',
     throwIfAborted: (signal) => { if (signal.aborted) throw signal.reason; },

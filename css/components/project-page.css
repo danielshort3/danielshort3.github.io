@@ -1928,6 +1928,15 @@
     line-height: 1.25;
   }
 
+  .project-main--compact .project-star > .project-disclosure {
+    border-top: 1px solid var(--project-compact-border);
+  }
+
+  .project-main--compact .project-star .project-disclosure-summary .section-title {
+    border: 0;
+    padding: 0;
+  }
+
   .project-main--compact .project-star .section-title + .project-star-grid {
     margin-top: 0;
   }
