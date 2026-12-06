@@ -3,6 +3,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { createHash } = require('node:crypto');
 const { loadSiteContent } = require('./lib/content-loader');
 const { buildToolsDirectoryWorkbenchData } = require('./lib/site-renderers');
 const { versionedImageUrl } = require('./lib/versioned-image-url');
@@ -58,7 +59,8 @@ const INTERNAL_TOOL_PAGE_IDS = Object.freeze([
 
 const ALL_TOOL_PAGE_IDS = Object.freeze([
   ...TOOL_PAGE_IDS,
-  ...INTERNAL_TOOL_PAGE_IDS
+  ...INTERNAL_TOOL_PAGE_IDS,
+  'conversation-archive'
 ]);
 
 const UTILITY_PAGE_CONFIGS = Object.freeze([
@@ -327,13 +329,34 @@ function buildProjectPages() {
   return projectFiles.length;
 }
 
+function readArchiveToolTemplate() {
+  const styles = exists('dist/styles-manifest.json') ? JSON.parse(read('dist/styles-manifest.json')) : {};
+  const scripts = exists('dist/scripts-manifest.json') ? JSON.parse(read('dist/scripts-manifest.json')) : {};
+  const values = {
+    baseStyles: styles.file || 'styles.css',
+    toolsStyles: styles.toolsFile || 'styles-tools.css',
+    panelStyles: styles.personalAccordionFile || 'styles-personal-accordion.css',
+    shellScript: scripts.shell || 'site-shell.js',
+    accountScript: scripts.toolsAccount || 'site-tools-account.js',
+    embedVersion: createHash('sha256').update(fs.readFileSync(path.join(root, 'js/tools/conversation-archive-embed.js'))).digest('hex').slice(0, 12),
+    siteHeader: read('build/templates/header.partial.html').trim(),
+    // The private page runs no analytics or consent scripts. Its footer links to the real preference controls.
+    siteFooter: read('build/templates/footer.partial.html').trim().replace(/<button\b[^>]*id="privacy-settings-link-footer"[^>]*>[\s\S]*?<\/button>/,
+      '<a href="/privacy#prefs-title" class="footer-link">Cookie settings</a>')
+  };
+  return read('build/templates/conversation-archive-tool.template.html').replace(/{{(\w+)}}/g, (_, key) => {
+    if (!values[key]) throw new Error(`Missing archive tool template value: ${key}`);
+    return values[key];
+  });
+}
+
 function buildToolPages() {
   ALL_TOOL_PAGE_IDS.forEach((itemId) => {
-    const relPath = path.join('pages', `${itemId}.html`);
+    const privateArchive = itemId === 'conversation-archive';
+    const relPath = privateArchive ? 'api/_lib/archive-reader/tool.html' : path.join('pages', `${itemId}.html`);
     // The suite and tracker share the authored application list, forms and detail view.
     const sourcePath = itemId === 'resume-suite' ? path.join('pages', 'job-application-tracker.html') : relPath;
-    if (!exists(sourcePath)) throw new Error(`Missing personal tool page: ${sourcePath}`);
-    let source = read(sourcePath);
+    let source = privateArchive ? readArchiveToolTemplate() : read(sourcePath);
     if (itemId === 'resume-suite') {
       const suite = JSON.parse(read(path.join('content', 'tools', 'resume-suite.json')));
       source = source.replace(/Job Application Tracker/g, suite.title)

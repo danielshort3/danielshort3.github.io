@@ -82,6 +82,14 @@ test('only a verified administrator receives the server-only artifacts', async (
   }
   const page = await request({ cookie: admin });
   assert.match(page.body, /data-site-shell-header/);
+  assert.match(page.body, /data-site-tab-rail/);
+  assert.match(page.body, /data-personal-detail-panel="tools"[\s\S]*data-personal-tool-header="conversation-archive"[\s\S]*<main id="main"[^>]*>\s*<iframe id="archive-reader"/);
+  assert.match(page.body, /href="\/tools" aria-label="Back to tool library"/);
+  const manifest = JSON.parse(page.body.toString().match(/<script [^>]*id="site-route-manifest"[^>]*>([^<]+)<\/script>/)[1]);
+  assert.equal(manifest.id, 'tools:conversation-archive');
+  assert.equal(manifest.navigation, 'hard');
+  assert.ok(manifest.scripts.some(src => /^\/dist\/site-shell\.[a-f0-9]+\.js$/.test(src)));
+  assert.equal(manifest.scripts.some(src => /analytics|site-consent/.test(src)), false);
   assert.match(page.body, /<iframe [^>]*data-src="\/api\/tools\/conversation-archive"/);
   assert.doesNotMatch(page.body, /id="pick"|id="appShell"|googletagmanager|tools-account-ui/);
   const reader = await request({ cookie: admin, url: '/api' + canonical, headers: {

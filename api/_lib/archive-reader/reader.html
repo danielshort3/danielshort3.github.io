@@ -253,6 +253,29 @@ html[data-hosted=true] #companionEntry .button,html[data-hosted=true] #hostLinks
 html[data-hosted=true] #companionEntry small{margin-top:3px;font-size:12px}
 #hostLinks{order:3;margin-top:5px}
 #sessionCover{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;gap:12px;z-index:100;background:var(--paper);font-size:14px;color:var(--muted)}
+/* Inside the website, the Tools panel supplies the title, border and outer spacing. */
+html[data-embedded] body{background:var(--paper)}
+html[data-embedded] #welcome{padding:0 clamp(20px,2.5vw,32px)}
+html[data-embedded] .open-card{max-width:100%;margin:0 0 30px}
+html[data-embedded] .open-card h1{font-size:clamp(24px,2.2vw,30px)}
+html[data-embedded] #appShell{margin:0;border:0;border-radius:0;box-shadow:none}
+html[data-embedded] .archiveHead{background:var(--paper);color:var(--ink)}
+html[data-embedded] #archiveHome{color:var(--accent);font-size:14px;font-weight:600;letter-spacing:normal}
+@media(min-width:880px){
+ html[data-embedded] #welcome{padding-inline:0}
+ html[data-embedded] #appShell{grid-template-rows:38px minmax(0,1fr)}
+ html[data-embedded] .archiveHead{grid-area:1/1/2/2;padding-inline:20px;border-right:1px solid var(--line);background:var(--rail)}
+ html[data-embedded] #rail{grid-area:2/1/3/2}
+ html[data-embedded] #findForm{margin-top:2px}
+ html[data-embedded] #canvas{grid-area:1/2/3/3}
+}
+@media(width < 880px){
+ html[data-embedded] #rail:has(#browseSide:not([hidden])){height:calc(100% - var(--head) - 8px)}
+ /* Scroll filters and file rows together when the native panel leaves little vertical space. */
+ html[data-embedded] #browseSide:has(#browsePanes:not([hidden])){display:block;overflow-y:auto;overscroll-behavior:contain}
+ html[data-embedded] #browsePanes{display:block}
+ html[data-embedded] #list,html[data-embedded] .optionFields{max-height:none;overflow:visible}
+}
 @keyframes enterArchive{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:no-preference){
  html[data-hosted=true] #appShell:not([hidden]),html[data-hosted=true] #welcome:not([hidden]) .open-card{animation:enterArchive 175ms var(--ease) both}
@@ -725,6 +748,9 @@ function initializeHosted() {
   const companion=$('companionEntry').querySelector('a');
   companion.textContent='Open this computer’s GPU index';
   if(embeddedReader){
+    document.documentElement.dataset.embedded='true';
+    $('welcome').querySelector('h1').textContent='Open an archive';
+    $('archiveHome').textContent='Archive home';
     companion.target='_blank';companion.rel='noopener noreferrer';
     window.addEventListener('message',event=>{
       if(event.origin!==location.origin || event.source!==window.parent || event.data?.type!=='archive-open-bookmark')return;
@@ -1174,7 +1200,8 @@ document.addEventListener('dragleave',e=>{if(!e.relatedTarget)$('drop').classLis
 document.addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('drag');openZip(e.dataTransfer.files[0])});
 function openBrowseTab(to){
  beginListNavigation();clearTimeout(pending);++viewToken;release();mountedResult=null;libraryDetail=false;view('browse');setCollection('');
- $('fromBrowse').hidden=true;if(tab!==to)changeTab(to);
+ $('fromBrowse').hidden=true;
+ if(tab!==to){$('browseSide').scrollTop=0;changeTab(to)}
  if(selected&&desktopLayout.matches){libraryDetail=true;currentPreview=preview(selected).catch(showError)}
  updateLayout();revealSurface($('browseSide'));syncRoute()
 }
@@ -1184,7 +1211,13 @@ $('query').oninput=()=>{clearTimeout(pending);if($('mode').value==='name'||!$('q
 for(const k of ['mode','type','sort','from','to'])$(k).onchange=()=>{clearTimeout(pending);if($('mode').value==='text'&&$('query').value.trim()){token++;busy(false);searchNote='Press Search to search the selected content.';draw()}else apply()};
 $('cancel').onclick=()=>{token++;busy(false);results=sortRows(partialMatches.slice());activeQuery=$('query').value.trim().toLocaleLowerCase();searchNote='Search canceled · '+fmt.format(results.length)+' matches found so far.';draw()};
 $('clear').onclick=clearSearch;
-function pageBy(n){page+=n;draw();$('list').scrollTop=0;revealSurface($('list'))}
+function pageBy(n){
+ page+=n;draw();
+ const list=$('list'),browse=$('browseSide');
+ list.scrollTop=0;
+ if(embeddedReader&&!desktopLayout.matches)browse.scrollTop+=list.getBoundingClientRect().top-browse.getBoundingClientRect().top;
+ revealSurface(list)
+}
 $('pageprev').onclick=()=>pageBy(-1);$('pagenext').onclick=()=>pageBy(1);
 $('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
 $('resume').onclick=()=>{if(lastPlace)selectTabItem(lastPlace.tab,lastPlace.key)};

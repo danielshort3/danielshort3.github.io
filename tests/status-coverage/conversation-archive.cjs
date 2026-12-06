@@ -70,8 +70,12 @@ module.exports = async function checkArchive({ context, page, base, item, siteRo
     }
 
     await page.waitForLoadState('load');
-    await expect(page.locator('[data-site-shell-header]')).toBeVisible();
-    await expect(page.getByTitle('Conversation archive reader')).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Site header', exact: true })).toBeVisible();
+    const panel = page.locator('[data-site-persistent-shell][data-active-panel="tools"]');
+    await expect(panel.locator('[data-site-tab="tools"].is-active')).toBeVisible();
+    await expect(panel.getByRole('heading', { name: 'Conversation archive', exact: true })).toBeVisible();
+    await expect(panel.getByRole('link', { name: 'Back to tool library' })).toHaveAttribute('href', '/tools');
+    await expect(panel.locator('[data-site-frame-viewport]').getByTitle('Conversation archive reader')).toBeVisible();
     const reader = page.frameLocator('#archive-reader');
     await expect(reader.locator('#cloudFeedback')).toHaveText('Open AWS conversations to connect.');
     assert.deepEqual(preparationRequests, [['POST', '{}']]);
@@ -124,6 +128,15 @@ module.exports = async function checkArchive({ context, page, base, item, siteRo
     await expect(reader.locator('#browseHeading')).toHaveText(title);
     await expect(reply).toContainText(passage);
     await expect(page).toHaveURL(url);
+    await page.setViewportSize({ width: 390, height: 760 });
+    await reader.locator('#drawerToggle').click();
+    await reader.locator('#filesTab').click();
+    await reader.locator('#browseOptions summary').click();
+    await expect(reader.locator('#browseOptions')).toHaveAttribute('open', '');
+    await reader.locator('#list button.row').first().click();
+    const firstFile = await reader.locator('#browseHeading').innerText();
+    await reader.getByRole('button', { name: 'Next item', exact: false }).click();
+    await expect(reader.locator('#browseHeading')).not.toHaveText(firstFile);
     assert.equal(unexpectedTransfers, 0);
     assert.deepEqual(preparationRequests, [['POST', '{}'], ['POST', '{}']]);
     assert.deepEqual(cloudRequests, [{ action: 'warmup' }]);
@@ -131,7 +144,7 @@ module.exports = async function checkArchive({ context, page, base, item, siteRo
     await reader.locator('body').evaluate(body => body.ownerDocument.defaultView.dispatchEvent(new Event('focus')));
     await expect(page.locator('#sign-in')).toHaveText('Switch account');
     await expect(page.locator('iframe')).toHaveCount(0);
-    return { status: 'pass', reason: 'An administrator opened a ZIP and reopened a saved passage in the embedded reader. Guests and members were denied, including after a session change.' };
+    return { status: 'pass', reason: 'An administrator opened a ZIP and a saved passage in the Tools panel. The archive denied guests and members, including after a role change.' };
   } finally {
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[key];

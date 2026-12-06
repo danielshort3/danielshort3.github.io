@@ -66,6 +66,16 @@
     }
   });
   window.addEventListener('hashchange', () => forwardBookmark(readBookmark()));
+  document.addEventListener('tools:auth-changed', async event => {
+    const auth = window.ToolsAuth;
+    if (event.detail?.source !== 'tools-account-ui' || !auth || auth.getAuth()) return;
+    // The shared account control has already begun signing out. Hide the reader while it clears the session.
+    frame.hidden = true;
+    try {
+      const result = await auth.signOut();
+      if (!result?.redirected) location.replace(canonical);
+    } catch { showError(); }
+  });
   window.addEventListener('pagehide', () => { frame.style.visibility = 'hidden'; });
   window.addEventListener('pageshow', async event => {
     if (!event.persisted) return;

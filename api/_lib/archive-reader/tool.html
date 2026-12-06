@@ -7,34 +7,141 @@
   <meta name="referrer" content="no-referrer">
   <base href="/">
   <title>Conversation archive | Daniel Short</title>
+  <link rel="canonical" href="https://www.danielshort.me/tools/conversation-archive">
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/dist/styles.css">
+  <link rel="stylesheet" href="/dist/styles.dd1d31f0.css">
+  <link rel="stylesheet" href="/dist/styles-tools.42b20630.css">
+  <link rel="stylesheet" href="/dist/styles-personal-accordion.8280a83d.css">
   <style>
-    html, body.archive-tool { height: 100%; overflow: hidden }
-    body.archive-tool { box-sizing: border-box; display: flex; flex-direction: column; height: 100dvh; min-height: 0; margin: 0; padding: 0; background: #fff }
-    #combined-header-nav[data-site-shell-header] .nav { position: relative; inset: auto }
-    #main { position: relative; flex: 1; min-height: 0; width: 100%; margin: 0; padding: 0; border-top: 2px solid #087f8c }
-    #archive-reader { display: block; width: 100%; height: 100%; border: 0; background: #fff }
-    #archive-reader[hidden], #reader-error[hidden] { display: none }
-    #reader-error { margin: clamp(32px, 9vh, 96px) auto; padding: 0 20px; width: fit-content }
-    #reader-error button { cursor: pointer; font: inherit; color: #005851; background: white; border: 1px solid currentColor; padding: 6px 14px; border-radius: 6px }
-    @media print { #combined-header-nav, [data-mobile-site-masthead] { display: none } }
+    .archive-tool #main {
+      display: grid;
+      width: 100%;
+      min-width: 0;
+      min-height: min(24rem, 64dvh);
+      margin: 0;
+      padding: 0;
+    }
+    .archive-tool #archive-reader { display: block; width: 100%; height: 100%; border: 0; background: #fff }
+    .archive-tool :is(#archive-reader, #reader-error)[hidden] { display: none }
+    .archive-tool #reader-error, .archive-tool noscript { align-self: center; justify-self: center; padding: 20px }
+    .archive-tool .site-frame .site-frame__body {
+      display: grid;
+      grid-template-rows: auto minmax(min(24rem, 64dvh), 1fr);
+    }
+    .archive-tool .site-frame[data-frame-compact="false"] .site-frame__body { height: 100% }
+    .archive-tool .site-frame[data-frame-compact="true"] .site-frame__body {
+      min-height: calc(100dvh - var(--mobile-site-masthead-height, 62px) - 48px - 2 * var(--frame-panel-border-width, 4px));
+    }
   </style>
-  <script defer src="/js/navigation/navigation.js"></script>
-  <script defer src="/js/navigation/header-breadcrumbs.js"></script>
-  <script defer src="/js/tools/conversation-archive-embed.js"></script>
+  <script defer src="/dist/site-shell.6487e97a.js"></script>
+  <script defer src="/dist/site-tools-account.fd4a95db.js"></script>
+  <script defer src="/js/tools/conversation-archive-embed.js?v=c2fd82e7cc76"></script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:conversation-archive","path":"/tools/conversation-archive","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.dd1d31f0.css","/dist/styles-tools.42b20630.css","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/dist/site-shell.6487e97a.js","/dist/site-tools-account.fd4a95db.js","/js/tools/conversation-archive-embed.js?v=c2fd82e7cc76"],"module":"tools:conversation-archive"}</script>
 </head>
-<body class="archive-tool" data-page="conversation-archive" data-audience="personal" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="hard">
-  <a href="/tools/conversation-archive#main" class="skip-link">Skip to archive</a>
-  {{siteHeader}}
-  <main id="main" aria-labelledby="archive-title" tabindex="-1">
-    <h1 id="archive-title" class="visually-hidden">Conversation archive</h1>
+<body class="tools-tool-page site-page archive-tool personal-accordion-page" data-page="conversation-archive" data-tools-layout="admin" data-tools-autosave="false" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="tools" data-personal-item="conversation-archive" data-personal-fit="viewport" data-site-route-id="tools:conversation-archive" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="hard" data-personal-chrome="compact" data-site-route-module="tools:conversation-archive">
+  <a href="/tools/conversation-archive#main" class="skip-link" data-navigation="hard">Skip to archive</a>
+  <header id="combined-header-nav" data-site-shell-header>
+  <nav class="nav" aria-label="Site header">
+    <div class="wrapper nav-wrapper">
+      <a href="/" class="brand" data-entry-home-link="true" data-navigation="hard">
+        <img src="img/brand/00-ds-logo-master-full-color.svg" srcset="img/brand/00-ds-logo-master-full-color.svg 1x" sizes="56px" alt="Daniel Short DS logo" class="brand-logo" decoding="async" loading="eager" width="381" height="392">
+        <span class="brand-name">
+          <span class="brand-title">Daniel Short</span>
+        </span>
+      </a>
+      <nav class="header-breadcrumbs" aria-label="Breadcrumb" data-header-breadcrumbs hidden>
+        <ol class="header-breadcrumbs__list" data-header-breadcrumb-list></ol>
+      </nav>
+      <form class="nav-search" action="search" method="get" role="search" data-nav-search="collapsed">
+        <label class="visually-hidden" for="nav-search-q">Search site</label>
+        <div class="nav-search-field">
+          <input id="nav-search-q" class="nav-search-input" type="search" name="q" placeholder="Search…" autocomplete="off">
+          <button class="nav-search-button" type="submit" aria-controls="nav-search-q" aria-expanded="false" aria-label="Open search">
+            <span class="visually-hidden">Search</span>
+            <img src="/img/ui/site-icons/action-search.webp" alt="" aria-hidden="true" width="24" height="24" decoding="async">
+          </button>
+        </div>
+      </form>
+    </div>
+  </nav>
+</header>
+<!-- personal-accordion-shell:start -->
+  <div class="site-route-progress" data-site-route-progress hidden aria-hidden="true"><span class="site-route-progress__bar"></span></div>
+<section class="personal-accordion personal-accordion--tools personal-accordion--detail" data-personal-accordion-shell data-personal-active-category="tools" data-site-route-content style="--panel-color: #087f8c; --panel-color-end: #006973;">
+  <div class="personal-accordion__shell">
+    <div class="personal-accordion__rails" data-personal-category-marker="tools" data-site-tab-rail data-site-tab-rail-mode="expanded">
+      <a class="personal-accordion__rail personal-accordion__rail--about" href="/#about" aria-label="Return to the About section on the homepage" style="--rail-color: #091f3b; --rail-color-end: #032b57;" data-site-tab="about" data-site-tab-category="about" hidden inert aria-hidden="true" tabindex="-1" data-navigation="hard">
+        <span class="personal-accordion__rail-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"></circle><path d="M4.5 21c.7-4.1 3.2-6.2 7.5-6.2s6.8 2.1 7.5 6.2"></path></svg></span>
+        <span class="personal-accordion__rail-label">About</span>
+        <span class="personal-accordion__rail-notch" aria-hidden="true"></span>
+      </a>
+      <a class="personal-accordion__rail personal-accordion__rail--projects" href="/#projects" aria-label="Return to the Projects section on the homepage" style="--rail-color: #005fed; --rail-color-end: #0145c8;" data-site-tab="projects" data-site-tab-category="projects" hidden inert aria-hidden="true" tabindex="-1" data-navigation="hard">
+        <span class="personal-accordion__rail-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5h7l2-2h9v14H3z"></path><path d="M3 9h18"></path></svg></span>
+        <span class="personal-accordion__rail-label">Projects</span>
+        <span class="personal-accordion__rail-notch" aria-hidden="true"></span>
+      </a>
+      <a class="personal-accordion__rail personal-accordion__rail--tools is-active" href="/#tools" aria-label="Return to the Tools section on the homepage" style="--rail-color: #087f8c; --rail-color-end: #006973;" data-site-tab="tools" data-site-tab-category="tools" aria-current="page" data-personal-rail-active="true" data-site-tab-active="true" data-personal-transition="collapse" data-navigation="hard">
+        <span class="personal-accordion__rail-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.1a5 5 0 0 0-6.8 6.8L3 17.8 6.2 21l4.9-4.9a5 5 0 0 0 6.8-6.8l-3.1 3.1-3.2-3.2z"></path></svg></span>
+        <span class="personal-accordion__rail-label">Tools</span>
+        <span class="personal-accordion__rail-notch" aria-hidden="true"></span>
+      </a>
+      <a class="personal-accordion__rail personal-accordion__rail--games" href="/#games" aria-label="Return to the Games section on the homepage" style="--rail-color: #c94b0a; --rail-color-end: #e35d00;" data-site-tab="games" data-site-tab-category="games" hidden inert aria-hidden="true" tabindex="-1" data-navigation="hard">
+        <span class="personal-accordion__rail-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 8h9a5 5 0 0 1 4.7 3.3l1.2 3.6a3.2 3.2 0 0 1-5.3 3.3L15 16H9l-2.1 2.2a3.2 3.2 0 0 1-5.3-3.3l1.2-3.6A5 5 0 0 1 7.5 8z"></path><path d="M7 11v4M5 13h4M16.5 12h.01M19 14h.01"></path></svg></span>
+        <span class="personal-accordion__rail-label">Games</span>
+        <span class="personal-accordion__rail-notch" aria-hidden="true"></span>
+      </a>
+      <a class="personal-accordion__rail personal-accordion__rail--contact" href="/#contact" aria-label="Return to the Contact section on the homepage" style="--rail-color: #334155; --rail-color-end: #263648;" data-site-tab="contact" data-site-tab-category="contact" hidden inert aria-hidden="true" tabindex="-1" data-navigation="hard">
+        <span class="personal-accordion__rail-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z"></path><path d="M8 9h8M8 13h5"></path></svg></span>
+        <span class="personal-accordion__rail-label">Contact</span>
+        <span class="personal-accordion__rail-notch" aria-hidden="true"></span>
+      </a>
+    </div>
+    <div class="personal-accordion__panel" data-personal-detail-panel="tools">
+      <div class="personal-accordion__content" data-personal-detail-content>
+        <!-- personal-accordion-content:start -->
+<!-- personal-tool-header:start -->
+<header class="personal-tool-header tools-hero" data-personal-tool-header="conversation-archive" data-page-masthead>
+  <div class="wrapper personal-tool-header__inner">
+    <a class="personal-tool-header__parent" href="/tools" aria-label="Back to tool library" data-page-masthead-parent data-navigation="hard"><svg class="site-direction-arrow site-direction-arrow--left" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg><span>Tool library</span></a>
+    <div class="personal-tool-header__intro" data-page-masthead-intro>
+      <div class="personal-tool-header__copy" data-page-masthead-copy>
+        <h1 id="personal-tool-title-conversation-archive">Conversation archive</h1>
+        <p class="personal-tool-header__summary">Find passages and read conversations and files in your ChatGPT export.</p>
+      </div>
+      <div class="tools-account-dock personal-tool-header__account" data-tools-account="dock" data-personal-tool-account="true" data-page-masthead-actions>
+  <div class="tools-account-dock-inner personal-tool-header__account-inner" data-tools-account="dock-inner">
+    <div class="tools-account-bar" data-tools-account="bar" data-personal-tool-account-bar="true"></div>
+  </div>
+</div>
+    </div>
+  </div>
+</header>
+<!-- personal-tool-header:end -->
+<main id="main" aria-labelledby="personal-tool-title-conversation-archive" tabindex="-1">
     <iframe id="archive-reader" title="Conversation archive reader" data-src="/api/tools/conversation-archive" referrerpolicy="no-referrer" hidden></iframe>
     <div id="reader-error" hidden role="status">
       <p>The archive reader could not open.</p>
-      <button id="reader-retry" type="button">Try again</button>
+      <button class="btn-secondary" id="reader-retry" type="button">Try again</button>
     </div>
     <noscript>Enable JavaScript to open the archive reader.</noscript>
   </main>
+        <!-- personal-accordion-content:end -->
+      </div>
+    </div>
+  </div>
+</section>
+  <p class="visually-hidden" role="status" aria-live="polite" aria-atomic="true" data-site-route-announcer></p>
+<!-- personal-accordion-shell:end -->
+  <footer class="footer footer-classic footer--personal-compact" data-site-shell-footer>
+  <div class="wrapper footer-inner">
+    <p class="footer-meta">© 2026 Daniel Short</p>
+    <nav class="footer-utility" aria-label="Footer utility">
+      <a href="mailto:daniel@danielshort.me" class="footer-link" data-navigation="hard">Email</a>
+      <a href="https://github.com/danielshort3" class="footer-link" target="_blank" rel="noopener noreferrer" data-navigation="hard">GitHub</a>
+      <a href="privacy" class="footer-link" data-navigation="hard">Privacy</a>
+      <a href="/privacy#prefs-title" class="footer-link" data-navigation="hard">Cookie settings</a>
+    </nav>
+  </div>
+</footer>
 </body>
 </html>

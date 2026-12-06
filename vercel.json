@@ -10,7 +10,7 @@
     "api/sentence-demo/**/*.js": { "maxDuration": 150 },
     "api/chatbot.js": { "maxDuration": 60 },
     "api/chatbot-stream.js": { "maxDuration": 60 },
-    "api/tools/**/*.js": { "maxDuration": 60, "includeFiles": "{content/{tools,projects}/*.json,build/templates/header.partial.html,api/_lib/archive-reader/{access.html,tool.html,reader.html,companion.zip}}" }
+    "api/tools/**/*.js": { "maxDuration": 60, "includeFiles": "{content/{tools,projects}/*.json,api/_lib/archive-reader/{access.html,tool.html,reader.html,companion.zip}}" }
   },
   "cleanUrls": true,
   "trailingSlash": false,

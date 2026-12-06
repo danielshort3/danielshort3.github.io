@@ -9,7 +9,6 @@ const setPrivateArchiveHeaders = require('../archive-reader-headers');
 
 const ASSETS = {
   page: path.join(__dirname, '../archive-reader/tool.html'),
-  header: path.join(__dirname, '../../../build/templates/header.partial.html'),
   reader: path.join(__dirname, '../archive-reader/reader.html'),
   companion: path.join(__dirname, '../archive-reader/companion.zip'),
   access: path.join(__dirname, '../archive-reader/access.html')
@@ -78,12 +77,7 @@ async function handleConversationArchive(req, res, action) {
     const head = req.method === 'HEAD';
     if (action === 'page') {
       res.setHeader('Content-Security-Policy', TOOL_POLICY);
-      let body;
-      if (!head) {
-        const [template, header] = await Promise.all([readFile(ASSETS.page, 'utf8'), readFile(ASSETS.header, 'utf8')]);
-        body = template.replace('{{siteHeader}}', () => header.trim());
-      }
-      return send(req, res, 200, 'text/html; charset=utf-8', body);
+      return send(req, res, 200, 'text/html; charset=utf-8', head ? undefined : await readFile(ASSETS.page, 'utf8'));
     }
     if (action === 'companion') {
       res.setHeader('Content-Disposition', 'attachment; filename="Conversation-Archive-Companion.zip"');
