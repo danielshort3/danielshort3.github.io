@@ -36,7 +36,7 @@ async function runCase(browser, origin, width, fallback) {
     await page.waitForFunction(() => {
       const frame = document.querySelector('.project-demo-wrapper-iframe');
       return frame?.contentDocument?.readyState === 'complete' && frame.contentDocument.querySelector('#demo-box');
-    });
+    }, null, { polling: 25 }); // The parent intentionally has no animation frames until the held shell is released.
     const supportsMove = await page.evaluate(() => {
       const frame = document.querySelector('.project-demo-wrapper-iframe');
       window.__initialDemoNode = frame;

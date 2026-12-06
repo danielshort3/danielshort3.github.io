@@ -9,6 +9,7 @@
   <title>Conversation archive | Daniel Short</title>
   <link rel="canonical" href="https://www.danielshort.me/tools/conversation-archive">
   <link rel="icon" href="/favicon.ico">
+  <script src="/js/common/no-js.js"></script>
   <link rel="stylesheet" href="/dist/{{baseStyles}}">
   <link rel="stylesheet" href="/dist/{{toolsStyles}}">
   <link rel="stylesheet" href="/dist/{{panelStyles}}">
@@ -29,7 +30,7 @@
     .archive-tool :is(#archive-reader, #reader-error)[hidden] { display: none }
     .archive-tool #reader-error, .archive-tool noscript { align-self: center; justify-self: center; padding: 20px }
   </style>
-  <script defer src="/dist/{{shellScript}}"></script>
+  <script defer src="/dist/{{shellScript}}" blocking="render"></script>
   <script defer src="/dist/{{accountScript}}"></script>
   <script defer src="/js/tools/conversation-archive-embed.js?v={{embedVersion}}"></script>
 </head>

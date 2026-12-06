@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="no-js">
+<html lang="en" class="no-js" data-site-panel-page="panel">
 <head>  <link rel="preload" href="/css/fonts/Inter-Latin.woff2" as="font" type="font/woff2" crossorigin>
 
   <meta charset="UTF-8">
@@ -62,10 +62,19 @@
 
     const root = document.documentElement;
     if (!root) return;
+    // Keep the server-rendered panel folded until its interactive frame takes over.
+    // If the shell fails to load, release the readable HTML after deferred scripts run.
+    const panelPage = root.getAttribute?.('data-site-panel-page');
+    if (panelPage === 'panel' || (panelPage === 'home' && /^#(?:about|projects|tools|games|contact)$/.test(window.location.hash))) {
+      root.setAttribute('data-site-panel-arrival', 'pending');
+      document.addEventListener('DOMContentLoaded', () => {
+        setTimeout(() => root.removeAttribute('data-site-panel-arrival'), 0);
+      }, { once: true });
+    }
     // Reserve the first-visit mobile banner's space before the first paint.
     // The deferred consent bundle replaces this space with its in-flow banner.
     const path = String(window.location.pathname || '').replace(/\/+$/, '').replace(/\.html$/i, '');
-    if (!/^\/(?:pages\/|tools\/)?(?:job-application-tracker|resume-suite)$/i.test(path)) {
+    if (!/^\/(?:pages\/|tools\/)?(?:job-application-tracker|resume-suite|conversation-archive)$/i.test(path)) {
       let needsConsent = true;
       try {
         const query = new URLSearchParams(window.location.search || '');
@@ -114,7 +123,7 @@
     root.className = (root.className || '').replace(/\bno-js\b/g, '').trim();
   } catch (_) {}
 })();</script>
-  <link rel="stylesheet" href="dist/styles.dd1d31f0.css">
+  <link rel="stylesheet" href="dist/styles.962ea157.css">
   <link rel="stylesheet" href="dist/styles-tools.42b20630.css">
   <link rel="stylesheet" href="css/components/short-links-library.css?v=41c09336a828">
   <link rel="stylesheet" href="css/components/short-links-history.css?v=d5a2e637b301">
@@ -127,7 +136,7 @@
   <link rel="icon" type="image/png" sizes="64x64" href="img/ui/logo-64.png?v=ecc0b34a9649">
   <link rel="icon" type="image/png" sizes="192x192" href="img/ui/logo-192.png?v=49674505c1c5">
   <link rel="apple-touch-icon" sizes="180x180" href="img/ui/logo-180.png?v=02cddde9a923">
-  <script defer src="dist/site-shell.c941e329.js"></script>
+  <script defer src="dist/site-shell.ab4cf64a.js" blocking="render"></script>
 
   <meta name="twitter:title" content="Short links &amp; QR codes | Daniel Short">
   <meta name="twitter:description" content="Create resume links and QR codes, manage short links, and review individual visits.">
@@ -138,10 +147,39 @@
   <meta name="twitter:creator" content="@danielshort3">
 
 <link rel="stylesheet" href="dist/styles-personal-accordion.8280a83d.css">
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:short-links","path":"/tools/short-links","category":"tools","view":"detail","navigation":"soft","styles":["/dist/styles.dd1d31f0.css","/dist/styles-tools.42b20630.css","/css/components/short-links-library.css?v=41c09336a828","/css/components/short-links-history.css?v=d5a2e637b301","/css/components/short-links-resumes.css?v=8bc6d7a9b00c","/css/components/short-links.css?v=5d5dc5877692","/css/components/short-links-activity.css?v=17c680dd8a6e","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.c941e329.js","/js/tools/tool-share-link.js","/js/tools/short-links-client.js?v=cfef1a2839b1","/js/tools/qr-core.js","/js/admin/short-links-history.js?v=78c323a1322c","/js/admin/short-links-resumes.js?v=53ebc70d3a67","/js/admin/short-links-activity.js?v=b3203c668076","/js/admin/short-links-bulk.js?v=9e1a12a07c7b","/js/admin/short-links.js?v=0d22f6c49e4c","/dist/site-tools-account.fd4a95db.js","/dist/site-consent.432da435.js"],"module":"tools:short-links"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:short-links","path":"/tools/short-links","category":"tools","view":"detail","navigation":"soft","styles":["/dist/styles.962ea157.css","/dist/styles-tools.42b20630.css","/css/components/short-links-library.css?v=41c09336a828","/css/components/short-links-history.css?v=d5a2e637b301","/css/components/short-links-resumes.css?v=8bc6d7a9b00c","/css/components/short-links.css?v=5d5dc5877692","/css/components/short-links-activity.css?v=17c680dd8a6e","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.ab4cf64a.js","/js/tools/tool-share-link.js","/js/tools/short-links-client.js?v=cfef1a2839b1","/js/tools/qr-core.js","/js/admin/short-links-history.js?v=78c323a1322c","/js/admin/short-links-resumes.js?v=53ebc70d3a67","/js/admin/short-links-activity.js?v=b3203c668076","/js/admin/short-links-bulk.js?v=9e1a12a07c7b","/js/admin/short-links.js?v=0d22f6c49e4c","/dist/site-tools-account.fd4a95db.js","/dist/site-consent.432da435.js"],"module":"tools:short-links"}</script>
 </head>
 <body data-page="short-links" class="short-links-page tools-tool-page site-page personal-accordion-page" data-tools-layout="admin" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="tools" data-personal-item="short-links" data-personal-fit="viewport" data-site-route-id="tools:short-links" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="soft" data-personal-chrome="compact" data-site-route-module="tools:short-links">
   <a href="/tools/short-links#main" class="skip-link">Skip to main content</a>
+  <header class="mobile-site-masthead" data-mobile-site-masthead hidden inert>
+<div class="mobile-site-masthead__inner">
+        <a class="mobile-site-masthead__brand" data-entry-home-link="true" href="/" aria-label="Daniel Short home">
+          <img src="img/brand/00-ds-logo-master-full-color.svg" srcset="img/brand/00-ds-logo-master-full-color.svg 1x" sizes="40px" alt="Daniel Short DS logo" class="mobile-site-masthead__logo" decoding="async" loading="eager" width="381" height="392">
+          <span class="mobile-site-masthead__name">
+            <span class="mobile-site-masthead__title">Daniel Short</span>
+          </span>
+        </a>
+        <div class="mobile-site-masthead__explore" data-mobile-explore>
+          <button class="mobile-site-masthead__explore-button" type="button" aria-expanded="false" aria-controls="mobile-explore-links">
+            <span>Explore</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+          </button>
+          <nav id="mobile-explore-links" class="mobile-site-masthead__explore-links" aria-label="Explore sections" hidden>
+            <a href="/#about" data-mobile-explore-category="about"><span class="mobile-site-masthead__section-dot" aria-hidden="true"></span><span>About</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg></a>
+            <a href="/#projects" data-mobile-explore-category="projects"><span class="mobile-site-masthead__section-dot" aria-hidden="true"></span><span>Projects</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg></a>
+            <a href="/#tools" data-mobile-explore-category="tools"><span class="mobile-site-masthead__section-dot" aria-hidden="true"></span><span>Tools</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg></a>
+            <a href="/#games" data-mobile-explore-category="games"><span class="mobile-site-masthead__section-dot" aria-hidden="true"></span><span>Games</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg></a>
+            <a href="/#contact" data-mobile-explore-category="contact"><span class="mobile-site-masthead__section-dot" aria-hidden="true"></span><span>Contact</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg></a>
+          </nav>
+        </div>
+        <form class="mobile-site-masthead__search" action="/search" method="get" role="search" data-mobile-masthead-search="collapsed">
+          <label class="visually-hidden" for="mobile-masthead-search-q">Search site</label>
+          <input id="mobile-masthead-search-q" class="mobile-site-masthead__search-input" type="search" name="q" placeholder="Search" autocomplete="off">
+          <button class="mobile-site-masthead__search-button" type="submit" aria-controls="mobile-masthead-search-q" aria-expanded="false" aria-label="Open search">
+            <img src="/img/ui/site-icons/action-search.webp" alt="" width="128" height="128" decoding="async">
+          </button>
+        </form>
+      </div>
+  </header>
   <header id="combined-header-nav" data-site-shell-header>
     <nav class="nav" aria-label="Site header">
       <div class="wrapper nav-wrapper">

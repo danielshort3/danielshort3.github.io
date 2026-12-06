@@ -15,6 +15,69 @@ const { createLocalServer } = require('../../build/dev');
 
 const counter = 'window.__earlyBootstrapRuns = (window.__earlyBootstrapRuns || 0) + 1;\n';
 
+async function checkPanelFirstPaint(browser, origin, viewport) {
+  const context = await browser.newContext({ viewport, serviceWorkers: 'block' });
+  const page = await context.newPage();
+  let releaseShell, releaseImage;
+  const shell = new Promise(resolve => { releaseShell = resolve; });
+  const image = new Promise(resolve => { releaseImage = resolve; });
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const image = new Image();
+      image.src = '/delayed-panel-test-image';
+      document.body.append(image);
+    }, { once: true });
+  });
+  await page.route('**/*', async route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    if (/\/dist\/site-shell\.[\da-f]+\.js$/.test(url.pathname)) await shell;
+    if (url.pathname === '/delayed-panel-test-image') { await image; return route.abort(); }
+    return route.continue();
+  });
+  try {
+    await page.goto(origin + '/tools/system-status', { waitUntil: 'commit' });
+    const rawTitle = page.locator('[data-personal-detail-content] h1').first();
+    await rawTitle.waitFor({ state: 'attached' });
+    await page.waitForFunction(() => [...document.querySelectorAll('link[rel="stylesheet"]')].every(link => link.sheet),
+      null, { polling: 20 });
+    assert.equal(await rawTitle.evaluate(el => getComputedStyle(el).visibility), 'hidden',
+      'A slow shell must never paint the unfinished tool before animating it.');
+    if (viewport.width < 768) {
+      const header = page.locator('[data-mobile-site-masthead]');
+      await header.evaluate(el => { window.__serverMasthead = el; });
+      assert.equal(await header.evaluate(el => getComputedStyle(el).display), 'flex');
+      assert.equal(await page.locator('#combined-header-nav').evaluate(el => getComputedStyle(el).display), 'none');
+    }
+    releaseShell();
+    await page.waitForFunction(() => {
+      const viewport = window.SiteFrame?.viewport();
+      return viewport && !viewport.inert && !document.documentElement.hasAttribute('data-site-panel-arrival') &&
+        getComputedStyle(viewport).clipPath === 'inset(0%)' && viewport.getAnimations().length === 0;
+    });
+    assert.notEqual(await page.evaluate(() => document.readyState), 'complete', 'Panel entry must finish before window.load.');
+    if (viewport.width < 768) assert(await page.evaluate(() => document.querySelector('[data-mobile-site-masthead]') === window.__serverMasthead),
+      'A native document entry must keep the first mobile masthead through hydration.');
+  } finally {
+    releaseShell();
+    releaseImage();
+    await context.close();
+  }
+}
+
+async function checkReadableFallback(browser, origin, javaScriptEnabled) {
+  const context = await browser.newContext({ javaScriptEnabled, serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
+  try {
+    await context.route('**/dist/site-shell*.js', route => route.abort('failed'));
+    const page = await context.newPage();
+    await page.goto(origin + '/tools/text-compare', { waitUntil: 'domcontentloaded' });
+    await page.locator('[data-personal-detail-content] h1').first().waitFor({ state: 'visible' });
+    assert.equal(await page.locator('html').getAttribute('data-site-panel-arrival'), null);
+    assert.equal(await page.locator('[data-mobile-site-masthead]').isVisible(), false);
+    assert(await page.locator('#combined-header-nav .brand').isVisible(), 'The original header must work without the shell.');
+  } finally { await context.close(); }
+}
+
 async function runCase(browser, origin, viewport) {
   const context = await browser.newContext({ viewport, serviceWorkers: 'block', reducedMotion: 'reduce' });
   const page = await context.newPage();
@@ -130,7 +193,9 @@ async function runCase(browser, origin, viewport) {
     const cases = [];
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       cases.push(await runCase(browser, origin, viewport));
+      await checkPanelFirstPaint(browser, origin, viewport);
     }
+    for (const enabled of [false, true]) await checkReadableFallback(browser, origin, enabled);
     console.log(JSON.stringify({ cases }, null, 2));
   } finally {
     await browser?.close();

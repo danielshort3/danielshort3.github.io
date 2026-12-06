@@ -14,35 +14,37 @@ module.exports = function runPageTransitionTests({ assert }) {
   const section = (name, next) => router.slice(router.indexOf('  function ' + name + '('), router.indexOf('  function ' + next + '('));
   const sandbox = {
     URL,
-    window: { location: { origin: 'https://example.test' } },
-    HARD_BOUNDARY_PATHS: new Set(['/tools/background-remover', '/tools/transcribe', '/tools/job-application-tracker', '/tools/resume-suite', '/tools/conversation-archive']),
+    window: { location: { origin: 'https://example.test' }, SiteFramePolicy: require('../../js/navigation/site-frame-policy') },
     ROUTE_CATEGORIES: new Set(['about', 'projects', 'tools', 'games', 'contact'])
   };
   vm.createContext(sandbox);
   vm.runInContext([
-    section('normalizePathname', 'normalizeRouteUrl'),
+    section('normalizePathname', 'normalizeAssetUrl'),
     section('isHardBoundary', 'getPersonalRouteIntent'),
     section('getPersonalRouteIntent', 'getHomepageHistoryIntent'),
     section('isDocumentLikeUrl', 'hasBlockingInteractionLayer')
   ].join('\n'), sandbox);
   const intent = (value) => sandbox.getPersonalRouteIntent(new URL(value, 'https://example.test'));
-  for (const name of ['background-remover', 'transcribe', 'job-application-tracker', 'resume-suite', 'conversation-archive']) {
-    assert(intent('/tools/' + name) === null && intent('/tools/' + name + '.html') === null,
-      name + ' must preserve its document security boundary');
-  }
   const library = new URL('/tools', 'https://example.test');
   const archive = new URL('/tools/conversation-archive', library);
-  Object.assign(sandbox, { ARCHIVE_PANEL: archive.pathname, location: library });
+  sandbox.isCurrentRouteSoft = () => !sandbox.isHardBoundary(sandbox.window.location);
   sandbox.window.SiteFrame = { viewport: () => ({}) };
-  vm.runInContext(section('crossesArchivePanel', 'markPanelArrival'), sandbox);
-  assert(sandbox.crossesArchivePanel(archive), 'the archive card uses the authenticated panel transition');
-  sandbox.location = archive;
-  assert(sandbox.crossesArchivePanel(library), 'the tool library link reverses that transition');
-  for (const other of [new URL('#conversation=bookmarked', archive), new URL('/api/tools/conversation-archive/companion', library), new URL('https://other.test/tools')]) {
-    assert(!sandbox.crossesArchivePanel(other), 'bookmarks, downloads and other origins retain their native behavior');
+  vm.runInContext(section('crossesDocumentPanel', 'revealDocumentPanel'), sandbox);
+  for (const path of [...sandbox.window.SiteFramePolicy.documentRoutes, '/pages/system-status', '/tools/aws-status', '/tools/whisper-transcribe-monitor']) {
+    assert(intent(path) === null && intent(path + '.html') === null, path + ' requires document navigation');
+    const tool = new URL(path, library);
+    sandbox.window.location = library;
+    assert(sandbox.crossesDocumentPanel(tool), path + ' animates on entry');
+    sandbox.window.location = tool;
+    assert(sandbox.crossesDocumentPanel(library) && sandbox.crossesDocumentPanel(new URL('/portfolio', library)),
+      path + ' animates on return to a library or a different section');
   }
-  sandbox.location = library;
-  assert(!sandbox.crossesArchivePanel(new URL('/tools/text-compare', library)), 'ordinary tool routes retain soft navigation');
+  sandbox.window.location = archive;
+  for (const other of [new URL('#conversation=bookmarked', archive), new URL('/api/tools/conversation-archive/companion', library), new URL('https://other.test/tools')]) {
+    assert(!sandbox.crossesDocumentPanel(other), 'bookmarks, downloads and other origins retain their native behavior');
+  }
+  sandbox.window.location = library;
+  assert(!sandbox.crossesDocumentPanel(new URL('/tools/text-compare', library)), 'ordinary tool routes retain soft navigation');
   for (const url of ['/analytics', '/data-science', '/tourism', '/professional/analytics/contact', '/resume-analytics']) {
     assert(intent(url) === null, url + ' should not be a shared-frame variant route');
   }

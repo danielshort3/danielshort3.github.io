@@ -32,10 +32,19 @@
 
     const root = document.documentElement;
     if (!root) return;
+    // Keep the server-rendered panel folded until its interactive frame takes over.
+    // If the shell fails to load, release the readable HTML after deferred scripts run.
+    const panelPage = root.getAttribute?.('data-site-panel-page');
+    if (panelPage === 'panel' || (panelPage === 'home' && /^#(?:about|projects|tools|games|contact)$/.test(window.location.hash))) {
+      root.setAttribute('data-site-panel-arrival', 'pending');
+      document.addEventListener('DOMContentLoaded', () => {
+        setTimeout(() => root.removeAttribute('data-site-panel-arrival'), 0);
+      }, { once: true });
+    }
     // Reserve the first-visit mobile banner's space before the first paint.
     // The deferred consent bundle replaces this space with its in-flow banner.
     const path = String(window.location.pathname || '').replace(/\/+$/, '').replace(/\.html$/i, '');
-    if (!/^\/(?:pages\/|tools\/)?(?:job-application-tracker|resume-suite)$/i.test(path)) {
+    if (!/^\/(?:pages\/|tools\/)?(?:job-application-tracker|resume-suite|conversation-archive)$/i.test(path)) {
       let needsConsent = true;
       try {
         const query = new URLSearchParams(window.location.search || '');

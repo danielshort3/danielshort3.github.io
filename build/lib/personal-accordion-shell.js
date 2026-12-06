@@ -6,6 +6,7 @@ const path = require('node:path');
 const { render: renderCatalogIcon } = require('../../js/common/catalog-icons');
 
 const framePolicy = require('../../js/navigation/site-frame-policy');
+const mobileMastheadMarkup = require('../../js/navigation/mobile-masthead-markup');
 
 const PERSONAL_SHELL_START = '<!-- personal-accordion-shell:start -->';
 const PERSONAL_SHELL_END = '<!-- personal-accordion-shell:end -->';
@@ -15,15 +16,7 @@ const PERSONAL_TOOL_HEADER_START = '<!-- personal-tool-header:start -->';
 const PERSONAL_TOOL_HEADER_END = '<!-- personal-tool-header:end -->';
 const SITE_ROUTE_MANIFEST_ID = 'site-route-manifest';
 const SITE_ROUTE_MANIFEST_VERSION = 1;
-const HARD_NAVIGATION_PATHS = Object.freeze([
-  '/tools/system-status',
-  '/tools/background-remover',
-  '/tools/job-application-tracker',
-    '/tools/resume-suite',
-  '/tools/transcribe',
-  '/tools/watermark-remover',
-  '/tools/conversation-archive'
-]);
+const HARD_NAVIGATION_PATHS = framePolicy.documentRoutes;
 
 const CATEGORY_CONFIG = Object.freeze({
   about: Object.freeze({
@@ -105,7 +98,7 @@ function normalizeRoutePath(value) {
 }
 
 function isHardNavigationPath(value) {
-  return HARD_NAVIGATION_PATHS.includes(normalizeRoutePath(value));
+  return framePolicy.isDocumentPath(normalizeRoutePath(value));
 }
 
 function getCanonicalRoutePath(html, fallbackPath = '') {
@@ -323,6 +316,11 @@ function finalizePersonalRouteDocument(html, options = {}) {
     ? { id: 'home', category: homeCategory, view: homeView, navigation: 'soft', path: '/', module: 'home' }
     : options;
   const routePath = getCanonicalRoutePath(output, routeOptions.path);
+  output = output.replace(/<html\b[^>]*>/i, tag => setTagAttribute(tag, 'data-site-panel-page', isHomepage ? 'home' : 'panel'));
+  // Keep the same mobile header on screen while a new document starts up.
+  const masthead = `<header class="mobile-site-masthead${isHomepage ? ' mobile-site-masthead--home' : ''}" data-mobile-site-masthead hidden inert>\n${mobileMastheadMarkup}\n  </header>`;
+  output = output.replace(/<header\b[^>]*\sdata-mobile-site-masthead\b[^>]*>[\s\S]*?<\/header>\s*/i, '');
+  output = output.replace(/<header\b[^>]*\bid="combined-header-nav"[^>]*>/i, tag => `${masthead}\n  ${tag}`);
   const navigation = isHardNavigationPath(routePath) || routeOptions.navigation === 'hard' || (!isHomepage && bodyMetadata.navigation === 'hard') ? 'hard' : 'soft';
   output = output.replace(/<body\b[^>]*>/i, (bodyTag) => {
     let next = setTagAttribute(bodyTag, 'data-site-route-id', routeOptions.id || bodyMetadata.id);

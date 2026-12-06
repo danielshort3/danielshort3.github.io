@@ -159,7 +159,9 @@ function ensureSiteShellBundleInHead(lines) {
   const headEnd = source.indexOf('</head>', headStart);
   if (headEnd === -1) return Array.isArray(lines) ? lines.slice() : [];
 
-  const canonicalScript = `<script defer src="${managedHrefs.shell}"></script>`;
+  // Framed documents adopt their server HTML into the same header and rail before first paint.
+  const panelFrame = /\sdata-(?:site-panel-page|personal-accordion-shell|home-accordion)(?:[\s=>])/i.test(source);
+  const canonicalScript = `<script defer src="${managedHrefs.shell}"${panelFrame ? ' blocking="render"' : ''}></script>`;
   let keptShell = false;
   let headInner = source.slice(headStart, headEnd).replace(SITE_SHELL_BUNDLE_PATTERN, () => {
     if (keptShell) return '';
@@ -267,7 +269,7 @@ function processHtml(html, relPath) {
     if (
       /^<script\s+defer\s+src="js\/common\/common\.js"><\/script>$/i.test(trimmed)
       || /^<script\s+defer\s+src="js\/common\/motion\.js"><\/script>$/i.test(trimmed)
-      || /^<script\s+defer\s+src="js\/navigation\/navigation\.js"><\/script>$/i.test(trimmed)
+      || /^<script\s+defer\s+src="js\/navigation\/(?:navigation|mobile-masthead-markup)\.js"><\/script>$/i.test(trimmed)
       || /^<script\s+defer\s+src="js\/animations\/animations\.js"><\/script>$/i.test(trimmed)
       || isManagedLine(trimmed, 'site-shell')
       || isSiteShellBundleLine(trimmed)

@@ -73,7 +73,7 @@ function setup() {
   };
   const context = {
     URL, AbortController, CustomEvent, window, document: { title: 'Home' },
-    activeNavigation: null, navigationSequence: 0,
+    activeNavigation: null, documentDeparture: null, navigationSequence: 0,
     preparedRoutes: new Map(), preparedStyleRefs: new Map(), routeCache: new Map(),
     committedSnapshot: { frame: { body: oldBody }, document: oldDocument, manifest: oldManifest },
     committedUrl: window.location.href,

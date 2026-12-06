@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-site-panel-page="panel">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -9,7 +9,8 @@
   <title>Conversation archive | Daniel Short</title>
   <link rel="canonical" href="https://www.danielshort.me/tools/conversation-archive">
   <link rel="icon" href="/favicon.ico">
-  <link rel="stylesheet" href="/dist/styles.dd1d31f0.css">
+  <script src="/js/common/no-js.js"></script>
+  <link rel="stylesheet" href="/dist/styles.962ea157.css">
   <link rel="stylesheet" href="/dist/styles-tools.42b20630.css">
   <link rel="stylesheet" href="/dist/styles-personal-accordion.8280a83d.css">
   <style>
@@ -29,13 +30,42 @@
     .archive-tool :is(#archive-reader, #reader-error)[hidden] { display: none }
     .archive-tool #reader-error, .archive-tool noscript { align-self: center; justify-self: center; padding: 20px }
   </style>
-  <script defer src="/dist/site-shell.c941e329.js"></script>
+  <script defer src="/dist/site-shell.ab4cf64a.js" blocking="render"></script>
   <script defer src="/dist/site-tools-account.fd4a95db.js"></script>
   <script defer src="/js/tools/conversation-archive-embed.js?v=1163b31c6d0a"></script>
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:conversation-archive","path":"/tools/conversation-archive","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.dd1d31f0.css","/dist/styles-tools.42b20630.css","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/dist/site-shell.c941e329.js","/dist/site-tools-account.fd4a95db.js","/js/tools/conversation-archive-embed.js?v=1163b31c6d0a"],"module":"tools:conversation-archive"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:conversation-archive","path":"/tools/conversation-archive","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.962ea157.css","/dist/styles-tools.42b20630.css","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/js/common/no-js.js","/dist/site-shell.ab4cf64a.js","/dist/site-tools-account.fd4a95db.js","/js/tools/conversation-archive-embed.js?v=1163b31c6d0a"],"module":"tools:conversation-archive"}</script>
 </head>
 <body class="tools-tool-page site-page archive-tool personal-accordion-page" data-page="conversation-archive" data-tools-layout="admin" data-tools-autosave="false" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="tools" data-personal-item="conversation-archive" data-personal-fit="viewport" data-site-route-id="tools:conversation-archive" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="hard" data-personal-chrome="compact" data-site-route-module="tools:conversation-archive">
   <a href="/tools/conversation-archive#main" class="skip-link" data-navigation="hard">Skip to archive</a>
+  <header class="mobile-site-masthead" data-mobile-site-masthead hidden inert>
+<div class="mobile-site-masthead__inner">
+        <a class="mobile-site-masthead__brand" data-entry-home-link="true" href="/" aria-label="Daniel Short home" data-navigation="hard">
+          <img src="img/brand/00-ds-logo-master-full-color.svg" srcset="img/brand/00-ds-logo-master-full-color.svg 1x" sizes="40px" alt="Daniel Short DS logo" class="mobile-site-masthead__logo" decoding="async" loading="eager" width="381" height="392">
+          <span class="mobile-site-masthead__name">
+            <span class="mobile-site-masthead__title">Daniel Short</span>
+          </span>
+        </a>
+        <div class="mobile-site-masthead__explore" data-mobile-explore>
+          <button class="mobile-site-masthead__explore-button" type="button" aria-expanded="false" aria-controls="mobile-explore-links">
+            <span>Explore</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+          </button>
+          <nav id="mobile-explore-links" class="mobile-site-masthead__explore-links" aria-label="Explore sections" hidden>
+            <a href="/#about" data-mobile-explore-category="about" data-navigation="hard"><span class="mobile-site-masthead__section-dot" aria-hidden="true"></span><span>About</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg></a>
+            <a href="/#projects" data-mobile-explore-category="projects" data-navigation="hard"><span class="mobile-site-masthead__section-dot" aria-hidden="true"></span><span>Projects</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg></a>
+            <a href="/#tools" data-mobile-explore-category="tools" data-navigation="hard"><span class="mobile-site-masthead__section-dot" aria-hidden="true"></span><span>Tools</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg></a>
+            <a href="/#games" data-mobile-explore-category="games" data-navigation="hard"><span class="mobile-site-masthead__section-dot" aria-hidden="true"></span><span>Games</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg></a>
+            <a href="/#contact" data-mobile-explore-category="contact" data-navigation="hard"><span class="mobile-site-masthead__section-dot" aria-hidden="true"></span><span>Contact</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg></a>
+          </nav>
+        </div>
+        <form class="mobile-site-masthead__search" action="/search" method="get" role="search" data-mobile-masthead-search="collapsed">
+          <label class="visually-hidden" for="mobile-masthead-search-q">Search site</label>
+          <input id="mobile-masthead-search-q" class="mobile-site-masthead__search-input" type="search" name="q" placeholder="Search" autocomplete="off">
+          <button class="mobile-site-masthead__search-button" type="submit" aria-controls="mobile-masthead-search-q" aria-expanded="false" aria-label="Open search">
+            <img src="/img/ui/site-icons/action-search.webp" alt="" width="128" height="128" decoding="async">
+          </button>
+        </form>
+      </div>
+  </header>
   <header id="combined-header-nav" data-site-shell-header>
   <nav class="nav" aria-label="Site header">
     <div class="wrapper nav-wrapper">

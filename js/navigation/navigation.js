@@ -9,13 +9,6 @@
   const NAVIGATION_EVENT = 'site:navigation-start';
   const NAV_HEIGHT_FALLBACK = 60;
   const MOBILE_CHROME_QUERY = '(max-width: 768px), (max-width: 959px) and (max-height: 619px)';
-  const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;'
-  })[char]);
   let cachedNavHeight = null;
   let navHeightRaf = null;
   let navResizeObserver = null;
@@ -52,14 +45,15 @@
     return measured;
   };
 
-  document.addEventListener('DOMContentLoaded', () => {
+  function startNavigationChrome() {
+    if (!$('#combined-header-nav .nav')) return;
     initNav();
     setNavHeight();
     setupNavHeightObservers();
     window.addEventListener('load', setNavHeight);
     window.addEventListener('resize', setNavHeight);
     window.addEventListener('orientationchange', setNavHeight);
-  });
+  }
   function setNavHeight(){
     const next = measureNavHeight();
     if (!Number.isFinite(next) || next <= 0) return;
@@ -101,43 +95,16 @@
     }
   }
 
-  const MOBILE_MASTHEAD_SEARCH_ICON = '<img src="/img/ui/site-icons/action-search.webp" alt="" width="128" height="128" decoding="async">';
-
   function setupMobileSiteMasthead(config) {
-    if (!document.body || document.querySelector('[data-mobile-site-masthead]')) return;
-
-    const { entryHome, currentPathVariants, activeAudience } = config;
-    const isHome = (currentPathVariants || []).includes('/') || document.body?.dataset?.page === 'home';
-    const masthead = document.createElement('header');
+    const { currentPathVariants, activeAudience } = config;
+    const isHome = currentPathVariants.includes('/') || document.body.dataset.page === 'home';
+    const existing = document.querySelector('[data-mobile-site-masthead]');
+    const masthead = existing || document.createElement('header');
     masthead.className = `mobile-site-masthead${isHome ? ' mobile-site-masthead--home' : ''}`;
-    masthead.dataset.mobileSiteMasthead = '';
-    masthead.innerHTML = `
-      <div class="mobile-site-masthead__inner">
-        <a class="mobile-site-masthead__brand" data-entry-home-link="true" href="${escapeHtml(entryHome || '/')}" aria-label="Daniel Short home">
-          <img src="img/brand/00-ds-logo-master-full-color.svg" srcset="img/brand/00-ds-logo-master-full-color.svg 1x" sizes="40px" alt="Daniel Short DS logo" class="mobile-site-masthead__logo" decoding="async" loading="eager" width="381" height="392">
-          <span class="mobile-site-masthead__name">
-            <span class="mobile-site-masthead__title">Daniel Short</span>
-          </span>
-        </a>
-        <div class="mobile-site-masthead__explore" data-mobile-explore>
-          <button class="mobile-site-masthead__explore-button" type="button" aria-expanded="false" aria-controls="mobile-explore-links">
-            <span>Explore</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
-          </button>
-          <nav id="mobile-explore-links" class="mobile-site-masthead__explore-links" aria-label="Explore sections" hidden>
-            ${['about', 'projects', 'tools', 'games', 'contact'].map((category) => `
-              <a href="/#${category}" data-mobile-explore-category="${category}"><span class="mobile-site-masthead__section-dot" aria-hidden="true"></span><span>${category.charAt(0).toUpperCase() + category.slice(1)}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"></path></svg></a>
-            `).join('')}
-          </nav>
-        </div>
-        <form class="mobile-site-masthead__search" action="/search" method="get" role="search" data-mobile-masthead-search="collapsed">
-          <label class="visually-hidden" for="mobile-masthead-search-q">Search site</label>
-          <input id="mobile-masthead-search-q" class="mobile-site-masthead__search-input" type="search" name="q" placeholder="Search" autocomplete="off">
-          <button class="mobile-site-masthead__search-button" type="submit" aria-controls="mobile-masthead-search-q" aria-expanded="false" aria-label="Open search">
-            ${MOBILE_MASTHEAD_SEARCH_ICON}
-          </button>
-        </form>
-      </div>
-    `;
+    if (!existing) {
+      masthead.dataset.mobileSiteMasthead = '';
+      masthead.innerHTML = window.SiteMobileMastheadMarkup;
+    }
 
     let mastheadRaf = null;
     const syncMastheadSurface = () => {
@@ -258,7 +225,9 @@
 
     syncSearchAudience(searchForm, activeAudience);
     const desktopHeader = document.querySelector('#combined-header-nav');
-    desktopHeader.parentNode.insertBefore(masthead, desktopHeader);
+    if (!existing) desktopHeader.before(masthead);
+    masthead.hidden = false;
+    masthead.inert = false;
     document.body.classList.add('has-mobile-site-masthead');
     setupMobileScrollChrome(masthead, config);
   }
@@ -580,4 +549,9 @@
     }
   }
 
+  if (document.readyState === 'interactive' || document.readyState === 'complete') {
+    startNavigationChrome();
+  } else {
+    document.addEventListener('DOMContentLoaded', startNavigationChrome, { once: true });
+  }
 })();
