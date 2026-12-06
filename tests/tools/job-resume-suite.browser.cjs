@@ -226,11 +226,28 @@ async function exercise(browser, base, phone) {
     const editorUrl = await customize.getAttribute('href');
     assert.equal(new URL(new URL(editorUrl,base).searchParams.get('returnTo'),base).searchParams.get('job'),jobId);
     if (!phone) {
+      // The QR editor flushes its tool draft before returning to the application.
+      // The static fixture server otherwise returns 404 for the real state API.
+      const stateRoute = base + '/api/tools/state**';
+      let qrDraft;
+      await page.route(stateRoute, async route => {
+        const request = route.request();
+        if (request.method() === 'GET') {
+          const single = new URL(request.url()).searchParams.has('sessionId');
+          return route.fulfill({ json: single ? { session: qrDraft } : { sessions: qrDraft ? [qrDraft] : [] } });
+        }
+        assert.equal(request.method(), 'POST');
+        const { toolId, snapshot } = request.postDataJSON();
+        assert.equal(toolId, 'qr-code-generator');
+        qrDraft = { toolId, snapshot, sessionId: 'fixture-qr', version: (qrDraft?.version || 0) + 1 };
+        return route.fulfill({ json: { ok: true, session: qrDraft } });
+      });
       await customize.click();
       const back = page.getByRole('link',{name:'Return to application'});
       await expect(back).toBeVisible();
       await back.click();
       await expect(record.getByRole('combobox',{name:/Resume version/})).toHaveValue('issued');
+      await page.unroute(stateRoute);
       const source = wordSource();
       await record.locator('summary').filter({hasText:'Download a linked Word copy'}).click();
       await record.getByLabel('Source document').selectOption('file');
