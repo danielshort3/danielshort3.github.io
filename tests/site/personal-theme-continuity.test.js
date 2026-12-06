@@ -217,7 +217,7 @@ function isExemptTarget(rawTarget, url) {
     /^\/(?:assets|css|data|dist|fonts|img|js|models|vendor)(?:\/|$)/i.test(pathname) &&
     !/\.html?$/i.test(pathname)
   ) return true;
-  return /\.(?:avif|bmp|css|csv|docx?|gif|ico|jpe?g|json|map|md|mp3|mp4|pdf|png|svg|txt|webm|webp|woff2?|xlsx?|xml|zip)$/i.test(pathname);
+  return /\.(?:avif|bmp|css|csv|docx?|gif|ico|jpe?g|js|json|map|md|mp3|mp4|pdf|png|svg|txt|webm|webp|woff2?|xlsx?|xml|zip)$/i.test(pathname);
 }
 
 function normalizeReference(reference, assert) {
