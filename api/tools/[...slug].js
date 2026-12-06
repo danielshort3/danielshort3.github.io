@@ -17,6 +17,11 @@ const handleWatermarkRemover = require('../_lib/tools-endpoints/watermark-remove
 const handleConversationArchive = require('../_lib/tools-endpoints/conversation-archive');
 
 function getEndpointSegmentsFromRequest(req){
+  // Vercel can preserve the visible URL without supplying a catch-all slug on
+  // a rewrite from a different path. The document still uses its normal gate.
+  const originalPath = String(req.url || '').split('?')[0];
+  if (/^\/tools\/conversation-archive(?:\.html)?\/?$/.test(originalPath) ||
+      (!req.query?.slug && req.query?.__archiveReaderPage === '1')) return ['conversation-archive'];
   const querySlug = req.query && req.query.slug;
   if (Array.isArray(querySlug) || typeof querySlug === 'string') {
     const parts = Array.isArray(querySlug) ? querySlug : [querySlug];

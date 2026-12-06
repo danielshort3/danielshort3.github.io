@@ -854,7 +854,7 @@ window.DIRECTORY_WORKBENCH = {
       "outputs": [
         "Conversation passages and original files"
       ],
-      "iconImage": "img/tools/icons/conversation-archive.png?v=8324ec40f9e5",
+      "iconImage": "img/tools/icons/conversation-archive.png?v=08423364456d",
       "iconHtml": "",
       "visibility": "admin",
       "hidden": true,

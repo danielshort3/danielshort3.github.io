@@ -24,17 +24,18 @@ function cookieFor(claims) {
   return COOKIE_NAME + '=' + createSessionFromClaims({ sub: 'archive-test', ...claims }).value;
 }
 
-async function request({ method = 'GET', action, cookie, headers = {}, slug, url = canonical } = {}) {
+async function request({ method = 'GET', action, cookie, headers = {}, slug, url, query } = {}) {
   const res = {
     headers: {},
     setHeader(name, value) { this.headers[name.toLowerCase()] = value; },
     removeHeader(name) { delete this.headers[name.toLowerCase()]; },
     end(body) { this.body = body; }
   };
+  const parts = slug || ['conversation-archive', ...(action ? [action] : [])];
   const req = {
-    method, url,
+    method, url: url || (action || slug ? '/api/tools/' + parts.join('/') : canonical),
     headers: { host: 'www.danielshort.me', 'x-forwarded-proto': 'https', accept: 'text/html', cookie, ...headers },
-    query: { slug: slug || ['conversation-archive', ...(action ? [action] : [])] }
+    query: query || { slug: parts }
   };
   await route(req, res);
   assert.match(res.headers['cache-control'], /no-store/);
@@ -170,7 +171,7 @@ test('unauthorized page signs in through Tools and returns to the canonical page
 test('clean links and API aliases reach the private handler without a public reader copy', () => {
   const config = require('../../vercel.json');
   const rewrite = source => config.rewrites.find(rule => rule.source === source)?.destination;
-  for (const source of [canonical, canonical + '.html']) assert.equal(rewrite(source), '/api/tools/conversation-archive');
+  for (const source of [canonical, canonical + '.html']) assert.equal(rewrite(source), '/api/tools/conversation-archive?__archiveReaderPage=1');
   assert.match(rewrite('/api/tools/conversation-archive/companion'), /%2Fcompanion$/);
   assert.match(rewrite('/api/tools/conversation-archive/cloud/session'), /%2Fcloud%2Fsession$/);
   assert.equal(rewrite('/api/tools/conversation-archive/cloud/:action'), undefined);
@@ -179,4 +180,13 @@ test('clean links and API aliases reach the private handler without a public rea
   }
   const broad = config.headers.find(rule => rule.source.startsWith('/:path((?!tools/background-remover'));
   assert.ok(broad.source.includes('tools/conversation-archive') && broad.source.includes('api/tools/conversation-archive'));
+});
+
+test('production clean-URL rewrites support original request URLs without a catch-all parameter', async () => {
+  for (const [url, query] of [[canonical, {}], [canonical + '.html?view=search', {}],
+    [canonical, { slug: ['tools', 'conversation-archive'] }], ['/api/tools/[...slug]', { __archiveReaderPage: '1' }]]) {
+    assert.equal((await request({ url, query })).statusCode, 401);
+    const admin = cookieFor({ 'cognito:groups': ['admin'] });
+    assert.equal((await request({ url, query, cookie: admin, method: 'HEAD' })).statusCode, 200);
+  }
 });

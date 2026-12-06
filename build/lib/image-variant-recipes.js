@@ -65,7 +65,7 @@ function outputPathFor(source, output) {
 function catalogJob(source) {
   const directory = path.posix.dirname(source);
   if (!catalogDirectories.includes(directory) || !/^[a-z0-9_-]+\.png$/i.test(path.posix.basename(source))) return null;
-  if (source === 'img/tools/icons/resume-suite.png') {
+  if (['img/tools/icons/resume-suite.png', 'img/tools/icons/conversation-archive.png'].includes(source)) {
     // The flat, indexed artwork is smaller at full resolution with lossless WebP.
     return { source, outputs: [{ extension: '.webp', format: 'webp', options: { lossless: true, effort: 6 } }] };
   }

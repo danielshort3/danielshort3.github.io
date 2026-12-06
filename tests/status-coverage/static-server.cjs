@@ -68,8 +68,9 @@ async function startServer(siteRoot, { archiveEndpoint } = {}) {
         }
         if (rule.names.length === 0) rewritten = rule.destination;
       }
-      if (rewritten === '/api/tools/conversation-archive' && archiveEndpoint) {
-        req.query = { slug: ['conversation-archive'] };
+      const targetUrl = new URL(rewritten, parsed);
+      if (targetUrl.pathname === '/api/tools/conversation-archive' && archiveEndpoint) {
+        req.query = Object.fromEntries(targetUrl.searchParams);
         await archiveEndpoint(req, res);
         return;
       }

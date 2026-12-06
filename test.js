@@ -1843,7 +1843,7 @@ try {
           /\bhidden\b/.test(card[1]) && card[1].includes(`data-tools-visibility="${visibility}"`)),
           `${fileName} restricted route should be available for authorized hydration and hidden initially`);
       }
-      const destination = slug === 'conversation-archive' ? '/api/tools/conversation-archive' : href.replace(/^tools\//, '/pages/');
+      const destination = slug === 'conversation-archive' ? '/api/tools/conversation-archive?__archiveReaderPage=1' : href.replace(/^tools\//, '/pages/');
       assert(rewrites.some((rule) => rule.source === '/' + href && rule.destination === destination),
         `${fileName} missing clean URL rewrite`);
       assert(catalogJs.includes(`'${slug}':`), `${fileName} missing from TOOL_CATALOG`);
