@@ -22,8 +22,9 @@ async function measure(page) {
       libraryLists: [...document.querySelectorAll('.home-library__list')].filter((list) => list.getBoundingClientRect().width > 0).map((list) => {
         const cards = [...list.querySelectorAll('.home-library__card')].map((card) => card.getBoundingClientRect()).filter((rect) => rect.width > 0);
         return {
+          width: list.getBoundingClientRect().width,
           columns: getComputedStyle(list).gridTemplateColumns.split(' ').length,
-          cards: cards.map((rect) => ({ x: rect.x, y: rect.y, width: rect.width, right: rect.right }))
+          cards: cards.map((rect) => ({ x: rect.x, y: rect.y, width: rect.width, height: rect.height, right: rect.right }))
         };
       }),
       footer: box('[data-site-shell-footer]'),
@@ -74,11 +75,14 @@ function assertClosedDesktopFrame(metrics) {
 }
 
 function assertLibraryColumns(metrics, route) {
-  const threshold = route === '/games' ? 1500 : 1180;
-  const expected = metrics.contentWidth >= threshold ? 3 : metrics.contentWidth >= 760 ? 2 : 1;
+  const viewportWidth = metrics.viewport.width;
   assert(metrics.libraryLists.length > 0, `${route} displays its library at ${metrics.viewport.width}px.`);
   for (const list of metrics.libraryLists) {
-    assert.equal(list.columns, expected, `${route} uses ${expected} columns for ${metrics.contentWidth}px of content space.`);
+    const tileWidth = viewportWidth <= 680 ? Math.min(viewportWidth - 48, 432) : Math.min(330, Math.max(280, viewportWidth * .275));
+    const expected = Math.max(1, Math.floor((list.width + 12 + .5) / (tileWidth + 12)));
+    assert.equal(list.columns, expected, `${route} fits ${expected} tracks in ${list.width}px.`);
+    assert(list.cards.every(card => Math.abs(card.width - Math.min(list.width, tileWidth)) <= 1 && Math.abs(card.height - 168) <= 1),
+      `${route} gives every card the shared size, including incomplete rows.`);
     assert(list.cards.every((card) => card.x >= -1 && card.right <= metrics.viewport.width + 1),
       `${route} keeps every card within the screen.`);
     const firstRow = list.cards.filter((card) => Math.abs(card.y - list.cards[0].y) <= 1);

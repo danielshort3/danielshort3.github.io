@@ -1263,12 +1263,6 @@
 }
 
 @layer overrides {
-  @media (max-width: 360px) {
-    .site-frame[data-frame-audience="personal"] .home-accordion__item--projects .home-accordion__cards {
-      padding-inline: 12px;
-    }
-  }
-
   .site-frame[data-frame-audience="personal"] .home-contact-layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr);

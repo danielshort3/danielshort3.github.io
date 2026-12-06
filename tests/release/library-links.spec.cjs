@@ -1,6 +1,20 @@
 'use strict';
 const { test, expect, ready, settle } = require('./fixtures.cjs');
 
+async function expectSharedTiles(cards, width, label) {
+  await expect(cards.first()).toBeVisible();
+  const mismatches = await cards.evaluateAll((links, expectedWidth) => links.filter(link => {
+    const tile = link.getBoundingClientRect();
+    const headline = link.querySelector('.home-library__headline').getBoundingClientRect();
+    const summary = link.querySelector('.home-library__summary');
+    const description = summary?.getBoundingClientRect();
+    return Math.abs(tile.width - expectedWidth) > 1 || Math.abs(tile.height - 168) > 1 ||
+      (description && (description.top < headline.bottom - 1 || description.left >= headline.left ||
+        description.bottom > tile.bottom || summary.scrollHeight > summary.clientHeight + 1));
+  }).map(link => link.getAttribute('href')), width === 1440 ? 330 : width - 48);
+  expect(mismatches, `${label} uses equal tiles with full descriptions below the headline`).toEqual([]);
+}
+
 async function expectUndecoratedCards(cards, label) {
   const decorated = await cards.evaluateAll((links) => links.flatMap((link) => {
     // An underline on the anchor propagates through its inline descendants, so
@@ -13,6 +27,20 @@ async function expectUndecoratedCards(cards, label) {
   expect(decorated, `${label}: card text must not inherit prose-link underlines`).toEqual([]);
 }
 
+test.describe('server-rendered directories', () => {
+  test.use({ javaScriptEnabled: false });
+  test('all three directories retain the shared tile size without JavaScript', async ({ page }) => {
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const route of ['/portfolio', '/tools', '/games']) {
+        await page.goto(route);
+        await expect.poll(() => page.evaluate(() => document.fonts.status)).toBe('loaded');
+        await expectSharedTiles(page.locator('[data-catalog-tiles] a:visible'), width, route);
+      }
+    }
+  });
+});
+
 for (const width of [1440, 390, 320]) {
   test(`library cards retain clean text and keyboard navigation at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 });
@@ -22,6 +50,7 @@ for (const width of [1440, 390, 320]) {
       const library = page.locator('main .home-library:visible');
       await expect(library.locator('h1')).toBeVisible();
       const cards = library.locator('a.home-library__card:visible');
+      await expectSharedTiles(cards, width, route);
       const first = cards.first();
       await expect(first).toBeVisible();
       expect(await cards.count()).toBeGreaterThan(0);
@@ -72,6 +101,18 @@ for (const width of [1440, 390, 320]) {
         await settle(page);
         await expect(page.locator('main#main')).toBeVisible();
       }
+    }
+  });
+
+  test(`overview and library entries share tile sizes at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    for (const category of ['projects', 'tools', 'games']) {
+      await ready(page, `/#${category}`);
+      const panel = page.locator(`[data-home-accordion-item="${category}"]`);
+      await expectSharedTiles(panel.locator('.home-accordion__card:visible'), width, category);
+      await panel.getByRole('link', { name: `View all ${category}` }).click();
+      await settle(page);
+      await expectSharedTiles(page.locator('.home-library__card:visible'), width, category);
     }
   });
 }

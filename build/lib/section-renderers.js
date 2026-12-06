@@ -4,6 +4,7 @@ const { render: renderCatalogIcon } = require('../../js/common/catalog-icons');
 const { render: renderContactForm } = require('../../js/forms/contact-markup');
 
 const {
+  renderLibraryCardCopy,
   renderPersonalLibraryHeader
 } = require('./personal-accordion-shell');
 
@@ -443,9 +444,9 @@ function getHomeAccordionIconDefinitions() {
   return { ...HOME_ACCORDION_ICONS };
 }
 
-function renderHomeAccordionCard(item, categoryId) {
+function renderHomeAccordionCard(item, categoryId, catalogTile) {
   const summary = escapeHtml(item?.summary || '');
-  const summaryHtml = item?.compactSummary
+  const summaryHtml = summary && item?.compactSummary
     ? `<span class="home-accordion__summary-full">${summary}</span> <span class="home-accordion__summary-compact">${escapeHtml(item.compactSummary)}</span>`
     : summary;
   const href = String(item && item.href || '').trim();
@@ -477,15 +478,21 @@ function renderHomeAccordionCard(item, categoryId) {
     ? ` href="${escapeHtml(normalizedHref)}"${external ? ' target="_blank" rel="noopener noreferrer"' : ''}${analytics}${contactModal}`
     : '';
 
+  const title = item && item.title || 'Explore';
+  const copy = catalogTile
+    ? renderLibraryCardCopy({ title, badge: item?.badge, summaryHtml })
+    : [
+      '                <span class="home-accordion__card-copy">',
+      item?.badge ? `                  <span class="home-accordion__card-badge">${escapeHtml(item.badge)}</span>` : '',
+      `                  <strong>${escapeHtml(title)}</strong>`,
+      summary ? `                  <span>${summaryHtml}</span>` : '',
+      '                </span>'
+    ].filter(Boolean).join('\n');
   return [
     '            <li class="home-accordion__card-item">',
     `              <${tag} class="home-accordion__card${presentation ? ` home-accordion__card--${presentation}` : ''}"${linkAttrs}>`,
     `                <span class="home-accordion__card-media home-accordion__card-media--${mediaType}"${iconImage ? ' aria-hidden="true"' : ''}>${media}</span>`,
-    '                <span class="home-accordion__card-copy">',
-    item && item.badge ? `                  <span class="home-accordion__card-badge">${escapeHtml(item.badge)}</span>` : '',
-    `                  <strong>${escapeHtml(item && item.title || 'Explore')}</strong>`,
-    summary ? `                  <span>${summaryHtml}</span>` : '',
-    '                </span>',
+    copy,
     href ? `                <span class="home-accordion__card-arrow" data-home-icon="${external ? 'external-arrow' : 'arrow'}" aria-hidden="true">${homeLinkArrowImage(external, categoryId)}</span>` : '',
     `              </${tag}>`,
     '            </li>'
@@ -865,14 +872,14 @@ function renderHomeAccordion(section) {
     const libraryHtml = renderHomeLibraryView(category, id);
     const hasInlineLibrary = Boolean(libraryHtml);
     const hasLibrary = hasInlineLibrary || id === 'tools';
-    const cards = items.map((item) => renderHomeAccordionCard(item, id)).join('\n');
+    const cards = items.map((item) => renderHomeAccordionCard(item, id, hasLibrary)).join('\n');
     const timelineHtml = renderHomeTimeline(category && category.timeline, id);
     const featuredItems = Array.isArray(category.featuredItems) ? category.featuredItems : [];
     const featuredHtml = featuredItems.length ? [
       '          <section class="home-featured" aria-label="Featured projects">',
       `            <h2>${escapeHtml(category.featuredTitle || 'Featured projects')}</h2>`,
-      '            <ul class="home-accordion__cards home-featured__list">',
-      featuredItems.map((item) => renderHomeAccordionCard(item, 'projects')).join('\n'),
+      '            <ul class="home-featured__list" data-catalog-tiles>',
+      featuredItems.map((item) => renderHomeAccordionCard(item, 'projects', true)).join('\n'),
       '            </ul>',
       '            <a class="home-featured__all" href="/portfolio">Explore all projects <span aria-hidden="true">' + sectionArrowImage('projects') + '</span></a>',
       '          </section>'
@@ -925,7 +932,7 @@ function renderHomeAccordion(section) {
           '          </header>'
         ].filter(Boolean).join('\n');
     const aboutHtml = id === 'about' ? renderHomeAbout(category, timelineHtml) : '';
-    const cardsHtml = cards ? `          <ul class="home-accordion__cards">\n${cards}\n          </ul>` : '';
+    const cardsHtml = cards ? `          <ul class="home-accordion__cards"${hasLibrary ? ' data-catalog-tiles' : ''}>\n${cards}\n          </ul>` : '';
     const locationHtml = id === 'contact' && category.location
       ? renderMap({ id: 'home-contact-location', type: 'map', props: category.location }, { deferUntilSelected: true })
       : '';

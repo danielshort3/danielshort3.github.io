@@ -866,10 +866,11 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
   ].forEach(([id, href, label]) => {
     const itemHtml = getItemHtml(id);
     const ctaMarker = `data-home-library-open="${id}"`;
+    const tilesIndex = itemHtml.indexOf('<ul class="home-accordion__cards" data-catalog-tiles>');
     assert(itemHtml.includes(`href="${href}"`) &&
       itemHtml.includes(ctaMarker) &&
       itemHtml.includes(`aria-controls="home-library-view-${id}"`) &&
-      itemHtml.indexOf(ctaMarker) > itemHtml.indexOf('<ul class="home-accordion__cards">') &&
+      tilesIndex !== -1 && itemHtml.indexOf(ctaMarker) > tilesIndex &&
       itemHtml.includes(`data-home-library-view="${id}"`) &&
       itemHtml.includes('hidden inert') &&
       itemHtml.includes(`data-home-library-close="${id}"`),

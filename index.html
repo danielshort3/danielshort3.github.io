@@ -122,8 +122,8 @@
     root.className = (root.className || '').replace(/\bno-js\b/g, '').trim();
   } catch (_) {}
 })();</script>
-  <link rel="stylesheet" href="dist/styles.6f24a2a7.css">
-  <link rel="stylesheet" href="dist/styles-home.82d2b206.css">
+  <link rel="stylesheet" href="dist/styles.4ad06632.css">
+  <link rel="stylesheet" href="dist/styles-home.6be8d363.css">
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/svg+xml" href="img/brand/05-ds-favicon-small-icon.svg?v=1fe5b1bd1f72">
   <link rel="icon" type="image/png" sizes="16x16" href="img/ui/logo-16.png?v=c5ae3655697b">
@@ -137,7 +137,7 @@
   <script type="application/ld+json" id="site-jsonld">
     {"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.danielshort.me/#website","url":"https://www.danielshort.me/","name":"Daniel Short","publisher":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US"},{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/","image":"https://www.danielshort.me/img/hero/head-avatar-384.jpg","sameAs":["https://github.com/danielshort3"]},{"@type":"ProfilePage","@id":"https://www.danielshort.me/#webpage","url":"https://www.danielshort.me/","name":"Daniel Short | Data Analytics, ML Projects & Web Tools","description":"Solving everyday problems with data and thoughtful tools. Explore Daniel Short’s analytics, machine learning projects, and browser games.","isPartOf":{"@id":"https://www.danielshort.me/#website"},"about":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US","primaryImageOfPage":{"@type":"ImageObject","url":"https://www.danielshort.me/img/brand/personal-social-card.png"},"mainEntity":{"@id":"https://www.danielshort.me/#person"}}]}
   </script>
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"home","path":"/","category":"","view":"closed","navigation":"soft","styles":["/dist/styles.6f24a2a7.css","/dist/styles-home.82d2b206.css"],"scripts":["/dist/site-shell.3447757a.js","/dist/site-home.f89b7412.js","/dist/site-consent.08696cbf.js"],"module":"home"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"home","path":"/","category":"","view":"closed","navigation":"soft","styles":["/dist/styles.4ad06632.css","/dist/styles-home.6be8d363.css"],"scripts":["/dist/site-shell.3447757a.js","/dist/site-home.9e60aa97.js","/dist/site-consent.08696cbf.js"],"module":"home"}</script>
 </head>
 <body data-page="home" data-audience="personal" class="site-page audience-page home-pattern-page" data-site-route-id="home" data-site-route-category="" data-site-route-view="closed" data-site-route-navigation="soft" data-site-route-module="home">
   <a href="#main" class="skip-link">Skip to main content</a>
@@ -295,34 +295,40 @@
               <p class="home-accordion__lead">A few projects that started with a real question, curiosity, or problem I wanted to solve.</p>
               </div></div>
             </header>
-            <ul class="home-accordion__cards">
+            <ul class="home-accordion__cards" data-catalog-tiles>
               <li class="home-accordion__card-item">
                 <a class="home-accordion__card" href="/portfolio/sheetMusicUpscale" data-content-open="true" data-content-id="sheetMusicUpscale" data-content-type="project" data-resource-type="case_study" data-source-surface="home_category_accordion">
                   <span class="home-accordion__card-media home-accordion__card-media--icon" aria-hidden="true"><picture class="catalog-icon"><source type="image/webp" srcset="img/projects/icons/sheetMusicUpscale.webp?v=72c57065af22"><img src="img/projects/icons/sheetMusicUpscale.png?v=72c57065af22" alt="" loading="lazy" decoding="async" width="256" height="256"></picture></span>
-                  <span class="home-accordion__card-copy">
-                    <strong>Sheet Music Watermark Removal &amp; Upscale</strong>
-                    <span><span class="home-accordion__summary-full">I wanted cleaner, more readable sheet music, so I built a pipeline to remove watermarks and upscale low-resolution scans.</span> <span class="home-accordion__summary-compact">I built this to make my scanned sheet music easier to read.</span></span>
-                  </span>
+            <span class="home-library__copy">
+              <span class="home-library__headline">
+                <strong>Sheet Music Watermark Removal &amp; Upscale</strong>
+              </span>
+              <span class="home-library__summary"><span class="home-accordion__summary-full">I wanted cleaner, more readable sheet music, so I built a pipeline to remove watermarks and upscale low-resolution scans.</span> <span class="home-accordion__summary-compact">I built this to make my scanned sheet music easier to read.</span></span>
+            </span>
                   <span class="home-accordion__card-arrow" data-home-icon="arrow" aria-hidden="true"><svg class="site-direction-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg></span>
                 </a>
               </li>
               <li class="home-accordion__card-item">
                 <a class="home-accordion__card" href="/portfolio/handwritingRating" data-content-open="true" data-content-id="handwritingRating" data-content-type="project" data-resource-type="case_study" data-source-surface="home_category_accordion">
                   <span class="home-accordion__card-media home-accordion__card-media--icon" aria-hidden="true"><picture class="catalog-icon"><source type="image/webp" srcset="img/projects/icons/handwritingRating.webp?v=25918dc175e2"><img src="img/projects/icons/handwritingRating.png?v=25918dc175e2" alt="" loading="lazy" decoding="async" width="256" height="256"></picture></span>
-                  <span class="home-accordion__card-copy">
-                    <strong>Handwriting Legibility Scoring</strong>
-                    <span><span class="home-accordion__summary-full">My wife said my handwriting was hard to read, so I explored whether a model could recognize my handwritten digits.</span> <span class="home-accordion__summary-compact">My wife found my handwriting hard to read. Could a model read my digits?</span></span>
-                  </span>
+            <span class="home-library__copy">
+              <span class="home-library__headline">
+                <strong>Handwriting Legibility Scoring</strong>
+              </span>
+              <span class="home-library__summary"><span class="home-accordion__summary-full">My wife said my handwriting was hard to read, so I explored whether a model could recognize my handwritten digits.</span> <span class="home-accordion__summary-compact">My wife found my handwriting hard to read. Could a model read my digits?</span></span>
+            </span>
                   <span class="home-accordion__card-arrow" data-home-icon="arrow" aria-hidden="true"><svg class="site-direction-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg></span>
                 </a>
               </li>
               <li class="home-accordion__card-item">
                 <a class="home-accordion__card" href="/portfolio/babynames" data-content-open="true" data-content-id="babynames" data-content-type="project" data-resource-type="case_study" data-source-surface="home_category_accordion">
                   <span class="home-accordion__card-media home-accordion__card-media--icon" aria-hidden="true"><picture class="catalog-icon"><source type="image/webp" srcset="img/projects/icons/babynames.webp?v=a1972b54dcd2"><img src="img/projects/icons/babynames.png?v=a1972b54dcd2" alt="" loading="lazy" decoding="async" width="256" height="256"></picture></span>
-                  <span class="home-accordion__card-copy">
-                    <strong>Baby Name Predictor</strong>
-                    <span><span class="home-accordion__summary-full">I built a recommendation model to learn my wife’s taste and help us narrow the list when naming our child.</span> <span class="home-accordion__summary-compact">I built this to help my wife and me choose a name for our child.</span></span>
-                  </span>
+            <span class="home-library__copy">
+              <span class="home-library__headline">
+                <strong>Baby Name Predictor</strong>
+              </span>
+              <span class="home-library__summary"><span class="home-accordion__summary-full">I built a recommendation model to learn my wife’s taste and help us narrow the list when naming our child.</span> <span class="home-accordion__summary-compact">I built this to help my wife and me choose a name for our child.</span></span>
+            </span>
                   <span class="home-accordion__card-arrow" data-home-icon="arrow" aria-hidden="true"><svg class="site-direction-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg></span>
                 </a>
               </li>
@@ -363,34 +369,40 @@
               <p class="home-accordion__lead">Small browser utilities for repeated text, links, media, and recurring workflow tasks.</p>
               </div></div>
             </header>
-            <ul class="home-accordion__cards">
+            <ul class="home-accordion__cards" data-catalog-tiles>
               <li class="home-accordion__card-item">
                 <a class="home-accordion__card" href="/tools/text-compare" data-content-open="true" data-content-id="text-compare" data-content-type="tool" data-resource-type="tool" data-source-surface="home_category_accordion">
                   <span class="home-accordion__card-media home-accordion__card-media--image"><picture class="catalog-icon"><source type="image/webp" srcset="img/tools/icons/text-compare.webp?v=0c256936f045"><img src="img/tools/icons/text-compare.png?v=0c256936f045" alt="Text Compare icon" loading="lazy" decoding="async"></picture></span>
-                  <span class="home-accordion__card-copy">
-                    <strong>Text Compare</strong>
-                    <span>Compare two passages and spot changes.</span>
-                  </span>
+            <span class="home-library__copy">
+              <span class="home-library__headline">
+                <strong>Text Compare</strong>
+              </span>
+              <span class="home-library__summary">Compare two passages and spot changes.</span>
+            </span>
                   <span class="home-accordion__card-arrow" data-home-icon="arrow" aria-hidden="true"><svg class="site-direction-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg></span>
                 </a>
               </li>
               <li class="home-accordion__card-item">
                 <a class="home-accordion__card" href="/tools/qr-code-generator" data-content-open="true" data-content-id="qr-code-generator" data-content-type="tool" data-resource-type="tool" data-source-surface="home_category_accordion">
                   <span class="home-accordion__card-media home-accordion__card-media--image"><picture class="catalog-icon"><source type="image/webp" srcset="img/tools/icons/qr-code-generator.webp?v=bd5286d7353f"><img src="img/tools/icons/qr-code-generator.png?v=bd5286d7353f" alt="QR Code Generator icon" loading="lazy" decoding="async"></picture></span>
-                  <span class="home-accordion__card-copy">
-                    <strong>QR Code Generator</strong>
-                    <span>Turn a link or note into a scannable code.</span>
-                  </span>
+            <span class="home-library__copy">
+              <span class="home-library__headline">
+                <strong>QR Code Generator</strong>
+              </span>
+              <span class="home-library__summary">Turn a link or note into a scannable code.</span>
+            </span>
                   <span class="home-accordion__card-arrow" data-home-icon="arrow" aria-hidden="true"><svg class="site-direction-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg></span>
                 </a>
               </li>
               <li class="home-accordion__card-item">
                 <a class="home-accordion__card" href="/tools/screen-recorder" data-content-open="true" data-content-id="screen-recorder" data-content-type="tool" data-resource-type="tool" data-source-surface="home_category_accordion">
                   <span class="home-accordion__card-media home-accordion__card-media--image"><picture class="catalog-icon"><source type="image/webp" srcset="img/tools/icons/screen-recorder.webp?v=0fece3f75406"><img src="img/tools/icons/screen-recorder.png?v=0fece3f75406" alt="Screen Recorder icon" loading="lazy" decoding="async"></picture></span>
-                  <span class="home-accordion__card-copy">
-                    <strong>Screen Recorder</strong>
-                    <span>Record your screen and download the clip in browser-supported formats with optional system audio.</span>
-                  </span>
+            <span class="home-library__copy">
+              <span class="home-library__headline">
+                <strong>Screen Recorder</strong>
+              </span>
+              <span class="home-library__summary">Record your screen and download the clip in browser-supported formats with optional system audio.</span>
+            </span>
                   <span class="home-accordion__card-arrow" data-home-icon="arrow" aria-hidden="true"><svg class="site-direction-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg></span>
                 </a>
               </li>
@@ -419,35 +431,41 @@
               <p class="home-accordion__lead">Games and simulations where I explore progression, probability, feedback loops, and feel.</p>
               </div></div>
             </header>
-            <ul class="home-accordion__cards">
+            <ul class="home-accordion__cards" data-catalog-tiles>
               <li class="home-accordion__card-item">
                 <a class="home-accordion__card" href="/games/project-starfall" data-content-open="true" data-content-id="project-starfall" data-content-type="game" data-resource-type="game" data-source-surface="home_category_accordion">
                   <span class="home-accordion__card-media home-accordion__card-media--icon" aria-hidden="true"><picture class="catalog-icon"><source type="image/webp" srcset="img/games/icons/project-starfall.webp?v=3881ad6276cd"><img src="img/games/icons/project-starfall.png?v=3881ad6276cd" alt="" loading="lazy" decoding="async" width="256" height="256"></picture></span>
-                  <span class="home-accordion__card-copy">
-                    <span class="home-accordion__card-badge">Work in progress</span>
-                    <strong>Project Starfall</strong>
-                    <span>Explore a fantasy action RPG with class skills, loot, and repeatable expeditions.</span>
-                  </span>
+            <span class="home-library__copy">
+              <span class="home-library__headline">
+                <strong>Project Starfall</strong>
+                <small class="home-library__badge">Work in progress</small>
+              </span>
+              <span class="home-library__summary">Explore a fantasy action RPG with class skills, loot, and repeatable expeditions.</span>
+            </span>
                   <span class="home-accordion__card-arrow" data-home-icon="arrow" aria-hidden="true"><svg class="site-direction-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg></span>
                 </a>
               </li>
               <li class="home-accordion__card-item">
                 <a class="home-accordion__card" href="/games/stellar-dogfight" data-content-open="true" data-content-id="stellar-dogfight" data-content-type="game" data-resource-type="game" data-source-surface="home_category_accordion">
                   <span class="home-accordion__card-media home-accordion__card-media--icon" aria-hidden="true"><picture class="catalog-icon"><source type="image/webp" srcset="img/games/icons/stellar-dogfight.webp?v=1ed6460df253"><img src="img/games/icons/stellar-dogfight.png?v=1ed6460df253" alt="" loading="lazy" decoding="async" width="256" height="256"></picture></span>
-                  <span class="home-accordion__card-copy">
-                    <strong>Stellar Dogfight</strong>
-                    <span>Pilot a nimble fighter, duel adaptive AI opponents, and tune upgrades across repeated combat loops.</span>
-                  </span>
+            <span class="home-library__copy">
+              <span class="home-library__headline">
+                <strong>Stellar Dogfight</strong>
+              </span>
+              <span class="home-library__summary">Pilot a nimble fighter, duel adaptive AI opponents, and tune upgrades across repeated combat loops.</span>
+            </span>
                   <span class="home-accordion__card-arrow" data-home-icon="arrow" aria-hidden="true"><svg class="site-direction-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg></span>
                 </a>
               </li>
               <li class="home-accordion__card-item">
                 <a class="home-accordion__card" href="/games/ocean-wave-simulation" data-content-open="true" data-content-id="ocean-wave-simulation" data-content-type="game" data-resource-type="game" data-source-surface="home_category_accordion">
                   <span class="home-accordion__card-media home-accordion__card-media--icon" aria-hidden="true"><picture class="catalog-icon"><source type="image/webp" srcset="img/games/icons/ocean-wave-simulation.webp?v=d661fa6fbc20"><img src="img/games/icons/ocean-wave-simulation.png?v=d661fa6fbc20" alt="" loading="lazy" decoding="async" width="256" height="256"></picture></span>
-                  <span class="home-accordion__card-copy">
-                    <strong>Ocean Wave Simulator</strong>
-                    <span>Explore a free ocean wave simulator in your browser. Adjust wind, swell, daylight, and camera, or relax with ambient wave sound.</span>
-                  </span>
+            <span class="home-library__copy">
+              <span class="home-library__headline">
+                <strong>Ocean Wave Simulator</strong>
+              </span>
+              <span class="home-library__summary">Explore a free ocean wave simulator in your browser. Adjust wind, swell, daylight, and camera, or relax with ambient wave sound.</span>
+            </span>
                   <span class="home-accordion__card-arrow" data-home-icon="arrow" aria-hidden="true"><svg class="site-direction-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg></span>
                 </a>
               </li>
@@ -552,7 +570,7 @@
       </nav>
     </div>
   </footer>
-  <script defer src="dist/site-home.f89b7412.js" data-tools-account-src="dist/site-tools-account.fd4a95db.js"></script>
+  <script defer src="dist/site-home.9e60aa97.js" data-tools-account-src="dist/site-tools-account.fd4a95db.js"></script>
   <script defer src="dist/site-consent.08696cbf.js"></script>
 </body>
 </html>

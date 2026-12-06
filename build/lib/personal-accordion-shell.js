@@ -892,8 +892,20 @@ function replaceMainHtml(html, mainHtml) {
   return cleanHtml.slice(0, main.start) + String(mainHtml || '').trim() + boundary + suffix;
 }
 
+function renderLibraryCardCopy({ title, badge, admin, summaryHtml }) {
+  return [
+    '          <span class="home-library__copy">',
+    '            <span class="home-library__headline">',
+    `              <strong>${escapeHtml(title)}</strong>`,
+    badge ? `              <small class="home-library__badge">${escapeHtml(badge)}</small>` : '',
+    admin ? `              <span class="home-library__access">${renderIcon(ACCESS_KEY)}Admin access</span>` : '',
+    '            </span>',
+    summaryHtml ? `            <span class="home-library__summary">${summaryHtml}</span>` : '',
+    '          </span>'
+  ].filter(Boolean).join('\n');
+}
+
 function renderLibraryCard(item, categoryId, shortcut) {
-  const isProject = categoryId === 'projects';
   const href = String(item && item.href || '').trim();
   const title = String(item && item.title || 'Explore').trim();
   const summary = String(item && item.summary || '').trim();
@@ -919,14 +931,7 @@ function renderLibraryCard(item, categoryId, shortcut) {
     `          <span>${escapeHtml(title)}</span>`
   ] : [
     `          <span class="home-library__media home-library__media--${mediaType}" aria-hidden="${imageAlt ? 'false' : 'true'}">${media}</span>`,
-    '          <span class="home-library__copy">',
-    isProject ? '            <span class="home-library__headline">' : '',
-    `            <strong>${escapeHtml(title)}</strong>`,
-    item.badge ? `            <small class="home-library__badge">${escapeHtml(item.badge)}</small>` : '',
-    isProject ? '            </span>' : '',
-    visibility === 'admin' ? `            <span class="home-library__access">${renderIcon(ACCESS_KEY)}Admin access</span>` : '',
-    summary ? `            <span${isProject ? ' class="home-library__summary"' : ''}>${escapeHtml(summary)}</span>` : '',
-    '          </span>',
+    renderLibraryCardCopy({ title, badge: item.badge, admin: visibility === 'admin', summaryHtml: escapeHtml(summary) }),
     `          <span class="home-library__arrow" aria-hidden="true">${renderSectionArrow(categoryId, 'right')}</span>`
   ];
   return [
@@ -961,7 +966,7 @@ function renderPersonalLibraryGroups(items, categoryId) {
   const sections = groupedEntries.map(({ label, entries, headingId }) => [
     `    <section class="home-library__group"${label ? ` aria-label="${escapeHtml(label)}"` : ''}>`,
     label ? `      <h2 id="${headingId}" tabindex="-1">${escapeHtml(label)}</h2>` : '',
-    `      <ul class="${entries === shortcuts ? 'home-library__shortcuts' : 'home-library__list'}" aria-label="${escapeHtml(label || CATEGORY_CONFIG[categoryId].label)}">`,
+    `      <ul class="${entries === shortcuts ? 'home-library__shortcuts' : 'home-library__list'}"${entries === shortcuts ? '' : ' data-catalog-tiles'} aria-label="${escapeHtml(label || CATEGORY_CONFIG[categoryId].label)}">`,
     entries.map((item) => renderLibraryCard(item, categoryId, entries === shortcuts)).join('\n'),
     '      </ul>',
     '    </section>'
@@ -1025,6 +1030,7 @@ module.exports = {
   preparePersonalToolDetailHtml,
   renderPersonalAccordionShell,
   renderPersonalLibraryHeader,
+  renderLibraryCardCopy,
   renderPersonalLibraryMain,
   renderPersonalLibraryGroups,
   renderPersonalRails,

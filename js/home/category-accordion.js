@@ -84,6 +84,7 @@
       }
       const list = document.createElement('ul');
       list.className = items === shortcuts ? 'home-library__shortcuts' : 'home-library__list';
+      if (items !== shortcuts) list.dataset.catalogTiles = '';
       list.setAttribute('aria-label', label || categoryId);
       items.forEach((entry) => list.append(createCard(entry, items === shortcuts)));
       section.append(list);
@@ -99,6 +100,30 @@
     link.append(media, label);
     item.append(link);
     return item;
+  }
+
+  function createLibraryCopy(entry) {
+    const copy = document.createElement('span');
+    copy.className = 'home-library__copy';
+    const headline = document.createElement('span');
+    headline.className = 'home-library__headline';
+    const title = document.createElement('strong');
+    title.textContent = entry.title || 'Explore';
+    headline.append(title);
+    if (entry.badge) {
+      const badge = document.createElement('small');
+      badge.className = 'home-library__badge';
+      badge.textContent = entry.badge;
+      headline.append(badge);
+    }
+    copy.append(headline);
+    if (entry.summary) {
+      const summary = document.createElement('span');
+      summary.className = 'home-library__summary';
+      summary.textContent = entry.summary;
+      copy.append(summary);
+    }
+    return copy;
   }
 
   function notifyRouteComplete() {
@@ -173,29 +198,11 @@
           }
         }
         if (shortcut) return renderShortcut(item, link, media, entry.title);
-        const copy = document.createElement('span');
-        copy.className = 'home-library__copy';
-        const headline = id === 'projects' ? document.createElement('span') : copy;
-        if (id === 'projects') headline.className = 'home-library__headline';
-        const title = document.createElement('strong');
-        title.textContent = entry.title || 'Explore';
-        const summary = document.createElement('span');
-        summary.textContent = entry.summary || '';
-        if (id === 'projects') summary.className = 'home-library__summary';
-        headline.append(title);
-        if (entry.badge) {
-          const badge = document.createElement('small');
-          badge.className = 'home-library__badge';
-          badge.textContent = entry.badge;
-          headline.append(badge);
-        }
-        if (headline !== copy) copy.append(headline);
-        copy.append(summary);
         const arrow = document.createElement('span');
         arrow.className = 'home-library__arrow';
         arrow.setAttribute('aria-hidden', 'true');
         arrow.append(createSectionArrow());
-        link.append(media, copy, arrow);
+        link.append(media, createLibraryCopy(entry), arrow);
         item.append(link);
         return item;
       });
@@ -641,28 +648,7 @@
 
     const media = createLibraryMedia(item, categoryId);
     if (shortcut) return renderShortcut(listItem, link, media, item.title);
-    const copy = document.createElement('span');
-    copy.className = 'home-library__copy';
-    const headline = categoryId === 'projects' ? document.createElement('span') : copy;
-    if (categoryId === 'projects') headline.className = 'home-library__headline';
-    const title = document.createElement('strong');
-    title.textContent = String(item.title || 'Explore');
-    headline.append(title);
-    if (item.badge) {
-      const badge = document.createElement('small');
-      badge.className = 'home-library__badge';
-      badge.textContent = item.badge;
-      headline.append(badge);
-    }
-    if (headline !== copy) copy.append(headline);
-    if (item.summary) {
-      const summary = document.createElement('span');
-      if (categoryId === 'projects') summary.className = 'home-library__summary';
-      summary.textContent = String(item.summary);
-      copy.append(summary);
-    }
-
-    link.append(media, copy, createLibraryArrow(categoryId));
+    link.append(media, createLibraryCopy(item), createLibraryArrow(categoryId));
     listItem.append(link);
     return listItem;
   }
