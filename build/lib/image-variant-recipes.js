@@ -45,6 +45,11 @@ const staticJobs = [
       options: { quality: 90, effort: 6, smartSubsample: true } }]
   },
   {
+    source: 'img/projects/prompt-themes.png',
+    outputs: [{ suffix: '-640', extension: '.webp', format: 'webp', width: 640,
+      options: { quality: 90, effort: 6, smartSubsample: true } }]
+  },
+  {
     source: 'img/projects/website.png',
     outputs: [
       ...[null, 640, 960].flatMap((width) => [

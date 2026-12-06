@@ -40063,9 +40063,10 @@ try {
       checkFileContains(file, 'data-page="project"');
       const source = (project.resources || []).find(({ label, url }) =>
         /\b(?:GitHub|source code)\b/i.test(label) &&
-        /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+(?:[/?#]|$)/i.test(url)
+        (/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+(?:[/?#]|$)/i.test(url) ||
+          (project.promptStory && url === '/demos/prompt-themes/explorer.js' && fs.existsSync('public' + url)))
       );
-      assert(source, 'Published case ' + id + ' needs a GitHub implementation link in its resources');
+      assert(source, 'Published case ' + id + ' needs a link to its implementation in its resources');
       const sourceHref = source.url.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
       assert(html.includes('href="' + sourceHref + '"'), 'Source link is missing from ' + file);
       checkFileContains(file, '<meta property="og:type" content="article">');
@@ -40073,6 +40074,12 @@ try {
       checkFileContains(file, `<link rel="canonical" href="https://www.danielshort.me/portfolio/${id}">`);
       checkFileContains(file, `<meta property="og:url" content="https://www.danielshort.me/portfolio/${id}">`);
       assert(sitemap.includes(`https://www.danielshort.me/portfolio/${id}`), `sitemap.xml missing project url: ${id}`);
+      if (project.promptStory) {
+        const { verifyAggregateCounts, verifyFindingPage } = require('./tests/site/prompt-themes.test.js');
+        verifyAggregateCounts();
+        verifyFindingPage(html);
+        return;
+      }
       const shellIndex = html.indexOf('project-demo-shell');
       const starIndex = html.indexOf('STAR Summary');
       const linksIndex = html.indexOf('id="links"');
@@ -43460,10 +43467,11 @@ try {
     checkFileContains('js/common/404-redirect.js', '/portfolio/${encodeURIComponent(project)}');
     checkFileContains('js/common/404-redirect.js', "event: 'page_404'");
     const portfolioHtml = readFile('pages/portfolio.html');
+    const { loadProjects, isPublishedProject } = require('./build/generate-project-pages');
     assert(portfolioHtml.includes('data-personal-accordion-shell') &&
       portfolioHtml.includes('data-personal-category="projects"') &&
       portfolioHtml.includes('<h1 id="personal-library-title-projects">Project library</h1>') &&
-      (portfolioHtml.match(/class="home-library__card(?: home-library__card--icon)?"/g) || []).length === 17,
+      (portfolioHtml.match(/class="home-library__card(?: home-library__card--icon)?"/g) || []).length === loadProjects().filter(isPublishedProject).length,
       'personal portfolio should expose the isolated-category project library with all public projects');
     assert(!fs.existsSync('pages/professional') && !fs.existsSync('public/pages/professional'),
       'retired alternate project libraries should not remain in source or public output');

@@ -940,13 +940,15 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
       `homepage should not expose hidden tool ${toolId}`);
   });
   const expectedLibraryCounts = {
-    projects: 17,
+    projects: 18,
     tools: 10,
     games: 7
   };
   assert(JSON.stringify(Object.fromEntries(Object.entries(homeLibraryData)
     .map(([id, library]) => [id, library.items?.length || 0]))) === JSON.stringify(expectedLibraryCounts),
-  'generated HOME_LIBRARY_DATA should expose all 17 projects, 10 public tools, and 7 games');
+  'generated HOME_LIBRARY_DATA should expose all 18 projects, 10 public tools, and 7 games');
+  assert(homeLibraryData.projects.items.find((item) => item.id === 'prompt-themes')?.group === 'Data stories',
+    'The personal project library should list Prompt Themes Over Time under Data stories');
   const projectGroupNames = [...new Set(homeLibraryData.projects.items.map((item) => item.group))];
   assert(JSON.stringify(projectGroupNames) === JSON.stringify(['Start here', 'Machine learning', 'Data stories', 'Practical applications']) &&
     JSON.stringify(homeLibraryData.projects.items.filter((item) => item.group === 'Start here').map((item) => item.id)) === JSON.stringify(startHereProjectIds),
@@ -1036,7 +1038,7 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
       item.image === versionedImageUrl(`/img/projects/${item.id}-640.webp`) &&
       item.imageAlt === '';
   }),
-  'all 17 project library records should retain their original optimized screenshot independently from optional icons');
+  'all project library records should retain their original optimized screenshot independently from optional icons');
   assert(homeLibraryData.projects.items.filter((item) => item.iconImage).length === expectedLibraryCounts.projects &&
     homeLibraryData.projects.items.every((item) => {
       const project = publishedProjectsById.get(item.id);

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en" data-project-demo-theme="brand">
+<head>
+<!-- project-demo-wrapper-guard:start -->
+<script>
+  (() => {
+    if (window.self === window.top) {
+      window.location.replace("/prompt-themes-demo" + window.location.search + window.location.hash);
+    }
+  })();
+</script>
+<!-- project-demo-wrapper-guard:end -->
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <base href="/">
+  <title>Prompt Themes Over Time | Interactive map</title>
+  <link rel="stylesheet" href="dist/styles.css">
+  <link rel="stylesheet" href="dist/styles-demo.css">
+  <link rel="stylesheet" href="demos/prompt-themes/explorer.css">
+  <script defer src="dist/site-consent.432da435.js"></script>
+  <script defer src="demos/prompt-themes/explorer.js"></script>
+</head>
+<body class="theme-explorer">
+  <a href="#main" class="skip-link">Skip to main content</a>
+  <main id="main" class="demo-surface demo-size-dashboard" aria-label="Prompt theme explorer" tabindex="-1">
+    <div class="atlas-workspace">
+      <noscript>Enable JavaScript to explore the daily theme map.</noscript>
+      <div class="load-status" data-loading hidden>
+        <p role="status" data-loading-message>Loading the daily theme map…</p>
+        <button class="atlas-control" data-retry type="button" hidden>Try again</button>
+      </div>
+      <div data-explorer hidden>
+        <header class="atlas-intro">
+          <div>
+            <h1 class="date-heading">
+              <label class="date-jump" title="Jump to a date">
+                <time data-date-label></time>
+                <input type="date" aria-label="Jump to a date" data-date>
+              </label>
+            </h1>
+            <p class="day-count" data-day-count></p>
+          </div>
+          <div class="atlas-segment" role="group" aria-label="Assignment confidence">
+            <button type="button" data-match="all" aria-pressed="true">All matches</button>
+            <button type="button" data-match="strong" aria-pressed="false">Strong matches</button>
+          </div>
+        </header>
+
+        <div class="atlas-player" role="group" aria-label="Time-lapse controls">
+          <div class="atlas-transport">
+            <button type="button" class="atlas-control play-control" data-play aria-pressed="false">
+              <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+                <path data-play-icon d="M2 1 11 6 2 11Z"/>
+                <path data-pause-icon d="M2 1.5h3v9H2zm5 0h3v9H7z" hidden/>
+              </svg>
+              <span data-play-label>Play</span>
+            </button>
+            <button type="button" class="atlas-control step-control" data-previous aria-label="Previous day" title="Previous day">
+              <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m9.5 3.5-4 4.5 4 4.5"/></svg>
+            </button>
+            <button type="button" class="atlas-control step-control" data-next aria-label="Next day" title="Next day">
+              <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m6.5 3.5 4 4.5-4 4.5"/></svg>
+            </button>
+          </div>
+          <div class="atlas-history">
+            <div class="history-summary">
+              <strong class="history-theme"><i class="theme-dot" aria-hidden="true"></i><span data-history-theme></span></strong>
+              <span data-history-stat></span>
+            </div>
+            <div class="history-track">
+              <svg viewBox="0 0 1000 32" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                <path class="history-baseline" d="M0 30H1000"/>
+                <path class="history-line" data-history-line/>
+                <line class="history-cursor" x1="0" y1="1" x2="0" y2="30" data-cursor/>
+              </svg>
+              <input type="range" min="0" step="1" aria-label="Explore dates on the timeline" data-timeline>
+            </div>
+            <div class="history-years" aria-hidden="true" data-years></div>
+          </div>
+          <button type="button" class="atlas-control speed-control" data-speed>1×</button>
+          <button type="button" class="atlas-control mobile-themes" data-open-themes aria-haspopup="dialog" aria-controls="theme-picker">Themes</button>
+        </div>
+
+        <div class="atlas-map-layout">
+          <figure class="map-figure">
+            <div class="map-paper">
+              <canvas data-map role="img" aria-label="Aggregate map of prompt themes"></canvas>
+              <p class="map-empty" data-empty hidden></p>
+            </div>
+            <figcaption class="map-legend">
+              <span><i class="legend-day" aria-hidden="true"></i>Selected day</span>
+              <span data-trail-key><i class="legend-trail" aria-hidden="true"></i>Previous six days</span>
+            </figcaption>
+          </figure>
+          <aside class="desktop-themes" aria-label="Theme selection" data-desktop-themes>
+            <section class="theme-panel" data-theme-panel aria-labelledby="themes-title">
+              <div class="theme-heading">
+                <h2 id="themes-title">Themes</h2>
+                <div class="atlas-segment window-segment" role="group" aria-label="Time window">
+                  <button type="button" data-window="1" aria-pressed="false">This day</button>
+                  <button type="button" data-window="7" aria-pressed="true">Past 7 days</button>
+                </div>
+                <button type="button" class="atlas-control picker-close" data-close-themes aria-label="Close themes" title="Close themes">
+                  <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m4 4 8 8m0-8-8 8"/></svg>
+                </button>
+              </div>
+              <p class="window-note" data-window-note></p>
+              <ul class="theme-list" data-theme-list></ul>
+              <button type="button" class="clear-selection" data-clear>Clear theme selection</button>
+            </section>
+          </aside>
+        </div>
+
+        <details class="atlas-method">
+          <summary>Data and method</summary>
+          <p>Each circle combines prompts in one cell of a fixed 24 × 24 map. Nearby cells contain prompts with similar meanings. The pale background shows activity across the full archive. Larger colored circles mark higher counts on the selected day. In the seven-day view, rings show the preceding six days.</p>
+          <p>Select a theme to follow its share of matching prompts on the timeline. Clear the selection to see totals across all themes. Drag the timeline to a date, use its arrow keys, or choose the date above. At 1×, one second of playback covers seven days. All dates use UTC.</p>
+          <p>Choose Strong matches to keep assignments with clear support from similar prompts. This view uses grouped counts. Prompt text and conversation details stay private.</p>
+        </details>
+        <p class="atlas-sr-only" role="status" data-announcement></p>
+      </div>
+    </div>
+  </main>
+  <dialog class="theme-picker" id="theme-picker" aria-labelledby="themes-title"></dialog>
+</body>
+</html>

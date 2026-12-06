@@ -36,19 +36,19 @@ async function checkEvidenceAbsent(page) {
   assert(layout.overflow <= 1, 'Project content must not create horizontal page overflow');
 }
 
-async function checkResourceLinks(page) {
+async function checkResourceLinks(page, groupLabel = 'Data and methods') {
   const group = page.locator('#links details');
   const grouped = await group.count() > 0;
   const summary = group.locator('summary');
   if (grouped) {
-    assert.equal((await summary.textContent()).trim(), 'Data and methods');
+    assert.equal((await summary.textContent()).trim(), groupLabel);
     assert.equal(await group.getAttribute('open'), null, 'Supporting materials begin collapsed');
     await summary.focus();
     await page.keyboard.press('Enter');
   }
   const labels = await page.locator('#links .project-link-label:visible').allTextContents();
   assert(labels.length > 0, 'Published project cases must show resource links');
-  const list = page.getByRole('region', { name: grouped ? 'Data and methods' : 'Links', exact: true }).getByRole('list');
+  const list = page.getByRole('region', { name: grouped ? groupLabel : 'Links', exact: true }).getByRole('list');
   assert.equal(await list.count(), 1, 'Project resources must share one named list region');
   const items = list.getByRole('listitem');
   assert.equal(await items.count(), labels.length, 'Each project resource must occupy one list item');
@@ -140,7 +140,7 @@ async function checkViewport({ browser, base, artifactDir }, viewport) {
       for (const [index, project] of projects.entries()) {
         assert.equal(new URL(page.url()).pathname, `/portfolio/${project.id}`);
         assert.equal(await page.locator('h1:visible').innerText(), project.title);
-        await checkResourceLinks(page);
+        await checkResourceLinks(page, project.promptStory ? 'How I grouped the prompts' : 'Data and methods');
         visited.add(project.id);
         const destination = projects[(index + 1) % projects.length];
         await page.locator('.project-next-link').click();

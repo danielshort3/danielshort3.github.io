@@ -428,8 +428,8 @@ function runPersonalAccordionShellTests({ assert }) {
     config.relPath.replace(/\\/g, '/'),
     config
   ]));
-  assert(uniqueManagedPages.length === 55,
-    'The personal shell route sweep should cover four category roots, six utility/fallback pages, 17 projects, 21 tools, and seven games');
+  assert(uniqueManagedPages.length === 56 && projectDetailPages.has('pages/portfolio/prompt-themes.html'),
+    'The personal shell route sweep should cover four category roots, six utility/fallback pages, 18 projects, 21 tools, and seven games');
   assert(INTERNAL_TOOL_PAGE_IDS.length === 11 && ['system-status', 'watermark-remover', 'resume-suite'].every((id) => INTERNAL_TOOL_PAGE_IDS.includes(id)) &&
     INTERNAL_TOOL_PAGE_IDS.every((itemId) => !TOOL_PAGE_IDS.includes(itemId)),
   'Account-reachable tools should remain a distinct internal shell list instead of joining the public catalog');
