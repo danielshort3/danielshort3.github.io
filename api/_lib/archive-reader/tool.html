@@ -17,26 +17,22 @@
       display: grid;
       width: 100%;
       min-width: 0;
-      min-height: min(24rem, 64dvh);
+      min-height: var(--archive-workspace-height);
       margin: 0;
       padding: 0;
     }
-    .archive-tool #archive-reader { display: block; width: 100%; height: 100%; border: 0; background: #fff }
+    .archive-tool { --archive-workspace-height: calc(100svh - var(--mobile-site-masthead-height, 62px) - 8px) }
+    .archive-tool .site-frame[data-frame-compact="false"] {
+      --archive-workspace-height: calc(var(--frame-height) - 2 * var(--frame-panel-border-width, 4px));
+    }
+    .archive-tool #archive-reader { display: block; width: 100%; height: var(--archive-workspace-height); border: 0; background: #fff }
     .archive-tool :is(#archive-reader, #reader-error)[hidden] { display: none }
     .archive-tool #reader-error, .archive-tool noscript { align-self: center; justify-self: center; padding: 20px }
-    .archive-tool .site-frame .site-frame__body {
-      display: grid;
-      grid-template-rows: auto minmax(min(24rem, 64dvh), 1fr);
-    }
-    .archive-tool .site-frame[data-frame-compact="false"] .site-frame__body { height: 100% }
-    .archive-tool .site-frame[data-frame-compact="true"] .site-frame__body {
-      min-height: calc(100dvh - var(--mobile-site-masthead-height, 62px) - 48px - 2 * var(--frame-panel-border-width, 4px));
-    }
   </style>
-  <script defer src="/dist/site-shell.6487e97a.js"></script>
+  <script defer src="/dist/site-shell.c941e329.js"></script>
   <script defer src="/dist/site-tools-account.fd4a95db.js"></script>
-  <script defer src="/js/tools/conversation-archive-embed.js?v=c2fd82e7cc76"></script>
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:conversation-archive","path":"/tools/conversation-archive","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.dd1d31f0.css","/dist/styles-tools.42b20630.css","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/dist/site-shell.6487e97a.js","/dist/site-tools-account.fd4a95db.js","/js/tools/conversation-archive-embed.js?v=c2fd82e7cc76"],"module":"tools:conversation-archive"}</script>
+  <script defer src="/js/tools/conversation-archive-embed.js?v=1163b31c6d0a"></script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:conversation-archive","path":"/tools/conversation-archive","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.dd1d31f0.css","/dist/styles-tools.42b20630.css","/dist/styles-personal-accordion.8280a83d.css"],"scripts":["/dist/site-shell.c941e329.js","/dist/site-tools-account.fd4a95db.js","/js/tools/conversation-archive-embed.js?v=1163b31c6d0a"],"module":"tools:conversation-archive"}</script>
 </head>
 <body class="tools-tool-page site-page archive-tool personal-accordion-page" data-page="conversation-archive" data-tools-layout="admin" data-tools-autosave="false" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="tools" data-personal-item="conversation-archive" data-personal-fit="viewport" data-site-route-id="tools:conversation-archive" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="hard" data-personal-chrome="compact" data-site-route-module="tools:conversation-archive">
   <a href="/tools/conversation-archive#main" class="skip-link" data-navigation="hard">Skip to archive</a>
@@ -118,7 +114,7 @@
 </header>
 <!-- personal-tool-header:end -->
 <main id="main" aria-labelledby="personal-tool-title-conversation-archive" tabindex="-1">
-    <iframe id="archive-reader" title="Conversation archive reader" data-src="/api/tools/conversation-archive" referrerpolicy="no-referrer" hidden></iframe>
+    <iframe id="archive-reader" title="Conversation archive reader" data-site-reading-frame data-src="/api/tools/conversation-archive" referrerpolicy="no-referrer" hidden></iframe>
     <div id="reader-error" hidden role="status">
       <p>The archive reader could not open.</p>
       <button class="btn-secondary" id="reader-retry" type="button">Try again</button>

@@ -63,24 +63,13 @@ html[data-project-demo-theme="brand"] .demo-scope-controls {
 }
 
 html[data-project-demo-theme="brand"] .demo-surface .aws-status-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   min-width: 160px !important;
-  min-height: 28px;
-  font-size: 12px;
-  line-height: 1.4;
   white-space: nowrap !important;
   border: 1px solid var(--border);
 }
-
 html[data-project-demo-theme="brand"] .demo-surface .aws-status-badge::before {
-  content: '';
   width: 7px;
   height: 7px;
-  flex: 0 0 7px;
-  border-radius: 50%;
-  background: currentColor;
 }
 
 html[data-project-demo-theme="brand"][data-embedded="true"] body .demo-surface .demo-surface-header .aws-status-badge {

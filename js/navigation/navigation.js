@@ -276,6 +276,8 @@
     let pointerInWorkspace = false;
     let keyboardNavigation = false;
     let userScrollUntil = 0;
+    let readingFrame = null;
+    let readingGesture = false;
     let releaseFrame = 0;
     let lastScroller = document;
     let previousY = Math.max(0, window.scrollY);
@@ -287,7 +289,8 @@
       || document.body.matches('.portfolio-filter-sheet-open, .modal-open, .media-viewer-open, .is-playing, [data-consent-banner="open"]')
       || masthead.matches('.is-search-expanded')
       || masthead.querySelector('[data-mobile-explore] > button[aria-expanded="true"]')
-      || document.activeElement?.matches('input, textarea, select, [contenteditable="true"], iframe')
+      || document.activeElement?.matches('input, textarea, select, [contenteditable="true"]')
+      || (document.activeElement?.matches('iframe') && !(readingGesture && document.activeElement === readingFrame))
       || (keyboardNavigation && chromeSurfaces().some(bar => bar.contains(document.activeElement)))
       || window.SiteNavigation?.isNavigating?.()
       || window.SiteFrame?.root()?.matches('.site-frame--moving, .site-frame--held');
@@ -341,9 +344,8 @@
         && /^(auto|scroll)$/.test(getComputedStyle(target).overflowY)) return target;
       return null;
     };
-    document.addEventListener('scroll', (event) => {
+    const trackScroll = (scroller) => {
       if (!enabled) return;
-      const scroller = pageScroller(event.target);
       if (!scroller) return;
       const y = Math.max(0, scroller === document ? window.scrollY : scroller.scrollTop);
       const prior = scrollPositions.get(scroller) ?? y;
@@ -361,7 +363,9 @@
       direction = nextDirection;
       if (direction > 0 && y > 80 && distance >= 28) hide();
       else if (direction < 0 && distance >= 18) show();
-    }, { capture: true, passive: true });
+    };
+    const passiveCapture = { capture: true, passive: true };
+    document.addEventListener('scroll', event => trackScroll(pageScroller(event.target)), passiveCapture);
 
     document.addEventListener('keydown', (event) => {
       // Reveal synchronously before Tab computes its next focusable control.
@@ -381,6 +385,31 @@
     document.addEventListener('pointerup', endPointer, true);
     document.addEventListener('pointercancel', endPointer, true);
     const userScroll = () => { userScrollUntil = performance.now() + 1200; };
+    document.addEventListener('site:reading-frame-ready', event => {
+      const frame = event.target;
+      if (!frame.matches?.('iframe[data-site-reading-frame]') || !frame.contentDocument) return;
+      readingFrame = frame;
+      readingGesture = false;
+      const reader = frame.contentDocument;
+      const gesture = event => {
+        if (!enabled) return;
+        const surface = event.target.closest?.('[data-site-reading-surface]');
+        readingGesture = Boolean(surface && !reader.activeElement?.matches('input,textarea,select,[contenteditable="true"]'));
+        if (!readingGesture) { show(); return; }
+        if (!scrollPositions.has(surface)) scrollPositions.set(surface, surface.scrollTop);
+        userScroll();
+      };
+      reader.addEventListener('wheel', gesture, passiveCapture);
+      reader.addEventListener('touchmove', gesture, passiveCapture);
+      reader.addEventListener('scroll', event => {
+        if (readingGesture && event.target.hasAttribute?.('data-site-reading-surface')) trackScroll(event.target);
+      }, passiveCapture);
+      reader.addEventListener('focusin', () => { readingGesture = false; if (enabled) resetScroll(); });
+      reader.addEventListener('keydown', event => {
+        if (event.key === 'Tab') { readingGesture = false; if (enabled) show(); }
+        else if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(event.key)) gesture(event);
+      }, true);
+    });
     document.addEventListener('wheel', userScroll, { capture: true, passive: true });
     document.addEventListener('touchmove', userScroll, { capture: true, passive: true });
     document.addEventListener(NAVIGATION_EVENT, show);

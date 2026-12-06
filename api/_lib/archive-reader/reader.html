@@ -238,10 +238,54 @@ progress{width:100%;height:4px;accent-color:var(--accent)}
 }
 
 
+/* Shared by the project demos and the private archive reader. */
+.aws-status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  gap: 6px;
+  box-sizing: border-box;
+  min-width: 160px;
+  min-height: 28px;
+  padding: 6px 12px;
+  border: 1px solid rgb(9 31 59 / 12%);
+  border-radius: 999px;
+  font: 400 12px/1.25 var(--font-sans, Inter, system-ui, sans-serif);
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+.aws-status-badge::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.aws-status-badge:is([data-state="ok"], [data-state="warming"], [data-state="err"]) {
+  background: color-mix(in srgb, var(--connection-color) var(--connection-tint, 10%), white);
+  color: var(--connection-ink, var(--connection-color));
+  opacity: 1;
+}
+.aws-status-badge[data-state="warming"] {
+  --connection-color: var(--brand-action-copper, #d97706);
+  --connection-ink: color-mix(in srgb, var(--connection-color) 78%, var(--brand-midnight, #091f3b));
+  --connection-tint: 12%;
+  cursor: progress;
+}
+.aws-status-badge[data-state="ok"] { --connection-color: var(--brand-success, #166534) }
+.aws-status-badge[data-state="err"] { --connection-color: var(--brand-risk, #b91c1c) }
+
 html[data-hosted=true] #welcome{background:white}
 html[data-hosted=true] .open-card{width:min(100%,520px);margin:clamp(36px,11dvh,108px) auto 42px}
 .open-card>p{max-width:46ch;text-wrap:pretty}
 #cloudOpen{min-height:43px;padding-inline:17px;background:var(--accent);border-color:var(--accent);font-weight:580}
+#cloudEntry .cloudActions{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
+.aws-status-badge{min-height:44px}
+.archiveHead .aws-status-badge{display:none}
+body[data-cloud=true] .archiveHead .aws-status-badge{display:inline-flex}
 #cloudFeedback{display:block;font-size:13px;color:var(--muted)}
 #cloudFeedback:empty{display:none}
 #cloudFeedback:not(:empty){margin-top:9px}
@@ -261,9 +305,13 @@ html[data-embedded] .open-card h1{font-size:clamp(24px,2.2vw,30px)}
 html[data-embedded] #appShell{margin:0;border:0;border-radius:0;box-shadow:none}
 html[data-embedded] .archiveHead{background:var(--paper);color:var(--ink)}
 html[data-embedded] #archiveHome{color:var(--accent);font-size:14px;font-weight:600;letter-spacing:normal}
+html[data-embedded] body:not([data-drawer-open=true]) :is(#discover,#list,#collectionPanel,.readerScroll){overscroll-behavior-y:auto}
+html[data-hosted=true] body[data-cloud=true]{--head:52px}
 @media(min-width:880px){
  html[data-embedded] #welcome{padding-inline:0}
  html[data-embedded] #appShell{grid-template-rows:38px minmax(0,1fr)}
+ html[data-embedded] body[data-cloud=true] #appShell{grid-template-rows:52px minmax(0,1fr)}
+ html[data-embedded] body[data-cloud=true] .archiveHead{padding-inline:12px;gap:4px}
  html[data-embedded] .archiveHead{grid-area:1/1/2/2;padding-inline:20px;border-right:1px solid var(--line);background:var(--rail)}
  html[data-embedded] #rail{grid-area:2/1/3/2}
  html[data-embedded] #findForm{margin-top:2px}
@@ -276,6 +324,7 @@ html[data-embedded] #archiveHome{color:var(--accent);font-size:14px;font-weight:
  html[data-embedded] #browsePanes{display:block}
  html[data-embedded] #list,html[data-embedded] .optionFields{max-height:none;overflow:visible}
 }
+@media(max-width:380px){html[data-hosted=true] body[data-cloud=true] .archiveHead{padding-inline:8px;gap:2px}}
 @keyframes enterArchive{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:no-preference){
  html[data-hosted=true] #appShell:not([hidden]),html[data-hosted=true] #welcome:not([hidden]) .open-card{animation:enterArchive 175ms var(--ease) both}
@@ -304,15 +353,15 @@ html[data-embedded] #archiveHome{color:var(--accent);font-size:14px;font-weight:
 </svg>
 <input id="pick" type="file" accept=".zip,application/zip" hidden>
 <div id="notice" role="alert"></div>
-<main id="welcome">
+<main id="welcome" data-site-reading-surface>
  <section class="open-card"><h1>Your ChatGPT archive</h1><p>Search by theme or exact phrase, or browse the original files in order.</p>
- <div id="cloudEntry" hidden><button type="button" class="primary" id="cloudOpen">Search AWS conversations</button><small id="cloudFeedback" role="status">Search conversation text from any signed-in device.</small></div>
+ <div id="cloudEntry" hidden><div class="cloudActions"><button type="button" class="primary" id="cloudOpen">Search AWS conversations</button><span role="status"><button type="button" class="health-pill aws-status-badge" data-state="warming" disabled>AWS · Connecting</button></span></div><small id="cloudFeedback" role="status"></small></div>
  <div id="companionEntry"><a class="button primary" href="http://127.0.0.1:48376/">Open indexed archive</a><small>On a fresh Windows session, launch <strong>Open Archive Reader.cmd</strong> to start local search.</small></div>
  <div class="drop" id="drop"><button id="choose">Browse a ZIP directly</button><small>or drop the ZIP here</small></div>
  <div id="hostLinks" hidden><a href="/api/tools/conversation-archive/companion" download>Download Windows companion</a></div></section>
 </main>
 <div id="appShell" hidden>
- <header class="archiveHead"><button id="archiveHome" class="brand" type="button" title="Archive home">Conversation archive</button><button id="drawerToggle" type="button" aria-controls="rail" aria-expanded="false" data-icon="search">Find</button></header>
+ <header class="archiveHead"><button id="archiveHome" class="brand" type="button" title="Archive home">Conversation archive</button><span role="status"><button type="button" class="health-pill aws-status-badge" data-state="warming" disabled>AWS · Connecting</button></span><button id="drawerToggle" type="button" aria-controls="rail" aria-expanded="false" data-icon="search">Find</button></header>
  <button id="drawerScrim" type="button" tabindex="-1" aria-hidden="true" aria-label="Dismiss search drawer"></button>
  <aside id="rail" aria-label="Archive library">
   <div class="railHeading"><h2 id="mobileHeading" tabindex="-1">Find a passage</h2><button id="drawerClose" class="iconButton" type="button" aria-label="Close search drawer" data-icon="close"></button></div>
@@ -363,17 +412,17 @@ html[data-embedded] #archiveHome{color:var(--accent);font-size:14px;font-weight:
   </section>
  </aside>
  <main id="canvas">
-  <section id="overview" hidden><div class="overviewHead"><h1>Conversations</h1><button id="allChats" class="quiet" type="button">See all</button></div><div id="latestChats"></div></section>
+  <section id="overview" data-site-reading-surface hidden><div class="overviewHead"><h1>Conversations</h1><button id="allChats" class="quiet" type="button">See all</button></div><div id="latestChats"></div></section>
   <div id="emptyPane" hidden><p id="emptyText"></p></div>
   <section id="hitReader" class="reader" hidden aria-label="Selected search result">
    <header class="readerHeader"><div class="readerNav"><button id="backHits" type="button" class="back" aria-label="Back to results" data-icon="left">Results</button><div class="stepper"><span class="readerStatus" role="status"></span><span id="hitPosition"></span><button id="hitPrev" class="iconButton" aria-label="Previous result" title="Previous result" data-icon="left"></button><button id="hitNext" class="iconButton" aria-label="Next result" title="Next result" data-icon="right"></button></div></div>
     <div class="titleRow"><div><h1 id="hitHeading" tabindex="-1"></h1><div class="sourceDate" id="hitMeta"></div></div><div id="hitActions"></div></div></header>
-   <article id="hitDetail" class="readerScroll" aria-labelledby="hitHeading"></article>
+   <article id="hitDetail" data-site-reading-surface class="readerScroll" aria-labelledby="hitHeading"></article>
   </section>
   <section id="workspace" class="reader" hidden aria-label="Library item">
    <header class="readerHeader"><div class="readerNav"><button id="backLibrary" type="button" class="back" data-icon="left"><span>Library</span></button><div class="stepper"><span class="readerStatus" role="status"></span><span id="position"></span><button id="prev" class="iconButton" aria-label="Previous item" title="Previous item (Alt + Up)" data-icon="left"></button><button id="next" class="iconButton" aria-label="Next item" title="Next item (Alt + Down)" data-icon="right"></button></div></div>
     <div class="titleRow"><div><h1 id="browseHeading" tabindex="-1"></h1><div class="sourceDate" id="browseMeta"></div></div><div id="browseActions"></div></div></header>
-   <article id="detail" class="readerScroll" aria-labelledby="browseHeading"></article>
+   <article id="detail" data-site-reading-surface class="readerScroll" aria-labelledby="browseHeading"></article>
   </section>
  </main>
 </div>
@@ -625,10 +674,31 @@ async function cloudCredentials() {
   leasePending = pending;
   try {return await pending;} finally {if(leasePending===pending)leasePending=null;}
 }
-async function signedCloudRequest(action,args={},retry=true) {
+function setCloudHealth(state) {
+  const label={warming:'Connecting',ok:'Connected',err:'Reconnect'}[state];
+  for(const button of document.querySelectorAll('.aws-status-badge')){
+    if(button.dataset.state===state && button.hasAttribute('aria-label'))continue;
+    button.dataset.state=state;
+    button.textContent='AWS · '+label;
+    button.disabled=state==='warming';
+    button.setAttribute('aria-label',state==='warming'?'Connecting to AWS':state==='ok'?'AWS connected. Reconnect to AWS.':'Reconnect to AWS');
+    button.title=state==='warming'?'Connecting to AWS':'Reconnect to AWS';
+  }
+}
+async function signedCloudRequest(action,args={}) {
   const signal=cloudNetwork.signal;
   if(action!=='warmup' && cloudWarmTask)await cloudWarmTask;
   if(signal.aborted)throw Error('Archive source changed.');
+  try {
+    const result=await invokeCloud(action,args,signal,true);
+    if(!signal.aborted && action!=='warmup' && !cloudWarmTask)setCloudHealth('ok');
+    return result;
+  } catch(error){
+    if(!signal.aborted && action!=='warmup' && !cloudWarmTask && !error.invalidInput)setCloudHealth('err');
+    throw error;
+  }
+}
+async function invokeCloud(action,args,signal,retry) {
   const lease=await cloudCredentials();
   if(signal.aborted)throw Error('Archive source changed.');
   const endpoint = new URL(lease.url), c = lease.credentials;
@@ -647,36 +717,34 @@ async function signedCloudRequest(action,args={},retry=true) {
   const {response,data:result}=await cloudJson(endpoint.href,{method:'POST',headers:fields,body,cache:'no-store',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal},action==='warmup'?95000:0);
   if (retry && response.status===403) {
     cloudLease=null;
-    return signedCloudRequest(action,args,false);
+    return invokeCloud(action,args,signal,false);
   }
   if (!response.ok) {
-    if (response.status===400 && result?.error) throw Error(result.error);
+    if (response.status===400 && result?.error) throw Object.assign(Error(result.error),{invalidInput:true});
     throw Error(response.status===429?'AWS search is busy. Try again in a moment.':'AWS could not open the requested archive data.');
   }
   if(!signal.aborted && action==='search' && result.mode==='theme')nextWarmAt=Date.now()+warmInterval;
   return result;
 }
 
-function warmCloud() {
+function warmCloud(force=false) {
   if(!hostedReader || usingLocalZip || document.visibilityState!=='visible' || !$('sessionCover').hidden)return null;
-  if(cloudWarmTask || Date.now()<nextWarmAt)return cloudWarmTask;
+  if(cloudWarmTask || (!force && Date.now()<nextWarmAt))return cloudWarmTask;
   const signal=cloudNetwork.signal;
-  const chooser=screenName==='welcome', notice=chooser?$('cloudFeedback'):$('indexNotice');
-  notice.hidden=false; notice.textContent='Preparing AWS search…';
+  setCloudHealth('warming');
   const task=signedCloudRequest('warmup').then(result=>{
     if(result.ready!==true)throw Error('Search is still starting.');
     if(signal.aborted)return;
     nextWarmAt=Date.now()+warmInterval;
-    if(chooser)notice.textContent='AWS search is ready.';
+    setCloudHealth('ok');
   }).catch(()=>{
     if(signal.aborted)return;
     // A real search can initialize the runtime itself if preparation failed.
     nextWarmAt=Date.now()+30000;
-    if(chooser)notice.textContent='Open AWS conversations to connect.';
+    setCloudHealth('err');
   }).finally(()=>{
     if(cloudWarmTask!==task)return;
     cloudWarmTask=null;
-    if(!signal.aborted && !chooser)notice.hidden=true;
   });
   cloudWarmTask=task;
   return task;
@@ -737,7 +805,7 @@ async function openCloud() {
     if(cloudMode && generation===cloudGeneration)try{sessionStorage.setItem('archive-aws-active','1');}catch{}
   } catch(error) {
     if(generation===cloudGeneration){
-      leaveCloud(); view('welcome'); $('cloudFeedback').textContent=error.message;
+      leaveCloud(); view('welcome'); setCloudHealth('err'); $('cloudFeedback').textContent=error.message;
     }
   } finally {entry.disabled=false;}
 }
@@ -761,6 +829,9 @@ function initializeHosted() {
     });
   }
   $('cloudOpen').onclick=openCloud;
+  for(const button of document.querySelectorAll('.aws-status-badge')){
+    button.onclick=()=>{if(screenName==='welcome')$('cloudFeedback').textContent='';warmCloud(true);};
+  }
   for(const event of ['focus','input'])$('words').addEventListener(event,()=>{if(cloudMode)warmCloud();});
   $('archiveSources').onclick=async()=>{
     const button=$('archiveSources');if(button.disabled)return;button.disabled=true;
@@ -1191,7 +1262,10 @@ async function openZip(f){
    if(prior?.archive===routeArchive())await restoreRoute(prior);else{openDrawer(null,false);syncRoute()}
   }
   if(lastPlace)$('resume').disabled=false
- }catch(e){$('filename').textContent='';view('welcome');showError(e)}
+ }catch(e){
+  if(hostedReader && usingLocalZip){usingLocalZip=false;setCloudHealth('err')}
+  $('filename').textContent='';view('welcome');showError(e)
+ }
 }
 $('choose').onclick=$('chooseTop').onclick=()=>$('pick').click();
 $('pick').onchange=e=>{const f=e.target.files[0];e.target.value='';openZip(f)};
@@ -1946,6 +2020,7 @@ async function localRequest(path,data,asBlob=false){
  return asBlob?res.blob():res.json()
 }
 function view(name){
+ if(embeddedReader && screenName==='welcome' && name!=='welcome')window.parent.postMessage('archive-workspace-open',location.origin);
  if(screenName==='browse'&&name!=='browse'){clearTimeout(pending);++token;busy(false)}
  closeLibraryMenu();leaveReading();$('recentSearches').hidden=true;
  screenName=name;updateLayout();$('notice').textContent=''

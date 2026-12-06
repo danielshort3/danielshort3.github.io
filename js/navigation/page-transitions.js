@@ -26,6 +26,11 @@
     '/tools/job-application-tracker',
     '/tools/resume-suite'
   ]);
+  const ARCHIVE_PANEL = '/tools/conversation-archive';
+  const PANEL_ARRIVAL_KEY = 'site:archive-panel-arrival';
+  let archiveDeparture = false;
+  let archiveRecoveryTimer;
+  let archiveLoadingTimer;
   const PERSISTENT_BODY_CLASSES = new Set([
     'consent-blocked',
     'has-mobile-site-dock',
@@ -329,20 +334,68 @@
     );
   }
 
-  function getEligibleLinkUrl(link) {
+  function getPlainLinkUrl(link) {
     if (!link || link.closest('[data-contact-modal-link]')) return null;
     if (link.hasAttribute('download')) return null;
-    if (link.dataset.navigation === 'hard' || link.closest('[data-navigation="hard"]')) return null;
     if (link.dataset.pageTransition === 'false') return null;
     const target = String(link.getAttribute('target') || '').trim().toLowerCase();
     if (target && target !== '_self') return null;
     const href = String(link.getAttribute('href') || '').trim();
     if (!href || href.startsWith('#') || /^(?:mailto:|tel:|javascript:)/i.test(href)) return null;
     const url = resolveUrl(href);
-    if (!isDocumentLikeUrl(url) || !getPersonalRouteIntent(url) || !isCurrentRouteSoft()) return null;
+    if (!isDocumentLikeUrl(url)) return null;
     const current = resolveUrl(window.location.href);
     if (current && normalizeRouteUrl(current) === normalizeRouteUrl(url)) return null;
     return url;
+  }
+
+  function getEligibleLinkUrl(link, url = getPlainLinkUrl(link)) {
+    if (link?.closest('[data-navigation="hard"]')) return null;
+    return url && getPersonalRouteIntent(url) && isCurrentRouteSoft() ? url : null;
+  }
+
+  function crossesArchivePanel(url) {
+    if (!window.SiteFrame?.viewport() || !isDocumentLikeUrl(url)) return false;
+    const from = normalizePathname(location.pathname);
+    const to = normalizePathname(url.pathname);
+    return from !== to && (to === ARCHIVE_PANEL ||
+      (from === ARCHIVE_PANEL && (isHardBoundary(url) || Boolean(getPersonalRouteIntent(url)))));
+  }
+
+  // Only a public pathname crosses documents. The browser performs the full authenticated navigation.
+  function markPanelArrival(path) {
+    try { sessionStorage.setItem(PANEL_ARRIVAL_KEY, JSON.stringify({ path, time: Date.now() })); } catch (_) {}
+  }
+
+  function revealArchivePanel(traversal = false) {
+    const frame = window.SiteFrame;
+    if (!frame?.viewport()) return false;
+    const path = normalizePathname(location.pathname);
+    let arrival;
+    try {
+      arrival = JSON.parse(sessionStorage.getItem(PANEL_ARRIVAL_KEY));
+      sessionStorage.removeItem(PANEL_ARRIVAL_KEY);
+    } catch (_) {}
+    const recent = arrival && Date.now() - arrival.time < 120000;
+    if (path !== ARCHIVE_PANEL && !(recent && (arrival.path === path || (traversal && arrival.path === null)))) return false;
+    if (prefersReducedMotion()) {
+      frame.wipe(true, { animate: false });
+    } else {
+      frame.wipe(false, { animate: false });
+      const loading = setTimeout(() => frame.setLoading(true), 180);
+      const reveal = () => {
+        clearTimeout(loading);
+        if (archiveDeparture) return;
+        frame.setLoading(false);
+        // Paint the folded frame before starting its reveal, including after a full WebKit navigation.
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if (!archiveDeparture) frame.wipe(true);
+        }));
+      };
+      if (document.readyState === 'complete') reveal();
+      else window.addEventListener('pageshow', reveal, { once: true });
+    }
+    return true;
   }
 
   function getRouteOutlet(scope) {
@@ -1197,6 +1250,7 @@
     const url = urlLike instanceof URL ? urlLike : resolveUrl(urlLike);
     if (!url) return false;
     if (!isDocumentLikeUrl(url) || !getPersonalRouteIntent(url) || isHardBoundary(url) || !isCurrentRouteSoft()) {
+      if (crossesArchivePanel(url)) return navigateArchivePanel(url);
       hardNavigate(url);
       return false;
     }
@@ -1399,6 +1453,27 @@
     return operation;
   }
 
+  async function navigateArchivePanel(url) {
+    if (archiveDeparture) return false;
+    archiveDeparture = true;
+    const frame = window.SiteFrame;
+    try {
+      if (!prefersReducedMotion()) await frame.wipe(false);
+      markPanelArrival(normalizePathname(url.pathname));
+      archiveLoadingTimer = setTimeout(() => frame.setLoading(true), 180);
+      hardNavigate(url);
+    } finally {
+      // A cancelled beforeunload must leave the current panel usable.
+      archiveRecoveryTimer = setTimeout(() => {
+        clearTimeout(archiveLoadingTimer);
+        archiveDeparture = false;
+        frame.setLoading(false);
+        frame.wipe(true);
+      }, 4000);
+    }
+    return false;
+  }
+
   function schedulePrefetch(url) {
     if (!url) return;
     prefetchRoute(url);
@@ -1416,6 +1491,7 @@
 
   function initNavigation() {
     window.SiteFrame?.adopt();
+    revealArchivePanel(performance.getEntriesByType?.('navigation')[0]?.type === 'back_forward');
     initHistory();
     rememberCommittedRoute();
 
@@ -1425,7 +1501,8 @@
       if (typeof event.button === 'number' && event.button !== 0) return;
       const link = event.target?.closest?.('a[href]');
       if (!link) return;
-      const url = getEligibleLinkUrl(link);
+      const plain = getPlainLinkUrl(link);
+      const url = plain && crossesArchivePanel(plain) ? plain : getEligibleLinkUrl(link, plain);
       if (!url || hasBlockingInteractionLayer()) return;
       event.preventDefault();
       navigate(url, { trigger: link });
@@ -1479,6 +1556,9 @@
     });
 
     window.addEventListener('pagehide', () => {
+      clearTimeout(archiveRecoveryTimer);
+      clearTimeout(archiveLoadingTimer);
+      if (!archiveDeparture && normalizePathname(location.pathname) === ARCHIVE_PANEL) markPanelArrival(null);
       saveCurrentHistory();
       activeNavigation?.controller.abort(makeAbortError());
       window.SiteFrame?.finish();
@@ -1487,10 +1567,11 @@
 
     window.addEventListener('pageshow', (event) => {
       if (!event.persisted) return;
+      archiveDeparture = false;
       activeNavigation = null;
       window.SiteFrame?.finish();
       window.SiteFrame?.setLoading(false);
-      window.SiteFrame?.wipe(true);
+      if (!revealArchivePanel(true)) window.SiteFrame?.wipe(true);
       document.documentElement.classList.remove('site-route-is-loading');
       getRouteOutlet(document)?.classList.remove('site-route-content--leaving', 'site-route-content--preparing', 'site-route-content--entering');
       const progress = document.querySelector('[data-site-route-progress]');

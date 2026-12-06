@@ -16,7 +16,8 @@ function sampleArchive() {
     id: 'status-trail-guide', title, current_node: 'reply', create_time: 1700000000,
     mapping: {
       question: { id: 'question', parent: null, children: ['reply'], message: message('user', 'Which loop fits on one sheet?') },
-      reply: { id: 'reply', parent: 'question', children: [], message: message('assistant', passage) }
+      reply: { id: 'reply', parent: 'question', children: [], message: message('assistant',
+        passage + '\n\n' + 'Keep the trail markers visible after folding the map. '.repeat(100)) }
     }
   };
   return Buffer.from(zipSync({
@@ -77,7 +78,15 @@ module.exports = async function checkArchive({ context, page, base, item, siteRo
     await expect(panel.getByRole('link', { name: 'Back to tool library' })).toHaveAttribute('href', '/tools');
     await expect(panel.locator('[data-site-frame-viewport]').getByTitle('Conversation archive reader')).toBeVisible();
     const reader = page.frameLocator('#archive-reader');
-    await expect(reader.locator('#cloudFeedback')).toHaveText('Open AWS conversations to connect.');
+    const titleHeader = panel.locator('[data-personal-tool-header]');
+    const titleTop = (await titleHeader.boundingBox()).y;
+    const viewport = panel.locator('[data-site-frame-viewport]');
+    await viewport.hover({ position: { x: 30, y: 30 } });
+    await page.mouse.wheel(0, 400);
+    await expect.poll(async () => titleTop - (await titleHeader.boundingBox()).y).toBeGreaterThan(80);
+    const badge = reader.locator('#cloudEntry .aws-status-badge');
+    await expect(badge).toHaveText('AWS · Reconnect');
+    await expect(badge).toBeEnabled();
     assert.deepEqual(preparationRequests, [['POST', '{}']]);
     // Hold the signed response so a local file is selected while AWS is still starting.
     let releaseWarmup;
@@ -90,10 +99,11 @@ module.exports = async function checkArchive({ context, page, base, item, siteRo
       return route.fulfill({ headers, json: { ready: true } });
     });
     offline = false;
-    await page.reload();
+    await badge.click();
     await expect.poll(() => cloudRequests).toEqual([{ action: 'warmup' }]);
     await reader.locator('#cloudOpen').click();
-    await expect(reader.locator('#cloudFeedback')).toHaveText('Preparing AWS search…');
+    await expect(badge).toHaveText('AWS · Connecting');
+    await expect(badge).toBeDisabled();
     await expect(reader.locator('#choose')).toBeEnabled();
     let unexpectedTransfers = 0;
     page.on('request', request => {
@@ -108,6 +118,7 @@ module.exports = async function checkArchive({ context, page, base, item, siteRo
     const [choose] = await Promise.all([page.waitForEvent('filechooser'), reader.locator('#choose').click()]);
     await choose.setFiles({ name: 'trail-guide-status.zip', mimeType: 'application/zip', buffer: sampleArchive() });
     await reader.locator('#chatsTab').click();
+    await expect(reader.locator('.archiveHead .aws-status-badge')).toBeHidden();
     await reader.locator('#list').getByRole('button', { name: new RegExp(title) }).click();
     const reply = reader.locator('#detail .turn[data-role="assistant"]').filter({ hasText: passage });
     await expect(reply).toContainText(passage);
@@ -129,6 +140,13 @@ module.exports = async function checkArchive({ context, page, base, item, siteRo
     await expect(reply).toContainText(passage);
     await expect(page).toHaveURL(url);
     await page.setViewportSize({ width: 390, height: 760 });
+    const article = reader.locator('#detail');
+    await article.evaluate(node => { node.scrollTop = 0; });
+    await article.hover({ position: { x: 48, y: 60 } });
+    await page.mouse.wheel(0, 360);
+    await expect(page.locator('body')).toHaveClass(/is-mobile-chrome-hidden/);
+    await page.mouse.wheel(0, -360);
+    await expect(page.locator('body')).not.toHaveClass(/is-mobile-chrome-hidden/);
     await reader.locator('#drawerToggle').click();
     await reader.locator('#filesTab').click();
     await reader.locator('#browseOptions summary').click();
