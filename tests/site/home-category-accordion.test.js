@@ -1038,7 +1038,7 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
       item.image === versionedImageUrl(`/img/projects/${item.id}-640.webp`) &&
       item.imageAlt === '';
   }),
-  'all 17 project library records should retain their original optimized screenshot independently from optional icons');
+  'all project library records should retain their original optimized screenshot independently from optional icons');
   assert(homeLibraryData.projects.items.filter((item) => item.iconImage).length === expectedLibraryCounts.projects &&
     homeLibraryData.projects.items.every((item) => {
       const project = publishedProjectsById.get(item.id);

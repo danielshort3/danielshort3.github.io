@@ -43467,10 +43467,11 @@ try {
     checkFileContains('js/common/404-redirect.js', '/portfolio/${encodeURIComponent(project)}');
     checkFileContains('js/common/404-redirect.js', "event: 'page_404'");
     const portfolioHtml = readFile('pages/portfolio.html');
+    const { loadProjects, isPublishedProject } = require('./build/generate-project-pages');
     assert(portfolioHtml.includes('data-personal-accordion-shell') &&
       portfolioHtml.includes('data-personal-category="projects"') &&
       portfolioHtml.includes('<h1 id="personal-library-title-projects">Project library</h1>') &&
-      (portfolioHtml.match(/class="home-library__card(?: home-library__card--icon)?"/g) || []).length === 17,
+      (portfolioHtml.match(/class="home-library__card(?: home-library__card--icon)?"/g) || []).length === loadProjects().filter(isPublishedProject).length,
       'personal portfolio should expose the isolated-category project library with all public projects');
     assert(!fs.existsSync('pages/professional') && !fs.existsSync('public/pages/professional'),
       'retired alternate project libraries should not remain in source or public output');
