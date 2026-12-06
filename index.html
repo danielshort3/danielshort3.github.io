@@ -129,7 +129,7 @@
   <script type="application/ld+json" id="site-jsonld">
     {"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.danielshort.me/#website","url":"https://www.danielshort.me/","name":"Daniel Short","publisher":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US"},{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/","image":"https://www.danielshort.me/img/hero/head-avatar-384.jpg","sameAs":["https://github.com/danielshort3"]},{"@type":"ProfilePage","@id":"https://www.danielshort.me/#webpage","url":"https://www.danielshort.me/","name":"Daniel Short | Data Analytics, ML Projects & Web Tools","description":"Solving everyday problems with data and thoughtful tools. Explore Daniel Short’s analytics, machine learning projects, and browser games.","isPartOf":{"@id":"https://www.danielshort.me/#website"},"about":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US","primaryImageOfPage":{"@type":"ImageObject","url":"https://www.danielshort.me/img/brand/personal-social-card.png"},"mainEntity":{"@id":"https://www.danielshort.me/#person"}}]}
   </script>
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"home","path":"/","category":"","view":"closed","navigation":"soft","styles":["/dist/styles.dd1d31f0.css","/dist/styles-home.82d2b206.css"],"scripts":["/dist/site-shell.c941e329.js","/dist/site-home.24d3448b.js","/dist/site-consent.432da435.js"],"module":"home"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"home","path":"/","category":"","view":"closed","navigation":"soft","styles":["/dist/styles.dd1d31f0.css","/dist/styles-home.82d2b206.css"],"scripts":["/dist/site-shell.c941e329.js","/dist/site-home.c76d9101.js","/dist/site-consent.432da435.js"],"module":"home"}</script>
 </head>
 <body data-page="home" data-audience="personal" class="site-page audience-page home-pattern-page" data-site-route-id="home" data-site-route-category="" data-site-route-view="closed" data-site-route-navigation="soft" data-site-route-module="home">
   <a href="#main" class="skip-link">Skip to main content</a>
@@ -306,7 +306,7 @@
           </div>
         </section>
       </article>
-      <article class="home-accordion__item home-accordion__item--tools home-accordion__item--has-library" data-home-accordion-item="tools" aria-labelledby="home-accordion-trigger-tools" style="--panel-color: #087f8c; --panel-color-end: #006973;">
+      <article class="home-accordion__item home-accordion__item--tools" data-home-accordion-item="tools" aria-labelledby="home-accordion-trigger-tools" style="--panel-color: #087f8c; --panel-color-end: #006973;">
         <h2 class="home-accordion__heading">
           <button class="home-accordion__rail" id="home-accordion-trigger-tools" type="button" aria-expanded="false" aria-controls="home-accordion-panel-tools" data-home-accordion-trigger="tools" data-site-tab="tools" data-site-tab-category="tools">
             <span class="home-accordion__rail-icon" data-home-icon="tools" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.1a5 5 0 0 0-6.8 6.8L3 17.8 6.2 21l4.9-4.9a5 5 0 0 0 6.8-6.8l-3.1 3.1-3.2-3.2z"></path></svg></span>
@@ -358,24 +358,7 @@
                 </a>
               </li>
             </ul>
-            <a class="home-accordion__panel-cta home-accordion__panel-cta--primary" href="/tools" aria-controls="home-library-view-tools" aria-expanded="false" data-home-library-open="tools">View all tools <span aria-hidden="true"><svg class="site-direction-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg></span></a>
-            <section class="home-library" id="home-library-view-tools" data-home-library-view="tools" aria-labelledby="home-library-view-tools-title" hidden inert>
-              <header class="home-library__header" data-page-masthead>
-                <button class="home-library__back" type="button" data-home-library-close="tools" data-page-masthead-parent><span aria-hidden="true"><svg class="site-direction-arrow site-direction-arrow--left" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg></span>Tools overview</button>
-                <div class="home-library__intro" data-page-masthead-intro>
-                  <div class="home-library__heading" data-page-masthead-copy>
-                    <h2 id="home-library-view-tools-title" data-home-library-heading tabindex="-1">Tool library</h2>
-                    <p>The complete collection of small utilities for text, links, media, and recurring workflows.</p>
-                  </div>
-                  <div class="tools-account-dock tools-account-dock--directory personal-library__account" data-tools-account="dock" data-personal-tool-account="true" data-page-masthead-actions>
-                    <div class="tools-account-dock-inner personal-tool-header__account-inner" data-tools-account="dock-inner">
-                      <div class="tools-account-bar" data-tools-account="bar" data-personal-tool-account-bar="true"></div>
-                    </div>
-                  </div>
-                </div>
-              </header>
-              <div class="home-library__groups" data-home-library-list></div>
-            </section>
+            <a class="home-accordion__panel-cta home-accordion__panel-cta--primary" href="/tools">View all tools <span aria-hidden="true"><svg class="site-direction-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg></span></a>
           </div>
         </section>
       </article>
@@ -532,7 +515,7 @@
       </nav>
     </div>
   </footer>
-  <script defer src="dist/site-home.24d3448b.js" data-tools-account-src="dist/site-tools-account.fd4a95db.js"></script>
+  <script defer src="dist/site-home.c76d9101.js" data-tools-account-src="dist/site-tools-account.fd4a95db.js"></script>
   <script defer src="dist/site-consent.432da435.js"></script>
 </body>
 </html>

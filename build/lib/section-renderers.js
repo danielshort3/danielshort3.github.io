@@ -814,7 +814,7 @@ function renderHomeAbout(category, timelineHtml) {
 
 function renderHomeLibraryView(category, categoryId) {
   const cta = category && category.cta;
-  if (!cta || !cta.href || !['projects', 'tools', 'games'].includes(categoryId)) return '';
+  if (!cta || !cta.href || !['projects', 'games'].includes(categoryId)) return '';
 
   const viewId = `home-library-view-${categoryId}`;
   const headingId = `${viewId}-title`;
@@ -862,7 +862,8 @@ function renderHomeAccordion(section) {
     const categoryIconId = resolveHomeAccordionIconId(id);
     const color = String(category && category.color || '#091f3b').trim();
     const colorEnd = String(category && category.colorEnd || color).trim();
-    const hasInlineLibrary = ['projects', 'tools', 'games'].includes(id);
+    const libraryHtml = renderHomeLibraryView(category, id);
+    const hasInlineLibrary = Boolean(libraryHtml);
     const cards = items.map((item) => renderHomeAccordionCard(item, id)).join('\n');
     const timelineHtml = renderHomeTimeline(category && category.timeline, id);
     const featuredItems = Array.isArray(category.featuredItems) ? category.featuredItems : [];
@@ -875,7 +876,6 @@ function renderHomeAccordion(section) {
       '            <a class="home-featured__all" href="/portfolio">Explore all projects <span aria-hidden="true">' + sectionArrowImage('projects') + '</span></a>',
       '          </section>'
     ].join('\n') : '';
-    const libraryHtml = renderHomeLibraryView(category, id);
     const profile = category && category.profile && category.profile.image
       ? category.profile
       : null;
@@ -885,10 +885,11 @@ function renderHomeAccordion(section) {
     const contextHtml = context && !profile
       ? `          <p class="home-accordion__context">${escapeHtml(context)}</p>`
       : '';
+    const ctaClass = hasInlineLibrary || id === 'tools' ? 'home-accordion__panel-cta home-accordion__panel-cta--primary' : 'home-accordion__panel-cta';
+    const inlineControls = hasInlineLibrary
+      ? ` aria-controls="home-library-view-${escapeHtml(id)}" aria-expanded="false" data-home-library-open="${escapeHtml(id)}"` : '';
     const cta = category && category.cta && category.cta.href && category.cta.label
-      ? (hasInlineLibrary
-          ? `          <a class="home-accordion__panel-cta home-accordion__panel-cta--primary" href="${escapeHtml(normalizeHref(category.cta.href))}" aria-controls="home-library-view-${escapeHtml(id)}" aria-expanded="false" data-home-library-open="${escapeHtml(id)}">${escapeHtml(category.cta.label)} <span aria-hidden="true">${sectionArrowImage(id)}</span></a>`
-          : `          <a class="home-accordion__panel-cta" href="${escapeHtml(normalizeHref(category.cta.href))}">${escapeHtml(category.cta.label)} <span aria-hidden="true">${sectionArrowImage(id)}</span></a>`)
+      ? `          <a class="${ctaClass}" href="${escapeHtml(normalizeHref(category.cta.href))}"${inlineControls}>${escapeHtml(category.cta.label)} <span aria-hidden="true">${sectionArrowImage(id)}</span></a>`
       : '';
     const hasMasthead = ['projects', 'tools', 'games', 'contact'].includes(id);
     const panelHeader = profile

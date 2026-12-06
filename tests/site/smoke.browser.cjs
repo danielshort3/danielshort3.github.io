@@ -16,6 +16,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const { createLocalServer } = require('../../build/dev');
 const runResponsiveSpacingChecks = require('./responsive-spacing.browser.cjs');
 const runClosedHomeChecks = require('./home-closed.browser.cjs');
+const checkToolsDirectoryEntry = require('./tools-directory-entry.browser.cjs');
 const runHomeTabTransitionChecks = require('./home-tab-transitions.browser.cjs');
 const runImageOptimizerChecks = require('./image-optimizer-onboarding.browser.cjs');
 const runMobileExploreChecks = require('./mobile-explore.browser.cjs');
@@ -623,11 +624,11 @@ async function runViewport(browser, base, settings) {
       'Category navigation preserves the frame and document.');
 
     stage = 'library-navigation';
-    await page.locator('[data-home-library-open="tools"]').click();
+    await page.getByRole('link', { name: 'View all tools' }).click();
     await page.waitForURL(url => url.pathname === '/tools');
     await settle(page);
-    await assertSharedStage(page, homeStage, 'Inline tools library');
-    assert.deepEqual(await page.locator('#main .home-library__group:visible > h3').allTextContents(),
+    await assertSharedStage(page, homeStage, 'Tools directory');
+    assert.deepEqual(await page.locator('#main .home-library__group:visible > h2').allTextContents(),
       ['Start here', 'Text', 'Images & video', 'Links'], 'The grouped public tool library remains intact.');
     assert.deepEqual(await page.locator('#main .home-library__group:visible').first().locator('a.home-library__shortcut')
       .evaluateAll(nodes => nodes.map(node => node.getAttribute('href'))),
@@ -635,7 +636,7 @@ async function runViewport(browser, base, settings) {
     'Start here links directly to all three featured tools.');
     await resetScroll(page);
     const libraryScroll = await wheelToBottom(page, 'Tool library', homeLayout.compact ? 'document' : 'frame');
-    await assertSharedStage(page, homeStage, 'Inline tools library after scrolling');
+    await assertSharedStage(page, homeStage, 'Tools directory after scrolling');
     await page.screenshot({ path: path.join(artifactDir, `${settings.name}-library-bottom.png`), fullPage: false });
     await resetScroll(page);
 
@@ -671,7 +672,7 @@ async function runViewport(browser, base, settings) {
     stage = 'text-compare';
     await (await categoryControl(page, 'tools')).click();
     await settle(page);
-    await page.locator('[data-home-library-open="tools"]').click();
+    await page.getByRole('link', { name: 'View all tools' }).click();
     await page.waitForURL(url => url.pathname === '/tools');
     await settle(page);
     await page.locator('#main a[href="/tools/text-compare"]:visible').first().click();
@@ -794,6 +795,7 @@ async function main() {
     ]) await runViewport(browser, base, settings);
     await runResponsiveSpacingChecks({ browser, base, settle, assertLayout, artifactDir });
     await runClosedHomeChecks({ browser, base, artifactDir });
+    await checkToolsDirectoryEntry({ browser, base });
     await runHomeTabTransitionChecks({ browser, base, artifactDir });
     await runImageOptimizerChecks({ browser, base, artifactDir });
     await runMobileExploreChecks({ browser, base, artifactDir });
