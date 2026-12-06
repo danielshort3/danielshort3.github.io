@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { chromium } = require('playwright');
+const { chromium, expect } = require('@playwright/test');
 const { createLocalServer } = require('../../build/dev');
 
 async function exercise(browser, base, mobile) {
@@ -96,17 +96,33 @@ async function exercise(browser, base, mobile) {
 
     const play = frame.locator('[data-play]');
     await play.click();
-    await frame.locator('[data-date-label]').filter({ hasNotText: 'May 4, 2026' }).waitFor();
+    await expect(date).not.toHaveValue('2026-05-04');
     if (mobile) await picker.click();
     await frame.locator('[data-theme="tourism"]').click();
     assert.equal(await play.getAttribute('aria-pressed'), 'true', 'Changing theme keeps playback running');
     await play.click();
-    assert.notEqual(await date.inputValue(), '2026-05-04');
+    assert.ok((await date.inputValue()) > '2026-05-04', 'Playback advanced past the selected day');
     assert.deepEqual(await order(), originalOrder);
     await date.fill('2026-12-03');
     assert.equal(await frame.locator('[data-next]').isDisabled(), true);
-    await date.fill('2022-12-10');
+    const firstDay = '2022-12-10';
+    await date.fill(firstDay);
     assert.equal(await frame.locator('[data-previous]').isDisabled(), true);
+    const firstPaintedDay = await play.evaluate(button => {
+      // A browser frame can already be queued when the user presses Play.
+      const queuedAt = performance.now() - 1;
+      const requestFrame = window.requestAnimationFrame;
+      let firstFrame;
+      window.requestAnimationFrame = callback => { firstFrame = callback; return 0; };
+      try {
+        button.click();
+      } finally {
+        window.requestAnimationFrame = requestFrame;
+      }
+      firstFrame(queuedAt);
+      return document.querySelector('[data-date]').value;
+    });
+    assert.ok(firstPaintedDay >= firstDay, 'The first playback frame stays within the archive');
 
     const data = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../demos/data/prompt-themes-daily.json'), 'utf8'));
     const quiet = new Date(Date.parse(data.start) + data.days.findIndex(rows => !rows.length) * 86400000).toISOString().slice(0, 10);

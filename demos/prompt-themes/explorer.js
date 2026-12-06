@@ -348,7 +348,7 @@
     renderDay(true);
     if (state.playing) {
       prepareNextDay();
-      paintPlayback(performance.now());
+      paintPlayback();
     } else {
       drawMap(currentCells);
     }
@@ -392,7 +392,9 @@
     return Math.min(archive.last, playStartDay + (now - playStartTime) * DAYS_PER_SECOND * state.speed / 1000);
   }
 
-  function paintPlayback(now) {
+  function paintPlayback() {
+    // A queued frame's timestamp can predate the Play or theme-selection event.
+    const now = performance.now();
     const position = playhead(now);
     const day = Math.floor(position);
     if (day !== state.day) {
@@ -416,9 +418,9 @@
     }
   }
 
-  function tick(now) {
+  function tick() {
     if (!state.playing) return;
-    paintPlayback(now);
+    paintPlayback();
     if (state.playing) animation = window.requestAnimationFrame(tick);
   }
 
