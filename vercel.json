@@ -168,6 +168,8 @@
     { "source": "/digit-generator-demo.html","destination": "/pages/demos/digit-generator-demo" },
     { "source": "/pizza-tips-demo", "destination": "/pages/demos/pizza-tips-demo" },
     { "source": "/pizza-tips-demo.html", "destination": "/pages/demos/pizza-tips-demo" },
+    { "source": "/prompt-themes-demo", "destination": "/pages/demos/prompt-themes-demo" },
+    { "source": "/prompt-themes-demo.html", "destination": "/pages/demos/prompt-themes-demo" },
     { "source": "/target-empty-package-demo", "destination": "/pages/demos/target-empty-package-demo" },
     { "source": "/target-empty-package-demo.html", "destination": "/pages/demos/target-empty-package-demo" },
     { "source": "/retail-loss-sales-demo", "destination": "/pages/demos/retail-loss-sales-demo" },

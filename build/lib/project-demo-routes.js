@@ -11,6 +11,7 @@ const PROJECT_DEMO_IDS = Object.freeze([
   'minesweeper-demo',
   'nonogram-demo',
   'pizza-tips-demo',
+  'prompt-themes-demo',
   'retail-loss-sales-demo',
   'sentence-demo',
   'shape-demo',

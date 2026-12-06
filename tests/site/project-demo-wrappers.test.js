@@ -42,9 +42,9 @@ function runProjectDemoWrapperTests({ assert }) {
   const demoWrapperLifecycle = read('js/navigation/project-demo-wrapper.js');
   const frameCss = read('css/components/site-frame.css');
 
-  assert(definitions.length === 12 && PROJECT_DEMO_IDS.length === 12,
-    'Project demo continuity should cover all 12 raw demo documents');
-  assert(new Set(definitions.map((item) => item.demoId)).size === 12,
+  assert(definitions.length === PROJECT_DEMO_IDS.length && PROJECT_DEMO_IDS.includes('prompt-themes-demo'),
+    'Project demo continuity should cover every registered demo including Prompt Themes Over Time');
+  assert(new Set(definitions.map((item) => item.demoId)).size === definitions.length,
     'Project demo wrapper definitions should have unique route ids');
   assert(extractDemoDescriptionHtml('<div class="header-copy"><h1>Demo</h1><p class="subtitle">Read <a href="/privacy">privacy details</a>.</p><p>Keep this disclosure.</p></div>') ===
     '<p>Read <a href="/privacy">privacy details</a>.</p>\n<p>Keep this disclosure.</p>',

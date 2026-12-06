@@ -16,6 +16,7 @@ const { normalizePathname, loadNoindexPathnamesFromVercel } = require('./lib/seo
 const { unwrapPersonalAccordionHtml } = require('./lib/personal-accordion-shell');
 const { toRawProjectDemoUrl, toCanonicalProjectDemoUrl } = require('./lib/project-demo-routes');
 const { versionedImageUrl, versionImageContent } = require('./lib/versioned-image-url');
+const { renderPromptThemesStory } = require('./lib/prompt-themes-story');
 const { validateManifest } = require('../mobile/android/scripts/prepare-app-update.cjs');
 
 const root = path.resolve(__dirname, '..');
@@ -593,6 +594,7 @@ function renderProjectPage(project, { nextProject: nextProjectCandidate } = {}) 
   const demoLaunchHref = dashboardBase
     ? `${dashboardBase}${dashboardBase.includes('?') ? '&' : '?'}:showVizHome=no&:embed=y&:tabs=no`
     : toCanonicalProjectDemoUrl(embed?.url);
+  const demoLaunchLabel = normalizeWhitespace(embed?.launchLabel) || (dashboard ? 'Open dashboard' : 'Try the demo');
   const demoResourceKey = (href) => {
     try {
       const url = new URL(toCanonicalProjectDemoUrl(href), SITE_ORIGIN);
@@ -612,7 +614,7 @@ function renderProjectPage(project, { nextProject: nextProjectCandidate } = {}) 
   const groupMethods = Boolean(demoLaunchHref || androidRelease || primaryReport) && methodsResources.length >= 2;
   const introActions = [
     ...(androidRelease ? [{ href: androidRelease.apk.url, label: 'Download Android review APK', type: 'download' }] : []),
-    ...(demoLaunchHref ? [{ href: demoLaunchHref, label: dashboard ? 'Open dashboard' : 'Try the demo', type: 'demo' }] : []),
+    ...(demoLaunchHref ? [{ href: demoLaunchHref, label: demoLaunchLabel, type: 'demo' }] : []),
     ...(reportResource && (!groupMethods || primaryReport) ? [{ href: String(reportResource.url || '').trim(), label: formatResourceLabel(reportResource).replace(/^Project reports?\b/, (label) => label.endsWith('s') ? 'Reports' : 'Report'), type: 'report' }] : [])
   ];
   const introActionsHtml = introActions.length
@@ -626,7 +628,7 @@ function renderProjectPage(project, { nextProject: nextProjectCandidate } = {}) 
           return `<a class="project-intro-action project-intro-action--${action.type}" href="${escapeHtml(action.href)}"${externalAttrs}${downloadAttrs} data-content-open="true" data-content-id="${escapeHtml(id)}" data-content-type="project_resource" data-resource-type="${action.type}" data-source-surface="project_intro">${escapeHtml(action.label)}</a>`;
         }).join('\n        ')}
         ${androidRelease ? `<span class="project-download-meta" data-android-release-status role="status">${escapeHtml(androidReleaseDescription(androidRelease))}</span><button class="project-download-retry" type="button" data-android-release-retry hidden>Retry check</button>` : ''}
-        ${embed && !hasSeparateDemoHeading ? renderDemoInstructions() : ''}
+        ${embed && !project.promptStory && !hasSeparateDemoHeading ? renderDemoInstructions() : ''}
       </nav>`
     : '';
 
@@ -751,10 +753,10 @@ function renderProjectPage(project, { nextProject: nextProjectCandidate } = {}) 
 
   const nextProject = nextProjectCandidate && nextProjectCandidate.id !== id && nextProjectCandidate.published !== false ? nextProjectCandidate : null;
   const contactMessage = `Hi Daniel, I have a question about ${title}:\n\n`;
-  const nextSteps = `<nav class="project-next-steps" aria-label="Continue exploring">
+  const nextSteps = nextProject || !project.promptStory ? `<nav class="project-next-steps" aria-label="Continue exploring">
       ${nextProject ? `<a class="project-next-link" href="/portfolio/${escapeHtml(encodeURIComponent(nextProject.id))}" data-content-open="true" data-content-id="${escapeHtml(nextProject.id)}" data-content-type="project" data-resource-type="case_study" data-source-surface="project_next"><span>Explore next</span><strong>${escapeHtml(nextProject.title)} <svg class="site-direction-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg></strong></a>` : ''}
-      <a class="project-all-link" href="/portfolio">All projects</a>
-    </nav>`;
+      ${project.promptStory ? '' : '<a class="project-all-link" href="/portfolio">All projects</a>'}
+    </nav>` : '';
   const projectQuestion = `<div class="project-question-dock">
       <a class="project-question-link" href="/contact" data-contact-modal-link="true" data-contact-message="${escapeHtml(contactMessage)}" aria-haspopup="dialog">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"></path></svg>
@@ -1015,7 +1017,7 @@ ${mobileLaunch ? `            ${mobileLaunch}\n` : ''}            ${renderEmbedd
       : image;
   })();
 
-  const demoTabs = embed ? renderDemoShell() : '';
+  const demoTabs = embed && !project.promptStory ? renderDemoShell() : '';
   const projectPreview = !embed && media
     ? `<section class="project-demo-shell project-preview-shell" data-demo-fit="fixed" aria-label="Project preview">
       <div class="project-demo-header">
@@ -1033,12 +1035,10 @@ ${mobileLaunch ? `            ${mobileLaunch}\n` : ''}            ${renderEmbedd
     </section>`
     : '';
 
-  const projectBodySections = [
-    demoTabs || projectPreview,
-    starSummary,
-    safeResources,
-    nextSteps
-  ].filter(Boolean).join('\n        ');
+  const projectSections = project.promptStory
+    ? [renderPromptThemesStory(project, { escapeHtml, resourcesHtml: renderResourceCards(supportingResources) })]
+    : [demoTabs || projectPreview, starSummary, safeResources];
+  const projectBodySections = [...projectSections, nextSteps].filter(Boolean).join('\n        ');
 
   return `<!DOCTYPE html>
 <html lang="en" class="no-js">

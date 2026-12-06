@@ -40063,9 +40063,10 @@ try {
       checkFileContains(file, 'data-page="project"');
       const source = (project.resources || []).find(({ label, url }) =>
         /\b(?:GitHub|source code)\b/i.test(label) &&
-        /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+(?:[/?#]|$)/i.test(url)
+        (/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+(?:[/?#]|$)/i.test(url) ||
+          (project.promptStory && url === '/demos/prompt-themes/explorer.js' && fs.existsSync('public' + url)))
       );
-      assert(source, 'Published case ' + id + ' needs a GitHub implementation link in its resources');
+      assert(source, 'Published case ' + id + ' needs a link to its implementation in its resources');
       const sourceHref = source.url.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
       assert(html.includes('href="' + sourceHref + '"'), 'Source link is missing from ' + file);
       checkFileContains(file, '<meta property="og:type" content="article">');
@@ -40073,6 +40074,12 @@ try {
       checkFileContains(file, `<link rel="canonical" href="https://www.danielshort.me/portfolio/${id}">`);
       checkFileContains(file, `<meta property="og:url" content="https://www.danielshort.me/portfolio/${id}">`);
       assert(sitemap.includes(`https://www.danielshort.me/portfolio/${id}`), `sitemap.xml missing project url: ${id}`);
+      if (project.promptStory) {
+        const { verifyAggregateCounts, verifyFindingPage } = require('./tests/site/prompt-themes.test.js');
+        verifyAggregateCounts();
+        verifyFindingPage(html);
+        return;
+      }
       const shellIndex = html.indexOf('project-demo-shell');
       const starIndex = html.indexOf('STAR Summary');
       const linksIndex = html.indexOf('id="links"');

@@ -49,6 +49,9 @@
   "/portfolio/deliveryTip": [
     "css/components/project-image-viewer.css"
   ],
+  "/portfolio/prompt-themes": [
+    "css/components/prompt-themes-story.css"
+  ],
   "/short-links": [
     "css/components/short-links.css",
     "css/components/short-links-activity.css",
