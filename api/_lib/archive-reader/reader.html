@@ -290,7 +290,7 @@ html[data-hosted=true] #companionEntry small{margin-top:3px;font-size:12px}
 <div id="notice" role="alert"></div>
 <main id="welcome">
  <section class="open-card"><h1>Your ChatGPT archive</h1><p>Search by theme or exact phrase, or browse the original files in order.</p>
- <div id="cloudEntry" hidden><button type="button" class="primary" id="cloudOpen">Search AWS conversations</button><small>Search conversation text from any signed-in device.</small><span id="cloudFeedback" role="status"></span></div>
+ <div id="cloudEntry" hidden><button type="button" class="primary" id="cloudOpen">Search AWS conversations</button><small id="cloudFeedback" role="status">Search conversation text from any signed-in device.</small></div>
  <div id="companionEntry"><a class="button primary" href="http://127.0.0.1:48376/">Open indexed archive</a><small>On a fresh Windows session, launch <strong>Open Archive Reader.cmd</strong> to start local search.</small></div>
  <div class="drop" id="drop"><button id="choose">Browse a ZIP directly</button><small>or drop the ZIP here</small></div>
  <div id="hostLinks" hidden><a href="/api/tools/conversation-archive/companion" download>Download Windows companion</a></div></section>
@@ -547,6 +547,8 @@ const hostedReader = document.documentElement.dataset.hosted === 'true';
 let cloudMode = false;
 let cloudLease = null, leasePending = null, cloudGeneration = 0;
 let cloudNetwork = new AbortController();
+let cloudWarmTask = null, nextWarmAt = 0, usingLocalZip = false;
+const warmInterval = 10 * 60 * 1000;
 const utf8 = new TextEncoder();
 
 function hex(bytes) {
@@ -565,18 +567,34 @@ function accessEnded() {
   document.body.replaceChildren(el('p','Returning to administrator sign-in.'));
   location.replace('/tools/conversation-archive');
 }
+async function cloudJson(url, options, timeout=0) {
+  const parent=options.signal;
+  if(parent.aborted)throw Error('Archive source changed.');
+  const deadline=timeout?new AbortController():null, abort=()=>deadline.abort();
+  let timer;
+  if(deadline){parent.addEventListener('abort',abort,{once:true});timer=setTimeout(abort,timeout);}
+  try {
+    const response=await fetch(url,{...options,signal:deadline?.signal||parent});
+    const data=response.ok?await response.json():await response.json().catch(()=>({}));
+    if(parent.aborted)throw Error('Archive source changed.');
+    return {response,data};
+  } finally {
+    if(deadline){clearTimeout(timer);parent.removeEventListener('abort',abort);}
+  }
+}
 async function cloudCredentials() {
   if (cloudLease && Date.parse(cloudLease.credentials.expiration) > Date.now()+60000) return cloudLease;
   if (leasePending) return leasePending;
   const generation = cloudGeneration;
   const pending = (async()=>{
-    const response = await fetch('/api/tools/conversation-archive/cloud/session',{
+    const {response,data:lease} = await cloudJson('/api/tools/conversation-archive/cloud/session',{
       method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
-      headers:{'Content-Type':'application/json'},body:'{}',signal:cloudNetwork.signal
-    });
+      headers:{'Content-Type':'application/json'},body:'{}',
+      signal:cloudNetwork.signal
+    },20000);
     if (response.status===401 || response.status===403) {accessEnded();throw Error('Administrator sign-in required.');}
     if (!response.ok) throw Error('AWS search is unavailable. Try again or open a local ZIP.');
-    const lease = await response.json(), url = new URL(lease.url);
+    const url = new URL(lease.url);
     const c = lease.credentials;
     if (url.protocol!=='https:' || !/^[a-z0-9]+\.lambda-url\.us-east-2\.on\.aws$/.test(url.hostname) ||
         url.username || url.password || url.port || url.pathname!=='/' || url.search || url.hash ||
@@ -591,8 +609,10 @@ async function cloudCredentials() {
 }
 async function signedCloudRequest(action,args={},retry=true) {
   const signal=cloudNetwork.signal;
+  if(action!=='warmup' && cloudWarmTask)await cloudWarmTask;
+  if(signal.aborted)throw Error('Archive source changed.');
   const lease=await cloudCredentials();
-  signal.throwIfAborted();
+  if(signal.aborted)throw Error('Archive source changed.');
   const endpoint = new URL(lease.url), c = lease.credentials;
   const date = new Date().toISOString().replace(/[:-]|\.\d{3}/g,''), day=date.slice(0,8);
   const body=JSON.stringify({...args,action}), digest=await hashText(body);
@@ -606,17 +626,42 @@ async function signedCloudRequest(action,args={},retry=true) {
   for(const step of [day,lease.region,'lambda','aws4_request'])signing=await mac(signing,step);
   delete fields.host;
   fields.authorization='AWS4-HMAC-SHA256 Credential='+c.accessKeyId+'/'+scope+', SignedHeaders='+signed+', Signature='+hex(await mac(signing,signText));
-  const response=await fetch(endpoint.href,{method:'POST',headers:fields,body,cache:'no-store',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal});
+  const {response,data:result}=await cloudJson(endpoint.href,{method:'POST',headers:fields,body,cache:'no-store',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal},action==='warmup'?95000:0);
   if (retry && response.status===403) {
     cloudLease=null;
     return signedCloudRequest(action,args,false);
   }
   if (!response.ok) {
-    const report=await response.json().catch(()=>({}));
-    if (response.status===400 && report.error) throw Error(report.error);
+    if (response.status===400 && result?.error) throw Error(result.error);
     throw Error(response.status===429?'AWS search is busy. Try again in a moment.':'AWS could not open the requested archive data.');
   }
-  return response.json();
+  if(!signal.aborted && action==='search' && result.mode==='theme')nextWarmAt=Date.now()+warmInterval;
+  return result;
+}
+
+function warmCloud() {
+  if(!hostedReader || usingLocalZip || document.visibilityState!=='visible' || !$('sessionCover').hidden)return null;
+  if(cloudWarmTask || Date.now()<nextWarmAt)return cloudWarmTask;
+  const signal=cloudNetwork.signal;
+  const chooser=screenName==='welcome', notice=chooser?$('cloudFeedback'):$('indexNotice');
+  notice.hidden=false; notice.textContent='Preparing AWS search…';
+  const task=signedCloudRequest('warmup').then(result=>{
+    if(result.ready!==true)throw Error('Search is still starting.');
+    if(signal.aborted)return;
+    nextWarmAt=Date.now()+warmInterval;
+    if(chooser)notice.textContent='AWS search is ready.';
+  }).catch(()=>{
+    if(signal.aborted)return;
+    // A real search can initialize the runtime itself if preparation failed.
+    nextWarmAt=Date.now()+30000;
+    if(chooser)notice.textContent='Open AWS conversations to connect.';
+  }).finally(()=>{
+    if(cloudWarmTask!==task)return;
+    cloudWarmTask=null;
+    if(!signal.aborted && !chooser)notice.hidden=true;
+  });
+  cloudWarmTask=task;
+  return task;
 }
 async function cloudChat(shard) {
   const sid=Number(shard);
@@ -647,10 +692,11 @@ async function cloudChat(shard) {
 let cloudChatsBySid=new Map();
 
 function leaveCloud() {
-  if(!cloudMode)return;
   cloudGeneration++; cloudNetwork.abort(); cloudNetwork=new AbortController();
+  cloudLease=null; leasePending=null; cloudWarmTask=null; nextWarmAt=0;
+  if(!cloudMode)return;
   clearTimeout(statusTimer); ++searchVersion; ++viewToken;
-  cloudMode=false; indexedApp=false; cloudLease=null; leasePending=null; archiveId=''; indexState=null;
+  cloudMode=false; indexedApp=false; archiveId=''; indexState=null;
   searchForm=null; searchRows=[]; mountedResult=null; lastTheme=null; hitAt=-1;
   cloudChatsBySid.clear(); shardCache.clear();
   $('where').querySelector('option[value="files"]').hidden=false;
@@ -660,12 +706,15 @@ function leaveCloud() {
 }
 async function openCloud() {
   if(cloudMode)return;
+  usingLocalZip=false;
   const generation=cloudGeneration;
   const entry=$('cloudOpen'); entry.disabled=true;
-  $('cloudFeedback').textContent='Opening your private AWS archive…';
   cloudMode=true; indexedApp=true; document.body.dataset.cloud='true';
   $('where').querySelector('option[value="files"]').hidden=true;
   try {
+    await warmCloud();
+    if(generation!==cloudGeneration || cloudNetwork.signal.aborted)return;
+    $('cloudFeedback').textContent='Opening your private AWS archive…';
     await indexedStart();
     if(cloudMode && generation===cloudGeneration)try{sessionStorage.setItem('archive-aws-active','1');}catch{}
   } catch(error) {
@@ -680,6 +729,7 @@ function initializeHosted() {
   $('choose').textContent='Open a ZIP on this device';
   $('companionEntry').querySelector('a').textContent='Open this computer’s GPU index';
   $('cloudOpen').onclick=openCloud;
+  for(const event of ['focus','input'])$('words').addEventListener(event,()=>{if(cloudMode)warmCloud();});
   $('archiveSources').onclick=async()=>{
     const button=$('archiveSources');if(button.disabled)return;button.disabled=true;
     try{sessionStorage.removeItem('archive-aws-active');}catch{}
@@ -690,6 +740,13 @@ function initializeHosted() {
   };
   let checking=null;
   const gate=$('sessionCover');
+  let resumeCloud=false;
+  try{resumeCloud=sessionStorage.getItem('archive-aws-active')==='1';}catch{}
+  const enter=()=>{
+    if(document.visibilityState!=='visible'||!gate.hidden||usingLocalZip)return;
+    if(resumeCloud && !cloudMode){resumeCloud=false;openCloud();}
+    else warmCloud();
+  };
   const cover=()=>{
     if(gate.hidden){$('sessionText').textContent='Checking administrator access…';$('sessionRetry').hidden=true;}
     gate.hidden=false; $('appShell').inert=true; $('welcome').inert=true;
@@ -712,13 +769,13 @@ function initializeHosted() {
     })();
     return checking;
   };
-  $('sessionRetry').onclick=check;
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')cover();else check();});
+  $('sessionRetry').onclick=()=>check().then(enter);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')cover();else check().then(enter);});
   window.addEventListener('pagehide',()=>{cover();cloudLease=null;});
-  window.addEventListener('pageshow',e=>{if(e.persisted)check();});
-  window.addEventListener('focus',()=>{if(document.visibilityState==='visible')check();});
+  window.addEventListener('pageshow',e=>{if(e.persisted)check().then(enter);});
+  window.addEventListener('focus',()=>{if(document.visibilityState==='visible')check().then(enter);});
   setInterval(()=>{if(document.visibilityState==='visible')check();},60000);
-  try{if(sessionStorage.getItem('archive-aws-active')==='1')openCloud();}catch{}
+  enter();
 }
 
 'use strict';
@@ -1090,7 +1147,7 @@ async function preview(key,place=null){
 let pending;
 function clearSearch(){clearTimeout(pending);$('query').value='';$('type').value='';$('from').value='';$('to').value='';$('mode').value='name';$('sort').value=tab==='files'?'name':'new';apply()}
 async function openZip(f){
- if(f && cloudMode)leaveCloud();
+ if(f && hostedReader){usingLocalZip=true;leaveCloud();}
  if(!f)return;clearTimeout(pending);leaveReading();resetDrawer();finishPaneChange();libraryDetail=false;closeLibraryMenu();
  $('workspace').hidden=true;$('welcome').hidden=false;$('notice').textContent='';readPlace(f);
  try{
@@ -1888,7 +1945,9 @@ function indexFacts(st){
  if(cloudMode){
   panel.append(el('p',fmt.format(st.stats.passages)+' searchable passages · CPU theme search in AWS.'));
   panel.append(el('p','Choose Files to browse attachments from a ZIP on this device.'));
-  $('retryIndex').hidden=true;$('indexNotice').hidden=true;return;
+  $('retryIndex').hidden=true;$('indexNotice').hidden=!cloudWarmTask;
+  if(cloudWarmTask)$('indexNotice').textContent='Preparing AWS search…';
+  return;
  }
  if(st.stats?.passages)panel.append(el('p',fmt.format(st.stats.passages)+' passage entries · '+fmt.format(st.stats.vectors)+' unique embedding inputs. The index is stored on this computer.'));
  if(st.model)panel.append(el('p','Embedding model · nomic-embed-text'+(lastTheme?' · '+lastTheme.engine+' · Last results '+(lastTheme.cached?'from cache ':'')+'in '+(lastTheme.ms/1000).toFixed(2)+' s.':'')));

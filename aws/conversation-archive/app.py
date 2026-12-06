@@ -89,6 +89,7 @@ class Snapshot:
         self.verified = set()
         self.search_cache = OrderedDict()
         self.message_cache = OrderedDict()
+        self.search_prepared = False
 
     def file(self, name):
         digest = self.manifest["objects"][name]
@@ -147,6 +148,17 @@ class Snapshot:
                 or passages.dtype.names != ("uid", "sid", "vid", "lo", "hi", "day", "kind", "mine", "title")):
             raise RuntimeError("Inconsistent snapshot arrays.")
         return vectors, scales, passages
+
+    def warmup(self):
+        if not self.search_prepared:
+            import numpy as np
+            with self.connect() as db:
+                db.execute("SELECT 1 FROM units LIMIT 1").fetchone()
+            query = self.encoder.encode("warmup")
+            vectors, _, _ = self.matrices
+            np.matmul(vectors[:1], query, dtype=np.float32)
+            self.search_prepared = True
+        return {"ready": True}
 
     def context(self, uid, lo, hi):
         with self.connect() as db:
@@ -408,7 +420,7 @@ def search_options(args):
 
 
 ACTIONS = {
-    "status": (), "library": (), "coverage": (), "messageMatches": ("q",),
+    "status": (), "warmup": (), "library": (), "coverage": (), "messageMatches": ("q",),
     "search": ("q", "scope", "kind", "ext", "mine", "exact", "from", "to", "offset"),
     "context": ("uid", "lo", "hi"), "conversation": ("sid", "cursor"),
 }
@@ -499,6 +511,8 @@ def handler(event, context):
         snapshot = active_snapshot()
         if action == "status":
             value = snapshot.status()
+        elif action == "warmup":
+            value = snapshot.warmup()
         elif action == "library":
             value = snapshot.library
         elif action == "messageMatches":

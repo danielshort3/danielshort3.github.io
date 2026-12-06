@@ -29,7 +29,8 @@ module.exports = async function checkArchive({ context, page, base, item, siteRo
   const url = base + item.route;
   const { COOKIE_NAME, createSessionFromClaims } = require(path.resolve(siteRoot, 'api/_lib/tools-auth-session.js'));
   const fixtureGroup = 'archive-status-admin';
-  const settings = { TOOLS_SESSION_SECRETS: randomBytes(32).toString('hex'), TOOLS_ADMIN_GROUPS: fixtureGroup, TOOLS_ADMIN_EMAILS: '' };
+  const fixtureUrl = 'https://archivefixture.lambda-url.us-east-2.on.aws/';
+  const settings = { TOOLS_SESSION_SECRETS: randomBytes(32).toString('hex'), TOOLS_ADMIN_GROUPS: fixtureGroup, TOOLS_ADMIN_EMAILS: '', ARCHIVE_READER_FUNCTION_URL: fixtureUrl };
   const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
   Object.assign(process.env, settings);
   async function setIdentity(role) {
@@ -40,15 +41,47 @@ module.exports = async function checkArchive({ context, page, base, item, siteRo
     }]);
   }
   try {
+    const preparationRequests = [];
+    const cloudRequests = [];
+    let offline = true;
+    await page.route(base + '/api/tools/conversation-archive/cloud/session', async route => {
+      preparationRequests.push([route.request().method(), route.request().postData()]);
+      if (offline) return route.fulfill({ status: 503, json: { error: 'Offline fixture' } });
+      return route.fulfill({ json: { url: fixtureUrl, region: 'us-east-2', credentials: {
+        accessKeyId: 'fixture', secretAccessKey: 'fixture', sessionToken: 'fixture',
+        expiration: new Date(Date.now() + 900000).toISOString()
+      } } });
+    });
     for (const [role, code] of [['guest', 401], ['member', 403], ['admin', 200]]) {
       if (role !== 'guest') await setIdentity(role);
       const response = await page.goto(url, { waitUntil: 'domcontentloaded' });
       assert.equal(response.status(), code);
       assert.match(response.headers()['cache-control'], /no-store/i);
-      if (code !== 200) await expect(page.locator('#pick')).toHaveCount(0);
+      if (code !== 200) {
+        await expect(page.locator('#pick')).toHaveCount(0);
+        assert.equal(preparationRequests.length, 0);
+      }
     }
 
     await page.waitForLoadState('load');
+    await expect(page.locator('#cloudFeedback')).toHaveText('Open AWS conversations to connect.');
+    assert.deepEqual(preparationRequests, [['POST', '{}']]);
+    // Hold the signed response so a local file is selected while AWS is still starting.
+    let releaseWarmup;
+    const pendingWarmup = new Promise(resolve => { releaseWarmup = resolve; });
+    const headers = { 'Access-Control-Allow-Origin': base, 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': 'POST' };
+    await page.route(fixtureUrl, async route => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 200, headers });
+      cloudRequests.push(route.request().postDataJSON());
+      await pendingWarmup;
+      return route.fulfill({ headers, json: { ready: true } });
+    });
+    offline = false;
+    await page.reload();
+    await expect.poll(() => cloudRequests).toEqual([{ action: 'warmup' }]);
+    await page.locator('#cloudOpen').click();
+    await expect(page.locator('#cloudFeedback')).toHaveText('Preparing AWS search…');
+    await expect(page.locator('#choose')).toBeEnabled();
     let unexpectedTransfers = 0;
     page.on('request', request => {
       const target = new URL(request.url());
@@ -65,6 +98,7 @@ module.exports = async function checkArchive({ context, page, base, item, siteRo
     await page.locator('#list').getByRole('button', { name: new RegExp(title) }).click();
     const reply = page.locator('#detail .turn[data-role="assistant"]').filter({ hasText: passage });
     await expect(reply).toContainText(passage);
+    releaseWarmup();
     await reply.hover();
     await reply.getByRole('button', { name: 'Save passage', exact: true }).click();
     await expect(reply.getByRole('button', { name: 'Remove saved passage' })).toHaveAttribute('aria-pressed', 'true');
@@ -77,7 +111,9 @@ module.exports = async function checkArchive({ context, page, base, item, siteRo
     await expect(page.locator('#browseHeading')).toHaveText(title);
     await expect(reply.getByRole('button', { name: 'Remove saved passage' })).toHaveAttribute('aria-pressed', 'true');
     assert.equal(unexpectedTransfers, 0);
-    return { status: 'pass', reason: 'Guests and members were denied. A fixture admin opened a local ZIP and reopened its bookmarked conversation passage.' };
+    assert.deepEqual(preparationRequests, [['POST', '{}'], ['POST', '{}']]);
+    assert.deepEqual(cloudRequests, [{ action: 'warmup' }]);
+    return { status: 'pass', reason: 'Only administrators could start preparation. Opening AWS shared one request, and the local ZIP and saved passages worked while it was pending.' };
   } finally {
     for (const [key, value] of Object.entries(previous)) {
       if (value === undefined) delete process.env[key];

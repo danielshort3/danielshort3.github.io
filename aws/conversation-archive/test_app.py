@@ -145,6 +145,24 @@ class ArchiveTests(unittest.TestCase):
         self.send("library")
         self.assertEqual(self.downloaded.count("catalog.json.gz"), 1)
 
+    def test_warmup_prepares_once_and_retries_an_incomplete_attempt(self):
+        guest = event("warmup")
+        guest["requestContext"].pop("authorizer")
+        self.assertEqual(app.handler(guest, None)["statusCode"], 403)
+        self.assertEqual(app.handler(event("warmup", q="unused"), None)["statusCode"], 400)
+        self.active.assert_not_called()
+        with patch("encoder.Encoder", autospec=True) as factory:
+            encode = factory.return_value.encode
+            encode.side_effect = [RuntimeError("temporary"), np.ones(768, dtype=np.float32)]
+            self.assertEqual(app.handler(event("warmup"), None)["statusCode"], 503)
+            self.assertFalse(self.snapshot.search_prepared)
+            self.assertEqual(self.send("warmup"), {"ready": True})
+            self.assertEqual(self.send("warmup"), {"ready": True})
+            self.assertEqual(encode.call_count, 2)
+            self.assertEqual(len(self.snapshot.search_cache), 0)
+        self.assertCountEqual(self.downloaded, ["manifest.json", "conversations.sqlite.gz", "vectors.npy",
+                                                "scales.npy", "passages.npy", "weights.npz", "tokenizer.json"])
+
     def test_literal_offsets_unicode_filters_and_history_replay(self):
         page = self.send("search", q="“STRASSE”")
         self.assertEqual((page["mode"], page["total"], len(page["hits"])), ("exact", 85, 30))

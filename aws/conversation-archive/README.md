@@ -4,6 +4,8 @@ The admin reader sends signed requests directly from the browser to a CPU Lambda
 
 The snapshot contains conversation titles, visible message text, branch relationships, a case-folded trigram index, text-only passage vectors and the Nomic query encoder. The local companion reads the original ZIP, previews attachments and searches the complete local file index. AWS has no attachment lookup route.
 
+Opening the visible admin reader sends a signed, content-free `warmup` request. It opens the exact-search database, initializes the CPU encoder with a fixed input and touches the vector index. Pending cloud actions share that request. After ten minutes without a warm-up or theme search, returning to the reader or typing in search can prepare it again. The local ZIP reader works independently. AWS can recycle individual execution environments between requests.
+
 ## Build and release
 
 1. Deploy `storage.yaml` with CloudFormation. The storage stack is named `website-conversation-archive-storage`.
