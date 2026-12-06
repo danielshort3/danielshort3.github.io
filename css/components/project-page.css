@@ -1932,6 +1932,10 @@
     border-top: 1px solid var(--project-compact-border);
   }
 
+  .project-main--compact .project-star .project-disclosure-summary {
+    padding-inline: 12px;
+  }
+
   .project-main--compact .project-star .project-disclosure-summary .section-title {
     border: 0;
     padding: 0;
