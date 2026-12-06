@@ -1784,9 +1784,9 @@ try {
     assert(!toolsHtml.includes('id="tools-experiments"'), 'empty tool categories should not render');
     assert(publicTools.length === 10, 'anonymous tools directory should expose 10 public tools by default');
     assert(accountTools.length === 3 && accountTools.some(tool => tool.slug === 'resume-suite'), 'signed-in tools directory should include Resume Suite alongside the existing account tools');
-    assert(adminTools.length === 5 && ['aws-status', 'watermark-remover'].every((slug) =>
+    assert(adminTools.length === 6 && ['aws-status', 'watermark-remover', 'conversation-archive'].every((slug) =>
       adminTools.some((tool) => tool.slug === slug)),
-      'admin tools directory should include System Status and Watermark Remover and retain the existing admin tools');
+      'admin tools directory should include the conversation archive and the existing admin tools');
     assert(toolRecords.some((tool) => tool.slug === 'transcribe' && tool.visibility === 'authed'),
       'File Transcriber should be listed as an account-only tool');
     const sitemap = readFile('sitemap.xml');
@@ -1806,9 +1806,12 @@ try {
     );
     toolRecords.filter((tool) => tool && tool.noindex).forEach((tool) => {
       const route = `/${tool.href}`;
-      const page = readFile(tool.href.replace(/^tools\//, 'pages/') + '.html');
-      assert(/<meta\s+[^>]*name="robots"[^>]*content="[^"]*noindex/i.test(page),
-        `${route} noindex tool should include static robots metadata`);
+      const apiDocument = rewrites.some((rule) => rule.source === route && rule.destination.startsWith('/api/tools/'));
+      if (!apiDocument) {
+        const page = readFile(tool.href.replace(/^tools\//, 'pages/') + '.html');
+        assert(/<meta\s+[^>]*name="robots"[^>]*content="[^"]*noindex/i.test(page),
+          `${route} noindex tool should include static robots metadata`);
+      }
       assert(noindexHeaderSources.has(route), `${route} clean route noindex header missing`);
       assert(noindexHeaderSources.has(route + '.html'), `${route} HTML route noindex header missing`);
     });
@@ -1840,7 +1843,8 @@ try {
           /\bhidden\b/.test(card[1]) && card[1].includes(`data-tools-visibility="${visibility}"`)),
           `${fileName} restricted route should be available for authorized hydration and hidden initially`);
       }
-      assert(rewrites.some((rule) => rule.source === '/' + href && rule.destination === href.replace(/^tools\//, '/pages/')),
+      const destination = slug === 'conversation-archive' ? '/api/tools/conversation-archive' : href.replace(/^tools\//, '/pages/');
+      assert(rewrites.some((rule) => rule.source === '/' + href && rule.destination === destination),
         `${fileName} missing clean URL rewrite`);
       assert(catalogJs.includes(`'${slug}':`), `${fileName} missing from TOOL_CATALOG`);
     });
@@ -42512,9 +42516,10 @@ try {
     assert(router.includes("if (endpoint === 'transcribe')") &&
            router.includes('getEndpointSegmentsFromRequest'),
       'tools router should route nested /api/tools/transcribe actions');
-    assert(devServer.includes("pathname === '/api/tools'") &&
+    assert(devServer.includes("pathname.startsWith('/api/tools/')") &&
            devServer.includes('loadToolsApi') &&
-           devServer.includes("pathname.slice('/api/tools/'.length)"),
+           devServer.includes("safeDecodePathname(pathname.slice('/api/tools'.length))") &&
+           devServer.includes('handleToolsApi(req, res, url, rewrittenPathname)'),
       'local dev server should route nested /api/tools actions through the shared tools router');
     assert(rewrites.some((rule) =>
       rule.source === '/api/tools/transcribe/:action' &&

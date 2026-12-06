@@ -10,7 +10,7 @@
     "api/sentence-demo/**/*.js": { "maxDuration": 150 },
     "api/chatbot.js": { "maxDuration": 60 },
     "api/chatbot-stream.js": { "maxDuration": 60 },
-    "api/tools/**/*.js": { "maxDuration": 60, "includeFiles": "content/{tools,projects}/*.json" }
+    "api/tools/**/*.js": { "maxDuration": 60, "includeFiles": "{content/{tools,projects}/*.json,api/_lib/archive-reader/{access.html,reader.html,companion.zip}}" }
   },
   "cleanUrls": true,
   "trailingSlash": false,
@@ -32,6 +32,10 @@
     { "source": "/demos/ad-verification", "destination": "/demos/ad-verification-hotspots" },
     {"source":"/tools/system-status","destination":"/pages/system-status"},
     {"source":"/tools/system-status.html","destination":"/pages/system-status"},
+    {"source":"/tools/conversation-archive","destination":"/api/tools/conversation-archive"},
+    {"source":"/tools/conversation-archive.html","destination":"/api/tools/conversation-archive"},
+    {"source":"/api/tools/conversation-archive/companion","destination":"/api/tools/conversation-archive%2Fcompanion"},
+    {"source":"/api/tools/conversation-archive/cloud/session","destination":"/api/tools/conversation-archive%2Fcloud%2Fsession"},
     {"source":"/tools/watermark-remover","destination":"/pages/watermark-remover"},
     {"source":"/tools/watermark-remover.html","destination":"/pages/watermark-remover"},
     { "source": "/api/demos/covid-outbreak/state/:state", "destination": "/api/demos/covid-outbreak%2Fstate%2F:state" },
@@ -202,6 +206,8 @@
     {"source":"/pages/system-status.html","destination":"/tools/system-status","permanent":true},
     {"source":"/pages/watermark-remover","destination":"/tools/watermark-remover","permanent":true},
     {"source":"/pages/watermark-remover.html","destination":"/tools/watermark-remover","permanent":true},
+    {"source":"/pages/conversation-archive","destination":"/tools/conversation-archive","permanent":true},
+    {"source":"/pages/conversation-archive.html","destination":"/tools/conversation-archive","permanent":true},
     { "source": "/sitemap-pretty", "destination": "/sitemap", "permanent": true },
     { "source": "/sitemap-pretty.html", "destination": "/sitemap", "permanent": true },
     { "source": "/pages/sitemap-pretty", "destination": "/sitemap", "permanent": true },
@@ -309,6 +315,8 @@
     },
     {"source":"/tools/system-status","headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow"}]},
     {"source":"/tools/system-status.html","headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow"}]},
+    {"source":"/tools/conversation-archive","headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow, noarchive"}]},
+    {"source":"/tools/conversation-archive.html","headers":[{"key":"X-Robots-Tag","value":"noindex, nofollow, noarchive"}]},
     {
       "source": "/app-updates/:channel/latest.json",
       "headers": [
@@ -755,7 +763,7 @@
       ]
     },
     {
-      "source": "/:path((?!tools/background-remover$|tools/background-remover\\.html$|pages/background-remover$|pages/background-remover\\.html$|tools/job-application-tracker$|tools/job-application-tracker\\.html$|tools/resume-suite$|tools/resume-suite\\.html$|pages/job-application-tracker$|pages/job-application-tracker\\.html$|pages/resume-suite$|pages/resume-suite\\.html$|tools/watermark-remover$|tools/watermark-remover\\.html$|tools/transcribe$|tools/transcribe\\.html$).*)",
+      "source": "/:path((?!tools/background-remover$|tools/background-remover\\.html$|pages/background-remover$|pages/background-remover\\.html$|tools/job-application-tracker$|tools/job-application-tracker\\.html$|tools/resume-suite$|tools/resume-suite\\.html$|pages/job-application-tracker$|pages/job-application-tracker\\.html$|pages/resume-suite$|pages/resume-suite\\.html$|tools/watermark-remover$|tools/watermark-remover\\.html$|tools/conversation-archive$|tools/conversation-archive\\.html$|api/tools/conversation-archive(?:$|/|%2[fF])|tools/transcribe$|tools/transcribe\\.html$).*)",
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },

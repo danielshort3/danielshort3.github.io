@@ -89,6 +89,8 @@ async function classification() {
     request('/app-updates/review/latest.json'),
     request('/tools/resume-suite?job=test'), request('/pages/resume-suite.html'), request('/tools/job-application-tracker'), request('/pages/transcribe.html'),
     request('/tools/watermark-remover', { document: true }), request('/tools/watermark-remover.html', { document: true }),
+    request('/tools/conversation-archive', { document: true }), request('/tools/conversation-archive.html', { document: true }),
+    request('/pages/conversation-archive.html', { document: true }), request('/api/tools/conversation-archive/companion'),
     request('/pages/watermark-remover.html', { document: true }),
     request('/tools/system-status', { document: true }), request('/pages/system-status.html', { document: true }),
     request('/tools/aws-status', { document: true }),

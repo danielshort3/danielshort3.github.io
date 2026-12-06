@@ -927,6 +927,7 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
   const restrictedToolIds = [
     'aws-status',
     'campaign-creative-tracker',
+    'conversation-archive',
     'ga4-utm-performance',
     'job-application-tracker',
     'resume-suite',
@@ -1059,13 +1060,13 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
   assert(homeLibraryData.tools.items.every((item) =>
     item.image === versionedImageUrl(`/${toolsById.get(item.id)?.iconImage}`) && item.imageAlt === ''),
   'every public tool library card should reuse its original canonical PNG icon');
-  assert(['aws-status', 'watermark-remover'].every((id) => toolsById.get(id)?.visibility === 'admin') && allTools.every((tool) => {
+  assert(['aws-status', 'watermark-remover', 'conversation-archive'].every((id) => toolsById.get(id)?.visibility === 'admin') && allTools.every((tool) => {
     if (tool.iconImage !== `img/tools/icons/${tool.slug}.png`) return false;
     const buffer = fs.readFileSync(path.join(ROOT, tool.iconImage));
     return buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) &&
       buffer.readUInt32BE(16) > 0 && buffer.readUInt32BE(20) > 0;
   }),
-  'all catalog tools should retain valid original PNG assets and System Status and Watermark Remover should be admin-only');
+  'all catalog tools should retain valid PNG assets and private tools should require administrator access');
   const featuredTools = categories.find((category) => category.id === 'tools').items;
   assert(featuredTools.every((tool) => homeLibraryData.tools.items.some((item) =>
     item.id === tool.id && item.image === versionedImageUrl(`/${tool.image}`))),

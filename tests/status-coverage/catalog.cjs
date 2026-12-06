@@ -8,6 +8,7 @@ const actions = {
   'tool:aws-status': 'Select individual six-hour periods, verify their recorded checks and confirm administrator access controls.',
   'tool:background-remover': 'Remove a solid-color background from a synthetic image and verify transparent PNG output.',
   'tool:campaign-creative-tracker': 'Create a synthetic campaign and verify that it survives a reload.',
+  'tool:conversation-archive': 'Check administrator access, open a synthetic ZIP locally, then save and reopen its original passage.',
   'tool:ga4-utm-performance': 'Run a bounded fixture report and verify its UTM campaign and export control.',
   'tool:image-optimizer': 'Resize and download a synthetic PNG, then verify its dimensions.',
   'tool:resume-suite': 'Open a past application and inspect its current and older resume link and QR visits.',

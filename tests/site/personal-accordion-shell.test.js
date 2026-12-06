@@ -557,9 +557,9 @@ function runPersonalAccordionShellTests({ assert }) {
       `public/${relativePath} should reference the hashed personal shell stylesheet exactly once`);
   });
 
-  assert(HARD_TOOL_PAGE_IDS.length === 6 && ['system-status', 'watermark-remover', 'resume-suite'].every((id) => HARD_TOOL_PAGE_IDS.includes(id)) &&
+  assert(HARD_TOOL_PAGE_IDS.length === 7 && ['system-status', 'watermark-remover', 'resume-suite', 'conversation-archive'].every((id) => HARD_TOOL_PAGE_IDS.includes(id)) &&
     HARD_TOOL_PAGE_IDS.every((itemId) => HARD_NAVIGATION_PATHS.includes(`/tools/${itemId}`)),
-  'The generator and route manifest should share all six native navigation boundaries');
+  'The generator and route manifest should share all seven native navigation boundaries');
 
   const homeHtml = read('index.html');
   const homeManifest = getRouteManifest(homeHtml);

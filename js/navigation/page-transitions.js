@@ -22,6 +22,7 @@
     '/tools/background-remover',
     '/tools/transcribe',
     '/tools/watermark-remover',
+    '/tools/conversation-archive',
     '/tools/job-application-tracker',
     '/tools/resume-suite'
   ]);

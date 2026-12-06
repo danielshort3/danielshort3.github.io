@@ -454,6 +454,15 @@ function assertCompactPersonalShell(html, sourceFile, publicUrl, themedStyleshee
 
 function assertPersonalDestination(reference, vercel, themedStylesheet, assert) {
   const resolved = resolveHtmlDestination(reference.url, vercel, assert, reference.source);
+  if (resolved.publicUrl.pathname.replace(/\.html$/, '') === '/tools/conversation-archive') {
+    const sourceFile = 'api/_lib/archive-reader/access.html';
+    assert(resolved.storageUrl.pathname === '/api/tools/conversation-archive' && !resolved.sourceFile,
+      'The archive catalog entry should open the administrator gate on the server');
+    const accessPage = read(sourceFile);
+    assert(accessPage.includes('href="/tools"') && accessPage.includes('/js/accounts/tools-auth.js'),
+      'The archive access page should connect to the tool library and existing sign-in');
+    return { ...resolved, sourceFile };
+  }
   assert(resolved.sourceFile,
     `${reference.source} points to ${reference.url.pathname}, which does not resolve to a source HTML file`);
   const html = read(resolved.sourceFile);

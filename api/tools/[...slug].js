@@ -14,11 +14,14 @@ const handleTranscribe = require('../_lib/tools-endpoints/transcribe');
 const handleAuth = require('../_lib/tools-endpoints/auth');
 const handleAwsStatus = require('../_lib/tools-endpoints/aws-status');
 const handleWatermarkRemover = require('../_lib/tools-endpoints/watermark-remover');
+const handleConversationArchive = require('../_lib/tools-endpoints/conversation-archive');
 
 function getEndpointSegmentsFromRequest(req){
   const querySlug = req.query && req.query.slug;
-  if (Array.isArray(querySlug)) return querySlug.filter(Boolean).map(value => String(value));
-  if (typeof querySlug === 'string') return querySlug.split('/').filter(Boolean);
+  if (Array.isArray(querySlug) || typeof querySlug === 'string') {
+    const parts = Array.isArray(querySlug) ? querySlug : [querySlug];
+    return parts.flatMap(value => String(value || '').split(/\/|%2f/i)).filter(Boolean);
+  }
   try {
     const url = new URL(req.url, 'https://example.com');
     const match = url.pathname.match(/\/api\/tools\/(.+)$/);
@@ -43,6 +46,12 @@ module.exports = async (req, res) => {
   if (endpoint === 'auth') return handleAuth(req, res, rest);
   if (endpoint === 'aws-status' && rest.length === 0) return handleAwsStatus(req, res);
   if (endpoint === 'watermark-remover' && rest.length === 0) return handleWatermarkRemover(req, res);
+  if (endpoint === 'conversation-archive') {
+    if (rest.length === 0 || (rest.length === 1 && rest[0] === 'companion')) return handleConversationArchive(req, res, rest[0]);
+    if (rest.length === 2 && rest[0] === 'cloud' && rest[1] === 'session') {
+      return require('../_lib/archive-reader-cloud')(req, res);
+    }
+  }
 
   sendJson(res, 404, { ok: false, error: 'Not Found' });
 };

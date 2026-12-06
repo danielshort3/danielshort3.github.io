@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <title>Conversation archive | Daniel Short</title>
+  <link rel="icon" href="/favicon.ico">
+  <style>
+    @font-face{font-family:Inter;src:url("/css/fonts/Inter-Latin.woff2") format("woff2");font-weight:400 800;font-display:swap}
+    :root{font:16px/1.55 Inter,system-ui,sans-serif;color:#091f3b;background:#f9f9fa}
+    *{box-sizing:border-box}
+    body{margin:0}
+    header{display:flex;align-items:center;gap:12px;padding:14px clamp(18px,5vw,72px);border-bottom:1px solid #dce4ea;background:white}
+    header img{width:30px;height:31px}
+    header a{color:#091f3b;text-decoration:none;font-weight:620}
+    main{width:min(100% - 32px,600px);margin:clamp(38px,10vh,110px) auto;padding:clamp(24px,5vw,48px);border:1px solid #d8e0e8;border-top:4px solid #087f8c;border-radius:12px;background:white}
+    h1{font-size:clamp(27px,5vw,36px);letter-spacing:-.04em;line-height:1.2;margin:0}
+    p{margin:12px 0 22px;color:#475569}
+    button{font:inherit;font-weight:600;color:#fff;background:#005fed;border:0;border-radius:7px;padding:9px 18px;cursor:pointer;transition:background-color 150ms,transform 120ms}
+    button:hover{background:#0145c8}
+    button:active{transform:scale(.98)}
+    button:disabled{opacity:.7}
+    a:focus-visible,button:focus-visible{outline:3px solid #087f8c;outline-offset:3px}
+    #message:empty{display:none}
+    @media(prefers-reduced-motion:reduce){button{transition:none}button:active{transform:none}}
+  </style>
+  <script defer src="/js/accounts/tools-config.js"></script>
+  <script defer src="/js/accounts/tools-auth.js"></script>
+  <script defer src="/js/tools/conversation-archive-sign-in.js"></script>
+</head>
+<body data-access="{{status}}">
+  <header><img src="/img/brand/00-ds-logo-master-full-color.svg" alt=""><a href="/tools">Daniel Short · Tools</a></header>
+  <main>
+    <h1>Conversation archive</h1>
+    <p>{{reason}}</p>
+    <button type="button" id="sign-in">{{action}}</button>
+    <p id="message" role="status"></p>
+    <noscript><p>Enable JavaScript to sign in.</p></noscript>
+  </main>
+</body>
+</html>

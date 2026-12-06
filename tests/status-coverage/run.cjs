@@ -21,6 +21,9 @@ async function isolateContext(context, base) {
     const request = route.request();
     const url = new URL(request.url());
     if (url.origin !== base) return route.abort('blockedbyclient');
+    if (url.pathname === '/api/tools/conversation-archive' && ['GET', 'HEAD'].includes(request.method())) {
+      return route.continue();
+    }
     if (/^\/api\/tools\/(?:auth|activity|dashboard|state|me)(?:\/|$)/.test(url.pathname)) {
       return route.fulfill({ json: { ok: true, authenticated: false, recentSessions: [], tools: [], sessions: [] } });
     }
@@ -61,7 +64,7 @@ function failureCategory(error) {
   return { reasonCode: 'e', reason: 'The local feature check could not complete.' };
 }
 
-async function runItem({ browser, base, item, catalog, artifactDir }) {
+async function runItem({ browser, base, item, catalog, artifactDir, siteRoot }) {
   const started = Date.now();
   const isolated = isolatedBrowser(browser, base);
   let routeStatus = 'unknown';
@@ -71,8 +74,11 @@ async function runItem({ browser, base, item, catalog, artifactDir }) {
     const context = await isolated.newContext();
     const page = await context.newPage();
     page.setDefaultTimeout(8_000);
-    const probe = await page.request.get(base + item.route, { timeout: 6_000, maxRedirects: 0 });
-    routeStatus = probe.status() === 200 && /text\/html/.test(probe.headers()['content-type'] || '') ? 'pass' : 'fail';
+    const probe = await page.request.get(base + item.route, {
+      timeout: 6_000, maxRedirects: 0, headers: { Accept: 'text/html' }
+    });
+    const guestStatus = item.id === 'tool:conversation-archive' ? 401 : 200;
+    routeStatus = probe.status() === guestStatus && /text\/html/.test(probe.headers()['content-type'] || '') ? 'pass' : 'fail';
     await probe.dispose();
     const category = implementations[item.category];
     const check = category[item.slug] || category.fallback;
@@ -82,7 +88,7 @@ async function runItem({ browser, base, item, catalog, artifactDir }) {
       result = unknown('This catalog item has no deterministic feature fixture yet.');
     } else {
       result = await Promise.race([
-        check({ browser: isolated, context, page, base, item, catalog, artifactDir }),
+        check({ browser: isolated, context, page, base, item, catalog, artifactDir, siteRoot }),
         new Promise((_, reject) => {
           deadline = setTimeout(() => reject(Object.assign(new Error('Check deadline'), { name: 'TimeoutError' })), checkTimeout);
         })
@@ -118,11 +124,13 @@ async function run({ siteRoot, only = [] }) {
   let server;
   let browser;
   try {
-    server = await startServer(siteRoot);
+    const archiveEndpoint = items.some(item => item.id === 'tool:conversation-archive')
+      ? require(path.resolve(siteRoot, 'api/tools/[...slug].js')) : null;
+    server = await startServer(siteRoot, { archiveEndpoint });
     browser = await chromium.launch({ args: ['--no-proxy-server'] });
     const checks = [];
     for (const item of items) {
-      checks.push(await runItem({ browser, base: server.base, item, catalog: all, artifactDir }));
+      checks.push(await runItem({ browser, base: server.base, item, catalog: all, artifactDir, siteRoot }));
     }
     const summary = Object.fromEntries(['pass', 'fail', 'unknown'].map((status) =>
       [status, checks.filter((check) => check.status === status).length]));

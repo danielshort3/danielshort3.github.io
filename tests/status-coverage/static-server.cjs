@@ -45,15 +45,16 @@ function findFile(publicRoot, urlPath) {
   return null;
 }
 
-async function startServer(siteRoot) {
+async function startServer(siteRoot, { archiveEndpoint } = {}) {
   const publicRoot = fs.realpathSync(path.join(siteRoot, 'public'));
   const rewrites = routeRules(siteRoot);
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     try {
       const parsed = new URL(req.url, 'http://127.0.0.1');
       const pathname = decodeURIComponent(parsed.pathname).replace(/\/+$/, '') || '/';
       if (!['GET', 'HEAD'].includes(req.method) || /[\\\x00-\x1f]/.test(pathname) ||
-        /(?:^|\/)\.[^/]/.test(pathname) || /^\/api(?:\/|$)/.test(pathname)) {
+        /(?:^|\/)\.[^/]/.test(pathname) ||
+        (/^\/api(?:\/|$)/.test(pathname) && !(archiveEndpoint && pathname === '/api/tools/conversation-archive'))) {
         res.writeHead(404).end();
         return;
       }
@@ -66,6 +67,11 @@ async function startServer(siteRoot) {
           rewritten = rewritten.replace(new RegExp(':' + name + '\\*?(?![\\w])', 'g'), () => match[index + 1]);
         }
         if (rule.names.length === 0) rewritten = rule.destination;
+      }
+      if (rewritten === '/api/tools/conversation-archive' && archiveEndpoint) {
+        req.query = { slug: ['conversation-archive'] };
+        await archiveEndpoint(req, res);
+        return;
       }
       const found = findFile(publicRoot, rewritten === '/' ? '/index.html' : rewritten);
       if (!found) {

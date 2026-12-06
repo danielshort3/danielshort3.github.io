@@ -4,7 +4,7 @@ Build the checkout under test, then run the suite using the repository's install
 
     node tests/status-coverage/run.cjs --site-root C:/path/to/checkout --report C:/path/to/new/private-report.json
 
-The suite reads the target checkout's catalog and built public files. It checks each route separately from the named browser action. The loopback server serves built files, and Playwright blocks outside traffic and service workers. Tool and provider fixtures live only in the test browser. A passed fixture demonstrates the local interaction. A production check requires its own evidence.
+The suite reads the target checkout's catalog and built public files. It checks each route separately from the named browser action. The loopback server serves built files, and Playwright blocks outside traffic and service workers. For Conversation archive, the server calls the target's real access handler. The check verifies guest and member denials, opens the reader with a temporary test administrator session, and generates its sample ZIP in memory. A passed fixture demonstrates the local interaction. A production check requires its own evidence.
 
 Use `--only tool:aws-status` or repeat `--only` to diagnose specific items. Reports from subset runs are for local debugging. Use a full run for the status dashboard. With `--report`, the destination must be a new absolute path in an existing folder. The JSON includes the check ID, environment, action, result, route result, method, time, duration, and a bounded reason. Keep reports private.
 

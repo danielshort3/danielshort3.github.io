@@ -1128,6 +1128,7 @@ const tools = {
   'aws-status': statusTool,
   'background-remover': background,
   'campaign-creative-tracker': creative,
+  'conversation-archive': require('./conversation-archive.cjs'),
   'ga4-utm-performance': ga4,
   'image-optimizer': optimize,
   'job-application-tracker': tracker,

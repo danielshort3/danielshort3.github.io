@@ -1,0 +1,102 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: CPU-only admin conversation search with private S3 snapshots and an IAM-authenticated function URL.
+Parameters:
+  ArchiveBucket: {Type: String}
+  Release: {Type: String, AllowedPattern: '[a-f0-9]{24}'}
+  CodeKey: {Type: String, AllowedPattern: 'runtime/[a-f0-9]{64}\.zip'}
+Resources:
+  Logs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/website-conversation-archive
+      RetentionInDays: 7
+  RuntimeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: read-current-chat-snapshot
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub 'arn:${AWS::Partition}:s3:::${ArchiveBucket}/snapshots/${Release}/*'
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt Logs.Arn
+  Reader:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: website-conversation-archive
+      Runtime: python3.12
+      Architectures: [x86_64]
+      Handler: app.handler
+      Role: !GetAtt RuntimeRole.Arn
+      MemorySize: 2048
+      Timeout: 90
+      EphemeralStorage: {Size: 2048}
+      ReservedConcurrentExecutions: 3
+      Code:
+        S3Bucket: !Ref ArchiveBucket
+        S3Key: !Ref CodeKey
+      Environment:
+        Variables:
+          ARCHIVE_BUCKET: !Ref ArchiveBucket
+          ARCHIVE_RELEASE: !Ref Release
+          OPENBLAS_NUM_THREADS: '1'
+          OMP_NUM_THREADS: '1'
+          TOKENIZERS_PARALLELISM: 'false'
+      Tags:
+        - {Key: Application, Value: conversation-archive}
+  ReaderUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn: !GetAtt Reader.Arn
+      AuthType: AWS_IAM
+      Cors:
+        AllowOrigins: ['https://www.danielshort.me']
+        AllowMethods: [POST]
+        AllowHeaders: [authorization, content-type, x-amz-content-sha256, x-amz-date, x-amz-security-token]
+        MaxAge: 3600
+  WebRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: website-conversation-archive-browser
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/oidc.vercel.com/daniel-shorts-projects'
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                'oidc.vercel.com/daniel-shorts-projects:sub': 'owner:daniel-shorts-projects:project:website:environment:production'
+                'oidc.vercel.com/daniel-shorts-projects:aud': 'sts.amazonaws.com'
+      Policies:
+        - PolicyName: invoke-only-this-reader
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunctionUrl
+                Resource: !GetAtt Reader.Arn
+                Condition:
+                  StringEquals: {'lambda:FunctionUrlAuthType': AWS_IAM}
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt Reader.Arn
+                Condition:
+                  Bool: {'lambda:InvokedViaFunctionUrl': 'true'}
+Outputs:
+  FunctionUrl:
+    Value: !GetAtt ReaderUrl.FunctionUrl
+  BrowserRole:
+    Value: !GetAtt WebRole.Arn

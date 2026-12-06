@@ -597,6 +597,26 @@ function resolveSourceStaticFallback(pathname) {
   return resolveStaticFile(root, `/${clean}`);
 }
 
+function handleToolsApi(req, res, url, pathname) {
+  if (pathname !== '/api/tools' && !pathname.startsWith('/api/tools/')) return false;
+  const route = safeDecodePathname(pathname.slice('/api/tools'.length));
+  req.query = { ...Object.fromEntries(url.searchParams.entries()), slug: route.split('/').filter(Boolean) };
+  const failure = () => {
+    if (res.writableEnded || res.destroyed) return;
+    if (res.headersSent) return res.end();
+    res.statusCode = 500;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(JSON.stringify({ ok: false, error: 'Local tools API unavailable.' }));
+  };
+  try {
+    Promise.resolve(loadToolsApi()(req, res)).catch(failure);
+  } catch {
+    failure();
+  }
+  return true;
+}
+
 function resolveLocalStaticFile(pathname) {
   return resolveStaticFile(publicDir, pathname)
     || resolveSourceStaticFallback(pathname)
@@ -737,6 +757,7 @@ function clearToolsApiCache() {
     toolsApiPath,
     path.join(root, 'api', 'tools'),
     path.join(root, 'api', '_lib', 'tools-'),
+    path.join(root, 'api', '_lib', 'archive-reader-'),
     path.join(root, 'api', '_lib', 'cognito-')
   ];
   Object.keys(require.cache).forEach((modulePath) => {
@@ -953,24 +974,7 @@ function createLocalServer({ envDir = root } = {}) {
       return;
     }
 
-    if (pathname === '/api/tools' || pathname.startsWith('/api/tools/')) {
-      req.query = Object.fromEntries(url.searchParams.entries());
-      const rawSlug = pathname.startsWith('/api/tools/')
-        ? pathname.slice('/api/tools/'.length)
-        : '';
-      req.query.slug = rawSlug ? rawSlug.split('/').filter(Boolean) : '';
-      try {
-        loadToolsApi()(req, res);
-      } catch (err) {
-        res.statusCode = 500;
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.end(JSON.stringify({
-          ok: false,
-          error: err && err.message ? err.message : 'Local tools API failed to load'
-        }));
-      }
-      return;
-    }
+    if (handleToolsApi(req, res, url, pathname)) return;
 
     if (pathname === '/api/demos' || pathname.startsWith('/api/demos/')) {
       req.query = Object.fromEntries(url.searchParams.entries());
@@ -1029,6 +1033,7 @@ function createLocalServer({ envDir = root } = {}) {
 
     // Public /go links use the same redirect handler as their Vercel rewrite.
     if (handleShortLinksApi(req, res, url, rewrittenPathname, true)) return;
+    if (handleToolsApi(req, res, url, rewrittenPathname)) return;
 
     const filePath = resolveLocalStaticFile(rewrittenPathname);
     if (filePath) {

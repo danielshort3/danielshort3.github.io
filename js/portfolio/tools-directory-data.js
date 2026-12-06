@@ -824,6 +824,42 @@ window.DIRECTORY_WORKBENCH = {
       "hidden": true,
       "noindex": true,
       "order": 18
+    },
+    {
+      "id": "conversation-archive",
+      "title": "Conversation archive",
+      "subtitle": "Cloud-backed workflows",
+      "summary": "Find passages and read conversations and files in your ChatGPT export.",
+      "href": "tools/conversation-archive",
+      "type": "Browser Tool",
+      "availability": "Browser",
+      "access": "Admin",
+      "category": "Cloud-backed workflows",
+      "tags": [],
+      "tools": [],
+      "concepts": [
+        "Cloud-backed workflows"
+      ],
+      "formats": [
+        "Browser Tool"
+      ],
+      "results": [
+        "Find passages and read conversations and files in your ChatGPT export."
+      ],
+      "actions": [],
+      "privacy": "The export ZIP and attachments stay on your device. Administrators can search conversation text in the private AWS index.",
+      "inputs": [
+        "ChatGPT export ZIP"
+      ],
+      "outputs": [
+        "Conversation passages and original files"
+      ],
+      "iconImage": "img/tools/icons/conversation-archive.png?v=8324ec40f9e5",
+      "iconHtml": "",
+      "visibility": "admin",
+      "hidden": true,
+      "noindex": true,
+      "order": 19
     }
   ]
 };

@@ -21,7 +21,8 @@ const HARD_NAVIGATION_PATHS = Object.freeze([
   '/tools/job-application-tracker',
     '/tools/resume-suite',
   '/tools/transcribe',
-  '/tools/watermark-remover'
+  '/tools/watermark-remover',
+  '/tools/conversation-archive'
 ]);
 
 const CATEGORY_CONFIG = Object.freeze({

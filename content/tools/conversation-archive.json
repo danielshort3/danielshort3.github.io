@@ -1,0 +1,15 @@
+{
+  "slug": "conversation-archive",
+  "title": "Conversation archive",
+  "href": "tools/conversation-archive",
+  "iconImage": "img/tools/icons/conversation-archive.png",
+  "categoryId": "tools-cloud",
+  "privacy": "The export ZIP and attachments stay on your device. Administrators can search conversation text in the private AWS index.",
+  "inputs": ["ChatGPT export ZIP"],
+  "outputs": ["Conversation passages and original files"],
+  "summary": "Find passages and read conversations and files in your ChatGPT export.",
+  "visibility": "admin",
+  "hidden": true,
+  "order": 5,
+  "noindex": true
+}

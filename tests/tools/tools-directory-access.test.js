@@ -20,8 +20,8 @@ async function run() {
   // Compare both production render paths without writing generated artifacts.
   const homeItems = buildHomeLibraryData(content).tools.items;
   const restricted = items.filter((item) => item.visibility !== 'public');
-  check(restricted.length === 8, 'The dedicated Tools library must retain the eight account and admin tools.');
-  ['short-links', 'campaign-creative-tracker', 'ga4-utm-performance', 'aws-status', 'watermark-remover'].forEach((id) => {
+  check(restricted.length === 9, 'The dedicated Tools library must include the nine account and admin tools.');
+  ['short-links', 'campaign-creative-tracker', 'ga4-utm-performance', 'aws-status', 'watermark-remover', 'conversation-archive'].forEach((id) => {
     check(items.some((item) => item.id === id && item.visibility === 'admin'), `${id} must retain its admin restriction.`);
   });
   ['job-application-tracker', 'resume-suite', 'transcribe'].forEach((id) => {
@@ -34,7 +34,7 @@ async function run() {
     'Images &amp; video': ['screen-recorder', 'image-optimizer', 'background-remover'],
     Links: ['qr-code-generator', 'utm-batch-builder'],
     'Account tools': ['job-application-tracker', 'resume-suite', 'transcribe'],
-    'Admin tools': ['short-links', 'campaign-creative-tracker', 'ga4-utm-performance', 'aws-status', 'watermark-remover']
+    'Admin tools': ['short-links', 'campaign-creative-tracker', 'ga4-utm-performance', 'aws-status', 'watermark-remover', 'conversation-archive']
   };
   const groups = [...html.matchAll(/<section class="home-library__group" aria-label="([^"]+)">([\s\S]*?)<\/section>/g)]
     .map((match) => ({

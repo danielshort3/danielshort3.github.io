@@ -12,7 +12,7 @@ const accountSource = fs.readFileSync(path.join(root, 'js/accounts/tools-account
 const catalogMatch = /  const TOOL_CATALOG = (\{[\s\S]*?\n  \});/.exec(accountSource);
 assert(catalogMatch, 'The shared account UI must expose its tool catalog');
 const catalog = vm.runInNewContext(`(${catalogMatch[1]})`);
-const privateToolIds = ['aws-status', 'watermark-remover'];
+const privateToolIds = ['aws-status', 'watermark-remover', 'conversation-archive'];
 const toolIds = Object.keys(catalog).filter((id) => !privateToolIds.includes(id));
 
 function response() {
