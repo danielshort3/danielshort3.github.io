@@ -240,6 +240,13 @@
     "preview": "/img/resume-previews/37d481e13a4f7ee853f4.webp"
   },
   {
+    "id": "project:prompt-themes",
+    "label": "Prompt Themes Over Time",
+    "path": "/portfolio/prompt-themes",
+    "group": "Portfolio",
+    "description": "I grouped my ChatGPT prompts by meaning to see which subjects I kept returning to."
+  },
+  {
     "id": "project:shapeClassifier",
     "label": "Shape Classifier Demo",
     "path": "/portfolio/shapeClassifier",
@@ -450,6 +457,13 @@
     "path": "/documents/Project_1.xlsx",
     "group": "Documents",
     "description": "Open the Excel workbook for Pizza Tips Regression Modeling."
+  },
+  {
+    "id": "demo:prompt-themes-demo",
+    "label": "Prompt Themes Over Time demo",
+    "path": "/prompt-themes-demo",
+    "group": "Demos",
+    "description": "Follow a theme through four years of prompts, one day at a time."
   },
   {
     "id": "demo:shape-demo",

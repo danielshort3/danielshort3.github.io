@@ -57,6 +57,11 @@ async function exercise(browser, base, mobile) {
     const order = () => frame.locator('[data-theme-list] button').evaluateAll(list => list.map(button => button.dataset.theme));
     const originalOrder = await order();
     assert.equal(originalOrder.length, 12);
+    if (!mobile) {
+      await page.locator('[data-header-breadcrumb-list] [aria-current="page"]').filter({ hasText: 'Demo' }).waitFor();
+      const rowHeight = await frame.locator('[data-theme="tourism"]').evaluate(button => button.getBoundingClientRect().height);
+      assert.ok(rowHeight <= 32, 'All twelve theme rows should fit on desktop');
+    }
     const geometry = await frame.locator('[data-map]').evaluate(canvas => ({
       width: canvas.getBoundingClientRect().width, height: canvas.getBoundingClientRect().height,
       overflow: document.documentElement.scrollWidth - innerWidth
@@ -92,6 +97,9 @@ async function exercise(browser, base, mobile) {
     const play = frame.locator('[data-play]');
     await play.click();
     await frame.locator('[data-date-label]').filter({ hasNotText: 'May 4, 2026' }).waitFor();
+    if (mobile) await picker.click();
+    await frame.locator('[data-theme="tourism"]').click();
+    assert.equal(await play.getAttribute('aria-pressed'), 'true', 'Changing theme keeps playback running');
     await play.click();
     assert.notEqual(await date.inputValue(), '2026-05-04');
     assert.deepEqual(await order(), originalOrder);

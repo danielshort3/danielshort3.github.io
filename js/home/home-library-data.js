@@ -256,6 +256,22 @@
           "badge": ""
         },
         {
+          "id": "prompt-themes",
+          "title": "Prompt Themes Over Time",
+          "summary": "Explore how four years of ChatGPT prompts moved among 12 themes.",
+          "href": "/portfolio/prompt-themes",
+          "image": "/img/projects/prompt-themes-640.webp?v=1e63699905da",
+          "imageAlt": "",
+          "iconImage": "/img/projects/icons/prompt-themes.png?v=1fce7e950e69",
+          "iconHtml": "",
+          "external": false,
+          "contentType": "project",
+          "contentId": "prompt-themes",
+          "resourceType": "case_study",
+          "group": "Data stories",
+          "badge": ""
+        },
+        {
           "id": "website",
           "title": "danielshort.me",
           "summary": "A home for practical tools, personal projects, and browser experiments.",

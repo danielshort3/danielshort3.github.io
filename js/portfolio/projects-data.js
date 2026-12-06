@@ -1604,6 +1604,74 @@ window.PROJECTS = [
     "relatedProjectId": "website"
   },
   {
+    "id": "prompt-themes",
+    "title": "Prompt Themes Over Time",
+    "subtitle": "Explore how four years of ChatGPT prompts moved among 12 themes.",
+    "outcomeIntro": "I grouped my ChatGPT prompts by meaning to see which subjects I kept returning to.",
+    "metaDescription": "See how tourism grew as a share of Daniel Short’s ChatGPT prompts from 2023 to 2026, then explore daily patterns across 12 themes.",
+    "image": "img/projects/prompt-themes.png?v=1e63699905da",
+    "imageAlt": "Four ochre bars show tourism’s increasing share of prompts from 2023 to 2026.",
+    "imageWidth": 1024,
+    "imageHeight": 1024,
+    "iconImage": "img/projects/icons/prompt-themes.png?v=1fce7e950e69",
+    "tools": [
+      "JavaScript"
+    ],
+    "concepts": [
+      "Analytics",
+      "Semantic Embeddings",
+      "Data Visualization"
+    ],
+    "audiences": [
+      "personal"
+    ],
+    "embed": {
+      "type": "iframe",
+      "url": "/prompt-themes-demo?day=2026-05-04&theme=tourism",
+      "heading": "Prompt Themes Over Time",
+      "launchLabel": "Explore this theme",
+      "description": "Follow a theme through four years of prompts, one day at a time.",
+      "fit": "content"
+    },
+    "demoInstructions": {
+      "lead": "Choose a theme and a day to explore its share of prompts.",
+      "bullets": [
+        "Move the timeline or play through successive days.",
+        "Compare all matches with strong matches to see how the theme assignments affect the counts."
+      ]
+    },
+    "problem": "I wanted to understand how my questions changed over four years of using ChatGPT.",
+    "task": "Measure how often each subject appeared in my prompts and compare the same months across years.",
+    "actions": [
+      "I counted each written or transcribed user prompt once in the conversation branches I selected.",
+      "I used a local semantic embedding model to group prompts by meaning, then organized 129 topics into 12 themes."
+    ],
+    "results": [
+      "Tourism grew to nearly a quarter of my prompts."
+    ],
+    "promptStory": {
+      "years": [
+        2023,
+        2024,
+        2025,
+        2026
+      ],
+      "thumbnail": "img/projects/prompt-themes-may-04.png"
+    },
+    "resources": [
+      {
+        "type": "data",
+        "url": "/demos/data/prompt-themes-daily.json",
+        "label": "Daily aggregate counts (JSON)"
+      },
+      {
+        "url": "/demos/prompt-themes/explorer.js",
+        "label": "Explorer source code (JavaScript)"
+      }
+    ],
+    "order": 19
+  },
+  {
     "id": "adVerification",
     "published": false,
     "hidden": true,
