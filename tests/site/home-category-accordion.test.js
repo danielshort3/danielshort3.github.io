@@ -862,7 +862,6 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
   'closed homepage should use the selected short introduction, one project link, and no-script library navigation');
   [
     ['projects', '/portfolio', 'View all projects'],
-    ['tools', '/tools', 'View all tools'],
     ['games', '/games', 'View all games']
   ].forEach(([id, href, label]) => {
     const itemHtml = getItemHtml(id);
@@ -876,15 +875,18 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
       itemHtml.includes(`data-home-library-close="${id}"`),
     `${id} View all link should keep its canonical fallback while exposing an authored in-page library and return control`);
   });
-  assert(count(html, /data-home-library-view=/g) === 3 &&
-    count(html, /data-home-library-open=/g) === 3 &&
-    count(html, /data-home-library-close=/g) === 3 &&
+  const toolsOverview = getItemHtml('tools');
+  assert(/<a\b[^>]*href="\/tools"[^>]*>View all tools\b/.test(toolsOverview) &&
+    !toolsOverview.includes('data-home-library-open') && !toolsOverview.includes('data-home-library-view'),
+  'View all tools should open the account-aware Tools directory directly');
+  assert(count(html, /data-home-library-view=/g) === 2 &&
+    count(html, /data-home-library-open=/g) === 2 &&
+    count(html, /data-home-library-close=/g) === 2 &&
     html.includes('data-home-view="closed"') &&
     !html.includes('Back to categories') &&
-    ['Projects overview', 'Tools overview', 'Games overview'].every((label) => html.includes(label)) &&
-    html.includes('data-personal-tool-account="true"') &&
+    ['Projects overview', 'Games overview'].every((label) => html.includes(label)) &&
     !html.includes('>All tools<'),
-  'homepage markup should author three progressively enhanced libraries while retaining five collapsed categories');
+  'homepage markup should author the inline project and game libraries while retaining five collapsed categories');
   assert(html.includes('<ul class="home-accordion__cards">') &&
     html.includes('<li class="home-accordion__card-item">') &&
     /<a class="home-accordion__card" href="\/tools\/text-compare"/.test(html) &&

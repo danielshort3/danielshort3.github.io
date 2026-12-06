@@ -2,6 +2,16 @@
   'use strict';
 
   let lastCompletedUrl = window.location.href;
+
+  // Older history entries used the home document for the Tools directory.
+  function restoreToolsDirectory() {
+    const url = new URL(window.location.href);
+    if (url.pathname.replace(/\/$/, '') !== '/tools' &&
+      !(url.searchParams.get('view') === 'library' && url.hash === '#tools')) return false;
+    window.location.replace('/tools');
+    return true;
+  }
+
   function createSectionArrow() {
     const arrow = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     arrow.setAttribute('class', 'site-direction-arrow');
@@ -106,10 +116,9 @@
     const initial = frame.homeState();
     const items = initial.items;
     const tabs = frame.tabs();
-    const routes = { projects: '/portfolio', tools: '/tools', games: '/games' };
+    const routes = { projects: '/portfolio', games: '/games' };
     const titles = {
       projects: 'Data & Machine Learning Portfolio | Daniel Short',
-      tools: 'Browser Tools for Writing, Images & Campaigns | Daniel Short',
       games: 'Browser Games & Interactive Simulations | Daniel Short'
     };
     let operation = 0;
@@ -247,6 +256,7 @@
       const open = event.target.closest('[data-home-library-open]');
       const close = event.target.closest('[data-home-library-close]');
       const tab = event.target.closest('.site-frame__tab');
+      if (open && !routes[open.dataset.homeLibraryOpen]) return;
       if (open) { event.preventDefault(); select(open.dataset.homeLibraryOpen, 'library'); }
       else if (close) { event.preventDefault(); select(state.category); }
       else if (tab) {
@@ -296,6 +306,7 @@
       if (!active()) return;
       const state = window.history.state;
       if (state?.siteRoute?.id && state.siteRoute.id !== 'home') return;
+      if (restoreToolsDirectory()) return;
       const library = Object.keys(routes).find((id) => routes[id] === window.location.pathname);
       let hash = window.location.hash.slice(1);
       try { hash = decodeURIComponent(hash); } catch (_) {}
@@ -319,6 +330,7 @@
       window.removeEventListener('popstate', locationChanged);
       window.removeEventListener('hashchange', locationChanged);
     }, 'home');
+    if (restoreToolsDirectory()) return;
     const library = Object.keys(routes).find((id) => routes[id] === window.location.pathname);
     let hash = window.location.hash.slice(1);
     try { hash = decodeURIComponent(hash); } catch (_) {}
@@ -1076,6 +1088,7 @@
   });
 
   function handleLocationChange() {
+    if (!libraryIds.has('tools') && restoreToolsDirectory()) return;
     const currentHref = window.location.href;
     const currentPath = window.location.pathname.replace(/\/index\.html$/i, '/').replace(/\/+$/, '') || '/';
     if (currentPath !== '/' && !Object.values(LIBRARY_ROUTES).includes(currentPath)) return;
@@ -1158,6 +1171,7 @@
     });
   }
 
+  if (!libraryIds.has('tools') && restoreToolsDirectory()) return;
   const initialLibraryCategory = libraryCategoryFromLocation();
   const initialLibraryMode = Boolean(initialLibraryCategory);
   const initialHashPanel = panelIdFromHash();
