@@ -28,7 +28,7 @@ The homepage opens with all five sections condensed. Colored vertical tabs defin
 - [Synthetic Digit Generator](https://www.danielshort.me/portfolio/digitGenerator) and [Shape Classifier](https://www.danielshort.me/portfolio/shapeClassifier): interact with generative and classification models.
 - [Pizza Delivery Dashboard](https://www.danielshort.me/portfolio/pizzaDashboard) and [UFO Sightings Dashboard](https://www.danielshort.me/portfolio/ufoDashboard): explore historical records through embedded Tableau dashboards.
 
-The [project library](https://www.danielshort.me/portfolio) also includes semantic search, a travel chatbot, retail analytics, regression modeling, and a reinforcement-learning puzzle solver. Availability of cloud demos depends on their backing services; historical dashboards are not live operational data.
+The [project library](https://www.danielshort.me/portfolio) also includes semantic search, Ask Daniel, a source-linked assistant for this website, retail analytics, regression modeling, and a reinforcement-learning puzzle solver. Availability of cloud demos depends on their backing services; historical dashboards are not live operational data.
 
 ### Tools and games
 
@@ -109,7 +109,7 @@ DEMO_SHAPE_FUNCTION_ARN=arn:aws:lambda:us-east-2:<account-id>:function:shape-cla
 
 Use your local AWS profile with permission to invoke that alias (`aws sts get-caller-identity` checks the login). Leave `DEMO_INVOKE_AWS_ROLE_ARN` unset locally so the AWS SDK uses your local credentials; that role is for Vercel OIDC. The server does not load `.vercel/.env.production.local` or other deployment environment files.
 
-The travel chatbot uses `/api/chatbot-demo/bedrock/status` and the corresponding `/api/chatbot-demo/qwen/*` routes on local hosts. The development server forwards only the chatbot's supported status, warmup, submit, and result requests to its fixed API Gateway, so changing the local port does not require an AWS CORS update. Bedrock answers stream through `/api/chatbot-stream`; set `CHATBOT_STREAM_FUNCTION_ARN` in `.env.local` to the qualified `VGJBedrockStream:live` alias, set `CHATBOT_STREAM_AWS_REGION` to the alias region (`us-east-2`), and use a local AWS profile permitted to invoke it.
+Ask Daniel uses the existing website assistant at `/api/chatbot`. Each site build regenerates its source index from published pages. Open `/ask-daniel-demo` to ask about Daniel or his projects and follow an answer back to the website.
 
 ### Google Maps embed
 

@@ -39,7 +39,6 @@ const RETAINED_TOOL_PREVIEW_IDS = [
 
 const RETAINED_PROJECT_PREVIEW_IDS = [
   'smartSentence',
-  'chatbotLora',
   'shapeClassifier',
   'ufoDashboard',
   'covidAnalysis',

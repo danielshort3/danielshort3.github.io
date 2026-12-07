@@ -1,6 +1,8 @@
-# Private chatbot response-streaming bridge
+# Archived travel chatbot response-streaming bridge
 
-`/chatbot-demo` sends Bedrock prompts only to the same-origin
+This document records the previous travel demo deployment. Its website endpoint now returns HTTP 410. The current [Ask Daniel demo](https://www.danielshort.me/ask-daniel-demo) uses the website assistant at `/api/chatbot`. The historical setup below is retained for reference.
+
+The archived `/chatbot-demo` sent Bedrock prompts to the same-origin
 `POST /api/chatbot-stream` Vercel Function. The function validates the browser
 origin and JSON payload, applies the shared chatbot DynamoDB rate limit, assumes
 a Vercel OIDC role, and calls AWS Lambda with `InvokeWithResponseStream`.
@@ -54,7 +56,7 @@ AWS documents that `InvokeWithResponseStream` requires
 See [InvokeWithResponseStream](https://docs.aws.amazon.com/lambda/latest/api/API_InvokeWithResponseStream.html)
 and [Lambda response streaming](https://docs.aws.amazon.com/lambda/latest/dg/configuration-response-streaming.html).
 
-## Required cloud changes
+## Historical rollout steps
 
 Do these in order. They are intentionally not performed by repository tests.
 

@@ -38425,8 +38425,8 @@ try {
     assert(devServer.includes("pathname === '/api/chatbot'") && devServer.includes("pathname === '/api/chatbot/logs'") && devServer.includes('loadChatbotLogsApi'),
       'local dev server should route the chatbot APIs');
     assert(copyPublic.includes("'chatbot-knowledge.json'"), 'public copy should include chatbot knowledge JSON');
-    assert(generator.includes('excludedPathPatterns') && generator.includes('extractMainText') && generator.includes('loadProjectMetadata') && generator.includes('chatbot-knowledge.json'),
-      'chatbot knowledge generator should extract scoped page content and project metadata');
+    assert(generator.includes('excludedPathPatterns') && generator.includes('extractMainText') && !generator.includes('loadProjectMetadata') && generator.includes('chatbot-knowledge.json'),
+      'chatbot knowledge generator should use rendered public pages without ingesting unpublished project records');
     assert(generator.includes('InvokeModelCommand') &&
       generator.includes("DEFAULT_EMBED_MODEL_ID = 'amazon.titan-embed-text-v2:0'") &&
       generator.includes('applyEmbeddings') &&
@@ -38457,9 +38457,9 @@ try {
     assert(knowledge.chunks.every((chunk) => chunk && chunk.id && chunk.url && chunk.title && chunk.text),
       'chatbot knowledge chunks should be citeable');
     const { retrieveKnowledge } = require('./api/_lib/chatbot-knowledge');
-    const chatbotProjectRetrieval = retrieveKnowledge('Tell me about the Visit Grand Junction chatbot project', { url: '/', title: 'Daniel Short' });
-    assert(chatbotProjectRetrieval.chunks[0] && chatbotProjectRetrieval.chunks[0].url === '/portfolio/chatbotLora',
-      'chatbot retrieval should rank the Visit Grand Junction chatbot project first for matching project questions');
+    const chatbotProjectRetrieval = retrieveKnowledge('How does the website assistant project work?', { url: '/', title: 'Daniel Short' });
+    assert(chatbotProjectRetrieval.chunks[0] && chatbotProjectRetrieval.chunks[0].url === '/portfolio/ask-daniel',
+      'chatbot retrieval should rank Ask Daniel first for matching project questions');
     const contactRetrieval = retrieveKnowledge('How do I contact Daniel?', { url: '/', title: 'Daniel Short' });
     assert(contactRetrieval.chunks[0] && contactRetrieval.chunks[0].url === '/contact',
       'chatbot retrieval should rank the contact page first for contact questions');
@@ -38489,6 +38489,8 @@ try {
     assert(projectsNavigation && projectsNavigation.answer.includes('[Projects](/portfolio)') &&
       projectsNavigation.suggestedLinks.some((link) => link.url === '/portfolio'),
       'chatbot navigation answers should route project questions to the project library');
+    assert(chatbotApiPrivate.navigationAnswer('How does the website assistant project work?', chatbotProjectRetrieval) === null,
+      'Questions about an identified project should reach the answer generator with its evidence.');
     const gamesNavigation = chatbotApiPrivate.navigationAnswer(
       'Show me games',
       { chunks: [], bestScore: 0 },
@@ -42958,7 +42960,7 @@ try {
     const projectCss = fs.readFileSync('css/components/project-page.css', 'utf8');
     const projectDemoFiles = [
       'demos/baby-names-demo.html',
-      'demos/chatbot-demo.html',
+      'demos/ask-daniel-demo.html',
       'demos/covid-outbreak-demo.html',
       'demos/digit-generator-demo.html',
       'demos/handwriting-rating-demo.html',
@@ -43049,18 +43051,7 @@ try {
     const retailDemo = fs.readFileSync('demos/retail-loss-sales-demo.html', 'utf8');
     assert(!/Space Grotesk|IBM Plex Sans|#25c7a1|37, 199, 161|#0b131b|#0b1118|#0c131c|#0d1722/i.test(retailDemo),
       'retail loss/sales demo should not keep the old dark teal display theme');
-    const chatbotDemo = fs.readFileSync('demos/chatbot-demo.html', 'utf8');
-    assert(!chatbotDemo.includes('color-scheme: dark;') &&
-           !chatbotDemo.includes('--panel-raised: #1a2230;') &&
-           chatbotDemo.includes('color-scheme: light;'),
-      'chatbot demo should use the brand-light project demo theme');
-    assert(!/#0d1117|#111827|#101722|#151b24|#1a2230|#223a82|#2f4f9b|rgba\((13|15|21|26),|rgba\(124, 156, 255|#b7c8ff|#79e5ad|#98a2b3/i.test(chatbotDemo),
-      'chatbot demo should not retain dark product-theme color overrides');
-    assert(demoThemeCss.includes('.message.assistant') &&
-           demoThemeCss.includes('.message.user') &&
-           demoThemeCss.includes('.chat-messages') &&
-           demoThemeCss.includes('.followup, .suggestion, .popup-close'),
-      'project demo brand theme should explicitly cover chatbot-specific surfaces');
+    assert(readFile('demos/ask-daniel-demo.html').includes('data-project-demo-theme="brand"'), 'Ask Daniel should use the portfolio demo theme');
     assert(demoThemeCss.includes('header.card-header .header-actions') &&
            demoThemeCss.includes('.aws-status-badge') &&
            demoThemeCss.includes('.demo-meta-row') &&
@@ -43120,347 +43111,12 @@ try {
       'project demo theme should not keep the removed pizza tips background hooks');
   });
 
-  section('Chatbot demo manual warmup and views', () => {
-    const chatbotHtml = fs.readFileSync('demos/chatbot-demo.html', 'utf8');
-    const projectCss = fs.readFileSync('css/components/project-page.css', 'utf8');
-    const commonJs = fs.readFileSync('js/common/common.js', 'utf8');
-    const projectGenerator = fs.readFileSync('build/generate-project-pages.js', 'utf8');
-    const chatbotProject = JSON.parse(fs.readFileSync('content/projects/chatbotLora.json', 'utf8'));
-    const chatbotStreamProxy = fs.readFileSync('api/_lib/chatbot-stream-proxy.js', 'utf8');
-    const chatbotStreamRoute = fs.readFileSync('api/chatbot-stream.js', 'utf8');
-    const vercel = fs.readFileSync('vercel.json', 'utf8');
-    assert(chatbotHtml.includes("const DEFAULT_QWEN_API_URL = 'https://k8bys9gicf.execute-api.us-east-2.amazonaws.com/prod';"), 'chatbot-demo missing Qwen API URL');
-    assert(chatbotHtml.includes("const DEFAULT_BEDROCK_API_URL = 'https://k8bys9gicf.execute-api.us-east-2.amazonaws.com/prod/bedrock';"), 'chatbot-demo missing Bedrock API URL');
-    assert(chatbotHtml.includes("const DEFAULT_BEDROCK_STREAM_URL = '/api/chatbot-stream';") &&
-           !/https:\/\/[a-z0-9]+\.lambda-url\.[a-z0-9-]+\.on\.aws/i.test(chatbotHtml),
-      'chatbot-demo should use only the same-origin private Bedrock stream proxy');
-    assert(chatbotHtml.includes("const DEFAULT_BACKEND_ID = 'bedrock';"), 'chatbot-demo should default to Bedrock');
-    assert(chatbotHtml.includes("const BACKEND_DEFAULT_VERSION = 'bedrock-default-2026-09-27';"), 'chatbot-demo should version the Bedrock default migration');
-    assert(chatbotHtml.includes('let selectedBackendId = storedDefaultVersion === BACKEND_DEFAULT_VERSION'), 'chatbot-demo should use Bedrock until the default migration has run');
-    assert(chatbotHtml.includes('localStorage.setItem(BACKEND_DEFAULT_VERSION_KEY, BACKEND_DEFAULT_VERSION);'), 'chatbot-demo should record the Bedrock default migration');
-    assert(chatbotHtml.includes('if (!BACKENDS[selectedBackendId]) selectedBackendId = DEFAULT_BACKEND_ID;'), 'chatbot-demo should fall back to Bedrock for invalid stored backend');
-    assert(!chatbotHtml.includes('ovodkr9oad'), 'chatbot-demo still references old API');
-    assert(chatbotHtml.includes("postJson(backendUrl('/warmup'), {})"), 'chatbot-demo missing warm-up API call');
-    assert(chatbotHtml.includes('id="backend-select"'), 'chatbot-demo missing backend selector');
-    assert(chatbotHtml.includes('<option value="bedrock" selected>Bedrock</option>'), 'chatbot-demo should show Bedrock as the default backend');
-    assert(/<body\b[^>]*data-chatbot-template="portfolio"[^>]*data-mobile-layout="single-surface"/.test(chatbotHtml), 'chatbot-demo should identify the portfolio-aligned single-surface template');
-    assert(chatbotHtml.includes('data-project-demo-theme="brand"'), 'chatbot-demo should opt into the shared project demo brand theme');
-    assert(chatbotHtml.includes('color-scheme: light;'), 'chatbot-demo should use the brand-light project demo color scheme');
-    assert(chatbotHtml.includes('--panel-raised: #ffffff;'), 'chatbot-demo missing raised panel token for brand-light surfaces');
-    assert(chatbotHtml.includes('--chat-height: 100%;'), 'chatbot-demo mobile layout should let the grid own the remaining viewport height');
-    assert(chatbotHtml.includes('body[data-chatbot-template="portfolio"] {\n      padding-top: 0;') &&
-           chatbotHtml.includes('html[data-embedded="true"] body {\n      height: 100dvh;\n      overflow: hidden;') &&
-           chatbotHtml.includes('html[data-embedded="true"] .views,\n    html[data-embedded="true"] #regular-view'),
-      'embedded chatbot should reset site body offset and fill the iframe without document clipping');
-    const chatbotSettings = chatbotHtml.slice(chatbotHtml.indexOf('<details class="demo-settings demo-disclosure"'), chatbotHtml.indexOf('</header>', chatbotHtml.indexOf('<details class="demo-settings demo-disclosure"')));
-    assert(chatbotSettings.includes('id="backend-select"') && chatbotSettings.includes('role="tablist"') &&
-           chatbotSettings.includes('id="regular-view-button"') && chatbotSettings.includes('id="popup-view-button"') &&
-           chatbotSettings.includes('id="timer-details"') && chatbotHtml.includes('.demo-settings-panel .view-tabs { display: grid; }'),
-      'chatbot-demo should keep backend, view controls, and connection diagnostics in a closed Settings disclosure');
-    assert(/\.view-panel\.active\s*\{[^}]*display:\s*grid/.test(chatbotHtml),
-      'chatbot-demo should render the active chat surface');
-    assert(/html\[data-embedded="true"\] \.chat-stage\s*\{[^}]*height:\s*100%/.test(chatbotHtml),
-      'embedded chatbot should size the chat stage to the iframe content area');
-    assert((chatbotHtml.match(/<h1\b/g) || []).length === 1 && chatbotHtml.includes('Inputs and responses are saved on AWS.') &&
-           chatbotHtml.includes('.chat-shell--regular { grid-template-rows: auto minmax(0, 1fr) auto; }') &&
-           chatbotHtml.includes("node.className = 'empty-state chat-greeting';") &&
-           !chatbotHtml.includes('<aside class="guided-start"') &&
-           chatbotHtml.includes('<header class="conversation-header">') &&
-           chatbotHtml.includes('<section class="chat-messages" id="regular-messages" aria-live="polite"></section>') &&
-           chatbotHtml.includes('<section class="chat-composer">'),
-      'chatbot-demo should retain one main title, a visible storage notice, an inline greeting, and a composer below the conversation');
-    assert(chatbotHtml.includes("chatSettings.addEventListener('keydown'") && chatbotHtml.includes("event.key !== 'Escape'") &&
-           chatbotHtml.includes("chatSettings.querySelector('summary').focus();"),
-      'chatbot Settings should dismiss with Escape and return focus to its disclosure');
-    assert(projectGenerator.includes('project-embed-${embedProjectId.toLowerCase()}'), 'project generator should add project-specific embed classes');
-    assert(projectGenerator.includes('data-project-embed="${escapeHtml(embedProjectId)}"'), 'project generator should mark embeds with project ids');
-    assert(projectGenerator.includes('function resolveEmbedFit(embed)') &&
-           projectGenerator.includes('data-embed-fit="${escapeHtml(fit)}"'),
-      'project generator should mark embed fit mode for natural iframe sizing');
-    assert(projectCss.includes('.project-demo-panel .project-embed-chatbotlora'), 'project CSS should target the chatbot embed without affecting all demos');
-    assert(projectCss.includes('.project-demo-shell:has(.project-embed-chatbotlora)') &&
-           projectCss.includes('height:var(--project-demo-height, max(280px, calc(100svh - 260px)));') &&
-           commonJs.includes('resizeViewportProjectEmbed'),
-      'chatbot embed should use the available frame height with a viewport-aware CSS fallback');
-    assert(commonJs.includes('shouldAutoResizeProjectEmbed') &&
-           commonJs.includes("projectEmbedFit(ifr) === 'content'") &&
-           commonJs.includes("return 'viewport';") &&
-           commonJs.includes("ifr.setAttribute('scrolling', 'auto');"),
-      'project iframe resizing should not auto-grow or disable scrolling on the chatbot embed');
-    assert(!commonJs.includes('bindProjectEmbedInteractionMode') &&
-           !commonJs.includes('project-embed-activation') &&
-           !commonJs.includes('Use demo') &&
-           !commonJs.includes('Return to page scrolling'),
-      'content-fit project iframes should not require a separate Use Demo activation layer');
-    assert(!projectCss.includes('.project-embed[data-embed-fit="content"]:not(.is-embed-active) .project-embed-frame') &&
-           !projectCss.includes('.project-embed-activation') &&
-           !projectCss.includes('.project-embed-exit'),
-      'content-fit project embeds should behave like normal inline page containers');
-    assert(chatbotProject.demoInstructions.bullets.some((item) => item.includes('Bedrock is the default live backend')), 'chatbot project instructions should describe the current Bedrock default');
-    assert(chatbotProject.problem.includes('custom fine-tuned model') &&
-           chatbotProject.problem.includes('managed model'),
-      'chatbot project STAR situation should frame both custom LoRA and managed Bedrock model paths');
-    assert(chatbotProject.task.includes('managed') && chatbotProject.task.includes('fine-tuned') && chatbotProject.task.includes('citations'),
-      'chatbot project STAR task should describe the dual-backend model comparison');
-    assert(chatbotProject.actions.some((item) => item.includes('LoRA') && item.includes('SageMaker')) &&
-           chatbotProject.actions.some((item) => item.includes('Bedrock backend') && item.includes('default live path')),
-      'chatbot project STAR actions should cover both the LoRA/SageMaker and Bedrock implementations');
-    assert(chatbotProject.results.some((item) => item.includes('Bedrock as the practical live production path') && item.includes('LoRA/SageMaker')),
-      'chatbot project STAR results should state both model architectures and their roles');
-    assert(chatbotHtml.includes('id="qwen-startup-notice"'), 'chatbot-demo should show Qwen cold-start notice when Qwen is selected');
-    assert(chatbotHtml.includes('function showQwenStartupNotice()'), 'chatbot-demo missing Qwen startup notice handler');
-    assert(chatbotHtml.includes("if (selectedBackendId === 'qwen-sagemaker') showQwenStartupNotice();"), 'chatbot-demo should show the startup notice when switching to Qwen');
-    assert(chatbotHtml.includes('Press Prepare demo and allow up to ten minutes'), 'chatbot-demo Qwen notice should explain the ten-minute cold-start allowance');
-    assert(chatbotHtml.includes('alwaysOn: true'), 'chatbot-demo should treat Bedrock as always live');
-    assert(chatbotHtml.includes('streamUrl: DEFAULT_BEDROCK_STREAM_URL') &&
-           chatbotHtml.includes('if (streamUrl.origin !== window.location.origin)') &&
-           chatbotHtml.includes("accept: 'application/x-ndjson'") &&
-           chatbotHtml.includes("credentials: 'same-origin'"),
-      'chatbot-demo should pin streaming to its same-origin NDJSON endpoint');
-    assert((chatbotHtml.match(/maxlength="1200"/g) || []).length === 2,
-      'chatbot-demo should mirror the server prompt limit in both chat inputs');
-    assert(chatbotStreamProxy.includes('InvokeWithResponseStreamCommand') &&
-           chatbotStreamProxy.includes("'CHATBOT_STREAM_FUNCTION_ARN'") &&
-           chatbotStreamProxy.includes("parsed.alias !== 'live'") &&
-           chatbotStreamProxy.includes('MAX_STREAM_BYTES = 512 * 1024') &&
-           chatbotStreamProxy.includes('RESPONSE_STREAM_DELIMITER = Buffer.alloc(8)') &&
-           chatbotStreamProxy.includes('validateStreamPrelude') &&
-           chatbotStreamProxy.includes('normalizeFollowupContext') &&
-           chatbotStreamProxy.includes("delete headers['x-chatbot-session']") &&
-           chatbotStreamRoute.includes("require('./_lib/chatbot-stream-proxy')"),
-      'chatbot stream proxy should use a pinned alias, bounded response streaming, and IP-based rate limiting');
-    assert(chatbotHtml.includes('function submitBedrockStream(ctx, requestId, body, backend, liveNode = null)'), 'chatbot-demo missing Bedrock streaming submit helper');
-    const errorRenderStart = chatbotHtml.indexOf('function renderFailedResponse(');
-    const errorRenderEnd = chatbotHtml.indexOf('function emptyState(', errorRenderStart);
-    assert(errorRenderStart >= 0 && errorRenderEnd > errorRenderStart,
-      'chatbot-demo should provide error rendering and retry helpers');
-    const makeErrorNode = (tagName) => ({
-      tagName,
-      children: [],
-      dataset: {},
-      textContent: '',
-      append(...nodes) { this.children.push(...nodes); },
-      appendChild(node) { this.children.push(node); },
-      replaceChildren(...nodes) { this.children = nodes; },
-      set innerHTML(value) { throw new Error('Raw error HTML must never be parsed'); }
-    });
-    const errorNode = makeErrorNode('article');
-    errorNode.dataset.partialAnswer = 'A partial itinerary';
-    const retryCalls = [];
-    const errorEnv = {
-      document: { createElement: makeErrorNode },
-      describeError: (err) => err.message,
-      serverReady: true,
-      decodeFollowupContext: (button) => JSON.parse(button.dataset.followupContext),
-      handleSubmit: (...args) => retryCalls.push(args)
-    };
-    vm.runInNewContext(chatbotHtml.slice(errorRenderStart, errorRenderEnd), errorEnv);
-    const rawFailure = 'Bedrock stream failed (404): <!DOCTYPE html><img src=x onerror=alert(1)>';
-    const retryContext = { source: 'recommended_followup', topic: 'travel' };
-    errorEnv.renderFailedResponse(errorNode, new Error(rawFailure), 'Plan my first day', retryContext);
-    const errorContent = errorNode.children[1];
-    const retryButton = errorContent.children[1];
-    const errorDetails = errorContent.children[2];
-    assert(errorNode.children[0].textContent === 'A partial itinerary' &&
-           errorContent.children[0].textContent === 'The assistant couldn’t finish that response. Please try again.' &&
-           errorDetails.tagName === 'details' && !errorDetails.open &&
-           errorDetails.children[1].children[0].textContent === rawFailure,
-      'chatbot send errors should retain partial answers, show useful copy, and escape raw diagnostics inside closed details');
-    assert(retryButton.tagName === 'button' && retryButton.type === 'button' &&
-           retryButton.dataset.retryPrompt === 'Plan my first day' &&
-           JSON.stringify(JSON.parse(retryButton.dataset.followupContext)) === JSON.stringify(retryContext),
-      'chatbot errors should offer a retry carrying the original question and follow-up context');
-    const retryCtx = { controller: null };
-    retryButton.closest = () => errorNode;
-    errorEnv.retryFailedResponse(retryCtx, retryButton);
-    assert(retryCalls.length === 1 && retryCalls[0][0] === retryCtx &&
-           retryCalls[0][2].message === errorNode && retryCalls[0][2].prompt === 'Plan my first day' &&
-           JSON.stringify(retryCalls[0][2].followupContext) === JSON.stringify(retryContext),
-      'chatbot retry should reuse the failed assistant message and original request context');
-    retryCtx.controller = {};
-    errorEnv.retryFailedResponse(retryCtx, retryButton);
-    retryCtx.controller = null;
-    errorEnv.serverReady = false;
-    errorEnv.retryFailedResponse(retryCtx, retryButton);
-    assert(retryCalls.length === 1, 'chatbot retry should not interrupt an active request or call a cold backend');
-    assert(chatbotHtml.includes("if (!retry) addMessage(ctx, 'user', prompt);") &&
-           chatbotHtml.includes('if (!retry || ctx.prompt.value.trim() === prompt)') &&
-           chatbotHtml.includes('if (!ctx.prompt.value.trim())') &&
-           chatbotHtml.includes('boundMessageControls.has(button)'),
-      'chatbot retry should avoid duplicate user messages, preserve newer drafts, and bind cloned view controls');
-
-    assert(chatbotHtml.includes("console.log('[chatbot-demo] bedrock:token', text);"), 'chatbot-demo should log Bedrock stream tokens to the console');
-    assert(chatbotHtml.includes('renderAssistantAnswer(liveNode, streamedAnswer, liveLinks, {'), 'chatbot-demo should format streamed Bedrock tokens through the markdown renderer immediately');
-    assert(chatbotHtml.includes('liveLinks = sourceItems(event);'), 'chatbot-demo should use stream metadata while rendering live source links');
-    assert(!chatbotHtml.includes('window.setTimeout(renderLiveAnswer, 80)'), 'chatbot-demo should not batch visible Bedrock tokens behind a timer');
-    assert(chatbotHtml.includes('markAlwaysLiveBackend(`${activeBackend().label} is ready. No startup or shutdown timer is needed.`);'), 'chatbot-demo should mark Bedrock as always live without timers');
-    assert(chatbotHtml.includes('function normalizeAnswerLinks(container)'), 'chatbot-demo should normalize rendered answer links');
-    assert(chatbotHtml.includes("link.target = '_blank';"), 'chatbot-demo answer links should open outside the embedded frame');
-    assert(chatbotHtml.includes("link.rel = 'noopener noreferrer';"), 'chatbot-demo answer links should use safe external-link rel attributes');
-    assert(chatbotHtml.includes("localStorage.setItem(BACKEND_STORAGE_KEY, selectedBackendId);"), 'chatbot-demo should persist selected backend');
-    assert(chatbotHtml.includes('let serverReady = false;'), 'chatbot-demo should gate sending on warm server state');
-    assert(chatbotHtml.includes('function isStartupInProgressPayload(payload)'), 'chatbot-demo missing startup-in-progress status helper');
-    assert(chatbotHtml.includes("createChatContext('regular')"), 'chatbot-demo missing regular chat context');
-    assert(chatbotHtml.includes("createChatContext('popup')"), 'chatbot-demo missing pop-up chat context');
-    assert(chatbotHtml.includes('id="regular-view"'), 'chatbot-demo missing regular view');
-    assert(chatbotHtml.includes('id="popup-view"'), 'chatbot-demo missing pop-up view');
-    assert(chatbotHtml.includes('id="popup-launcher"'), 'chatbot-demo missing pop-up launcher');
-    assert(chatbotHtml.includes('class="server-control"'), 'chatbot-demo server control should live in toolbar');
-    assert(!chatbotHtml.includes('id="server-panel"'), 'chatbot-demo should not render a standalone server panel');
-    assert(chatbotHtml.includes('<details class="timer-details" id="timer-details">'), 'chatbot-demo timer should reveal details on tap');
-    assert(chatbotHtml.includes('id="server-timer-label"'), 'chatbot-demo connection countdown missing label');
-    assert(chatbotHtml.includes('font-variant-numeric: tabular-nums;'), 'chatbot-demo connection countdown should use stable-width numerals');
-    assert(chatbotHtml.includes('id="server-timer-value"'), 'chatbot-demo connection countdown missing counter');
-    assert(chatbotHtml.includes('id="server-detail-endpoint"'), 'chatbot-demo timer details missing endpoint status');
-    assert(chatbotHtml.includes('id="server-detail-instances"'), 'chatbot-demo timer details missing instance counts');
-    assert(chatbotHtml.includes('id="server-detail-warm"'), 'chatbot-demo timer details missing warm ETA');
-    assert(chatbotHtml.includes('id="server-detail-shutoff"'), 'chatbot-demo timer details missing shutoff ETA');
-    assert(chatbotHtml.includes('id="server-detail-basis"'), 'chatbot-demo timer details missing timer basis');
-    assert(chatbotHtml.includes('function updateTimerDetails(info, basis'), 'chatbot-demo should update AWS timer details from status payloads');
-    assert(chatbotHtml.includes('--timer-progress'), 'chatbot-demo radial timer missing progress CSS variable');
-    assert(chatbotHtml.includes("serverTimerValue.textContent = active ? formatClock(remaining) : '--';") &&
-           chatbotHtml.includes("serverTimer.setAttribute('aria-label', active ?"),
-      'chatbot-demo should expose the current connection countdown visually and to assistive technology');
-    assert(chatbotHtml.includes("serverTimer.style.setProperty('--timer-progress'"), 'chatbot-demo radial timer should update progress dynamically');
-    assert(chatbotHtml.includes("label: 'Starts in'"), 'chatbot-demo startup timer should label time until start');
-    assert(chatbotHtml.includes("label: 'Shuts off in'"), 'chatbot-demo ready timer should label time until shutoff');
-    assert(chatbotHtml.includes('function readyTimerColor(remaining)'), 'chatbot-demo missing ready timer color helper');
-    assert(chatbotHtml.includes("if (remaining <= 60) return 'var(--danger)';"), 'chatbot-demo ready timer should turn red in the final minute');
-    assert(chatbotHtml.includes('syncStartupEta(submitInfo.warmSeconds'), 'chatbot-demo should sync startup timer to AWS submit ETA');
-    assert(chatbotHtml.includes('syncStartupEta(resultInfo.warmSeconds'), 'chatbot-demo should sync startup timer to AWS poll ETA');
-    assert(chatbotHtml.includes('function beginSharedStartup(status, reason'), 'chatbot-demo should resume shared AWS warmup from status');
-    assert(chatbotHtml.includes('function pollSharedStartupStatus()'), 'chatbot-demo should poll shared startup status');
-    assert(chatbotHtml.includes('sharedStatusTimer = window.setInterval(pollSharedStartupStatus, 3000);'), 'chatbot-demo should keep polling shared startup status');
-    assert(chatbotHtml.includes('ctx.send.disabled = active ? false : !serverReady;'), 'chatbot-demo send buttons should be gated by shared serverReady state');
-    assert(chatbotHtml.includes('suggestions: []'), 'chatbot-demo should track shortcut buttons by context');
-    assert(chatbotHtml.includes('followups: []'), 'chatbot-demo should track follow-up buttons by context');
-    assert(chatbotHtml.includes('pendingFollowupContext: null'), 'chatbot-demo should store pending follow-up context');
-    assert(chatbotHtml.includes('const sharedConversation = {') &&
-           chatbotHtml.includes('get transcript()') &&
-           chatbotHtml.includes('get controller()') &&
-           chatbotHtml.includes('function syncMessagesFrom(sourceCtx') &&
-           chatbotHtml.includes('function syncPromptFrom(sourceCtx') &&
-           chatbotHtml.includes('sharedConversation.activeContextId = target;'),
-      'chatbot demo should share one conversation between regular and pop-up views');
-    assert(chatbotHtml.includes('[...ctx.suggestions, ...ctx.followups].forEach(button =>'), 'chatbot-demo readiness updates should include shortcut and follow-up buttons');
-    assert(chatbotHtml.includes('button.disabled = !serverReady;'), 'chatbot-demo shortcut buttons should be disabled until the server is ready');
-    assert(chatbotHtml.includes('if (!serverReady) return;'), 'chatbot-demo shortcut click handlers should guard against cold server state');
-    assert(chatbotHtml.includes("submitSuggestedPrompt(ctx, button.dataset.suggestionPrompt || button.textContent || '');"), 'chatbot-demo shortcut buttons should auto-submit through the guarded prompt flow');
-    assert(chatbotHtml.includes('ctx.suggestions.push(button);'), 'chatbot-demo should register generated shortcut buttons');
-    assert(chatbotHtml.includes('(data?.resource_suggestions || [])'), 'chatbot-demo should include API resource suggestions in source links');
-    assert(chatbotHtml.includes('function renderAssistantAnswer(container, text, links, options = {})'), 'chatbot-demo should render formatted assistant answers through one source-aware path');
-    assert(chatbotHtml.includes('function renderFormattedAnswer(container, text, state)'), 'chatbot-demo should preserve markdown formatting before source linking');
-    assert(chatbotHtml.includes('function appendInlineMarkdown(container, text, state'), 'chatbot-demo should preserve bold, italic, markdown links, and bare URL fallback formatting');
-    assert(chatbotHtml.includes('function autoLinkSourcePhrases(container, links, state)'), 'chatbot-demo should link source phrases inside answers');
-    assert(chatbotHtml.includes('function appendSourceDropdown(container, links)'), 'chatbot-demo should render sources in an optional dropdown');
-    assert(chatbotHtml.includes("details.className = 'source-menu'"), 'chatbot-demo source dropdown missing details element');
-    assert(chatbotHtml.includes('Other Relevant Sources'), 'chatbot-demo source dropdown missing label');
-    assert(chatbotHtml.includes("link.className = 'source-pill'"), 'chatbot-demo source dropdown missing source link pills');
-    assert(chatbotHtml.includes('function addFollowups(container, ctx, data, links, previousQuestion)'), 'chatbot-demo should render post-answer follow-up chips');
-    assert(chatbotHtml.includes('grid-template-columns: minmax(0, 1fr);'), 'chatbot-demo follow-up questions should stack vertically');
-    assert(chatbotHtml.includes('width: 100%;'), 'chatbot-demo follow-up question buttons should span the response width');
-    assert(chatbotHtml.includes("source: 'recommended_followup'"), 'chatbot-demo follow-up context should identify recommended follow-ups');
-    assert(chatbotHtml.includes('body.followup_context = followupContext'), 'chatbot-demo should submit follow-up context to the API');
-    assert(/submitSuggestedPrompt\(\s*ctx,\s*button\.dataset\.followupPrompt[^;]+decodeFollowupContext\(button\)/.test(chatbotHtml), 'chatbot-demo follow-up chips should submit through the guarded prompt flow');
-    assert(chatbotHtml.includes('button.dataset.suggestionPrompt = prompt;') &&
-           chatbotHtml.includes('button.dataset.followupPrompt = text;') &&
-           chatbotHtml.includes('button.dataset.followupContext = JSON.stringify') &&
-           chatbotHtml.includes('bindSyncedMessageControls(ctx)'),
-      'chatbot demo should rehydrate synced shortcut and follow-up buttons after view switches');
-    assert(chatbotHtml.includes('Plan my first day in Grand Junction'), 'chatbot-demo should offer a short Grand Junction itinerary starter');
-    assert(chatbotHtml.includes('Find food and trails near Grand Junction for a weekend'), 'chatbot-demo should offer a food and trails starter');
-    assert(chatbotHtml.includes('Plan a day trip to Grand Mesa'), 'chatbot-demo should offer a short Grand Mesa starter');
-    assert(!chatbotHtml.includes('Plan a red-rock first day in Grand Junction'), 'chatbot-demo should not use older broad default prompts');
-    assert(!chatbotHtml.includes('Plan a scenic first day'), 'chatbot-demo should not use generic default prompts');
-    assert(!chatbotHtml.includes('Find outdoor ideas'), 'chatbot-demo should not use generic default prompts');
-    assert(chatbotHtml.includes('white-space: normal;'), 'chatbot-demo assistant markdown should not preserve extra source newlines as visual gaps');
-    assert(!chatbotHtml.includes('appendSources(answer'), 'chatbot-demo should not render always-visible source chips after answers');
-    assert(chatbotHtml.includes('status.shutdownSeconds ?? DEFAULT_WARM_HOLD_SEC'), 'chatbot-demo should preserve accurate zero-second shutdown estimates');
-    assert(chatbotHtml.includes('statusInfoFromPayload(result).shutdownSeconds'), 'chatbot-demo should use API shutdown estimates from completed jobs');
-    assert(chatbotHtml.includes('if (duration <= 0) return;'), 'chatbot-demo ready timer should not loop when AWS reports zero seconds remaining');
-    assert(!chatbotHtml.includes('status.shutdownSeconds || DEFAULT_WARM_HOLD_SEC'), 'chatbot-demo should not replace an accurate zero-second shutdown estimate');
-    assert(!chatbotHtml.includes('id="start-notice"'), 'chatbot-demo should not show the old startup modal on load');
-    assert(!chatbotHtml.includes('chatbot-start-deadline'), 'chatbot-demo should not persist startup countdown deadlines');
-    assert(vercel.includes('k8bys9gicf.execute-api.us-east-2.amazonaws.com'), 'vercel.json missing new chatbot API host');
-    assert(!chatbotHtml.includes('RUNTIME_CONFIG.bedrockStreamUrl'),
-      'chatbot-demo should not accept a runtime override that bypasses the same-origin stream proxy');
-    assert(!vercel.includes('ovodkr9oad.execute-api.us-east-2.amazonaws.com'), 'vercel.json still allows old chatbot API host');
-    const startConst = chatbotHtml.match(/const START_TIMEOUT_SEC = (\d+);/);
-    const warmSec = startConst ? parseInt(startConst[1], 10) : 0;
-    assert(warmSec >= 600, 'chatbot-demo should allow at least 600 seconds for a cold start');
-
-    const passiveStart = chatbotHtml.indexOf('async function syncPassiveStatus(');
-    const passiveEnd = chatbotHtml.indexOf('function stageMessage', passiveStart);
-    const passiveSection = chatbotHtml.slice(passiveStart, passiveEnd);
-    assert(passiveSection.includes('fetchStatusInfo(backendId)'), 'passive status should check the selected backend without starting it');
-    assert(passiveSection.includes("beginSharedStartup(status, 'passive-status')"), 'passive status should resume a warmup started elsewhere');
-    assert(!passiveSection.includes('userStartedWarmup'), 'passive shared warmup pickup should not depend on this instance starting it');
-    assert(!passiveSection.includes("postJson(backendUrl('/warmup')"), 'passive status must not initiate warmup');
-    assert(!passiveSection.includes('startWarmupTimer('), 'passive status must not start countdown timer');
-
-    const sharedStart = chatbotHtml.indexOf('async function pollSharedStartupStatus()');
-    const sharedEnd = chatbotHtml.indexOf('async function syncPassiveStatus(', sharedStart);
-    const sharedSection = chatbotHtml.slice(sharedStart, sharedEnd);
-    assert(sharedSection.includes('fetchStatusInfo()'), 'shared startup polling should use status endpoint');
-    assert(!sharedSection.includes("postJson(backendUrl('/warmup')"), 'shared startup polling must not submit a warmup job');
-
-    const warmupStart = chatbotHtml.indexOf('async function warmupServer()');
-    const warmupEnd = chatbotHtml.indexOf('async function pollWarmup', warmupStart);
-    const warmupSection = chatbotHtml.slice(warmupStart, warmupEnd);
-    assert(warmupSection.includes('if (isAlwaysLiveBackend())'), 'Bedrock warmup button should run a status check only');
-    assert(warmupSection.includes('await checkAlwaysLiveBackend();'), 'Bedrock warmup button should check status without starting a timer');
-    assert(warmupSection.includes('userStartedWarmup = true;'), 'warmup should be explicitly user initiated');
-    assert(warmupSection.includes('startWarmupTimer({ durationSec: START_TIMEOUT_SEC, reason: \'manual-warmup\' });'), 'manual warmup should start countdown timer');
-    assert(warmupSection.includes("postJson(backendUrl('/warmup'), {})"), 'manual warmup should call AWS warmup endpoint');
-
-    const startupSection = chatbotHtml.match(/\/\/ Startup status helpers[\s\S]*?\/\/ End startup status helpers/);
-    assert(startupSection, 'chatbot-demo startup-in-progress helper section missing');
-    const startupEnv = {};
-    vm.runInNewContext(`${startupSection[0]}
-      checks = [
-        isStartupInProgressPayload({
-          status: 'Off',
-          current: 0,
-          desired: 0,
-          eta: { to_warm_seconds: 270 },
-          stage: { name: 'accepted', endpoint: { current: 0, desired: 0 }, metrics: { approx_backlog_per_instance: 0, has_backlog_without_capacity: 0 } }
-        }),
-        isStartupInProgressPayload({ status: 'Starting', current: 0, desired: 1 }),
-        isStartupInProgressPayload({ stage: { name: 'booting', endpoint: { current: 0, desired: 1 } } }),
-        isStartupInProgressPayload({ queue_estimate: 1 }),
-        isStartupInProgressPayload({ stage: { name: 'accepted', metrics: { approx_backlog_per_instance: 1 } } })
-      ];`, startupEnv);
-    assert(startupEnv.checks[0] === false, 'cold off status with ETA should not start timer');
-    assert(startupEnv.checks.slice(1).every(Boolean), 'active startup statuses should start timer');
-
-    const timerStart = chatbotHtml.indexOf('function startWarmupTimer');
-    const timerEnd = chatbotHtml.indexOf('function startReadyTimer', timerStart);
-    const startSection = chatbotHtml.slice(timerStart, timerEnd);
-    assert(startSection.includes('function currentStartingRemaining()'), 'chatbot-demo starting countdown helper missing');
-    const warmEnv = {
-      startingTimer: null,
-      startupTimer: null,
-      startupDeadline: 0,
-      startupDuration: 0,
-      START_TIMEOUT_SEC: warmSec,
-      Date: { now: () => 0 },
-      Math,
-      serverTimer: { textContent: '' },
-      recordLog: () => {},
-      setServerVisual: () => {},
-      setTimerDisplay: () => {},
-      formatClock: () => '',
-      window: {
-        setInterval: () => 1,
-        clearInterval: () => {}
-      }
-    };
-    vm.runInNewContext(startSection, warmEnv);
-    warmEnv.startWarmupTimer({ durationSec: warmSec });
-    warmEnv.Date.now = () => (warmSec - 1) * 1000;
-    assert(warmEnv.currentStartingRemaining() > 0, 'starting countdown ended too early');
-    warmEnv.Date.now = () => (warmSec + 1) * 1000;
-    assert(warmEnv.currentStartingRemaining() === 0, 'starting countdown did not finish after configured startup budget');
+  section('Ask Daniel uses the existing website assistant', () => {
+    const demo = readFile('demos/ask-daniel-demo.html');
+    const widget = readFile('js/chatbot/site-chatbot.js');
+    assert(demo.includes('data-ask-daniel-assistant') && demo.includes('js/chatbot/site-chatbot.js'), 'Project demo should mount the website assistant');
+    assert(widget.includes("const API_PATH = '/api/chatbot';") && !demo.includes('/api/chatbot-stream'), 'Demo should use the public website assistant');
+    assert(widget.includes('sourceList.open = Boolean(demoMount)') && widget.includes('What instrument does Daniel play?'), 'Demo should present an original question and show its sources');
   });
 
   section('404 rewrites and portfolio page sections', () => {
@@ -43521,7 +43177,7 @@ try {
     ['index.html','pages/portfolio.html','pages/contact.html','pages/privacy.html',
      'pages/tools.html','pages/tools-dashboard.html','pages/search.html','pages/sitemap.html','pages/games.html','pages/short-links.html','pages/word-frequency.html','pages/text-compare.html','pages/point-of-view-checker.html','pages/oxford-comma-checker.html','pages/background-remover.html','pages/nbsp-cleaner.html','pages/ocean-wave-simulation.html','pages/qr-code-generator.html','pages/image-optimizer.html','pages/job-application-tracker.html','pages/ga4-utm-performance.html',
      'pages/campaign-creative-tracker.html',
-     'pages/games/probability-engine.html','pages/games/stellar-dogfight.html','pages/games/roulette.html','pages/games/stormbreak.html','demos/chatbot-demo.html','demos/shape-demo.html','demos/sentence-demo.html']
+     'pages/games/probability-engine.html','pages/games/stellar-dogfight.html','pages/games/roulette.html','pages/games/stormbreak.html','demos/ask-daniel-demo.html','demos/shape-demo.html','demos/sentence-demo.html']
       .forEach(f => checkFileContains(f, '<base href="/">'));
 
     ['index.html','pages/portfolio.html','pages/contact.html','pages/privacy.html']
@@ -43688,7 +43344,7 @@ try {
       'pages/games/stellar-dogfight.html',
       'pages/games/stormbreak.html',
       'demos/baby-names-demo.html',
-      'demos/chatbot-demo.html',
+      'demos/ask-daniel-demo.html',
       'demos/covid-outbreak-demo.html',
       'demos/digit-generator-demo.html',
       'demos/handwriting-rating-demo.html',
@@ -43742,8 +43398,10 @@ try {
 
     pEnv.location.search = '?project=chatbotLora';
     pEnv.location.hash = '';
-    assert(pEnv.window.__portfolio_getIdFromURL() === 'chatbotLora', 'portfolio ?project parsing failed');
+    assert(pEnv.window.__portfolio_getIdFromURL() === 'ask-daniel', 'archived project query must select Ask Daniel');
     pEnv.location.search = '';
+    pEnv.location.hash = '#chatbotLora';
+    assert(pEnv.window.__portfolio_getIdFromURL() === 'ask-daniel', 'archived project hash must select Ask Daniel');
     pEnv.location.hash = '#shapeClassifier';
     assert(pEnv.window.__portfolio_getIdFromURL() === 'shapeClassifier', 'portfolio #hash parsing failed');
 

@@ -151,7 +151,7 @@ async function verifyStatusLinks(page, base, item, snapshot, catalog) {
     ['short-links', 'Short Links', '/tools/short-links'],
     ['contact', 'Contact email', '/contact#contact-modal'],
     ['transcribe', 'File Transcriber (AWS)', '/tools/transcribe'],
-    ['chatbot', 'Website chatbot', '/chatbot-demo'],
+    ['chatbot', 'Website chatbot', '/ask-daniel-demo'],
     ['markdown', 'SageMaker Markdown', 'https://us-east-2.console.aws.amazon.com/sagemaker/home?region=us-east-2#/endpoints/VGJ-Markdown-Async']
   ];
   const groups = { tool: 'Tools', project: 'Projects', game: 'Games' };
@@ -244,7 +244,7 @@ function matrixFixture(snapshot) {
       ['tool:transcribe', 'File Transcriber', 'Tools'], ['tool:short-links', 'Short Links', 'Tools'],
       ['tool:text-compare', 'Text Compare', 'Tools'], ['project:handwritingRating', 'Fixture project', 'Projects'],
       ['tool:job-application-tracker', 'Job Application Tracker', 'Tools'],
-      ['project:chatbotLora', 'Fixture chatbot', 'Projects'], ['game:ocean-wave-simulation', 'Fixture game', 'Games']
+      ['project:ask-daniel', 'Fixture chatbot', 'Projects'], ['game:ocean-wave-simulation', 'Fixture game', 'Games']
     ].map(([id, label, group]) => ({ id, label, group, state: 'operational',
       lastChecked: '2026-11-21T06:47:00.000Z', source: 'browser', issue: '' }))
   });
@@ -358,7 +358,7 @@ async function unifiedStatusTool({ browser, context, page, base, item, catalog, 
   await openStatusGroup(page, 'Tools');
 
   for (const [id, service] of [
-    ['tool:short-links', 'short-links'], ['tool:job-application-tracker', 'tracker'], ['project:chatbotLora', 'chatbot']
+    ['tool:short-links', 'short-links'], ['tool:job-application-tracker', 'tracker'], ['project:ask-daniel', 'chatbot']
   ]) {
     const feature = statusRow(page, id);
     await feature.dots.last().click();
@@ -366,9 +366,9 @@ async function unifiedStatusTool({ browser, context, page, base, item, catalog, 
     await expect(feature.panel).toContainText('Recorded service probe for ' + service + '.');
     await expect(openPanels).toHaveCount(1);
   }
-  const chatbot = statusRow(page, 'project:chatbotLora');
-  await expect(chatbot.panel.getByRole('link')).toHaveAttribute('href', '/chatbot-demo');
-  await expect(chatbot.row.locator('h4 a')).toHaveAttribute('href', '/portfolio/chatbotLora');
+  const chatbot = statusRow(page, 'project:ask-daniel');
+  await expect(chatbot.panel.getByRole('link')).toHaveAttribute('href', '/ask-daniel-demo');
+  await expect(chatbot.row.locator('h4 a')).toHaveAttribute('href', '/portfolio/ask-daniel');
   await textCompare.dots.last().click();
   await expect(textCompare.checks).toHaveCount(1);
   await expect(textCompare.checks.first()).toContainText('Passed');

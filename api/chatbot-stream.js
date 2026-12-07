@@ -1,5 +1,8 @@
 'use strict';
 
-const { handleChatbotStream } = require('./_lib/chatbot-stream-proxy');
-
-module.exports = handleChatbotStream;
+module.exports = (_req, res) => {
+  res.statusCode = 410;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(JSON.stringify({ ok: false, error: 'This travel demo has been archived.', demo: '/ask-daniel-demo' }));
+};

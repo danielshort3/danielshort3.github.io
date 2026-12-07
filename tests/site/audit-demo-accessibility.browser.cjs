@@ -30,7 +30,7 @@ async function runAuditDemoAccessibilityChecks({ browser, browserName = 'chromiu
   const results = [];
   const failures = [];
   for (const width of [1440, 390, 320]) {
-    for (const surface of ['background-remover', 'covid', 'target', 'travel-assistant', 'site-assistant']) {
+    for (const surface of ['background-remover', 'covid', 'target', 'ask-daniel', 'site-assistant']) {
       const label = `${browserName}-${surface}-${width}`;
       const context = await browser.newContext({ viewport: { width, height: width < 600 ? 844 : 1000 },
         reducedMotion: 'reduce', serviceWorkers: 'block' });
@@ -46,10 +46,6 @@ async function runAuditDemoAccessibilityChecks({ browser, browserName = 'chromiu
         if (url.pathname === '/api/chatbot' && request.method() === 'GET') {
           return route.fulfill({ status: 200, contentType: 'application/json', body: '{"enabled":true,"turnstileSiteKey":""}' });
         }
-        if (url.pathname === '/api/chatbot-demo/bedrock/status') {
-          return route.fulfill({ status: 200, contentType: 'application/json',
-            body: '{"status":"READY","online":true,"stage":{"message":"Fixture ready."}}' });
-        }
         if (url.pathname.startsWith('/api/')) {
           if (request.method() !== 'GET') writes.push({ method: request.method(), path: url.pathname });
           return route.fulfill({ status: url.pathname.startsWith('/api/tools/') ? 200 : 503,
@@ -60,7 +56,7 @@ async function runAuditDemoAccessibilityChecks({ browser, browserName = 'chromiu
       try {
         const route = {
           'background-remover': '/tools/background-remover', covid: '/covid-outbreak-demo',
-          target: '/target-empty-package-demo', 'travel-assistant': '/chatbot-demo',
+          target: '/target-empty-package-demo', 'ask-daniel': '/ask-daniel-demo',
           'site-assistant': '/#closed'
         }[surface];
         const response = await page.goto(`${base}${route}`, { waitUntil: 'domcontentloaded' });
@@ -68,7 +64,7 @@ async function runAuditDemoAccessibilityChecks({ browser, browserName = 'chromiu
         assert((await page.title()).trim().length > 0);
         if (await page.locator('#pcz-reject').isVisible()) await page.locator('#pcz-reject').click();
         await settle(page);
-        const frameSelector = ['covid', 'target', 'travel-assistant'].includes(surface) ? 'iframe.project-demo-wrapper-iframe' : null;
+        const frameSelector = ['covid', 'target', 'ask-daniel'].includes(surface) ? 'iframe.project-demo-wrapper-iframe' : null;
         const product = frameSelector ? await (await page.locator(frameSelector).elementHandle()).contentFrame() : page;
         assert(product, `${label}: the rendered demo frame is available`);
         await product.evaluate(() => document.fonts.ready);
@@ -137,19 +133,13 @@ async function runAuditDemoAccessibilityChecks({ browser, browserName = 'chromiu
           assert.equal(await product.locator('#filter-location').inputValue(), 'all', 'Reset clears the actual filter');
           assert(await product.locator('#reset-filters').evaluate(node => document.activeElement === node), 'Reset keeps keyboard focus');
           await auditProduct(scope);
-        } else if (surface === 'travel-assistant') {
-          await product.locator('#chat-connection-pill[data-state="ok"]').waitFor();
-          await checkDescription(product, 'regular-prompt', 'regular-chat-privacy');
-          await product.locator('#regular-prompt').fill('Safe local draft only.');
-          await auditProduct('.chat-shell--regular .chat-composer', `${label}-regular`);
-          await page.screenshot({ path: path.join(artifactDir, `${label}-regular.png`) });
-          await product.locator('#chat-settings > summary').click();
-          await product.locator('#popup-view-button').click();
-          await product.locator('#popup-launcher').click();
-          await checkDescription(product, 'popup-prompt', 'popup-chat-privacy');
-          assert.equal(await product.locator('#popup-prompt').inputValue(), 'Safe local draft only.', 'Changing views preserves the existing draft');
-          await auditProduct('#popup-window .chat-composer', `${label}-popup`);
-          scope = '#popup-window';
+        } else if (surface === 'ask-daniel') {
+          await product.locator('[data-site-chatbot][data-enabled="true"]').waitFor();
+          await checkDescription(product, 'site-chatbot-message', 'site-chatbot-privacy');
+          await product.locator('#site-chatbot-message').fill('Safe local draft only.');
+          assert.equal(await product.locator('[data-chatbot-prompt]:visible').count(), 3);
+          await auditProduct('.site-chatbot__form');
+          scope = '.site-chatbot__panel';
         } else {
           // The retired launcher is not in the normal shell. Mount its existing
           // source explicitly to verify its optional, non-production surface.

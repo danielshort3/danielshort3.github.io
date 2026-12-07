@@ -56,7 +56,7 @@ const content = createFrame();
 const missingWorkspace = createFrame({ workspace: false });
 const inaccessible = createFrame({ inaccessible: true });
 const tableau = createFrame({ src: 'https://public.tableau.com/views/example', inaccessible: true });
-const chat = createFrame({ src: '/demos/chatbot-demo.html', fit: 'viewport' });
+const chat = createFrame({ src: '/demos/ask-daniel-demo.html', fit: 'viewport' });
 const harness = createHarness([content, missingWorkspace, inaccessible, tableau, chat]);
 
 harness.resize(content);

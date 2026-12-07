@@ -33,14 +33,14 @@
     ['contact', { label: 'Contact email alarm', route: '/contact#contact-modal' }],
     ['transcribe', { owner: 'tool:transcribe', label: 'AWS transcription', route: '/tools/transcribe' }],
     ['home-gpu', { owner: 'tool:transcribe', label: 'Home GPU readiness', route: '/tools/transcribe' }],
-    ['chatbot', { owner: 'project:chatbotLora', label: 'Chatbot endpoint', route: '/chatbot-demo' }],
+    ['chatbot', { owner: 'project:ask-daniel', label: 'Chatbot endpoint', route: '/ask-daniel-demo' }],
     ['markdown', { label: 'Markdown endpoint', route: 'https://us-east-2.console.aws.amazon.com/sagemaker/home?region=us-east-2#/endpoints/VGJ-Markdown-Async' }]
   ]);
   const BROWSER_CHECK_NAMES = new Map([
     ['tool:transcribe', 'Browser file queue'],
     ['tool:short-links', 'Links workspace'],
     ['tool:job-application-tracker', 'Save and reload an application'],
-    ['project:chatbotLora', 'Browser chat workflow']
+    ['project:ask-daniel', 'Browser chat workflow']
   ]);
   const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
   const HOUR_KEY = /^\d{4}-\d{2}-\d{2}T\d{2}:00:00\.000Z$/;

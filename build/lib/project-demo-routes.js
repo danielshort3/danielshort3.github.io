@@ -4,7 +4,7 @@ const SITE_ORIGIN = 'https://www.danielshort.me';
 
 const PROJECT_DEMO_IDS = Object.freeze([
   'baby-names-demo',
-  'chatbot-demo',
+  'ask-daniel-demo',
   'covid-outbreak-demo',
   'digit-generator-demo',
   'handwriting-rating-demo',

@@ -90,8 +90,9 @@ function detectQueryIntent(message) {
     analytics: has(/\b(analytics|bi|tableau|sql|reporting|dashboard|kpi|forecast|forecasting)\b/),
     dataScience: has(/\b(data science|machine learning|ml|model|models|python|nlp|rag|lora)\b/),
     tourism: grandJunction || has(/\b(tourism|destination|travel|visitor|visitors|lodging|hotel|attraction)\b/),
-    chatbotProject: has(/\b(chatbot|rag|lora|bedrock|sagemaker|qwen|mistral)\b/) &&
-      (grandJunction || has(/\b(tourism|visitor|destination|project|demo)\b/))
+    personalInterests: has(/\b(hobbies|hobby|interest|interests|instrument|musician|biography)\b/) && has(/\b(he|his|daniel)\b/),
+    chatbotProject: has(/\b(ask daniel|site assistant|website assistant)\b/) ||
+      (has(/\b(chatbot|assistant|retrieval)\b/) && has(/\b(project|demo|portfolio|website|site)\b/))
   };
 }
 
@@ -172,7 +173,8 @@ function scoreIntentBoost(chunk, intent, audience = '') {
 
   if (intent.contact && url === '/contact') score += 60;
 
-  if (intent.chatbotProject && url === '/portfolio/chatbotLora') score += 80;
+  if (intent.personalInterests && chunk.url === '/#about') score += 55;
+  if (intent.chatbotProject && url === '/portfolio/ask-daniel') score += 80;
   if (intent.portfolio && (url === '/portfolio' || url.startsWith('/portfolio/'))) score += url === '/portfolio' ? 12 : 18;
   if (intent.tools && (url === '/tools' || url.startsWith('/tools/'))) score += url === '/tools' ? 18 : 14;
   if (intent.games && (url === '/games' || url.startsWith('/games/'))) score += url === '/games' ? 18 : 14;
@@ -234,6 +236,7 @@ function retrieveKnowledge(message, pageContext = {}, options = {}) {
     .slice(0, maxChunks);
 
   const bestScore = ranked.length ? ranked[0].score : 0;
+  const relevant = ranked.filter(entry => entry.score >= Math.min(minScore, bestScore));
   return {
     knowledge,
     audience,
@@ -244,7 +247,7 @@ function retrieveKnowledge(message, pageContext = {}, options = {}) {
     retrievalMode: canUseEmbedding ? 'embedding' : 'lexical',
     embeddingModel: canUseEmbedding ? String(options.embeddingModel || knowledge.embeddings && knowledge.embeddings.modelId || '') : '',
     embeddingDimensions: canUseEmbedding ? Number(options.embeddingDimensions || knowledge.embeddings && knowledge.embeddings.dimensions || 0) : 0,
-    chunks: ranked.map(({ chunk, score, lexicalScore, embeddingScore }) => ({
+    chunks: relevant.map(({ chunk, score, lexicalScore, embeddingScore }) => ({
       ...chunk,
       score,
       lexicalScore,

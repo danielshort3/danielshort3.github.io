@@ -112,11 +112,11 @@ async function run() {
   assert.equal(env.window.dataLayer.at(-1).activity_label, 'stormbreak');
   assert.equal(env.window.dataLayer.at(-1).activity_detail, 'first_victory', 'GTM curated activity fields retain the milestone identifier');
   assert(!JSON.stringify(env.window.dataLayer.at(-1)).includes('private'), 'milestone context remains allowlisted');
-  env.complete('/portfolio/chatbotLora', 'Chatbot');
+  env.complete('/portfolio/ask-daniel', 'Chatbot');
   assert.equal(env.pageviews().at(-1).page_id, 'project');
   env.complete('/portfolio', 'Portfolio', 'pop');
   assert.equal(env.pageviews().length, 3, 'Back returning to a previous route counts once');
-  assert.equal(env.pageviews().at(-1).page_referrer, 'https://www.danielshort.me/portfolio/chatbotLora');
+  assert.equal(env.pageviews().at(-1).page_referrer, 'https://www.danielshort.me/portfolio/ask-daniel');
 
   for (const [url, audience, pageId] of [
     ['/portfolio?audience=analytics&token=private', 'analytics', 'portfolio'],

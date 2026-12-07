@@ -9,6 +9,10 @@ const PROFESSIONAL_ORIGIN = 'https://danielshort.me';
 const CATALOG_URL = 'https://professional-private.vercel.app/api/shortlink-destinations';
 const PROFESSIONAL_EDITIONS = ['analytics', 'data-science', 'tourism'];
 const EDITIONS = ['personal', ...PROFESSIONAL_EDITIONS];
+const retiredPageIds = new Map([
+  ['project:chatbotLora', 'project:ask-daniel'],
+  ['demo:chatbot-demo', 'demo:ask-daniel-demo']
+]);
 
 function inputError(message, statusCode = 400){
   return Object.assign(new Error(message), { statusCode });
@@ -122,7 +126,9 @@ function catalogForRequest({ personal = loadPersonalPages, professional = loadPr
     const selection = normalizeTarget(target, defaultEdition !== undefined);
     const edition = selection.edition === 'inherit' ? editionName(defaultEdition) : selection.edition;
     const pages = await pagesFor(edition);
-    const page = pages.find(entry => entry.id === selection.id);
+    // Old resume sets may still refer to a retired project or demo by its stored ID.
+    const page = pages.find(entry => entry.id === selection.id)
+      || pages.find(entry => entry.id === retiredPageIds.get(selection.id));
     if (!page) {
       const label = row?.label || selection.id;
       throw Object.assign(inputError('“' + label + '” is unavailable on ' + edition + '. Choose another page or edition, or disable this row.'), { rowId: row?.rowId });
@@ -130,7 +136,10 @@ function catalogForRequest({ personal = loadPersonalPages, professional = loadPr
     const url = new URL(page.path, edition === 'personal' ? PERSONAL_ORIGIN : PROFESSIONAL_ORIGIN);
     if (row?.destination && URL.canParse(row.destination, url.origin)) {
       const original = new URL(row.destination, url.origin);
-      if ([PERSONAL_ORIGIN, PROFESSIONAL_ORIGIN].includes(original.origin) && original.pathname === url.pathname) {
+      const savedPath = original.pathname
+        .replace(/\/portfolio\/chatbotLora(?:\.html)?$/, '/portfolio/ask-daniel')
+        .replace(/\/chatbot-demo(?:\.html)?$/, '/ask-daniel-demo');
+      if ([PERSONAL_ORIGIN, PROFESSIONAL_ORIGIN].includes(original.origin) && savedPath === url.pathname) {
         if (!selection.search && original.search && original.search !== url.search) selection.search = original.search;
         if (!selection.hash && original.hash && original.hash !== url.hash) selection.hash = original.hash;
       }
@@ -147,7 +156,7 @@ function catalogForRequest({ personal = loadPersonalPages, professional = loadPr
     if (selection.hash) url.hash = selection.hash;
     const destination = normalizeDestination(url.href, { absolutizeInternalPath: true });
     if (!destination) throw inputError('The selected destination is too long.');
-    return { destination, target: { ...selection, edition } };
+    return { destination, target: { ...selection, id: page.id, edition } };
   }
   return { catalog, pagesFor, resolve };
 }

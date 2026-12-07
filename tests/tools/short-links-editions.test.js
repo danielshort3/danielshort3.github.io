@@ -26,6 +26,17 @@ async function run(){
   assert.equal(api.editions.personal[0].description, 'Compare reports.');
   assert.equal(api.editions.analytics[0].description, '', 'an older edition still resolves without preview text');
   const personal = require('../../api/_lib/short-links-personal-pages.json');
+  const current = catalogForRequest({ personal: async () => personal });
+  for (const [previous, id, path] of [
+    ['project:chatbotLora', 'project:ask-daniel', '/portfolio/ask-daniel'],
+    ['demo:chatbot-demo', 'demo:ask-daniel-demo', '/ask-daniel-demo']
+  ]) {
+    const result = await current.resolve({ edition: 'personal', id: previous, search: '?utm_source=resume' });
+    assert.equal(result.target.id, id);
+    assert.equal(result.destination, 'https://www.danielshort.me' + path + '?utm_source=resume');
+    assert(personal.find(entry => entry.id === id).preview, 'The replacement has a resume picker preview.');
+    assert(!personal.some(entry => entry.id === previous), 'The retired page is hidden from the picker.');
+  }
   assert(personal.every(entry => entry.description && !/[<>]|&(?:quot|amp|#39);/.test(entry.description)), 'Each personal destination supplies plain preview text.');
   assert.equal(personal.find(entry => entry.id === 'project:babynames').description, require('../../content/projects/babynames.json').outcomeIntro);
   assert.equal(personal.find(entry => entry.id === 'project:pizzaDashboard').description, require('../../content/projects/pizzaDashboard.json').outcomeIntro, 'Preserve decimal amounts in project findings.');

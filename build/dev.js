@@ -13,7 +13,6 @@ const http = require('http');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { loadLocalEnvironment } = require('./lib/local-env');
-const { handleLocalChatbotRequest } = require('./lib/local-chatbot-proxy');
 const { handleLocalJobTrackerRequest } = require('./lib/local-job-tracker-proxy');
 const { getWorkerOrigin: getWatermarkWorkerOrigin } = require('../api/_lib/tools-endpoints/watermark-remover');
 
@@ -926,14 +925,8 @@ function createLocalServer({ envDir = root } = {}) {
       return;
     }
 
-    if (pathname === '/api/chatbot-demo' || pathname.startsWith('/api/chatbot-demo/')) {
-      handleLocalChatbotRequest(req, res).catch(() => {
-        if (res.destroyed || res.writableEnded) return;
-        res.statusCode = 502;
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.setHeader('Cache-Control', 'no-store');
-        res.end(JSON.stringify({ error: 'Local chatbot connection failed.' }));
-      });
+    if (pathname === '/api/chatbot-demo' || pathname.startsWith('/api/chatbot-demo/') || pathname === '/api/chatbot-stream') {
+      loadChatbotStreamApi()(req, res);
       return;
     }
 
@@ -949,27 +942,6 @@ function createLocalServer({ envDir = root } = {}) {
           ok: false,
           error: err && err.message ? err.message : 'Local chatbot API failed to load'
         }));
-      }
-      return;
-    }
-
-    if (pathname === '/api/chatbot-stream') {
-      req.query = Object.fromEntries(url.searchParams.entries());
-      const handleStreamError = (err) => {
-        console.error('[dev] Local chatbot stream handler failed:', err);
-        if (res.destroyed || res.writableEnded) return;
-        if (res.headersSent) {
-          res.end(JSON.stringify({ type: 'error', error: 'Chatbot stream is temporarily unavailable.' }) + '\n');
-          return;
-        }
-        res.statusCode = 500;
-        res.setHeader('Content-Type', 'application/json; charset=utf-8');
-        res.end(JSON.stringify({ ok: false, error: 'Local chatbot stream handler failed.' }));
-      };
-      try {
-        Promise.resolve(loadChatbotStreamApi()(req, res)).catch(handleStreamError);
-      } catch (err) {
-        handleStreamError(err);
       }
       return;
     }
@@ -1034,6 +1006,11 @@ function createLocalServer({ envDir = root } = {}) {
     // Public /go links use the same redirect handler as their Vercel rewrite.
     if (handleShortLinksApi(req, res, url, rewrittenPathname, true)) return;
     if (handleToolsApi(req, res, url, rewrittenPathname)) return;
+    if (rewrittenPathname === '/api/portfolio-redirect') {
+      req.query = Object.fromEntries(url.searchParams);
+      require('../api/portfolio-redirect')(req, res);
+      return;
+    }
 
     const filePath = resolveLocalStaticFile(rewrittenPathname);
     if (filePath) {

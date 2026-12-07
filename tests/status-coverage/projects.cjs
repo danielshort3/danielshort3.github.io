@@ -58,23 +58,19 @@ async function names({ page, base, item }) {
 
 async function chatbot({ context, page, base, item }) {
   let requests = 0;
-  const answer = 'A fixture answer about Grand Junction.';
-  await context.route(base + '/api/chatbot-demo/bedrock/status', (route) =>
-    route.fulfill({ json: { online: true, status: 'READY' } }));
-  await context.route(base + '/api/chatbot-stream', (route) => {
-    if (route.request().method() !== 'POST') return route.fulfill({ json: { ok: true, status: 'ready' } });
+  const answer = 'Daniel plays French horn.';
+  await context.route(base + '/api/chatbot', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { enabled: true } });
+    assert.equal(route.request().postDataJSON().message, 'What instrument does Daniel play?');
     requests++;
-    return route.fulfill({ contentType: 'application/x-ndjson', body: [
-      { type: 'token', text: answer }, { type: 'done', data: { answer } }
-    ].map(JSON.stringify).join('\n') + '\n' });
+    return route.fulfill({ json: { ok: true, answer, sources: [{ title: 'About Daniel Short', url: '/#about' }] } });
   });
   const frame = await demo(page, base, item);
-  await expect(frame.locator('#backend-select')).toHaveValue('bedrock');
-  await frame.locator('#regular-prompt').fill('What can I see in Grand Junction?');
-  await frame.locator('#regular-send').click();
-  await status(frame, '#regular-messages', answer);
+  await frame.getByRole('button', { name: 'What instrument does Daniel play?' }).click();
+  await status(frame, '.site-chatbot__messages', answer);
+  await expect(frame.locator('.site-chatbot__sources a')).toHaveAttribute('href', base + '/#about');
   assert.equal(requests, 1);
-  return local('The browser rendered the complete bounded Bedrock response fixture.');
+  return local('The website assistant rendered a fixture answer with a link to the public About tab.');
 }
 
 async function covid({ page, base, item }) {
@@ -263,7 +259,7 @@ async function website({ page, base }) {
 }
 
 module.exports = {
-  androidApp: android, babynames: names, chatbotLora: chatbot, covidAnalysis: covid, deliveryTip: delivery, digitGenerator: digit,
+  androidApp: android, babynames: names, 'ask-daniel': chatbot, covidAnalysis: covid, deliveryTip: delivery, digitGenerator: digit,
   handwritingRating: handwriting, nonogram, pizza, pizzaDashboard: tableau, retailStore: retail,
   shapeClassifier: shape, sheetMusicUpscale: sheetMusic, smartSentence: sentence, targetEmptyPackage: target,
   ufoDashboard: tableau, website,

@@ -11,11 +11,12 @@
   ]);
 
   const body = document.body;
+  const demoMount = document.querySelector('[data-ask-daniel-assistant]');
   const pageId = body && body.dataset ? body.dataset.page : '';
-  if (!allowedPages.has(pageId) || document.querySelector('[data-site-chatbot]')) return;
+  if ((!demoMount && !allowedPages.has(pageId)) || document.querySelector('[data-site-chatbot]')) return;
 
   const STORAGE_KEY = 'daniel-short-chatbot-conversation';
-  const SESSION_STATE_KEY = 'daniel-short-chatbot-session-state';
+  const SESSION_STATE_KEY = demoMount ? 'daniel-short-ask-demo-state' : 'daniel-short-chatbot-session-state';
   const NUDGE_STORAGE_KEY = 'daniel-short-chatbot-nudge-seen';
   const NUDGE_DESKTOP_DELAY_MS = 6000;
   const NUDGE_MOBILE_DELAY_MS = 10000;
@@ -145,7 +146,7 @@
       <p class="site-chatbot__status" aria-live="polite"></p>
     </section>
   `;
-  document.body.appendChild(root);
+  (demoMount || document.body).appendChild(root);
 
   const launcher = root.querySelector('.site-chatbot__launcher');
   const nudge = root.querySelector('.site-chatbot__nudge');
@@ -168,9 +169,21 @@
   let nudgeCheckFrame = 0;
   syncQuickPromptVisibility();
   restoreTranscriptMessages();
-  setupChromeOffsetTracking();
-  scheduleInitialNudge();
-  restoreOpenAfterChatbotNavigation();
+  if (demoMount) {
+    panel.setAttribute('role', 'region');
+    panel.removeAttribute('aria-modal');
+    input.placeholder = 'Ask about Daniel or a project';
+    const privacyLink = panel.querySelector('.site-chatbot__privacy a');
+    privacyLink.target = '_blank';
+    privacyLink.rel = 'noopener noreferrer';
+    document.querySelector('.skip-link').href = window.location.pathname + window.location.search + '#main';
+    header.prepend(document.querySelector('[data-ask-daniel-heading]'));
+    setOpen(true);
+  } else {
+    setupChromeOffsetTracking();
+    scheduleInitialNudge();
+    restoreOpenAfterChatbotNavigation();
+  }
   if (!state.ready) loadConfig();
 
   launcher.addEventListener('click', () => {
@@ -370,6 +383,13 @@
   }
 
   function getQuickPrompts() {
+    if (demoMount) {
+      return [
+        ['About Daniel', 'What instrument does Daniel play?'],
+        ['Delivery Tip', 'What did Daniel learn from his delivery tips?'],
+        ['Nonogram Solver', 'How does the Nonogram Solver work?']
+      ];
+    }
     const config = audienceConfig();
     if (pageId === 'project') {
       if (config) {
@@ -486,7 +506,8 @@
     setSending(false);
     if (root.dataset.enabled === 'false') {
       setDisabled(true);
-      appendAssistant('The assistant is not enabled right now. Use these shortcuts instead.', [], fallbackLinksForAudience());
+      if (demoMount) showDemoConnectionError();
+      else appendAssistant('The assistant is not enabled right now. Use these shortcuts instead.', [], fallbackLinksForAudience());
     } else {
       setDisabled(false);
       if (!state.ready) loadConfig();
@@ -549,6 +570,7 @@
       destination_section: safeEventId(destinationSection)
     });
     if (!destination) return;
+    if (demoMount) return;
     persistSessionState({
       restoreOpen: false,
       restoreUntil: 0,
@@ -566,6 +588,7 @@
   }
 
   function setOpen(nextOpen) {
+    if (demoMount && !nextOpen) return;
     state.open = Boolean(nextOpen);
     if (state.open) dismissNudge();
     if (!state.open) setExpanded(false);
@@ -577,7 +600,7 @@
     } else {
       panel.setAttribute('inert', '');
     }
-    if (state.open) {
+    if (state.open && !demoMount) {
       if (!state.ready) loadConfig();
       updateChromeOffset();
       window.setTimeout(() => {
@@ -719,17 +742,33 @@
       setStatus('');
       if (!data.enabled) {
         setAvailability(false);
-        appendAssistant('The assistant is not enabled right now. Use these shortcuts instead.', [], fallbackLinksForAudience());
+        if (demoMount) showDemoConnectionError();
+        else appendAssistant('The assistant is not enabled right now. Use these shortcuts instead.', [], fallbackLinksForAudience());
         setDisabled(true);
         return;
       }
       setAvailability(true);
+      if (demoMount) setDisabled(false);
     } catch {
       setAvailability(false);
-      appendAssistant('The assistant API is not available from this view. Use these shortcuts instead.', [], fallbackLinksForAudience());
+      if (demoMount) showDemoConnectionError();
+      else appendAssistant('The assistant API is not available from this view. Use these shortcuts instead.', [], fallbackLinksForAudience());
       setDisabled(true);
       setStatus('');
     }
+  }
+
+  function showDemoConnectionError() {
+    const message = appendAssistant('The assistant is unavailable. You can still [read about Daniel](/#about) or [browse his projects](/portfolio).');
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'ask-daniel__retry';
+    retry.textContent = 'Reconnect';
+    retry.addEventListener('click', () => {
+      message.item.remove();
+      loadConfig();
+    }, { once: true });
+    message.item.appendChild(retry);
   }
 
   async function handleSubmit(event) {
@@ -804,6 +843,7 @@
         });
       } else {
         updateAssistantMessage(assistant, err && err.message ? err.message : 'The assistant could not answer right now.');
+        if (demoMount) input.value = message;
         trackChatbotEvent('chatbot_response_error', {
           error_type: err instanceof TypeError ? 'network' : 'api'
         });
@@ -929,6 +969,7 @@
       setStatus('Verification needed.');
       renderChallenge(lastMessage, data);
     } else {
+      if (demoMount) input.value = lastMessage;
       startRetryTimer(seconds);
     }
     setSending(false);
@@ -1101,6 +1142,7 @@
 
     if (sourceLinks.length) {
       const sourceList = document.createElement('details');
+      sourceList.open = Boolean(demoMount);
       sourceList.className = 'site-chatbot__sources';
       const summary = document.createElement('summary');
       summary.textContent = `Sources (${sourceLinks.length})`;
@@ -1174,6 +1216,7 @@
   function makeLink(source) {
     const link = document.createElement('a');
     link.href = source.href;
+    if (demoMount) link.target = '_blank';
     link.textContent = source.title;
     link.title = source.reason || source.title;
     link.rel = 'noopener noreferrer';

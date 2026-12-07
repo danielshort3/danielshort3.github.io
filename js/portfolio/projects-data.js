@@ -112,29 +112,27 @@ window.PROJECTS = [
       "height": 962,
       "alt": "Current Sentence Search workspace with a sample query, Search button, example prompts, and advanced settings."
     },
-    "relatedProjectId": "chatbotLora"
+    "relatedProjectId": "ask-daniel"
   },
   {
-    "id": "chatbotLora",
-    "title": "Chatbot (LoRA + RAG)",
-    "subtitle": "Explore Grand Junction with answers grounded in local sources.",
-    "outcomeIntro": "I built a travel assistant that answers Grand Junction questions and links to the local sources behind its answers.",
-    "metaDescription": "Explore a Grand Junction chatbot combining retrieval and LoRA tuning, with source-linked answers, an interactive demo, and evaluation limitations.",
-    "image": "img/projects/chatbotLora.png",
-    "iconImage": "img/projects/icons/chatbotLora.png?v=cdf8472b5a32",
+    "id": "ask-daniel",
+    "title": "Ask Daniel",
+    "subtitle": "Ask about Daniel’s projects, background, and website, then open the page behind the answer.",
+    "outcomeIntro": "I built a website assistant that answers questions about my projects and points readers to the pages where they can check my work.",
+    "metaDescription": "Ask Daniel Short’s website assistant about his projects and public background. Follow the supporting pages and see how the sources update with each site build.",
+    "image": "img/projects/ask-daniel.png",
+    "iconImage": "img/projects/icons/ask-daniel.png?v=6184962e41e3",
+    "imageAlt": "The Ask Daniel conversation showing a question about Daniel and a link to the page supporting the answer.",
     "imageWidth": 1280,
     "imageHeight": 720,
-    "videoWebm": "img/projects/chatbotLora.webm",
-    "videoMp4": "img/projects/chatbotLora.mp4",
     "tools": [
-      "Python",
-      "Ollama",
+      "JavaScript",
       "AWS",
-      "Docker"
+      "Amazon Bedrock"
     ],
     "concepts": [
       "Machine Learning",
-      "Automation"
+      "Search"
     ],
     "audiences": [
       "data-science",
@@ -143,70 +141,65 @@ window.PROJECTS = [
     "resources": [
       {
         "icon": "img/icons/github-icon.png?v=16ea8b5855c8",
-        "url": "https://github.com/danielshort3/Chatbot-LoRA-RAG",
-        "label": "GitHub"
+        "url": "https://github.com/danielshort3/danielshort3.github.io/blob/main/build/generate-chatbot-knowledge.js",
+        "label": "Source code on GitHub"
       },
       {
         "icon": "img/icons/website-icon.png?v=8dd14621da4e",
-        "url": "https://www.danielshort.me/chatbot-demo",
+        "url": "https://www.danielshort.me/ask-daniel-demo",
         "label": "Live Demo"
       }
     ],
     "embed": {
       "type": "iframe",
-      "url": "chatbot-demo.html",
+      "url": "ask-daniel-demo.html",
       "fit": "viewport",
       "minHeight": 620,
       "maxHeight": 860,
-      "heading": "Travel Assistant",
-      "description": "Explore Grand Junction with a source-grounded chat. Inputs and responses are saved on AWS."
+      "heading": "Ask Daniel",
+      "description": "Ask about my projects or public background and follow the supporting links. Questions and answers are logged on AWS."
     },
     "demoInstructions": {
-      "lead": "Ask a question and get an answer grounded in the site content (with citations).",
+      "lead": "Start with a question about something on this site.",
       "bullets": [
-        "Click a quick prompt to submit it automatically, or type your own question in the chat box.",
-        "Press Enter or click “Send” to submit custom questions.",
-        "Use the citations in the response to jump to the referenced pages.",
-        "Bedrock is the default live backend; choose Qwen / SageMaker only when comparing cold-start behavior."
+        "Choose a suggested question, or enter your own and press Send.",
+        "Open a source link to compare the answer with Daniel’s original page.",
+        "Ask a follow-up to explore the same project in more detail."
       ]
     },
     "role": [
-      "Built the prototype from crawl to deployment, then expanded it into a dual-backend demo comparing a custom LoRA/SageMaker model with a live Bedrock model."
+      "I built the website assistant, its source index, and the interface for following an answer back to the site."
     ],
-    "notes": "Uses public Visit Grand Junction pages; retrieval provides citation links, and cold-start checks are part of the deployed demo.",
-    "problem": "The project needed to show both sides of a tourism chatbot decision: a custom fine-tuned model that could learn destination voice and a production-ready managed model that could answer quickly with citations.",
-    "task": "Build one tourism chatbot demo that supports both managed and fine-tuned models with source-grounded answers and citations.",
+    "problem": "Someone looking for a project may remember the problem it solved without knowing its title. A visitor who asks about me also needs a way to check where the answer came from.",
+    "task": "Help visitors find the relevant page and see which details it supports.",
     "actions": [
-      "Crawled Visit Grand Junction pages, built a FAISS retrieval index, and generated a tourism-specific Q&A dataset with an open-source LLM through Ollama.",
-      "Fine-tuned a Mistral 7B/Qwen-style chatbot path with LoRA and deployed the custom model behind AWS SageMaker/Lambda for cold-start and model-control comparison.",
-      "Added a Bedrock backend as the default live path, keeping the same RAG/citation experience while providing faster always-available responses for the website demo.",
-      "Built the web interface, backend selector, health checks, warm-up state, streaming answer handling, and citation rendering so both models can be compared in one demo."
+      "I use the site build to turn published pages and project descriptions into searchable passages with links to their original pages.",
+      "When someone asks a question, the assistant retrieves relevant passages and supplies them to Amazon Bedrock with the recent conversation.",
+      "I designed the chat so readers can follow a source, ask another question, or see when the site has too little information to answer."
     ],
     "results": [
-      "The project now demonstrates both architectures: Bedrock as the practical live production path and LoRA/SageMaker as the custom fine-tuning path.",
-      "Viewers can compare managed-model reliability, streaming responses, and citation behavior against the custom model's cold-start and deployment tradeoffs.",
-      "The demo keeps source-grounded answers and citation links while making the model choice transparent through the backend selector."
+      "A visitor can ask what I learned from delivery tips, open the underlying project, and read how I reached the finding.",
+      "Publishing a change rebuilds the source index alongside the website. Updating a project does not require editing a second set of chatbot answers."
     ],
     "personalStory": {
-      "why": "I wanted to compare a custom LoRA deployment with a managed model without giving up grounded answers and citations.",
-      "surprise": "The model was only part of the product: cold starts, health checks, streaming, and citation clarity shaped the experience just as much.",
-      "next": "I’d publish a controlled benchmark for retrieval hit rate, citation correctness, answer quality, and warm/cold p50 and p95 latency."
+      "why": "I wanted someone who remembered the story behind a project to be able to find it, even if they had forgotten its name.",
+      "surprise": "A link to the original project lets readers check details that a short answer leaves out.",
+      "next": "I’d test the assistant with questions that visitors phrase in their own words and check whether each linked page supports the answer."
     },
     "evaluation": {
       "status": "not-benchmarked",
-      "goal": "Compare source-grounded tourism answers across a managed Bedrock backend and a custom LoRA/SageMaker backend.",
-      "dataset": "Public Visit Grand Junction pages plus a generated tourism question-and-answer set.",
-      "split": "No controlled evaluation split is documented in the published project.",
-      "baseline": "No controlled Bedrock-versus-LoRA quality or latency baseline has been published.",
+      "goal": "Help a reader find and verify an answer in the published website.",
+      "dataset": "Public pages and project descriptions from danielshort.me, indexed at build time.",
+      "split": "There is no published held-out set of visitor questions.",
+      "baseline": "A reader can use the website’s search to find the original page directly. I haven’t published a measured comparison.",
       "metrics": [],
-      "decision": "Bedrock remains the default live path; LoRA/SageMaker remains available for architecture and cold-start comparison.",
+      "decision": "Show the supporting links in the conversation so readers can inspect them.",
       "limitations": [
-        "Retrieval hit rate, citation correctness, answer quality, and warm/cold p50 and p95 latency have not been published.",
-        "The current demo demonstrates the two architectures; it does not establish that one backend produces better answers."
+        "A page can be relevant without supporting every detail in an answer. I haven’t published a citation-accuracy rate."
       ],
       "evidence": {
-        "label": "Project repository",
-        "url": "https://github.com/danielshort3/Chatbot-LoRA-RAG"
+        "label": "Website source index",
+        "url": "https://github.com/danielshort3/danielshort3.github.io/blob/main/build/generate-chatbot-knowledge.js"
       }
     },
     "order": 2,
@@ -1733,6 +1726,6 @@ window.PROJECTS = [
 
 window.FEATURED_IDS = [
   "retailStore",
-  "chatbotLora",
+  "ask-daniel",
   "digitGenerator"
 ];

@@ -88,6 +88,11 @@ async function capture() {
     return route.fulfill({ status:404, body:'' });
   }
   async function captureHtml(context, entry) {
+    // The offline capture cannot contact the assistant. Its project poster shows
+    // an actual conversation with the source links expanded.
+    if (!professional && entry.path === '/ask-daniel-demo') {
+      return sharp(path.join(site, 'img/projects/ask-daniel.png')).resize({ width: 520 }).webp({ quality: 72 }).toBuffer();
+    }
     const page = await context.newPage();
     try {
       const target = new URL(entry.path, base);
@@ -115,7 +120,12 @@ async function capture() {
   }
   try {
     const subset = process.env.PREVIEW_ONLY && new RegExp(process.env.PREVIEW_ONLY);
-    if (subset && fs.existsSync(index)) Object.assign(result, loadJson(index));
+    if (subset && fs.existsSync(index)) {
+      const previous = loadJson(index);
+      for (const entry of pages) {
+        if (previous[entry.path]) result[entry.path] = previous[entry.path];
+      }
+    }
     const queue = pages.filter(entry => !subset || subset.test(entry.path));
     async function worker() {
       const context = await browser.newContext({ viewport, reducedMotion:'reduce', serviceWorkers:'block', locale:'en-US', timezoneId:'UTC' });

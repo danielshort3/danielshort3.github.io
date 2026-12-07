@@ -5,6 +5,10 @@ const PORTFOLIO_COMPACT_QUERY = '(max-width: 820px), (max-height: 480px) and (po
 const portfolioWorkbenchControllers = new WeakMap();
 const portfolioWorkbenchSnapshots = new Map();
 
+function publishedProjectId(id) {
+  return id === 'chatbotLora' ? 'ask-daniel' : id;
+}
+
 function createPortfolioBindings() {
   const cleanups = [];
   const frames = new Set();
@@ -237,7 +241,7 @@ const FALLBACK_AUDIENCES = {
     shortLabel: 'Personal',
     portfolioPath: '/portfolio',
     resumePath: '',
-    featuredProjectIds: ['retailStore', 'chatbotLora', 'digitGenerator', 'smartSentence', 'website'],
+    featuredProjectIds: ['retailStore', 'ask-daniel', 'digitGenerator', 'smartSentence', 'website'],
     portfolioTitle: 'Project Library',
     portfolioDescription: 'Machine learning, analytics, software tools, and browser experiments by Daniel Short.'
   }
@@ -1237,9 +1241,9 @@ function buildPortfolioWorkbenchLegacy() {
     try {
       const params = new URLSearchParams(window.location.search || '');
       const queryId = params.get('project');
-      if (queryId) return queryId;
+      if (queryId) return publishedProjectId(queryId);
     } catch {}
-    if (location.hash && location.hash.length > 1) return decodeURIComponent(location.hash.slice(1));
+    if (location.hash && location.hash.length > 1) return publishedProjectId(decodeURIComponent(location.hash.slice(1)));
     return null;
   })();
   const state = {
@@ -1891,9 +1895,9 @@ function buildPortfolioWorkbench(routeRoot = document, options = {}) {
     try {
       const params = new URLSearchParams(window.location.search || '');
       const queryId = params.get(queryParam);
-      if (queryId) return queryId;
+      if (queryId) return publishedProjectId(queryId);
     } catch {}
-    if (location.hash && location.hash.length > 1) return decodeURIComponent(location.hash.slice(1));
+    if (location.hash && location.hash.length > 1) return publishedProjectId(decodeURIComponent(location.hash.slice(1)));
     return null;
   })();
   const initialProjectInScopedPool = allProjects.some((project) => project.id === initialProjectId);
@@ -2758,7 +2762,7 @@ function buildPortfolio() {
     try {
       const params = new URLSearchParams(window.location.search || '');
       const id = params.get('project');
-      return id ? String(id).trim() : null;
+      return id ? publishedProjectId(String(id).trim()) : null;
     } catch {
       try {
         const qs = (location.search || '').replace(/^\?/, '');
@@ -2766,7 +2770,7 @@ function buildPortfolio() {
           const pairs = qs.split('&');
           for (const kv of pairs) {
             const [k, v] = kv.split('=');
-            if (decodeURIComponent(k) === 'project' && v) return decodeURIComponent(v);
+            if (decodeURIComponent(k) === 'project' && v) return publishedProjectId(decodeURIComponent(v));
           }
         }
       } catch {}
@@ -2776,11 +2780,11 @@ function buildPortfolio() {
 
   const getProjectIdFromURL = () => {
     // 2) hash fragment: #id (legacy)
-    if (location.hash && location.hash.length > 1) return decodeURIComponent(location.hash.slice(1));
+    if (location.hash && location.hash.length > 1) return publishedProjectId(decodeURIComponent(location.hash.slice(1)));
     // 3) clean path: /portfolio/<id> (back-compat: normalize to ?project=)
     try {
       const m = location.pathname.match(/\/portfolio\/(?:index\.html\/)?([A-Za-z0-9_-]+)\/?$/);
-      if (m && m[1]) return decodeURIComponent(m[1]);
+      if (m && m[1]) return publishedProjectId(decodeURIComponent(m[1]));
     } catch {}
     return null;
   };
@@ -2834,14 +2838,14 @@ if (typeof window.__portfolio_getIdFromURL !== 'function') {
         const pairs = qs.split('&');
         for (const kv of pairs) {
           const [k, v] = kv.split('=');
-          if (decodeURIComponent(k) === 'project' && v) return decodeURIComponent(v);
+          if (decodeURIComponent(k) === 'project' && v) return publishedProjectId(decodeURIComponent(v));
         }
       }
     } catch {}
-    if (location.hash && location.hash.length > 1) return decodeURIComponent(location.hash.slice(1));
+    if (location.hash && location.hash.length > 1) return publishedProjectId(decodeURIComponent(location.hash.slice(1)));
     try {
       const m = location.pathname.match(/\/portfolio\/(?:index\.html\/)?([A-Za-z0-9_-]+)\/?$/);
-      if (m && m[1]) return decodeURIComponent(m[1]);
+      if (m && m[1]) return publishedProjectId(decodeURIComponent(m[1]));
     } catch {}
     return null;
   };

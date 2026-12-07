@@ -158,7 +158,20 @@
     if (isPage('project')) initProjectDemoTabs(root);
     initProjectEmbeds(root);
   };
+  // Fragments in old shared project links never reach the server.
+  function redirectArchivedChatLink() {
+    const current = window.location;
+    if (!current || !/^\/(?:index\.html|(?:pages\/)?portfolio(?:\.html)?)?\/?$/.test(current.pathname)) return false;
+    const parameters = new URLSearchParams(current.search);
+    if (current.hash !== '#chatbotLora' && parameters.get('project') !== 'chatbotLora') return false;
+    parameters.delete('project');
+    const query = parameters.toString();
+    current.replace('/portfolio/ask-daniel' + (query ? '?' + query : ''));
+    return true;
+  }
+  window.addEventListener('hashchange', redirectArchivedChatLink);
   document.addEventListener('DOMContentLoaded', () => {
+    if (redirectArchivedChatLink()) return;
     initClientErrorTelemetry();
     resetScrollLocks();
     if (sharedContentModules.has(document.body?.dataset.siteRouteModule) && window.SiteRoutes) return;
@@ -1791,7 +1804,7 @@
     const fit = String(embed?.dataset?.embedFit || '').trim().toLowerCase();
     if (['content', 'viewport', 'dashboard', 'fixed'].includes(fit)) return fit;
     if (embed?.classList?.contains('project-embed-tableau')) return 'dashboard';
-    if (embed?.classList?.contains('project-embed-chatbotlora')) return 'viewport';
+    if (embed?.classList?.contains('project-embed-ask-daniel')) return 'viewport';
     return 'content';
   };
 

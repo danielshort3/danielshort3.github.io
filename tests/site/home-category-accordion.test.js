@@ -652,7 +652,7 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
   const startHereProjectIds = ['sheetMusicUpscale', 'handwritingRating', 'babynames'];
   const connections = about.aboutStory?.connections || [];
   const expectedConnections = [
-    { id: 'ai', href: '/portfolio/chatbotLora', title: /AI & machine learning/i, contentType: 'project', contentId: 'chatbotLora' },
+    { id: 'ai', href: '/portfolio/ask-daniel', title: /AI & machine learning/i, contentType: 'project', contentId: 'ask-daniel' },
     { id: 'family', href: '/portfolio/babynames', title: /Family/i, contentType: 'project', contentId: 'babynames' },
     { id: 'french-horn', href: '/portfolio/sheetMusicUpscale', title: /French horn/i, contentType: 'project', contentId: 'sheetMusicUpscale' }
   ];

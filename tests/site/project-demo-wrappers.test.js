@@ -35,7 +35,29 @@ function escapeHtml(value) {
 
 function runProjectDemoWrapperTests({ assert }) {
   const definitions = loadProjectDemoDefinitions();
-  const rewrites = JSON.parse(read('vercel.json')).rewrites || [];
+  const { rewrites, redirects } = JSON.parse(read('vercel.json'));
+  const archivedDestinations = {
+    '/portfolio/chatbotLora': '/portfolio/ask-daniel',
+    '/pages/portfolio/chatbotLora': '/portfolio/ask-daniel',
+    '/chatbot-demo': '/ask-daniel-demo',
+    '/pages/demos/chatbot-demo': '/ask-daniel-demo',
+    '/demos/chatbot-demo': '/demos/ask-daniel-demo'
+  };
+  for (const [oldPath, destination] of Object.entries(archivedDestinations)) {
+    for (const suffix of ['', '.html']) {
+      assert(redirects.some(rule => rule.source === oldPath + suffix && rule.destination === destination && rule.permanent),
+        `Existing links to ${oldPath}${suffix} must redirect to the matching Ask Daniel surface.`);
+    }
+  }
+  for (const file of ['content/projects/chatbotLora.json', 'pages/portfolio/chatbotLora.html', 'demos/chatbot-demo.html', 'pages/demos/chatbot-demo.html']) {
+    assert(!fs.existsSync(path.join(ROOT, file)), 'The archived travel project should only remain in history: ' + file);
+  }
+  const queryResponse = { setHeader(name, value) { this[name] = value; }, end() {} };
+  require('../../api/portfolio-redirect')(
+    { method: 'GET', query: { project: 'chatbotLora' }, url: '/portfolio?project=chatbotLora&utm_source=resume' }, queryResponse
+  );
+  assert(queryResponse.statusCode === 308 && queryResponse.Location === '/portfolio/ask-daniel?utm_source=resume',
+    'Existing portfolio query links must preserve their other parameters when redirecting to Ask Daniel.');
   const css = read('css/components/personal-accordion-shell.css');
   const projectCss = read('css/components/project-page.css');
   const buildRunner = read('build/build-site.js');
@@ -54,7 +76,7 @@ function runProjectDemoWrapperTests({ assert }) {
   const fallbackDefinition = { ...definitions[0], descriptionHtml: '', subtitle: 'Text & examples <inside the browser>' };
   assert(renderDemoWrapperPage(fallbackDefinition).includes('<p>Text &amp; examples &lt;inside the browser&gt;</p>'),
     'Project subtitles should remain safely escaped when a raw demo has no instructional description');
-  assert(definitions.find((definition) => definition.demoId === 'chatbot-demo')?.descriptionHtml.includes('Inputs and responses are saved on AWS.'),
+  assert(definitions.find((definition) => definition.demoId === 'ask-daniel-demo')?.descriptionHtml.includes('Questions and answers are logged on AWS.'),
     'The standalone chatbot masthead should retain its existing storage disclosure');
   assert(toRawProjectDemoUrl('https://www.danielshort.me/shape-demo') === '/demos/shape-demo.html' &&
     toRawProjectDemoUrl('shape-demo.html') === '/demos/shape-demo.html' &&

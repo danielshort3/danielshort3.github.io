@@ -1,0 +1,91 @@
+{
+  "id": "ask-daniel",
+  "title": "Ask Daniel",
+  "subtitle": "Ask about Daniel’s projects, background, and website, then open the page behind the answer.",
+  "outcomeIntro": "I built a website assistant that answers questions about my projects and points readers to the pages where they can check my work.",
+  "metaDescription": "Ask Daniel Short’s website assistant about his projects and public background. Follow the supporting pages and see how the sources update with each site build.",
+  "image": "img/projects/ask-daniel.png",
+  "iconImage": "img/projects/icons/ask-daniel.png",
+  "imageAlt": "The Ask Daniel conversation showing a question about Daniel and a link to the page supporting the answer.",
+  "imageWidth": 1280,
+  "imageHeight": 720,
+  "tools": [
+    "JavaScript",
+    "AWS",
+    "Amazon Bedrock"
+  ],
+  "concepts": [
+    "Machine Learning",
+    "Search"
+  ],
+  "audiences": [
+    "data-science",
+    "tourism"
+  ],
+  "resources": [
+    {
+      "icon": "img/icons/github-icon.png",
+      "url": "https://github.com/danielshort3/danielshort3.github.io/blob/main/build/generate-chatbot-knowledge.js",
+      "label": "Source code on GitHub"
+    },
+    {
+      "icon": "img/icons/website-icon.png",
+      "url": "https://www.danielshort.me/ask-daniel-demo",
+      "label": "Live Demo"
+    }
+  ],
+  "embed": {
+    "type": "iframe",
+    "url": "ask-daniel-demo.html",
+    "fit": "viewport",
+    "minHeight": 620,
+    "maxHeight": 860,
+    "heading": "Ask Daniel",
+    "description": "Ask about my projects or public background and follow the supporting links. Questions and answers are logged on AWS."
+  },
+  "demoInstructions": {
+    "lead": "Start with a question about something on this site.",
+    "bullets": [
+      "Choose a suggested question, or enter your own and press Send.",
+      "Open a source link to compare the answer with Daniel’s original page.",
+      "Ask a follow-up to explore the same project in more detail."
+    ]
+  },
+  "role": [
+    "I built the website assistant, its source index, and the interface for following an answer back to the site."
+  ],
+  "problem": "Someone looking for a project may remember the problem it solved without knowing its title. A visitor who asks about me also needs a way to check where the answer came from.",
+  "task": "Help visitors find the relevant page and see which details it supports.",
+  "actions": [
+    "I use the site build to turn published pages and project descriptions into searchable passages with links to their original pages.",
+    "When someone asks a question, the assistant retrieves relevant passages and supplies them to Amazon Bedrock with the recent conversation.",
+    "I designed the chat so readers can follow a source, ask another question, or see when the site has too little information to answer."
+  ],
+  "results": [
+    "A visitor can ask what I learned from delivery tips, open the underlying project, and read how I reached the finding.",
+    "Publishing a change rebuilds the source index alongside the website. Updating a project does not require editing a second set of chatbot answers."
+  ],
+  "personalStory": {
+    "why": "I wanted someone who remembered the story behind a project to be able to find it, even if they had forgotten its name.",
+    "surprise": "A link to the original project lets readers check details that a short answer leaves out.",
+    "next": "I’d test the assistant with questions that visitors phrase in their own words and check whether each linked page supports the answer."
+  },
+  "evaluation": {
+    "status": "not-benchmarked",
+    "goal": "Help a reader find and verify an answer in the published website.",
+    "dataset": "Public pages and project descriptions from danielshort.me, indexed at build time.",
+    "split": "There is no published held-out set of visitor questions.",
+    "baseline": "A reader can use the website’s search to find the original page directly. I haven’t published a measured comparison.",
+    "metrics": [],
+    "decision": "Show the supporting links in the conversation so readers can inspect them.",
+    "limitations": [
+      "A page can be relevant without supporting every detail in an answer. I haven’t published a citation-accuracy rate."
+    ],
+    "evidence": {
+      "label": "Website source index",
+      "url": "https://github.com/danielshort3/danielshort3.github.io/blob/main/build/generate-chatbot-knowledge.js"
+    }
+  },
+  "order": 2,
+  "relatedProjectId": "smartSentence"
+}

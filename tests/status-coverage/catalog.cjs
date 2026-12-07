@@ -26,7 +26,7 @@ const actions = {
   'tool:word-frequency': 'Analyze repeated words and verify the selected word count.',
   'project:androidApp': 'Load the Android review release feed and verify the published download metadata.',
   'project:babynames': 'Load the bundled data and verify name recommendations change with the selected group.',
-  'project:chatbotLora': 'Submit a synthetic prompt and verify the completed streamed fixture answer.',
+  'project:ask-daniel': 'Submit a portfolio question and verify the fixture answer and its source link.',
   'project:covidAnalysis': 'Select a state and verify the historical risk display from bundled data.',
   'project:deliveryTip': 'Follow the project resource links and verify the local PDF and workbook packages.',
   'project:digitGenerator': 'Generate a digit from a fixture response and verify a decodable result image.',

@@ -9,7 +9,7 @@ function normalizeProjectId(value) {
   const id = typeof raw === 'string' ? raw.trim() : '';
   if (!id) return '';
   if (!/^[A-Za-z0-9_-]+$/.test(id)) return '';
-  return id;
+  return id === 'chatbotLora' ? 'ask-daniel' : id;
 }
 
 module.exports = (req, res) => {

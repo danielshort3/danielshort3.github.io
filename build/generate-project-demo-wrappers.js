@@ -89,7 +89,7 @@ function loadProjectDemoDefinitions() {
       canonicalPath,
       canonicalUrl: `${SITE_ORIGIN}${canonicalPath}`,
       rawPath: toRawProjectDemoUrl(demoId),
-      fit: project.embed?.fit === 'viewport' || demoId === 'chatbot-demo' ? 'viewport' : 'content',
+      fit: project.embed?.fit === 'viewport' ? 'viewport' : 'content',
       rawFile,
       wrapperFile: path.join(wrapperDir, `${demoId}.html`),
       backHref: isPublished ? `/portfolio/${encodeURIComponent(projectId)}` : '/?view=library#projects',

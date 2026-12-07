@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en" data-project-demo-theme="brand">
+<head>
+<!-- project-demo-wrapper-guard:start -->
+<script>
+  (() => {
+    if (window.self === window.top) {
+      window.location.replace("/ask-daniel-demo" + window.location.search + window.location.hash);
+    }
+  })();
+</script>
+<!-- project-demo-wrapper-guard:end -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#F9F9FA">
+  <base href="/">
+  <title>Ask Daniel</title>
+  <link rel="stylesheet" href="dist/styles.css">
+  <link rel="stylesheet" href="dist/styles-demo.css">
+  <link rel="stylesheet" href="css/components/site-chatbot.css">
+  <link rel="stylesheet" href="css/components/ask-daniel-demo.css">
+  <script defer src="dist/site-consent.08696cbf.js"></script>
+  <script defer src="js/chatbot/site-chatbot.js"></script>
+</head>
+<body data-page="ask-daniel">
+  <a class="skip-link" href="/demos/ask-daniel-demo#main">Skip to assistant</a>
+  <main id="main" class="ask-daniel" tabindex="-1">
+    <div data-ask-daniel-heading>
+      <h1 class="visually-hidden">Ask Daniel</h1>
+      <p>Choose a question or write your own.</p>
+    </div>
+    <div data-ask-daniel-assistant></div>
+    <noscript><p>Enable JavaScript to ask a question. You can also <a href="/#about" target="_blank" rel="noopener">read about Daniel</a> or <a href="/portfolio" target="_blank" rel="noopener">browse his projects</a>.</p></noscript>
+  </main>
+</body>
+</html>

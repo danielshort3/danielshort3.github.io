@@ -1,0 +1,157 @@
+html {
+  background: #f1f5f8;
+  color: #10253c;
+  font-family: system-ui, sans-serif;
+}
+
+body[data-page="ask-daniel"] {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: block;
+}
+
+main.ask-daniel {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 52rem;
+  min-height: 0;
+  margin: 0 auto;
+  padding: clamp(.75rem, 3vw, 2rem);
+}
+
+.ask-daniel .site-chatbot,
+.ask-daniel .site-chatbot__panel {
+  position: static;
+  inset: auto;
+  z-index: auto;
+  width: 100%;
+  min-width: 0;
+  height: auto;
+  max-height: none;
+  min-height: 0;
+  transform: none;
+  transition: none;
+}
+
+.ask-daniel .site-chatbot__panel {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  background: #fff;
+  box-shadow: 0 8px 30px rgb(15 35 56 / 8%);
+}
+
+.ask-daniel .site-chatbot__launcher,
+.ask-daniel .site-chatbot__nudge,
+.ask-daniel .site-chatbot__header-expand,
+.ask-daniel .site-chatbot__header-toggle,
+.ask-daniel .site-chatbot__close,
+.ask-daniel [hidden] {
+  display: none;
+}
+
+.ask-daniel .site-chatbot__header {
+  align-items: flex-start;
+  padding: clamp(1.1rem, 3vw, 1.8rem);
+  background: #f4f8fb;
+  cursor: default;
+}
+
+.ask-daniel h1 {
+  margin: 0;
+  color: #102b49;
+  font-size: clamp(1.65rem, 4vw, 2.25rem);
+  line-height: 1.15;
+}
+
+.ask-daniel [data-ask-daniel-heading] p {
+  max-width: 50ch;
+  margin: 0;
+  color: #40576b;
+  line-height: 1.5;
+}
+
+.ask-daniel .site-chatbot__reset {
+  flex: 0 0 44px;
+  height: 44px;
+}
+
+.ask-daniel .site-chatbot__messages {
+  flex: 0 1 auto;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  max-height: clamp(15rem, 48dvh, 32rem);
+  padding: 1rem;
+  background: #f7f9fb;
+  transition: none;
+}
+
+.ask-daniel .site-chatbot__messages:empty {
+  display: none;
+}
+
+.ask-daniel .site-chatbot__message--assistant {
+  max-width: min(100%, 62ch);
+}
+
+.ask-daniel .site-chatbot__quick-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 1rem 1rem .35rem;
+  gap: .5rem;
+}
+
+.ask-daniel .site-chatbot__quick-prompts button,
+.ask-daniel .site-chatbot__followups button,
+.ask-daniel .site-chatbot__sources summary,
+.ask-daniel .site-chatbot__source-pills a,
+.ask-daniel .site-chatbot__send {
+  min-height: 44px;
+}
+
+.ask-daniel .site-chatbot__quick-prompts button {
+  flex: 1 1 12rem;
+  padding: .65rem .8rem;
+  white-space: normal;
+  text-align: left;
+}
+
+.ask-daniel .site-chatbot__form {
+  padding: 1rem;
+}
+
+.ask-daniel .site-chatbot__input {
+  font-size: 1rem;
+}
+
+.ask-daniel .site-chatbot__status:not(:empty) {
+  padding: 0 1rem 1rem;
+}
+
+.ask-daniel__retry {
+  justify-self: start;
+  min-height: 44px;
+  padding: .5rem 1rem;
+  border: 1px solid #9baebd;
+  border-radius: .5rem;
+  background: #fff;
+  color: #164466;
+  cursor: pointer;
+}
+
+.ask-daniel :focus-visible {
+  outline: 3px solid #1d638f;
+  outline-offset: 2px;
+}
+
+@media (max-width: 32rem) {
+  main.ask-daniel {
+    padding: .5rem;
+  }
+
+  .ask-daniel .site-chatbot__quick-prompts button {
+    flex-basis: 100%;
+  }
+}

@@ -8,7 +8,7 @@ const {
   InvokeModelCommand
 } = require('@aws-sdk/client-bedrock-runtime');
 const { resolveAwsCredentials } = require('./_lib/aws-credentials');
-const { loadKnowledge, publicSources, retrieveKnowledge } = require('./_lib/chatbot-knowledge');
+const { detectQueryIntent, loadKnowledge, publicSources, retrieveKnowledge } = require('./_lib/chatbot-knowledge');
 const chatbotLogsApi = require('./_lib/chatbot-logs-api');
 const { recordChatbotLog } = require('./_lib/chatbot-logs');
 const {
@@ -19,6 +19,7 @@ const {
 } = require('./_lib/chatbot-rate-limit');
 
 const SITE_ORIGIN = 'https://www.danielshort.me';
+const NO_PUBLIC_ANSWER = "I couldn't find that in Daniel's published pages.";
 const DEFAULT_MODEL_ID = 'us.amazon.nova-lite-v1:0';
 const DEFAULT_EMBED_MODEL_ID = 'amazon.titan-embed-text-v2:0';
 const DEFAULT_EMBED_DIMENSIONS = 512;
@@ -323,19 +324,12 @@ async function verifyTurnstile(token, req) {
   }
 }
 
-function lowConfidenceAnswer(message, retrieval, pageContext = {}) {
-  const profile = audienceProfile(pageContext.audience || retrieval.audience);
-  const fallbackSources = publicSourcesForAudience(retrieval.chunks, 3, pageContext.audience || retrieval.audience);
-  const suggestedLinks = suggestedLinksFromRetrieval(message, retrieval, { includeDefaults: true, pageContext });
-  const linkText = inlineLinkSentence(suggestedLinks, 'Best next step:');
-  const fallbackHint = profile
-    ? `Try asking about Daniel Short's ${profile.roleLabel} fit, relevant projects, or contact options.`
-    : 'Try asking about Daniel Short, his projects, tools, experiments, or contact options.';
+function lowConfidenceAnswer(message, retrieval) {
   return {
     ok: true,
-    answer: `I could not find enough support in the site content to answer that confidently. ${linkText || fallbackHint}`,
-    sources: fallbackSources,
-    suggestedLinks,
+    answer: NO_PUBLIC_ANSWER,
+    sources: [],
+    suggestedLinks: [],
     confidence: retrieval.bestScore,
     retrievalMode: retrieval.retrievalMode || 'lexical',
     skippedModel: true,
@@ -383,7 +377,7 @@ function retrievalOnlyAnswer(message, retrieval, pageContext = {}) {
 function normalizePath(value) {
   try {
     const url = new URL(String(value || ''), SITE_ORIGIN);
-    return `${url.pathname || '/'}${url.search || ''}`.replace(/\/+$/, '') || '/';
+    return (url.pathname.replace(/\/+$/, '') || '/') + url.search + url.hash;
   } catch {
     return String(value || '').trim();
   }
@@ -453,6 +447,20 @@ function ensureInlineLinks(answer, suggestedLinks) {
   if (!cleanAnswer || answerHasInlineLink(cleanAnswer)) return cleanAnswer;
   const linkText = inlineLinkSentence(suggestedLinks);
   return linkText ? `${cleanAnswer}\n\n${linkText}` : cleanAnswer;
+}
+
+function modelEvidence(rawAnswer, sources, suggestedLinks) {
+  const text = String(rawAnswer || '').trim();
+  const opening = text.replace(/^(?:sorry|unfortunately)[,.]?\s*/i, '').replace(/’/g, "'");
+  const assistantDeclined = /^I (?:could(?: not|n't) find|can(?:not|'t) (?:find|verify|confirm|determine)|do(?: not|n't) (?:know|have|see))/i;
+  const sourcesLackDetail = /^(?:the|Daniel's) (?:[\w-]+ ){0,3}(?:pages|sources|information|content|website|site) (?:do(?:es)? not|do(?:es)?n't|cannot|can't)/i;
+  if (!text || !sources.length || assistantDeclined.test(opening) || sourcesLackDetail.test(opening)) {
+    return { answer: NO_PUBLIC_ANSWER, sources: [], suggestedLinks: [] };
+  }
+  const citedUrls = new Set([...text.matchAll(/\[[^\]]+\]\(([^)\s]+)\)/g)].map(match => normalizePath(match[1])));
+  const citedSources = sources.filter(source => citedUrls.has(normalizePath(source.url)));
+  const evidence = citedSources.length ? citedSources : sources;
+  return { answer: ensureInlineLinks(text, evidence), sources: evidence, suggestedLinks };
 }
 
 function pathOnly(value) {
@@ -528,6 +536,11 @@ function navigationAnswer(message, retrieval, pageContext = {}) {
   const query = String(message || '').toLowerCase();
   const profile = audienceProfile(pageContext.audience || retrieval && retrieval.audience);
   const sources = publicSourcesForAudience(retrieval && retrieval.chunks ? retrieval.chunks : [], 5, pageContext.audience || retrieval && retrieval.audience);
+  const best = sources[0];
+  if (best && best.url.startsWith('/portfolio/') &&
+      (normalizeLinkText(query).includes(normalizeLinkText(best.title)) || detectQueryIntent(query).chatbotProject)) {
+    return null;
+  }
   const suggestedLinks = suggestedLinksFromRetrieval(message, retrieval, { includeDefaults: true, pageContext });
   const base = {
     ok: true,
@@ -769,11 +782,11 @@ function bedrockSystemPrompt(pageContext = {}) {
   return [
     'You are Daniel Short\'s personal website chatbot and navigation assistant.',
     audienceInstruction,
-    'Answer only using the provided website sources and recent conversation.',
+    'Use the recent conversation to interpret the question. Use only the provided public website sources as evidence for facts about Daniel and his work.',
     'Explain Daniel\'s projects, tools, experiments, and site pages with evidence from the provided sources.',
     'Be concise by default: answer with one short paragraph or at most two bullets unless the visitor explicitly asks for depth.',
     'When a relevant website page supports the answer, include one or two inline markdown links to that page instead of separate citation text.',
-    'If the sources do not support an answer, say you do not have enough information.',
+    "If the sources do not establish the requested fact, reply with exactly this sentence and no links: " + NO_PUBLIC_ANSWER,
     'Do not invent credentials, experience, prices, contact details, or claims.',
     'Do not include bracketed numeric citations like [1], [2], or [3] in the visible answer.'
   ].join(' ');
@@ -1255,12 +1268,11 @@ async function streamModelAnswer(req, res, input) {
       streamedAnswer += token;
       writeStreamEvent(res, 'token', { text: token });
     });
-    const answer = ensureInlineLinks(modelResponse.answer || streamedAnswer.trim() || 'I found relevant site content, but I could not generate a useful answer.', suggestedLinks);
+    const grounded = modelEvidence(modelResponse.answer || streamedAnswer, sources, suggestedLinks);
+    const { answer } = grounded;
     const payload = await withSmartFollowups({
       ok: true,
-      answer,
-      sources,
-      suggestedLinks,
+      ...grounded,
       conversationId,
       usage: modelResponse.usage,
       model: modelResponse.modelId,
@@ -1268,14 +1280,14 @@ async function streamModelAnswer(req, res, input) {
     }, message, answer, retrieval, pageContext, history, followupContext);
     const logId = await safeRecordChatbotLog(req, {
       req,
-      status: 'answered',
+      status: grounded.sources.length ? 'answered' : 'low_confidence',
       actorHash: rateLimit.actorHash,
       conversationId,
       question: message,
       answer,
       pageContext,
-      sources,
-      suggestedLinks,
+      sources: grounded.sources,
+      suggestedLinks: grounded.suggestedLinks,
       confidence: retrieval.bestScore,
       skippedModel: false,
       model: modelResponse.modelId,
@@ -1527,26 +1539,25 @@ module.exports = async (req, res) => {
     const modelResponse = await callBedrock(message, retrieval, pageContext, history, followupContext);
     const sources = publicSourcesForAudience(retrieval.chunks, 5, pageContext.audience || retrieval.audience);
     const suggestedLinks = suggestedLinksFromRetrieval(message, retrieval, { pageContext });
-    const answer = ensureInlineLinks(modelResponse.answer || 'I found relevant site content, but I could not generate a useful answer.', suggestedLinks);
+    const grounded = modelEvidence(modelResponse.answer, sources, suggestedLinks);
+    const { answer } = grounded;
     const payload = await withSmartFollowups({
       ok: true,
-      answer,
-      sources,
-      suggestedLinks,
+      ...grounded,
       usage: modelResponse.usage,
       model: modelResponse.modelId,
       limits: rateLimit.counts || null
     }, message, answer, retrieval, pageContext, history, followupContext);
     const logId = await safeRecordChatbotLog(req, {
       req,
-      status: 'answered',
+      status: grounded.sources.length ? 'answered' : 'low_confidence',
       actorHash: rateLimit.actorHash,
       conversationId,
       question: message,
       answer,
       pageContext,
-      sources,
-      suggestedLinks,
+      sources: grounded.sources,
+      suggestedLinks: grounded.suggestedLinks,
       confidence: retrieval.bestScore,
       skippedModel: false,
       model: modelResponse.modelId,
@@ -1597,6 +1608,7 @@ module.exports = async (req, res) => {
 };
 
 module.exports._private = {
+  modelEvidence,
   audienceProfile,
   buildContext,
   bedrockSystemPrompt,

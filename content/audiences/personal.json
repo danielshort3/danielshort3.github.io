@@ -36,7 +36,7 @@
   ],
   "featuredProjectIds": [
     "retailStore",
-    "chatbotLora",
+    "ask-daniel",
     "digitGenerator",
     "smartSentence",
     "website"
@@ -136,11 +136,11 @@
                     "imageWidth": 512,
                     "imageHeight": 512,
                     "project": {
-                      "title": "Travel Assistant chatbot",
-                      "summary": "Answers Grand Junction questions with source-grounded AI.",
-                      "href": "/portfolio/chatbotLora",
+                      "title": "Ask Daniel",
+                      "summary": "Ask about my projects and open the pages behind the answers.",
+                      "href": "/portfolio/ask-daniel",
                       "contentType": "project",
-                      "contentId": "chatbotLora",
+                      "contentId": "ask-daniel",
                       "resourceType": "case_study"
                     }
                   },

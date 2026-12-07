@@ -144,20 +144,20 @@
     "preview": "/img/resume-previews/8842857607f532afcf38.webp"
   },
   {
+    "id": "project:ask-daniel",
+    "label": "Ask Daniel",
+    "path": "/portfolio/ask-daniel",
+    "group": "Portfolio",
+    "description": "I built a website assistant that answers questions about my projects and points readers to the pages where they can check my work.",
+    "preview": "/img/resume-previews/73635e81850de80f4a69.webp"
+  },
+  {
     "id": "project:babynames",
     "label": "Baby Name Predictor",
     "path": "/portfolio/babynames",
     "group": "Portfolio",
     "description": "I built this to help my wife and me narrow our baby-name list.",
     "preview": "/img/resume-previews/73fa30d18bb3512918f8.webp"
-  },
-  {
-    "id": "project:chatbotLora",
-    "label": "Chatbot (LoRA + RAG)",
-    "path": "/portfolio/chatbotLora",
-    "group": "Portfolio",
-    "description": "I built a travel assistant that answers Grand Junction questions and links to the local sources behind its answers.",
-    "preview": "/img/resume-previews/726f8a49321bc2d07e7c.webp"
   },
   {
     "id": "project:covidAnalysis",
@@ -343,6 +343,14 @@
     "preview": "/img/resume-previews/3bda55ff5209a5354608.webp"
   },
   {
+    "id": "demo:ask-daniel-demo",
+    "label": "Ask Daniel demo",
+    "path": "/ask-daniel-demo",
+    "group": "Demos",
+    "description": "Ask about my projects or public background and follow the supporting links.",
+    "preview": "/img/resume-previews/dab8d934a5b193e76195.webp"
+  },
+  {
     "id": "demo:baby-names-demo",
     "label": "Baby Name Predictor demo",
     "path": "/baby-names-demo",
@@ -364,14 +372,6 @@
     "path": "/documents/Project_2.ipynb",
     "group": "Documents",
     "description": "Explore the Jupyter notebook for Baby Name Predictor."
-  },
-  {
-    "id": "demo:chatbot-demo",
-    "label": "Chatbot (LoRA + RAG) demo",
-    "path": "/chatbot-demo",
-    "group": "Demos",
-    "description": "Explore Grand Junction with a source-grounded chat.",
-    "preview": "/img/resume-previews/c55bf031366e2589b619.webp"
   },
   {
     "id": "demo:covid-outbreak-demo",

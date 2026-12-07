@@ -39,18 +39,6 @@ const PREVIEWS = [
     ]
   },
   {
-    id: 'chatbotLora',
-    url: '/chatbot-demo',
-    width: 1280,
-    height: 720,
-    actions: [
-      [900, `setInput('#regular-prompt', 'Plan a Grand Junction first day with citations.');`],
-      [2800, `document.querySelector('[data-view="popup"]')?.click();`],
-      [3500, `document.querySelector('#popup-launcher')?.click();`],
-      [4400, `setInput('#popup-prompt', 'Compare outdoor options for a weekend trip.');`]
-    ]
-  },
-  {
     id: 'shapeClassifier',
     url: '/shape-demo',
     width: 926,

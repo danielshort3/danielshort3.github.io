@@ -18,7 +18,6 @@ const root = path.resolve(__dirname, '..');
 const outPath = path.join(root, 'dist', 'chatbot-knowledge.json');
 const SITE_ORIGIN = 'https://www.danielshort.me';
 const MAX_CHUNK_CHARS = 900;
-const MIN_CHUNK_CHARS = 260;
 const MAX_PAGE_CHUNKS = 8;
 const DEFAULT_EMBED_MODEL_ID = 'amazon.titan-embed-text-v2:0';
 const DEFAULT_EMBED_DIMENSIONS = 512;
@@ -28,7 +27,7 @@ const excludedPathPatterns = [
   /^\/privacy$/i,
   /^\/sitemap(?:-pretty)?$/i,
   /^\/project-starfall$/i,
-  /^\/(?:analytics|data-science|tourism|destination-analytics)$/i,
+  /^\/(?:analytics|data-science|tourism|destination-analytics|professional|documents|api)(?:\/|$)/i,
   /^\/tools\/(?:dashboard|short-links|ga4-utm-performance|job-application-tracker|resume-suite|transcribe|whisper-transcribe-monitor)$/i,
   /^\/resume(?:-[a-z-]+)?(?:-pdf)?$/i
 ];
@@ -166,8 +165,8 @@ function isNoindex(html) {
   return extractRobots(html).toLowerCase().includes('noindex');
 }
 
-function walkHtmlFiles(dirRelPath) {
-  const start = path.join(root, dirRelPath);
+function walkHtmlFiles(siteRoot, dirRelPath) {
+  const start = path.join(siteRoot, dirRelPath);
   if (!fs.existsSync(start)) return [];
   const files = [];
   const stack = [start];
@@ -191,15 +190,15 @@ function walkHtmlFiles(dirRelPath) {
   return files.sort();
 }
 
-function listRootHtmlFiles() {
-  return fs.readdirSync(root, { withFileTypes: true })
+function listRootHtmlFiles(siteRoot) {
+  return fs.readdirSync(siteRoot, { withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith('.html'))
-    .map((entry) => path.join(root, entry.name))
+    .map((entry) => path.join(siteRoot, entry.name))
     .sort();
 }
 
-function relFromRoot(absPath) {
-  return path.relative(root, absPath).replace(/\\/g, '/');
+function relFromRoot(siteRoot, absPath) {
+  return path.relative(siteRoot, absPath).replace(/\\/g, '/');
 }
 
 function toPathFromCanonical(canonical) {
@@ -245,91 +244,6 @@ function audienceForPath(urlPath) {
   return '';
 }
 
-function extractKeywords(html) {
-  const keywords = [];
-  const tagRe = /<span\b[^>]*\bclass="[^"]*\b(?:project-tag|tool-pill|game-pill|resume-chip)\b[^"]*"[^>]*>([\s\S]*?)<\/span>/gi;
-  let match;
-  while ((match = tagRe.exec(String(html || '')))) {
-    const text = cleanText(match[1]);
-    if (text) keywords.push(text);
-  }
-  return [...new Set(keywords)].slice(0, 30);
-}
-
-function collectProjectText(value, out = [], key = '') {
-  if (value === null || value === undefined) return out;
-  if (typeof value === 'string') {
-    const text = value.trim();
-    if (!text || /^https?:\/\//i.test(text) || /\.(?:png|jpe?g|webp|webm|mp4|svg|gif)$/i.test(text)) return out;
-    out.push(text);
-    return out;
-  }
-  if (Array.isArray(value)) {
-    value.forEach((item) => collectProjectText(item, out, key));
-    return out;
-  }
-  if (typeof value === 'object') {
-    Object.entries(value).forEach(([childKey, childValue]) => {
-      if (/^(image|imageWidth|imageHeight|videoWebm|videoMp4|icon|url|order)$/i.test(childKey)) return;
-      collectProjectText(childValue, out, childKey);
-    });
-  }
-  return out;
-}
-
-function compactUnique(values, maxItems = 80) {
-  const seen = new Set();
-  return values
-    .map((item) => cleanText(item))
-    .filter(Boolean)
-    .filter((item) => {
-      const key = item.toLowerCase();
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })
-    .slice(0, maxItems);
-}
-
-function projectKeywords(project) {
-  return compactUnique([
-    project.id,
-    project.title,
-    project.subtitle,
-    ...(Array.isArray(project.tools) ? project.tools : []),
-    ...(Array.isArray(project.concepts) ? project.concepts : []),
-    ...(Array.isArray(project.audiences) ? project.audiences : [])
-  ], 40);
-}
-
-function loadProjectMetadata() {
-  const dirPath = path.join(root, 'content', 'projects');
-  if (!fs.existsSync(dirPath)) return new Map();
-
-  const metadata = new Map();
-  fs.readdirSync(dirPath)
-    .filter((fileName) => fileName.endsWith('.json'))
-    .sort()
-    .forEach((fileName) => {
-      let project;
-      try {
-        project = JSON.parse(fs.readFileSync(path.join(dirPath, fileName), 'utf8'));
-      } catch {
-        return;
-      }
-      const id = String(project.id || fileName.replace(/\.json$/, '')).trim();
-      if (!id) return;
-      const url = `/portfolio/${encodeURIComponent(id)}`;
-      const text = compactUnique(collectProjectText(project), 140).join(' ');
-      metadata.set(url, {
-        description: cleanText(project.subtitle || project.notes || project.problem || ''),
-        keywords: projectKeywords(project),
-        text
-      });
-    });
-  return metadata;
-}
-
 function cleanText(value) {
   return decodeHtml(String(value || '')
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
@@ -340,22 +254,46 @@ function cleanText(value) {
     .trim();
 }
 
+// Capture the rendered text of each reachable section. The public About tab
+// starts collapsed; its own hidden descendants are still excluded.
 function extractMainText(html) {
   const stripped = String(html || '')
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<noscript\b[^>]*>[\s\S]*?<\/noscript>/gi, ' ');
-  const mainMatch = /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(stripped);
-  let region = mainMatch ? mainMatch[1] : stripped;
-  region = region
-    .replace(/<header\b[^>]*>[\s\S]*?<\/header>/gi, ' ')
-    .replace(/<nav\b[^>]*>[\s\S]*?<\/nav>/gi, ' ')
-    .replace(/<footer\b[^>]*>[\s\S]*?<\/footer>/gi, ' ')
-    .replace(/<article\b[^>]*\bdata-tools-visibility="[^"]+"[^>]*>[\s\S]*?<\/article>/gi, ' ')
-    .replace(/<[^>]+\bhidden\b[^>]*>[\s\S]*?<\/[^>]+>/gi, ' ')
-    .replace(/<button\b[^>]*>[\s\S]*?<\/button>/gi, ' ')
-    .replace(/<form\b[^>]*>[\s\S]*?<\/form>/gi, ' ');
-  return cleanText(region);
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<(script|style|noscript|svg|template)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, ' ');
+  const main = /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(stripped);
+  if (!main) return { text: '', about: '', keywords: [] };
+  const parts = { text: [], about: [] };
+  const stack = [];
+  const keywords = new Set();
+  const voidTag = /^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/;
+  const tokens = main[1].match(/<\/?[a-zA-Z][^>]*>|[^<]+/g) || [];
+  for (const token of tokens) {
+    const tag = /^<(\/?)([\w:-]+)/.exec(token);
+    const parent = stack.at(-1);
+    if (!tag) {
+      if (!parent || !parent.skip) {
+        parts[parent && parent.about ? 'about' : 'text'].push(token);
+        if (parent && parent.keyword && token.trim()) keywords.add(cleanText(token));
+      }
+      continue;
+    }
+    const name = tag[2].toLowerCase();
+    if (tag[1]) {
+      const index = stack.findLastIndex(entry => entry.name === name);
+      if (index >= 0) stack.length = index;
+      continue;
+    }
+    if (voidTag.test(name) || token.endsWith('/>')) continue;
+    const aboutTab = name === 'section' && /\sdata-home-accordion-panel="about"/i.test(token);
+    const hidden = /\s(?:hidden|inert)(?=[\s=>])|\saria-hidden=["']true["']|\sdata-tools-visibility=/i.test(token);
+    stack.push({
+      name,
+      keyword: /\bclass="[^"]*\b(?:project-tag|tool-pill|game-pill)\b[^"]*"/i.test(token),
+      about: aboutTab || Boolean(parent && parent.about),
+      skip: Boolean(parent && parent.skip) || /^(nav|footer|button|form|dialog)$/.test(name) || (hidden && !aboutTab)
+    });
+  }
+  return { text: cleanText(parts.text.join(' ')), about: cleanText(parts.about.join(' ')), keywords: [...keywords].slice(0, 30) };
 }
 
 function splitIntoSentences(text) {
@@ -366,33 +304,21 @@ function splitIntoSentences(text) {
 }
 
 function chunkText(text) {
-  const sentences = splitIntoSentences(text);
   const chunks = [];
   let current = '';
-
-  sentences.forEach((sentence) => {
-    const candidate = current ? `${current} ${sentence}` : sentence;
-    if (candidate.length <= MAX_CHUNK_CHARS) {
-      current = candidate;
-      return;
+  const append = (part) => {
+    if (current && current.length + part.length + 1 > MAX_CHUNK_CHARS) {
+      chunks.push(current);
+      current = '';
     }
-    if (current.length >= MIN_CHUNK_CHARS) chunks.push(current);
-    current = sentence.length > MAX_CHUNK_CHARS ? sentence.slice(0, MAX_CHUNK_CHARS) : sentence;
-  });
-
-  if (current.length >= 120) chunks.push(current);
-  if (!chunks.length && text) chunks.push(text.slice(0, MAX_CHUNK_CHARS));
+    current += (current ? ' ' : '') + part;
+  };
+  for (const sentence of splitIntoSentences(text)) {
+    if (sentence.length <= MAX_CHUNK_CHARS) append(sentence);
+    else sentence.split(/\s+/).forEach(append);
+  }
+  if (current) chunks.push(current);
   return chunks.slice(0, MAX_PAGE_CHUNKS);
-}
-
-function fallbackTextForPath(urlPath) {
-  const normalized = normalizePathname(urlPath);
-  if (normalized !== '/') return '';
-  return [
-    'Daniel Short publishes portfolio projects, practical browser tools, and interactive games on this site.',
-    'The homepage routes visitors into the project library, tools directory, games directory, and contact page.',
-    'Featured work includes analytics dashboards, SQL and ETL projects, machine learning experiments, data visualization, and utility tools that run in the browser.'
-  ].join(' ');
 }
 
 function makeId(input) {
@@ -527,14 +453,13 @@ function hasIndexableContent(title, description, text) {
   return Boolean(description || text) && searchableText.length >= 160;
 }
 
-function buildKnowledge() {
-  const noindexPathnames = loadNoindexPathnamesFromVercel(root);
-  const projectMetadata = loadProjectMetadata();
-  const files = [...listRootHtmlFiles(), ...walkHtmlFiles('pages'), ...walkHtmlFiles('demos')];
+function buildKnowledge(siteRoot = root) {
+  const noindexPathnames = loadNoindexPathnamesFromVercel(siteRoot);
+  const files = [...listRootHtmlFiles(siteRoot), ...walkHtmlFiles(siteRoot, 'pages')];
   const pagesByUrl = new Map();
 
   files.forEach((absPath) => {
-    const sourcePath = relFromRoot(absPath);
+    const sourcePath = relFromRoot(siteRoot, absPath);
     if (sourcePath.startsWith('pages/professional/')) return;
     let html = '';
     try {
@@ -548,11 +473,19 @@ function buildKnowledge() {
     if (isExcludedUrl(url, noindexPathnames)) return;
 
     const title = extractTitle(html) || url;
-    const metadata = projectMetadata.get(url) || null;
-    const description = metadata && metadata.description ? metadata.description : extractDescription(html);
-    let text = [extractMainText(html), metadata && metadata.text].filter(Boolean).join(' ');
-    if (url === '/' && text.length < 160) {
-      text = [text, fallbackTextForPath(url)].filter(Boolean).join(' ');
+    const description = extractDescription(html);
+    const { text, about, keywords } = extractMainText(html);
+    if (url === '/' && about) {
+      pagesByUrl.set('/#about', {
+        url: '/#about',
+        title: 'About Daniel Short',
+        description: '',
+        sourcePath,
+        category: 'Core',
+        audience: '',
+        keywords: ['about', 'biography', 'interests', 'personal'],
+        text: about
+      });
     }
     if (!hasIndexableContent(title, description, text)) return;
 
@@ -563,7 +496,7 @@ function buildKnowledge() {
       sourcePath,
       category: categoryForPath(url),
       audience: audienceForPath(url),
-      keywords: compactUnique([...extractKeywords(html), ...((metadata && metadata.keywords) || [])], 60),
+      keywords,
       text: text || description
     };
 

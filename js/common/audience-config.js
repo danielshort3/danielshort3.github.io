@@ -51,7 +51,7 @@
       ],
       featuredProjectIds: [
         'retailStore',
-        'chatbotLora',
+        'ask-daniel',
         'digitGenerator',
         'smartSentence',
         'website'

@@ -60,9 +60,9 @@ module.exports = function runPortfolioRecommendationTests({ assert }) {
     'home accordion should preserve coarse-pointer targets and keyboard rail navigation',
   );
 
-  const storyIds = ['retailStore', 'chatbotLora', 'digitGenerator', 'smartSentence', 'website'];
+  const storyIds = ['retailStore', 'ask-daniel', 'digitGenerator', 'smartSentence', 'website'];
   const evaluationStatuses = {
-    chatbotLora: 'not-benchmarked',
+    'ask-daniel': 'not-benchmarked',
     covidAnalysis: 'measured',
     digitGenerator: 'partial',
     handwritingRating: 'measured',
@@ -188,10 +188,10 @@ module.exports = function runPortfolioRecommendationTests({ assert }) {
   );
 
   const { loadSiteContent } = require('../../build/lib/content-loader');
-  const loadedProject = loadSiteContent(ROOT).projectsById.chatbotLora;
+  const loadedProject = loadSiteContent(ROOT).projectsById['ask-daniel'];
   assert(
-    loadedProject.personalStory?.why === readJson('content/projects/chatbotLora.json').personalStory?.why &&
-      loadedProject.evaluation?.status === readJson('content/projects/chatbotLora.json').evaluation?.status,
+    loadedProject.personalStory?.why === readJson('content/projects/ask-daniel.json').personalStory?.why &&
+      loadedProject.evaluation?.status === readJson('content/projects/ask-daniel.json').evaluation?.status,
     'content loading should preserve authored project story and evaluation fields',
   );
 };

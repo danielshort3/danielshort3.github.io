@@ -20,9 +20,9 @@ assert.strictEqual(catalog.about.greeting, 'Hi, I’m Daniel.');
 assert.strictEqual(catalog.about.interests.length, 3);
 assert(catalog.about.interests.find((interest) => interest.title === 'French horn').body.includes('20 years'));
 assert.deepStrictEqual(catalog.about.interests.find((interest) => interest.title === 'AI & machine learning')?.projectId,
-  'chatbotLora', 'The native About interest links to the published chatbot project');
+  'ask-daniel', 'The native About interest links to the published chatbot project');
 assert.strictEqual(catalog.about.interests.find((interest) => interest.title === 'AI & machine learning')?.projectLabel,
-  'Travel Assistant chatbot');
+  'Ask Daniel');
 assert(catalog.about.interests.every((interest) => catalog.projects.some((project) => project.id === interest.projectId)),
   'Every native interest link resolves to a published in-app project');
 assert.strictEqual(catalog.about.backgroundVisible, false);

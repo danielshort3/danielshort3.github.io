@@ -14,7 +14,7 @@ const { createLocalServer } = require('../../build/dev');
 const DEMOS = [
   { id: 'nonogram', project: 'nonogram', size: 5, maxWidth: 600 },
   { id: 'minesweeper', project: 'minesweeper', published: false, size: 9, maxWidth: 600 },
-  { id: 'chatbot', project: 'chatbotLora', maxWidth: 960 }
+  { id: 'ask-daniel', project: 'ask-daniel' }
 ];
 
 function puzzleFixture(id, revision) {
@@ -148,70 +148,20 @@ async function runPuzzle(page, frame, demo, state, artifactDir, label) {
   await assertSurface(page, frame, demo, `${label} recovered`);
 }
 
-async function runChat(page, frame, demo, state, artifactDir, label) {
-  await frame.locator('#regular-prompt').waitFor({ state: 'visible' });
-  if (label === 'chatbot-project-1440') {
-    const embed = await page.locator('iframe.project-embed-frame').boundingBox();
-    assert(embed?.height >= 500, `${label} keeps the guided conversation and composer visible in the project embed.`);
-  }
-  const connection = frame.locator('.conversation-header .aws-status-badge');
-  assert(await connection.isVisible(), `${label} keeps the chat service state visible beside the conversation.`);
-  assert.match(await connection.innerText(), /Bedrock.*Ready/i, `${label} identifies the default chat service as ready.`);
-  const settings = frame.locator('#chat-settings');
-  const openSettings = async () => {
-    if (!await settings.evaluate(node => node.open)) await settings.locator(':scope > summary').click();
-  };
-  const selectBackend = async (id) => {
-    const select = frame.locator('#backend-select');
-    // Exercise the visible native control. A programmatic selectOption can
-    // open its dialog while the parent panel has scrolled the iframe offscreen.
-    await select.click();
-    await select.press(id === 'qwen-sagemaker' ? 'Home' : 'End');
-    await select.press('Enter');
-    assert.equal(await select.inputValue(), id, `${label} changes the backend through its native control.`);
-  };
-  assert.equal(await settings.getAttribute('open'), null, `${label} keeps advanced chat controls closed initially.`);
-  assert.match(await settings.locator(':scope > summary').innerText(), /Advanced settings/i);
-  await frame.evaluate(() => document.fonts.ready);
-  const layout = await frame.evaluate(() => {
-    const composer = document.querySelector('#regular-view .chat-composer').getBoundingClientRect();
-    const messages = document.querySelector('#regular-messages').getBoundingClientRect();
-    const shell = document.querySelector('#regular-view .chat-shell').getBoundingClientRect();
-    return { composerTop: composer.top, composerBottom: composer.bottom, messagesBottom: messages.bottom, shellBottom: shell.bottom };
-  });
-  const bottomGap = Math.abs(layout.composerBottom - layout.shellBottom);
-  if (process.env.BROWSER_GEOMETRY_DEBUG) console.log(`${label} composer bottom gap: ${bottomGap.toFixed(2)}px`);
-  assert(layout.composerTop >= layout.messagesBottom - 1, `${label} retains the conversation composer at the bottom.`);
-  assert(bottomGap <= 2, `${label} keeps the empty-state composer at the bottom of the chat shell (${bottomGap.toFixed(2)}px gap).`);
-  await assertSurface(page, frame, demo, label);
-  await page.screenshot({ path: path.join(artifactDir, `${label}-ready.png`) });
-  const draft = 'A local draft for layout review. Do not submit.';
-  await frame.locator('#regular-prompt').fill(draft);
-  await openSettings();
-  await frame.locator('#popup-view-button').click();
-  await frame.locator('#popup-launcher').click();
-  assert.equal(await frame.locator('#popup-prompt').inputValue(), draft, `${label} keeps an unsent draft when changing chat presentation.`);
-  assert.equal(await frame.locator('#popup-launcher').getAttribute('aria-expanded'), 'true');
-  const popupMessages = await frame.locator('#popup-messages').boundingBox();
-  const popupGreeting = await frame.locator('#popup-messages .empty-title').boundingBox();
-  assert(popupGreeting.y >= popupMessages.y - 1, `${label} keeps the popup greeting below its header without clipping.`);
-  await assertSurface(page, frame, demo, `${label} popup`);
-  await page.screenshot({ path: path.join(artifactDir, `${label}-popup.png`) });
-  await frame.locator('#popup-close').click();
-  await openSettings();
-  await frame.locator('#regular-view-button').click();
-  assert.equal(await frame.locator('#regular-prompt').inputValue(), draft);
-  await openSettings();
-  await selectBackend('qwen-sagemaker');
-  await frame.locator('#qwen-startup-notice').waitFor({ state: 'visible' });
-  await frame.locator('#qwen-startup-close').click();
-  await frame.waitForFunction(() => document.querySelector('#warmup-button')?.textContent === 'Prepare demo');
-  assert(await frame.locator('#warmup-button').isEnabled(), `${label} preserves explicit on-demand startup.`);
-  assert.equal(state.mutations.length, 0, `${label} never warms a backend or sends a message while reviewing layout/settings.`);
-  await openSettings();
-  await selectBackend('bedrock');
-  await page.keyboard.press('Escape');
-  await assertSurface(page, frame, demo, `${label} restored`);
+async function runChat(page, frame, state, label) {
+  const panel = frame.locator('.site-chatbot__panel');
+  const input = frame.locator('#site-chatbot-message');
+  await frame.locator('[data-site-chatbot][data-enabled="true"]').waitFor();
+  assert(await panel.isVisible(), `${label} opens the website assistant immediately.`);
+  assert(await input.isVisible(), `${label} has a visible composer.`);
+  assert.equal(await frame.locator('[data-chatbot-prompt]:visible').count(), 3, `${label} offers three website questions.`);
+  await input.fill('How did Daniel use his delivery records?');
+  await input.press('Tab');
+  assert.match(await input.inputValue(), /delivery records/, `${label} retains the draft while tabbing.`);
+  const overflow = await frame.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  assert(overflow <= 1, `${label} fits at this viewport.`);
+  assert.equal(await frame.locator('.site-chatbot__launcher:visible').count(), 0, `${label} has only one entry to the conversation.`);
+  assert.equal(state.mutations.length, 0, `${label} sends a question only on request.`);
 }
 
 async function runCase({ browser, base, artifactDir, demo, width, project }) {
@@ -238,9 +188,8 @@ async function runCase({ browser, base, artifactDir, demo, width, project }) {
       return;
     }
     if (pathname.startsWith('/api/chatbot')) {
-      if (request.method() === 'GET' && pathname.endsWith('/status')) {
-        const online = pathname.includes('/bedrock/');
-        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: online ? 'READY' : 'OFF', online, stage: { message: online ? 'Fixture ready.' : 'Fixture stopped.' } }) });
+      if (request.method() === 'GET' && pathname === '/api/chatbot') {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: '{"enabled":true}' });
       } else {
         state.mutations.push(`${request.method()} ${pathname}`);
         await route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"Startup and conversation requests are not permitted in layout review."}' });
@@ -260,7 +209,7 @@ async function runCase({ browser, base, artifactDir, demo, width, project }) {
     if (await page.locator('#pcz-reject').isVisible()) await page.locator('#pcz-reject').click();
     let embedded = project;
     if (project) {
-      const masthead = demo.id === 'nonogram';
+      const masthead = demo.id === 'nonogram' || demo.id === 'ask-daniel';
       const heading = page.locator(masthead ? '.project-hero' : '.project-demo-header');
       await heading.scrollIntoViewIfNeeded();
       assert.notEqual((await heading.locator(masthead ? 'h1' : '.project-demo-title').innerText()).trim(), 'Demo', label + ' supplies a descriptive heading.');
@@ -275,7 +224,7 @@ async function runCase({ browser, base, artifactDir, demo, width, project }) {
     const iframe = page.locator(embedded ? 'iframe.project-embed-frame' : 'iframe.project-demo-wrapper-iframe');
     await iframe.scrollIntoViewIfNeeded();
     const frame = await (await iframe.elementHandle()).contentFrame();
-    if (demo.id === 'chatbot') await runChat(page, frame, demo, state, artifactDir, label);
+    if (demo.id === 'ask-daniel') await runChat(page, frame, state, label);
     else await runPuzzle(page, frame, demo, state, artifactDir, label);
     assert.deepEqual(errors, [], `${label} has no runtime exceptions or direct AWS requests.`);
     assert.equal(state.mutations.length, 0, `${label} submits no conversation, startup, or contact requests.`);

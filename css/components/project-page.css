@@ -715,7 +715,7 @@
     padding:0;
     border-radius:0;
   }
-  .project-demo-panel .project-embed-chatbotlora{
+  .project-demo-panel .project-embed-ask-daniel{
     background:#ffffff;
   }
   .project-preview-shell .project-demo-panel[data-demo-panel="demo"] .project-demo-panel-inner{
@@ -1229,7 +1229,7 @@
   .project-demo-shell .project-embed[data-embed-fit="content"] .project-embed-frame{
     height:var(--project-demo-height, clamp(420px, 70vh, 820px));
   }
-  .project-demo-shell .project-embed-chatbotlora .project-embed-frame{
+  .project-demo-shell .project-embed-ask-daniel .project-embed-frame{
     height:var(--project-demo-height, max(280px, calc(100svh - 260px)));
   }
   .project-demo-shell .project-embed-tableau .project-embed-frame{
@@ -1586,7 +1586,7 @@
     .project-demo-shell[data-demo-fit="dashboard"]{
       min-height:min(760px, calc(100svh - var(--nav-height)));
     }
-    .project-demo-shell:has(.project-embed-chatbotlora){
+    .project-demo-shell:has(.project-embed-ask-daniel){
       min-height:auto;
     }
     .project-demo-header{
@@ -1712,17 +1712,17 @@
     .project-demo-panel .project-embed-frame{
       border-radius:0;
     }
-    .project-demo-panel:has(.project-embed-chatbotlora) .project-demo-panel-inner{
+    .project-demo-panel:has(.project-embed-ask-daniel) .project-demo-panel-inner{
       padding:0;
     }
-    .project-demo-panel .project-embed-chatbotlora{
+    .project-demo-panel .project-embed-ask-daniel{
       padding:0;
       border-left:0;
       border-right:0;
       border-radius:0;
       background:transparent;
     }
-    .project-demo-panel .project-embed-chatbotlora .project-embed-frame{
+    .project-demo-panel .project-embed-ask-daniel .project-embed-frame{
       border-radius:0;
     }
     .project-demo-shell .project-embed-frame{
@@ -1731,7 +1731,7 @@
     .project-demo-shell .project-embed[data-embed-fit="content"] .project-embed-frame{
       height:var(--project-demo-height, clamp(360px, 68vh, 720px));
     }
-    .project-demo-shell .project-embed-chatbotlora .project-embed-frame{
+    .project-demo-shell .project-embed-ask-daniel .project-embed-frame{
       height:var(--project-demo-height, max(280px, calc(100svh - 260px)));
     }
     .project-demo-shell .project-embed-tableau .project-embed-frame{

@@ -89,7 +89,7 @@ function runProjectContentClarityTests({ assert }) {
     assert(html.includes('>Data and methods</h2>') && html.split(`href="${primary}"`).length === 2,
       `${id} should retain its report as the primary action and group the supporting material separately.`);
   }
-  assert(!renderProjectPage(byId.get('chatbotLora')).includes('>Data and methods</h2>'),
+  assert(!renderProjectPage(byId.get('ask-daniel')).includes('>Data and methods</h2>'),
     'A project with one supporting link should expose it directly.');
   assert(descriptions(renderProjectPage(fixture))[0] === 'One clear sentence.', 'Metadata fallback should choose one clear source instead of joining complete sentences with a colon');
   assert(renderProjectPage(fixture).includes('<p class="project-subtitle">One clear sentence.</p>'),

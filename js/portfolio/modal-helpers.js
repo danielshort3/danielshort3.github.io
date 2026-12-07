@@ -392,7 +392,7 @@
   }
 
   function iframeUsesViewport(ifr) {
-    return ifr.dataset.projectDemoFit === 'viewport' || /(?:^|\/)chatbot-demo(?:\.html)?\/?$/.test(iframeSourceUrl(ifr)?.pathname || '');
+    return ifr.dataset.projectDemoFit === 'viewport' || /(?:^|\/)ask-daniel-demo(?:\.html)?\/?$/.test(iframeSourceUrl(ifr)?.pathname || '');
   }
 
   function resizeIframeToContent(ifr) {
@@ -628,7 +628,7 @@
             <span class="modal-embed-spinner" aria-hidden="true"></span>
             <span class="modal-embed-text">Loading demo...</span>
           </div>
-          <iframe data-src="${p.embed.url}" data-project-demo-fit="${p.embed.fit === 'viewport' || /(?:^|\/)chatbot-demo(?:\.html)?(?:[?#]|$)/.test(p.embed.url) ? 'viewport' : 'content'}" loading="lazy"></iframe>
+          <iframe data-src="${p.embed.url}" data-project-demo-fit="${p.embed.fit === 'viewport' || /(?:^|\/)ask-daniel-demo(?:\.html)?(?:[?#]|$)/.test(p.embed.url) ? 'viewport' : 'content'}" loading="lazy"></iframe>
         </div>`;
       }
       if (!isTableau) {
