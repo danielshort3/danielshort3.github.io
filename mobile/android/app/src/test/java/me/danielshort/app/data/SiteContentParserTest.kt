@@ -55,15 +55,18 @@ class SiteContentParserTest {
       (0 until items.length()).map(items::getJSONObject)
     }
     val original = categories.first { it.getString("id") == "about" }
-    val about = parse(fixture()).about
+    val content = parse(fixture())
+    val about = content.about
     assertEquals(original.getString("title"), about.greeting)
     assertEquals(original.getString("lead"), about.intro)
     assertEquals(original.getString("context"), about.location)
     assertEquals("Playing for 20 years.", about.interests.first { it.title == "French horn" }.body)
     assertEquals("A central part of my life.", about.interests.first { it.title == "Family" }.body)
     val ai = about.interests.first { it.title == "AI & machine learning" }
-    assertEquals("chatbotLora", ai.projectId)
-    assertEquals("Travel Assistant chatbot", ai.projectLabel)
+    assertEquals("ask-daniel", ai.projectId)
+    assertEquals("Ask Daniel", ai.projectLabel)
+    val assistant = content.projects.single { it.id == ai.projectId }
+    assertEquals("https://www.danielshort.me/ask-daniel-demo.html", assistant.demoUrl)
     assertFalse(about.backgroundVisible)
     assertTrue(about.experience.isEmpty())
     assertTrue(about.education.isEmpty())
