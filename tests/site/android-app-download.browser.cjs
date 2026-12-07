@@ -49,7 +49,8 @@ async function run() {
     try {
       const page = await navigationContext.newPage();
       await page.goto(`${base}/portfolio`);
-      await page.locator('a[href="/portfolio/androidApp"]').first().click();
+      await page.locator('#pcz-reject').click();
+      await page.locator('a.home-library__card[href="/portfolio/androidApp"]:visible').click();
       await page.waitForURL('**/portfolio/androidApp');
       await page.locator('[data-android-review-download]').waitFor();
       assert.equal(await page.locator('[data-android-review-download]').getAttribute('href'), staged.latest.apk.url,
@@ -72,6 +73,7 @@ async function run() {
     await context.route('**/app-updates/review/latest.json', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(future) }));
     try {
       await page.goto(`${base}/portfolio/androidApp`);
+      await page.locator('#pcz-reject').click();
       const link = page.getByRole('link', { name: 'Download Android review APK' });
       await page.waitForFunction((url) => document.querySelector('[data-android-review-download]')?.href === url,
         future.latest.apk.url);
