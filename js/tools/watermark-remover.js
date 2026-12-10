@@ -84,11 +84,11 @@
       if (!owner || owner !== access().owner || session) return;
       const attempt = { controller: new AbortController(), frame: null, origin: '', timer: 0 };
       session = attempt;
-      prompt('Connecting to your Home GPU…');
+      prompt('Connecting to your Home GPU… Your browser may ask for local network access to reach Daniel_PC.');
       attempt.timer = setTimeout(() => {
         if (session !== attempt) return;
         reset();
-        prompt('The Home GPU didn’t respond. Check that Daniel_PC is online and try again.', true, embedded);
+        prompt('Couldn’t reach Daniel_PC. Check that it’s online and that your browser allows this site to access your local network, then reconnect.', true, embedded);
       }, 20000);
 
       try {
