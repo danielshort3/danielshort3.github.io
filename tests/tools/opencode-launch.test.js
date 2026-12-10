@@ -2,7 +2,9 @@
 
 const assert = require('node:assert/strict');
 const { createHmac, randomBytes } = require('node:crypto');
+const { readFileSync } = require('node:fs');
 const { test } = require('node:test');
+const { runInNewContext } = require('node:vm');
 const config = require('../../vercel.json');
 const route = require('../../api/tools/[...slug]');
 const { COOKIE_NAME, createSessionFromClaims } = require('../../api/_lib/tools-auth-session');
@@ -43,6 +45,7 @@ test('OpenCode signs canonical, short-lived launch tickets for the existing admi
   const res = await request(admin);
   assert.equal(res.headers['Cache-Control'], 'no-store');
   assert.equal(res.body.launchUrl, gateway + '/opencode-launch');
+  assert.equal(res.body.embedUrl, gateway + '/opencode-embed');
   const [data, sig] = res.body.ticket.split('.');
   assert.equal(sig, createHmac('sha256', secret).update(data).digest('base64url'));
   const claims = JSON.parse(Buffer.from(data, 'base64url'));
@@ -58,16 +61,100 @@ test('OpenCode signs canonical, short-lived launch tickets for the existing admi
   assert.equal((await request(admin)).statusCode, 503);
 });
 
-test('both deployment routes allow the authenticated cross-origin form handoff and exclude the generic CSP', () => {
+test('both OpenCode routes permit the gateway form and frame without widening other pages', () => {
   const generic = config.headers.find(rule => rule.source.startsWith('/:path((?!'));
   for (const path of ['/tools/opencode', '/tools/opencode.html']) {
     assert.equal(config.rewrites.find(rule => rule.source === path).destination, '/pages/opencode');
     const headers = Object.fromEntries(config.headers.find(rule => rule.source === path).headers.map(h => [h.key, h.value]));
-    assert.ok(headers['Content-Security-Policy'].includes("form-action 'self' " + gateway + ';'));
+    const directives = Object.fromEntries(headers['Content-Security-Policy'].split(';').filter(Boolean).map(part => {
+      const [name, ...sources] = part.trim().split(/\s+/);
+      return [name, sources];
+    }));
+    assert.deepEqual(directives['form-action'], ["'self'", gateway]);
+    assert.ok(directives['frame-src'].includes(gateway));
+    assert.ok(!directives['frame-src'].some(source => source.includes('*') || source === 'https:'));
+    assert.deepEqual(directives['frame-ancestors'], ["'self'"]);
     assert.equal(headers['Referrer-Policy'], 'strict-origin-when-cross-origin');
     assert.match(headers['Cache-Control'], /no-store/);
     assert.match(headers['X-Robots-Tag'], /noindex/);
     assert.ok(!new RegExp('^' + generic.source.slice('/:path'.length) + '$').test(path.slice(1)));
   }
+  for (const rule of config.headers.filter(rule => !['/tools/opencode', '/tools/opencode.html'].includes(rule.source))) {
+    const csp = rule.headers.find(header => header.key === 'Content-Security-Policy')?.value;
+    assert.ok(!csp?.match(/(?:^|;)\s*frame-src\s+([^;]+)/)?.[1].split(/\s+/).includes(gateway));
+  }
   assert.equal(config.rewrites.find(rule => rule.source === endpoint).destination, '/api/tools/opencode%2Flaunch');
+});
+
+test('the inline workspace opens only for the current admin and submits into the named frame', async () => {
+  const html = readFileSync(require.resolve('../../pages/opencode.html'), 'utf8');
+  const script = readFileSync(require.resolve('../../js/tools/opencode.js'), 'utf8');
+  const template = html.match(/<template\b[^>]*data-opencode-workspace[^>]*>([\s\S]*?)<\/template>/i);
+  assert.ok(template, 'the frame must be inert until authentication');
+  const frameTag = template[1].match(/<iframe\b[^>]*>/i)[0];
+  const name = frameTag.match(/\bname="([^"]+)"/)[1];
+  assert.ok(name && !name.startsWith('_'));
+  assert.doesNotMatch(frameTag, /\bsrc=|allow-top-navigation/i);
+  assert.doesNotMatch(html.replace(template[0], ''), /<iframe\b[^>]*daniel-pc[^>]*>/i);
+
+  let admin = false;
+  let requests = 0;
+  let release;
+  const submissions = [];
+  const listeners = {};
+  const control = () => ({ addEventListener() {} });
+  const frame = { name, remove() {} };
+  const controls = {
+    '[data-opencode-open]': control(), '[data-opencode-close]': control(), '[data-opencode-status]': {},
+    '[data-opencode-workspace]': { content: { querySelector: () => ({ cloneNode: () => frame }) } }
+  };
+  const root = { querySelector: key => controls[key], append() {} };
+  const document = {
+    readyState: 'complete', querySelector: () => root,
+    addEventListener: (key, callback) => { listeners[key] = callback; },
+    createElement(tag) {
+      if (tag === 'input') return {};
+      assert.equal(tag, 'form');
+      return { append(input) { this.input = input; }, submit() { submissions.push(this); }, remove() {} };
+    }
+  };
+  const window = {
+    addEventListener() {},
+    ToolsAuth: {
+      getAuth: () => ({}), authIsValid: () => true, isAdmin: () => admin, getUser: () => ({ sub: 'operator' }),
+      fetchWithAuth(url, options) {
+        assert.equal(url, endpoint);
+        assert.equal(options.method, 'POST');
+        requests++;
+        return new Promise(resolve => { release = resolve; });
+      }
+    }
+  };
+  runInNewContext(script, { window, document, AbortController, setTimeout: () => 1, clearTimeout() {} });
+  const authChanged = listeners['tools:auth-changed'];
+  assert.equal(requests, 0);
+  assert.equal(controls['[data-opencode-open]'].hidden, true);
+  const ticket = 'fixture.' + 'x'.repeat(43);
+  const response = { ok: true, json: async () => ({ ok: true, ticket, embedUrl: gateway + '/opencode-embed' }) };
+  admin = true;
+  authChanged();
+  assert.equal(requests, 1);
+  admin = false;
+  authChanged();
+  release(response);
+  await new Promise(setImmediate);
+  assert.equal(submissions.length, 0, 'an obsolete response must not open a workspace');
+  admin = true;
+  authChanged();
+  assert.equal(requests, 2);
+  release(response);
+  await new Promise(setImmediate);
+  assert.equal(submissions.length, 1);
+  const [form] = submissions;
+  assert.equal(form.target, name);
+  assert.equal(form.method, 'POST');
+  assert.equal(form.action, gateway + '/opencode-embed');
+  assert.equal(form.input.name, 'ticket');
+  assert.equal(form.input.type, 'hidden');
+  assert.equal(form.input.value, ticket);
 });

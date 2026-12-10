@@ -27,6 +27,10 @@
   <meta name="theme-color" content="#091F3B">
   <script id="ds-sw-register" defer src="/js/common/service-worker-register.js"></script>
   <link rel="manifest" href="/manifest.json">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Daniel Short">
   <script data-site-bootstrap="early">(() => {
   'use strict';
   try {
@@ -138,7 +142,7 @@
   <script defer src="dist/site-shell.e11f2d9b.js" blocking="render"></script>
 
 <link rel="stylesheet" href="dist/styles-personal-accordion.8d14026e.css">
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:opencode","path":"/tools/opencode","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.4ad06632.css","/dist/styles-tools.42b20630.css","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.e11f2d9b.js","/js/tools/opencode.js?v=26ba1422096b","/dist/site-tools-account.2aa76ad3.js","/dist/site-consent.08696cbf.js"],"module":"tools:opencode"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:opencode","path":"/tools/opencode","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.4ad06632.css","/dist/styles-tools.42b20630.css","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.e11f2d9b.js","/js/tools/opencode.js?v=bc150164c4e6","/dist/site-tools-account.2aa76ad3.js","/dist/site-consent.08696cbf.js"],"module":"tools:opencode"}</script>
 </head>
 <body data-page="opencode" class="tools-tool-page site-page personal-accordion-page" data-tools-layout="admin" data-tools-autosave="false" data-tools-title="OpenCode" data-tools-eyebrow="Admin tools" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="tools" data-personal-item="opencode" data-personal-fit="viewport" data-site-route-id="tools:opencode" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="hard" data-personal-chrome="compact" data-site-route-module="tools:opencode">
   <a href="/tools/opencode#main" class="skip-link" data-navigation="hard">Skip to main content</a>
@@ -253,11 +257,14 @@
     <section class="surface-band tools-section">
       <div class="wrapper">
         <div class="tools-card" data-opencode-launch>
-          <p role="status" data-opencode-status>Sign in with a website administrator account to open OpenCode.</p>
           <div class="tools-actions">
-            <button type="button" class="btn btn-primary" data-opencode-open hidden disabled>Open OpenCode</button>
-            <a href="https://daniel-pc.tail9686c5.ts.net/opencode-logout" data-opencode-logout hidden rel="noreferrer" data-navigation="hard">End OpenCode session</a>
+            <p role="status" data-opencode-status>Sign in with a website administrator account to chat with Strata.</p>
+            <button type="button" class="btn btn-primary" data-opencode-open hidden disabled>Start chat</button>
+            <button type="button" class="btn btn-secondary" data-opencode-close hidden>End session</button>
           </div>
+          <template data-opencode-workspace>
+            <iframe name="opencode-chat" title="OpenCode chat with Strata" sandbox="allow-same-origin allow-scripts allow-forms allow-downloads" style="display:block;width:100%;height:max(32rem,75dvh);border:1px solid #c9d9da;border-radius:.5rem;background:white"></iframe>
+          </template>
         </div>
       </div>
     </section>
@@ -281,7 +288,7 @@
       </nav>
     </div>
   </footer>
-  <script defer src="js/tools/opencode.js?v=26ba1422096b"></script>
+  <script defer src="js/tools/opencode.js?v=bc150164c4e6"></script>
   <script defer src="dist/site-tools-account.2aa76ad3.js"></script>
   <script defer src="dist/site-consent.08696cbf.js"></script>
 </body>

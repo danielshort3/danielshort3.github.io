@@ -6,7 +6,7 @@ const { sendJson } = require('../tools-api');
 const { assertSameOriginRequest, authenticateToolsRequest } = require('../tools-auth-session');
 
 const SITE = 'https://www.danielshort.me';
-const LAUNCH_URL = 'https://daniel-pc.tail9686c5.ts.net/opencode-launch';
+const GATEWAY = 'https://daniel-pc.tail9686c5.ts.net';
 
 module.exports = async function launchOpenCode(req, res) {
   if (req.method !== 'POST') {
@@ -38,5 +38,10 @@ module.exports = async function launchOpenCode(req, res) {
     iat: now, exp: now + 60, jti: randomBytes(16).toString('base64url')
   })).toString('base64url');
   const signature = createHmac('sha256', secret).update(body, 'ascii').digest('base64url');
-  return sendJson(res, 200, { ok: true, launchUrl: LAUNCH_URL, ticket: body + '.' + signature });
+  return sendJson(res, 200, {
+    ok: true,
+    launchUrl: GATEWAY + '/opencode-launch',
+    embedUrl: GATEWAY + '/opencode-embed',
+    ticket: body + '.' + signature
+  });
 };
