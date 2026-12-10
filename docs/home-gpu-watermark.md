@@ -1,16 +1,17 @@
 # Watermark Remover on Home GPU
 
-The website administrator opens Watermark Remover from Tools. The website verifies its Tools account session and issues a 60-second launch ticket. The worker accepts it once and sets an HttpOnly session for up to two hours. Close Home GPU session in the app to end that session.
+Opening Watermark Remover in Tools connects the signed-in administrator to an inline workspace. The website issues a 60-second, single-use launch ticket. The worker sets a partitioned HttpOnly cookie for the embedded session, which lasts up to two hours. **Close Home GPU session** returns to the connection controls. If the browser blocks the embedded session, **Open separately** requests a fresh ticket for the standalone view.
 
 The browser uses the existing React app for Manual Images, Single Song, and Order of Worship. Uploads, live progress, previews, and downloads use the Tailscale connection to the computer. The website receives the launch request only. Remote uploads use the app's multipart format and are capped at 64 MiB per request. The standalone local app retains its own ports and controls.
 
 ## Source ownership
 
 - The website owns `pages/watermark-remover.html`, `js/tools/watermark-remover.js`, `content/tools/watermark-remover.json`, and `api/_lib/tools-endpoints/watermark-remover.js`.
-- The Watermark Remover Agent repo owns the React app, native processing functions, authenticated wrapper in `src/watermark_remover/server/home_gpu.py`, and the loopback-only entry point in `scripts/run_home_gpu_app.py`.
+- The installed Windows worker on Daniel_PC runs from `%LOCALAPPDATA%\Recovered Programs\Projects\Watermark-Remover-December`. Its `home_gpu_gateway.py`, `home_gpu_sessions.py`, and `home_gpu_frame.js` handle website access. The React workspace lives in `frontend/src`. To update the website workspace, build from `frontend` with `npm.cmd run build -- --outDir home-gpu-dist --emptyOutDir false`, then restart the **Watermark Remover Home GPU** scheduled task after active jobs finish.
+- The original WSL worker uses the Watermark Remover Agent repo's `src/watermark_remover/server/home_gpu.py` and `scripts/run_home_gpu_app.py`.
 - Video to Text owns `home_gpu_lease.py` and the Whisper acquire/release hooks. Both workers need the same lease path in the same WSL distro. The lease lives on the Linux filesystem, for example `/home/<user>/.local/state/home-gpu/gpu.lock`.
 
-## Set up the worker
+## Set up the original WSL worker
 
 1. Build the React frontend from the Watermark Remover Agent repo with `npm.cmd --prefix frontend run build`. Verify that the repo's WSL `.venv/bin/python` can import Torch with CUDA and that the U-Net and VDSR checkpoints are present. Single Song and Order of Worship also use a reachable local Ollama model and the existing headless Selenium browser. GPU use outside these two workers is independent of the lease.
 2. Set `HOME_GPU_WATERMARK_SECRET` to a new random key of at least 32 bytes in the Windows user environment and the matching website deployment environment. Keep the signer's key separate from transcription. Set `HOME_GPU_WATERMARK_ORIGIN` in both places to the existing HTTPS Funnel origin on port 8443. Set `HOME_GPU_WATERMARK_SITE_ORIGIN` on the PC to the exact origin of the deployed website or preview using it.

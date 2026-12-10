@@ -152,88 +152,142 @@ test('launch accepts only a verified Cognito administrator ID token when the Too
   assert.equal((await request({ bearer: issue({ ...member, email_verified: true }) })).statusCode, 200);
 });
 
-test('browser exposes the launch only to admins and hands the ticket off in a top-level form POST', async () => {
-  const listeners = new Map();
-  const submitted = [];
-  const button = { addEventListener: (type, listener) => listeners.set(type, listener) };
-  const action = {};
-  const status = {};
-  const controls = { '[data-watermark-open]': button, '[data-watermark-action]': action, '[data-watermark-status]': status };
-  const root = {
-    querySelector: (selector) => controls[selector],
-    append() {}
-  };
-  let user = null;
-  let fetches = 0;
-  let launchUrl = GPU_ORIGIN + LAUNCH_PATH;
-  const document = {
-    readyState: 'complete',
-    querySelector: () => root,
-    addEventListener: (type, listener) => listeners.set(type, listener),
-    createElement(tag) {
-      if (tag === 'input') return {};
-      return {
-        append(input) { this.input = input; },
-        submit() { submitted.push({ input: this.input, method: this.method, target: this.target, action: this.action }); },
-        remove() {}
-      };
-    }
-  };
-  const window = {
-    location: new URL(SITE_ORIGIN),
-    addEventListener: (type, listener) => listeners.set(type, listener),
-    ToolsAuth: {
-      getAuth: () => user,
-      authIsValid: Boolean,
-      isAdmin: (auth) => auth.admin,
-      getUser: (auth) => auth,
-      fetchWithAuth: async (url, options) => {
-        assert.equal(url, LAUNCH_API);
-        assert.equal(options.method, 'POST');
-        fetches++;
-        return { ok: true, json: async () => ({ ok: true, launchUrl, ticket: 'fixture.signature' }) };
+function browserFixture() {
+  const submissions = [];
+  const frames = [];
+
+  function element(tag) {
+    const listeners = new Map();
+    const node = {
+      children: [], style: {}, dataset: {},
+      addEventListener(type, callback) { listeners.set(type, callback); },
+      emit(type, event = {}) { return listeners.get(type)?.(event); },
+      focus() { this.focused = true; },
+      setAttribute(name, value) { this[name] = String(value); },
+      removeAttribute(name) { delete this[name]; },
+      append(...nodes) {
+        for (const child of nodes) {
+          child.parent = this;
+          this.children.push(child);
+        }
+      },
+      remove() {
+        if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this);
+        this.parent = null;
       }
+    };
+    if (tag === 'form') node.submit = () => submissions.push({
+      method: node.method.toUpperCase(), action: node.action, target: node.target,
+      fields: Object.fromEntries(node.children.map(input => [input.name, input.value]))
+    });
+    if (tag === 'iframe') {
+      node.contentWindow = { postMessage(data, origin) { node.lastMessage = { type: data.type, origin }; } };
+      frames.push(node);
+    }
+    return node;
+  }
+
+  const root = element();
+  const controls = Object.fromEntries(['open', 'standalone', 'panel', 'status'].map(name => [name, element()]));
+  root.querySelector = selector => controls[selector.match(/^\[data-watermark-([\w-]+)\]$/)?.[1]];
+  root.append(...Object.values(controls));
+  const document = Object.assign(element(), { readyState: 'complete', querySelector: () => root, createElement: element });
+  const window = Object.assign(element(), { location: new URL(SITE_ORIGIN) });
+  let user = null;
+  let issued = 0;
+  let launchUrl = GPU_ORIGIN + LAUNCH_PATH;
+  window.ToolsAuth = {
+    getAuth: () => user, authIsValid: Boolean, isAdmin: auth => auth.admin, getUser: auth => auth,
+    fetchWithAuth: async (url, options) => {
+      assert.equal(url, LAUNCH_API);
+      assert.equal(options.method, 'POST');
+      const ticket = 'fixture.signature' + (++issued);
+      return { ok: true, json: async () => ({ ok: true, ticket, launchUrl }) };
     }
   };
   const controller = readFileSync(path.join(__dirname, '../../js/tools/watermark-remover.js'), 'utf8');
-  vm.runInNewContext(controller, { document, window, URL, AbortController, setTimeout, clearTimeout });
+  const timer = (fn, delay) => setTimeout(fn, delay).unref();
+  vm.runInNewContext(controller, { document, window, URL, AbortController, setTimeout: timer, clearTimeout });
+  const settled = () => new Promise(resolve => setImmediate(resolve));
+  return { ...controls, frames, submissions,
+    issued: () => issued,
+    setDestination: url => { launchUrl = url; },
+    async auth(value) { user = value; document.emit('tools:auth-changed'); await settled(); },
+    async click(button) { button.emit('click'); await settled(); },
+    message(frame, data, origin = GPU_ORIGIN, source = frame.contentWindow) {
+      window.emit('message', { origin, source, data });
+    }
+  };
+}
 
-  assert.equal(action.hidden, true);
-  assert.equal(button.disabled, true);
-  assert.match(status.textContent, /Sign in/);
-  await listeners.get('click')();
-  assert.equal(fetches, 0);
-
-  user = { sub: 'member', admin: false };
-  listeners.get('tools:auth-changed')();
-  assert.equal(action.hidden, true);
-  assert.equal(button.disabled, true);
-  assert.match(status.textContent, /does not have administrator access/);
-  await listeners.get('click')();
-  assert.equal(fetches, 0);
-
-  user = { sub: 'admin', admin: true };
-  listeners.get('tools:auth-changed')();
-  assert.equal(action.hidden, false);
-  await Promise.all([listeners.get('click')(), listeners.get('click')()]);
-  assert.equal(fetches, 1);
-  assert.deepEqual(submitted, [{
-    input: { type: 'hidden', name: 'ticket', value: 'fixture.signature' },
-    method: 'POST',
-    target: '_top',
-    action: GPU_ORIGIN + LAUNCH_PATH
+test('only administrators auto-launch an inline workspace and signed-in frames can close and reopen', async () => {
+  const ui = browserFixture();
+  for (const user of [null, { sub: 'member', admin: false }]) {
+    await ui.auth(user);
+    for (const button of [ui.open, ui.standalone]) {
+      assert.equal(button.hidden, true);
+      assert.equal(button.disabled, true);
+    }
+    assert.equal(ui.issued(), 0);
+  }
+  const admin = { sub: 'admin', admin: true };
+  await ui.auth(admin);
+  await ui.auth(admin);
+  const [frame] = ui.frames;
+  assert.ok(frame.parent);
+  assert.equal(frame.name, 'watermark-workspace');
+  assert.deepEqual(ui.submissions, [{
+    method: 'POST', action: GPU_ORIGIN + LAUNCH_PATH, target: frame.name,
+    fields: { ticket: 'fixture.signature1', embed: '1' }
   }]);
 
-  listeners.get('pagehide')();
-  listeners.get('pageshow')();
-  assert.equal(button.disabled, false);
-  launchUrl = 'https://bad.example' + LAUNCH_PATH;
-  await listeners.get('click')();
-  assert.equal(submitted.length, 1);
-  assert.match(status.textContent, /Could not open/);
+  const resize = { type: 'watermark:resize', height: 870 };
+  const initial = frame.height;
+  ui.message(frame, resize, 'https://other.example.test');
+  ui.message(frame, resize, GPU_ORIGIN, {});
+  assert.equal(frame.height, initial);
+  ui.message(frame, { type: 'watermark:ready' });
+  ui.message(frame, resize);
+  assert.equal(frame.height, '870');
+  assert.equal(frame.hidden, false);
+  assert.equal(ui.standalone.hidden, true);
+  ui.message(frame, { type: 'watermark:closed' });
+  assert.equal(frame.parent, null);
+  await ui.click(ui.open);
+  assert.equal(ui.submissions.at(-1).fields.ticket, 'fixture.signature2');
+  assert.equal(ui.submissions.at(-1).target, frame.name);
+  const active = ui.frames.at(-1);
+  ui.message(active, { type: 'watermark:ready' });
+  await ui.auth(null);
+  assert.equal(active.hidden, true);
+  assert.deepEqual(active.lastMessage, { type: 'watermark:disconnect', origin: GPU_ORIGIN });
 });
 
-test('both launch page aliases opt out of indexing and allow a form only to the expected worker path', () => {
+test('a failed workspace offers explicit standalone launch with a fresh ticket', async () => {
+  const ui = browserFixture();
+  await ui.auth({ sub: 'admin', admin: true });
+  const [frame] = ui.frames;
+  assert.equal(ui.standalone.hidden, true);
+  ui.message(frame, { type: 'watermark:error', message: 'This browser could not open the workspace.' });
+  assert.equal(ui.standalone.hidden, false);
+  assert.equal(ui.submissions.length, 1);
+  await ui.click(ui.standalone);
+  const standalone = ui.submissions.at(-1);
+  assert.equal(ui.submissions.length, 2);
+  assert.notEqual(standalone.target, 'watermark-workspace');
+  assert.equal(standalone.action, GPU_ORIGIN + LAUNCH_PATH);
+  assert.deepEqual(standalone.fields, { ticket: 'fixture.signature2' });
+});
+
+test('the controller never posts a ticket to an unexpected destination', async () => {
+  const ui = browserFixture();
+  ui.setDestination('https://other.example.test' + LAUNCH_PATH);
+  await ui.auth({ sub: 'admin', admin: true });
+  assert.equal(ui.issued(), 1);
+  assert.equal(ui.submissions.length, 0);
+});
+
+test('both launch page aliases allow the intended worker form and frame', () => {
   const config = require('../../vercel.json');
   const routes = ['/tools/watermark-remover', '/tools/watermark-remover.html'];
   for (const source of routes) {
@@ -242,5 +296,7 @@ test('both launch page aliases opt out of indexing and allow a form only to the 
     assert.equal(headers.find((header) => header.key === 'X-Robots-Tag').value, 'noindex, nofollow');
     const policy = headers.find((header) => header.key === 'Content-Security-Policy').value;
     assert.ok(policy.includes(`form-action 'self' ${GPU_ORIGIN}/home-tools/watermark/;`));
+    const frameRule = policy.split(';').map(rule => rule.trim()).find(rule => rule.startsWith('frame-src '));
+    assert.ok(frameRule.split(/\s+/).some(source => source === GPU_ORIGIN || source === GPU_ORIGIN + '/home-tools/watermark/'));
   }
 });

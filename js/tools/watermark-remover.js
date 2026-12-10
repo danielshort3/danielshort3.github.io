@@ -14,104 +14,172 @@
         url.search || url.hash || url.username || url.password) {
       throw new Error('Invalid launch destination.');
     }
-    return url.href;
+    return url;
+  }
+
+  function submitTicket(root, url, ticket, frame) {
+    const form = document.createElement('form');
+    form.method = 'POST';
+    form.action = url.href;
+    form.target = frame ? frame.name : '_self';
+    form.autocomplete = 'off';
+    form.hidden = true;
+    for (const [name, value] of Object.entries(frame ? { ticket, embed: '1' } : { ticket })) {
+      const field = document.createElement('input');
+      field.type = 'hidden';
+      field.name = name;
+      field.value = value;
+      form.append(field);
+    }
+    root.append(form);
+    try {
+      form.submit();
+    } finally {
+      form.remove();
+    }
   }
 
   function init() {
     const root = document.querySelector('[data-watermark-launch]');
     if (!root) return;
-    const action = root.querySelector('[data-watermark-action]');
-    const button = root.querySelector('[data-watermark-open]');
+    const panel = root.querySelector('[data-watermark-panel]');
+    const open = root.querySelector('[data-watermark-open]');
+    const standalone = root.querySelector('[data-watermark-standalone]');
     const status = root.querySelector('[data-watermark-status]');
-    let pending = null;
-    let form = null;
+    let owner = '';
+    let session = null;
 
     function access() {
       const api = window.ToolsAuth;
       const auth = api?.getAuth?.();
       const signedIn = Boolean(api?.authIsValid?.(auth));
-      const owner = signedIn && api.isAdmin(auth) ? api.getUser(auth)?.sub : '';
-      return { signedIn, owner };
+      return { signedIn, owner: signedIn && api.isAdmin(auth) ? api.getUser(auth)?.sub || '' : '' };
+    }
+
+    function reset(revoke = false) {
+      if (session) {
+        clearTimeout(session.timer);
+        session.controller.abort();
+        const frame = session.frame;
+        if (revoke && frame && !frame.hidden) {
+          frame.hidden = true;
+          frame.name = '';
+          frame.contentWindow.postMessage({ type: 'watermark:disconnect' }, session.origin);
+          setTimeout(() => frame.remove(), 1200);
+        } else {
+          frame?.remove();
+        }
+        session = null;
+      }
+    }
+
+    function prompt(message, retry = false, separate = false) {
+      panel.hidden = false;
+      status.textContent = message;
+      open.hidden = open.disabled = !retry;
+      standalone.hidden = standalone.disabled = !separate;
+    }
+
+    async function launch(embedded) {
+      if (!owner || owner !== access().owner || session) return;
+      const attempt = { controller: new AbortController(), frame: null, origin: '', timer: 0 };
+      session = attempt;
+      prompt('Connecting to your Home GPU…');
+      attempt.timer = setTimeout(() => {
+        if (session !== attempt) return;
+        reset();
+        prompt('The Home GPU didn’t respond. Check that Daniel_PC is online and try again.', true, embedded);
+      }, 20000);
+
+      try {
+        const response = await window.ToolsAuth.fetchWithAuth(LAUNCH_API, {
+          method: 'POST', cache: 'no-store', redirect: 'error',
+          signal: attempt.controller.signal, headers: { Accept: 'application/json' }
+        });
+        if (session !== attempt || owner !== access().owner) return;
+        if (!response.ok) {
+          reset();
+          const message = response.status === 401 ? 'Sign in again to open Watermark Remover.'
+            : response.status === 403 ? 'This account does not have administrator access.'
+            : 'Watermark Remover is unavailable. Check that Daniel_PC is online.';
+          prompt(message, response.status !== 403);
+          return;
+        }
+        const data = await response.json();
+        if (session !== attempt || owner !== access().owner) return;
+        if (!data.ok || typeof data.ticket !== 'string' || !/^[\w-]+\.[\w-]+$/.test(data.ticket)) {
+          throw new Error('Invalid launch response.');
+        }
+        const destination = launchDestination(data.launchUrl);
+        attempt.origin = destination.origin;
+        if (embedded) {
+          const frame = document.createElement('iframe');
+          frame.name = 'watermark-workspace';
+          frame.title = 'Watermark Remover workspace';
+          frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-downloads');
+          frame.hidden = true;
+          frame.style.width = '100%';
+          frame.style.border = '0';
+          frame.style.verticalAlign = 'top';
+          frame.height = '560';
+          attempt.frame = frame;
+          root.append(frame);
+        }
+        submitTicket(root, destination, data.ticket, attempt.frame);
+      } catch {
+        if (session !== attempt) return;
+        reset();
+        prompt('Could not open Watermark Remover. Try again.', true, embedded);
+      }
     }
 
     function updateAccess() {
-      const { signedIn, owner } = access();
-      if (pending && pending.owner !== owner) {
-        pending.controller.abort();
-        pending = null;
+      const current = access();
+      if (owner !== current.owner) {
+        reset(true);
+        owner = current.owner;
+        if (owner) void launch(true);
       }
-      action.hidden = !owner;
-      button.disabled = !owner || Boolean(pending);
-      status.textContent = owner ? (pending ? 'Opening Watermark Remover…' : '') : signedIn
-        ? 'This account does not have administrator access.'
-        : 'Sign in with an administrator account to open Watermark Remover.';
+      if (!owner) {
+        prompt(current.signedIn ? 'This account does not have administrator access.'
+          : 'Sign in with an administrator account to open Watermark Remover.');
+      }
     }
 
-    button.addEventListener('click', async () => {
-      const { owner } = access();
-      if (!owner || pending) return;
-
-      const request = { owner, controller: new AbortController() };
-      pending = request;
-      updateAccess();
-      const timer = setTimeout(() => request.controller.abort(), 12_000);
-      let opened = false;
-      try {
-        const response = await window.ToolsAuth.fetchWithAuth(LAUNCH_API, {
-          method: 'POST',
-          cache: 'no-store',
-          redirect: 'error',
-          signal: request.controller.signal,
-          headers: { Accept: 'application/json' }
-        });
-        const data = await response.json();
-        if (request !== pending || owner !== access().owner) return;
-        if (request.controller.signal.aborted) throw new Error('Launch expired.');
-        if (!response.ok || !data.ok) {
-          status.textContent = response.status === 401
-            ? 'Sign in again to open Watermark Remover.'
-            : response.status === 403
-              ? 'This account does not have administrator access.'
-              : 'Watermark Remover is unavailable. Try again when the PC is online.';
-          return;
-        }
-        if (typeof data.ticket !== 'string' || !/^[\w-]+\.[\w-]+$/.test(data.ticket)) {
-          throw new Error('Invalid launch ticket.');
-        }
-        const destination = launchDestination(data.launchUrl);
-        form = document.createElement('form');
-        form.method = 'POST';
-        form.target = '_top';
-        form.action = destination;
-        form.autocomplete = 'off';
-        form.hidden = true;
-        const ticket = document.createElement('input');
-        ticket.type = 'hidden';
-        ticket.name = 'ticket';
-        ticket.value = data.ticket;
-        form.append(ticket);
-        root.append(form);
-        form.submit();
-        opened = true;
-      } catch {
-        if (request === pending) status.textContent = 'Could not open Watermark Remover. Try again.';
-      } finally {
-        clearTimeout(timer);
-        if (!opened && request === pending) {
-          form?.remove();
-          form = null;
-          pending = null;
-          button.disabled = false;
-        }
+    window.addEventListener('message', (event) => {
+      const frame = session?.frame;
+      if (!frame || event.source !== frame.contentWindow || event.origin !== session.origin ||
+          owner !== access().owner) return;
+      const data = event.data;
+      switch (data?.type) {
+        case 'watermark:ready':
+          clearTimeout(session.timer);
+          frame.hidden = false;
+          panel.hidden = true;
+          break;
+        case 'watermark:resize':
+          if (Number.isFinite(data.height) && data.height > 0) {
+            frame.height = String(Math.min(32000, Math.ceil(data.height)));
+          }
+          break;
+        case 'watermark:closed':
+          reset();
+          prompt('Home GPU session closed.', true);
+          open.focus();
+          break;
+        case 'watermark:error':
+          reset();
+          prompt(typeof data.message === 'string' && data.message.length <= 300 ? data.message
+            : 'The workspace couldn’t open here. Retry or open it separately.', true, true);
+          break;
       }
     });
-
+    open.addEventListener('click', () => launch(true));
+    standalone.addEventListener('click', () => launch(false));
     document.addEventListener('tools:auth-changed', updateAccess);
     window.addEventListener('pagehide', () => {
-      pending?.controller.abort();
-      pending = null;
-      form?.remove();
-      form = null;
+      reset();
+      owner = '';
     });
     window.addEventListener('pageshow', updateAccess);
     updateAccess();

@@ -1064,57 +1064,58 @@ async function transcribe({ page, base, item }) {
 
 async function watermark({ context, page, base, item }) {
   await fixtureAuth(context, 'guest');
-  const ticket = 'status-fixture.ticket';
-  const launchUrl = base + '/home-tools/watermark/session';
-  const apiMethods = [];
+  const workerOrigin = 'https://daniel-pc.tail9686c5.ts.net:8443';
+  const launchUrl = workerOrigin + '/home-tools/watermark/session';
+  const methods = [];
   const workerPosts = [];
-  const launchResponse = Promise.withResolvers();
-  await context.route(base + '/api/tools/watermark-remover', async (route) => {
-    apiMethods.push(route.request().method());
-    await launchResponse.promise;
-    return route.fulfill({ json: { ok: true, launchUrl, ticket } });
+  await context.route(base + '/api/tools/watermark-remover', (route) => {
+    methods.push(route.request().method());
+    return route.fulfill({ json: { ok: true, launchUrl, ticket: 'status-fixture.ticket' + methods.length } });
   });
   await context.route(launchUrl, (route) => {
     const request = route.request();
-    workerPosts.push({
-      method: request.method(),
-      navigation: request.isNavigationRequest(),
-      fields: [...new URLSearchParams(request.postData() || '')]
-    });
+    workerPosts.push({ method: request.method(), form: Object.fromEntries(new URLSearchParams(request.postData())),
+      frame: request.frame().name() });
     return route.fulfill({ contentType: 'text/html', body: '<h1>Fixture worker reached</h1>' });
   });
-
   await visit(page, base, item.route);
+  const launcherUrl = page.url();
   const open = page.locator('[data-watermark-open]');
-  const statusSelector = '[data-watermark-status]';
-  await text(page, statusSelector, 'Sign in with an administrator account to open Watermark Remover.');
-  await expect(open).toBeHidden();
-  await expect(open).toBeDisabled();
-
-  await page.evaluate(() => {
-    window.fixtureRole = 'member';
-    document.dispatchEvent(new CustomEvent('tools:auth-changed'));
-  });
-  await text(page, statusSelector, 'This account does not have administrator access.');
-  await expect(open).toBeHidden();
-  await expect(open).toBeDisabled();
-  assert.deepEqual(apiMethods, []);
-  assert.deepEqual(workerPosts, []);
-
+  const standalone = page.locator('[data-watermark-standalone]');
+  for (const role of ['guest', 'member']) {
+    await page.evaluate((role) => {
+      window.fixtureRole = role;
+      document.dispatchEvent(new CustomEvent('tools:auth-changed'));
+    }, role);
+    await expect(page.locator('[data-watermark-status]')).toContainText(/admin/i);
+    for (const button of [open, standalone]) {
+      await expect(button).toBeHidden();
+      await expect(button).toBeDisabled();
+    }
+  }
+  assert.deepEqual(methods, []);
   await showStatusAsAdmin(page);
+  const frameName = 'watermark-workspace';
+  const frameSelector = '[data-watermark-launch] iframe[name="' + frameName + '"]';
+  const workerTitle = page.frameLocator(frameSelector).getByRole('heading', { name: 'Fixture worker reached' });
+  await expect(workerTitle).toBeAttached();
+  assert.equal(page.url(), launcherUrl);
+  assert.deepEqual(methods, ['POST']);
+  assert.deepEqual(workerPosts, [{ method: 'POST', form: { ticket: 'status-fixture.ticket1', embed: '1' }, frame: frameName }]);
+  const worker = page.frame({ name: frameName });
+  const send = (data) => worker.evaluate(({ data, target }) => parent.postMessage(data, target),
+    { data, target: new URL(base).origin });
+  await send({ type: 'watermark:ready' });
+  await expect(workerTitle).toBeVisible();
+  await send({ type: 'watermark:resize', height: 870 });
+  await expect(page.locator(frameSelector)).toHaveCSS('height', '870px');
+  await expect(standalone).toBeHidden();
+  await send({ type: 'watermark:closed' });
+  await expect(page.locator(frameSelector)).toHaveCount(0);
   await expect(open).toBeVisible();
   await expect(open).toBeEnabled();
-  try {
-    await open.dblclick();
-    await expect(open).toBeDisabled();
-  } finally {
-    launchResponse.resolve();
-  }
-  await page.waitForURL(launchUrl);
-  await expect(page.getByRole('heading', { name: 'Fixture worker reached' })).toBeVisible();
-  assert.deepEqual(apiMethods, ['POST']);
-  assert.deepEqual(workerPosts, [{ method: 'POST', navigation: true, fields: [['ticket', ticket]] }]);
-  return local('The portal withheld access from guests and members and posted one admin launch ticket to the fixture worker.');
+  assert.equal(page.url(), launcherUrl);
+  return local('Guests and members had no launch controls. The administrator opened and closed a fixture worker inside the tool page.');
 }
 
 function priorSuite(relative, reason) {

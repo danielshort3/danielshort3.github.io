@@ -874,8 +874,8 @@ function createLocalServer({ envDir = root } = {}) {
       if (!['/tools/watermark-remover', '/tools/watermark-remover.html'].includes(rule.source)) continue;
       const policy = rule.headers?.find((header) => header.key === 'Content-Security-Policy');
       if (policy) {
-        policy.value = policy.value.replace(/form-action ([^;]+);/,
-          `form-action $1 ${watermarkOrigin}/home-tools/watermark/;`);
+        policy.value = policy.value.replace(/(?:form-action|frame-src) [^;]+(?=;)/g,
+          (directive) => `${directive} ${watermarkOrigin}/home-tools/watermark/`);
       }
     }
   }
