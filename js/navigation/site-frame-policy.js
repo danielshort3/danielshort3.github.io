@@ -8,6 +8,7 @@
     '/tools/job-application-tracker',
     '/tools/resume-suite',
     '/tools/transcribe',
+    '/tools/opencode',
     '/tools/watermark-remover',
     '/tools/conversation-archive'
   ]);

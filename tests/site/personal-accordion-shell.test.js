@@ -428,9 +428,9 @@ function runPersonalAccordionShellTests({ assert }) {
     config.relPath.replace(/\\/g, '/'),
     config
   ]));
-  assert(uniqueManagedPages.length === 56 && projectDetailPages.has('pages/portfolio/prompt-themes.html'),
-    'The personal shell route sweep should cover four category roots, six utility/fallback pages, 18 projects, 21 tools, and seven games');
-  assert(INTERNAL_TOOL_PAGE_IDS.length === 11 && ['system-status', 'watermark-remover', 'resume-suite'].every((id) => INTERNAL_TOOL_PAGE_IDS.includes(id)) &&
+  assert(uniqueManagedPages.length === 57 && projectDetailPages.has('pages/portfolio/prompt-themes.html'),
+    'The personal shell route sweep should cover four category roots, six utility/fallback pages, 18 projects, 22 tools, and seven games');
+  assert(INTERNAL_TOOL_PAGE_IDS.length === 12 && ['system-status', 'watermark-remover', 'resume-suite'].every((id) => INTERNAL_TOOL_PAGE_IDS.includes(id)) &&
     INTERNAL_TOOL_PAGE_IDS.every((itemId) => !TOOL_PAGE_IDS.includes(itemId)),
   'Account-reachable tools should remain a distinct internal shell list instead of joining the public catalog');
   assert(Object.prototype.hasOwnProperty.call(GAME_PAGE_PATHS, 'project-starfall'),
@@ -557,7 +557,7 @@ function runPersonalAccordionShellTests({ assert }) {
       `public/${relativePath} should reference the hashed personal shell stylesheet exactly once`);
   });
 
-  assert(HARD_TOOL_PAGE_IDS.length === 7 && ['system-status', 'watermark-remover', 'resume-suite', 'conversation-archive'].every((id) => HARD_TOOL_PAGE_IDS.includes(id)) &&
+  assert(HARD_TOOL_PAGE_IDS.length === 8 && ['system-status', 'watermark-remover', 'resume-suite', 'conversation-archive'].every((id) => HARD_TOOL_PAGE_IDS.includes(id)) &&
     HARD_TOOL_PAGE_IDS.every((itemId) => HARD_NAVIGATION_PATHS.includes(`/tools/${itemId}`)),
   'The generator and route manifest should share all seven native navigation boundaries');
 

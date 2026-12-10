@@ -51,6 +51,7 @@ const INTERNAL_TOOL_PAGE_IDS = Object.freeze([
   'campaign-creative-tracker',
   'ga4-utm-performance',
   'transcribe',
+  'opencode',
   'watermark-remover',
   'tools-dashboard',
   'job-application-copilot',

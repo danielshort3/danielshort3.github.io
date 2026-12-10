@@ -53,6 +53,9 @@ module.exports = async (req, res) => {
   if (endpoint === 'transcribe') return handleTranscribe(req, res, rest);
   if (endpoint === 'auth') return handleAuth(req, res, rest);
   if (endpoint === 'aws-status' && rest.length === 0) return handleAwsStatus(req, res);
+  if (endpoint === 'opencode' && rest.length === 1 && rest[0] === 'launch') {
+    return require('../_lib/tools-endpoints/opencode')(req, res);
+  }
   if (endpoint === 'watermark-remover' && rest.length === 0) return handleWatermarkRemover(req, res);
   if (endpoint === 'conversation-archive') {
     if (rest.length === 0 || (rest.length === 1 && ['page', 'companion'].includes(rest[0]))) return handleConversationArchive(req, res, rest[0]);

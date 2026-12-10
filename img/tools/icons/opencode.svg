@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <title>OpenCode terminal</title>
+  <rect x="36" y="49" width="184" height="158" rx="15" fill="#12334d"/>
+  <path fill="#8fcac5" d="M36 65q0-16 16-16h152q16 0 16 16v20H36z"/>
+  <circle cx="55" cy="67" r="5" fill="#12334d"/>
+  <circle cx="71" cy="67" r="5" fill="#12334d"/>
+  <path d="m65 116 28 24-28 24m47 0h48" fill="none" stroke="white" stroke-width="11" stroke-linecap="square" stroke-linejoin="round"/>
+</svg>

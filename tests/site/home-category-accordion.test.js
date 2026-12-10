@@ -933,6 +933,7 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
     'conversation-archive',
     'ga4-utm-performance',
     'job-application-tracker',
+    'opencode',
     'resume-suite',
     'short-links',
     'transcribe',
@@ -1065,7 +1066,7 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
   assert(homeLibraryData.tools.items.every((item) =>
     item.image === versionedImageUrl(`/${toolsById.get(item.id)?.iconImage}`) && item.imageAlt === ''),
   'every public tool library card should reuse its original canonical PNG icon');
-  assert(['aws-status', 'watermark-remover', 'conversation-archive'].every((id) => toolsById.get(id)?.visibility === 'admin') && allTools.every((tool) => {
+  assert(['aws-status', 'watermark-remover', 'conversation-archive', 'opencode'].every((id) => toolsById.get(id)?.visibility === 'admin') && allTools.every((tool) => {
     if (tool.iconImage !== `img/tools/icons/${tool.slug}.png`) return false;
     const buffer = fs.readFileSync(path.join(ROOT, tool.iconImage));
     return buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) &&

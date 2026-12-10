@@ -1,0 +1,19 @@
+{
+  "slug": "opencode",
+  "title": "OpenCode",
+  "href": "tools/opencode",
+  "iconImage": "img/tools/icons/opencode.png",
+  "categoryId": "tools-cloud",
+  "privacy": "Your administrator account opens a remote workspace on Daniel_PC.",
+  "inputs": [
+    "Website administrator login"
+  ],
+  "outputs": [
+    "Remote OpenCode workspace"
+  ],
+  "summary": "Use OpenCode with the Strata model running on Daniel_PC.",
+  "visibility": "admin",
+  "hidden": true,
+  "order": 6,
+  "noindex": true
+}

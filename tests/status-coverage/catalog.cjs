@@ -8,6 +8,7 @@ const actions = {
   'tool:aws-status': 'Select individual six-hour periods, verify their recorded checks and confirm administrator access controls.',
   'tool:background-remover': 'Remove a solid-color background from a synthetic image and verify transparent PNG output.',
   'tool:campaign-creative-tracker': 'Create a synthetic campaign and verify that it survives a reload.',
+  'tool:opencode': 'Verify administrator authorization and the one-time launch form with a fixture gateway.',
   'tool:conversation-archive': 'Check administrator access, AWS preparation and local ZIP browsing, then save and reopen a passage.',
   'tool:ga4-utm-performance': 'Run a bounded fixture report and verify its UTM campaign and export control.',
   'tool:image-optimizer': 'Resize and download a synthetic PNG, then verify its dimensions.',

@@ -860,6 +860,42 @@ window.DIRECTORY_WORKBENCH = {
       "hidden": true,
       "noindex": true,
       "order": 19
+    },
+    {
+      "id": "opencode",
+      "title": "OpenCode",
+      "subtitle": "Cloud-backed workflows",
+      "summary": "Use OpenCode with the Strata model running on Daniel_PC.",
+      "href": "tools/opencode",
+      "type": "Browser Tool",
+      "availability": "Browser",
+      "access": "Admin",
+      "category": "Cloud-backed workflows",
+      "tags": [],
+      "tools": [],
+      "concepts": [
+        "Cloud-backed workflows"
+      ],
+      "formats": [
+        "Browser Tool"
+      ],
+      "results": [
+        "Use OpenCode with the Strata model running on Daniel_PC."
+      ],
+      "actions": [],
+      "privacy": "Your administrator account opens a remote workspace on Daniel_PC.",
+      "inputs": [
+        "Website administrator login"
+      ],
+      "outputs": [
+        "Remote OpenCode workspace"
+      ],
+      "iconImage": "img/tools/icons/opencode.png?v=68156dd8c8c6",
+      "iconHtml": "",
+      "visibility": "admin",
+      "hidden": true,
+      "noindex": true,
+      "order": 20
     }
   ]
 };

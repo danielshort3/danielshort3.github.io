@@ -436,8 +436,8 @@ function processHtml(html, relPath) {
       `$1?v=${version}$2`
     );
   }
-  if (relPath === 'pages/watermark-remover.html' || relPath === 'pages/system-status.html') {
-    next = next.replace(/(\bsrc="\/?)(js\/tools\/(?:watermark-remover|aws-status)\.js)(?:\?v=[a-f0-9]+)?"/gi,
+  if (relPath === 'pages/opencode.html' || relPath === 'pages/watermark-remover.html' || relPath === 'pages/system-status.html') {
+    next = next.replace(/(\bsrc="\/?)(js\/tools\/(?:opencode|watermark-remover|aws-status)\.js)(?:\?v=[a-f0-9]+)?"/gi,
       (_, prefix, controller) => {
         const version = createHash('sha256').update(fs.readFileSync(path.join(root, controller))).digest('hex').slice(0, 12);
         return `${prefix}${controller}?v=${version}"`;

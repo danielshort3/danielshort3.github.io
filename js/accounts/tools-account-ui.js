@@ -25,6 +25,7 @@
     'campaign-creative-tracker': { name: 'Campaign Creative Tracker', href: '/tools/campaign-creative-tracker' },
     'ga4-utm-performance': { name: 'GA4 UTM Performance', href: '/tools/ga4-utm-performance' },
     'transcribe': { name: 'File Transcriber', href: '/tools/transcribe' },
+    'opencode': { name: 'OpenCode', href: '/tools/opencode' },
     'watermark-remover': { name: 'Watermark Remover', href: '/tools/watermark-remover' },
     'conversation-archive': { name: 'Conversation archive', href: '/tools/conversation-archive' },
     'whisper-transcribe-monitor': { name: 'File Transcriber', href: '/tools/transcribe' }
@@ -35,6 +36,7 @@
     'resume-suite': { persistence: 'custom' },
     'short-links': { persistence: 'none', embedded: true },
     'aws-status': { persistence: 'none', trackOpen: false },
+    'opencode': { persistence: 'none', trackOpen: false },
     'watermark-remover': { persistence: 'none', trackOpen: false },
     'conversation-archive': { persistence: 'none', trackOpen: false },
     'transcribe': { persistence: 'custom', signInMode: 'popup' },

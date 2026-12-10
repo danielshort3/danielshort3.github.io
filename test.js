@@ -1784,7 +1784,7 @@ try {
     assert(!toolsHtml.includes('id="tools-experiments"'), 'empty tool categories should not render');
     assert(publicTools.length === 10, 'anonymous tools directory should expose 10 public tools by default');
     assert(accountTools.length === 3 && accountTools.some(tool => tool.slug === 'resume-suite'), 'signed-in tools directory should include Resume Suite alongside the existing account tools');
-    assert(adminTools.length === 6 && ['aws-status', 'watermark-remover', 'conversation-archive'].every((slug) =>
+    assert(adminTools.length === 7 && ['aws-status', 'watermark-remover', 'conversation-archive', 'opencode'].every((slug) =>
       adminTools.some((tool) => tool.slug === slug)),
       'admin tools directory should include the conversation archive and the existing admin tools');
     assert(toolRecords.some((tool) => tool.slug === 'transcribe' && tool.visibility === 'authed'),
