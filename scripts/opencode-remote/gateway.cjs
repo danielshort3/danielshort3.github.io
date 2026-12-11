@@ -6,6 +6,8 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { WebSocket, WebSocketServer } = require("ws");
 const { createStrataStatus } = require("./strata-status.cjs");
+const { createOpenCodeIdleCheck } = require("./opencode-idle.cjs");
+const { createStrataUnload } = require("./strata-unload.cjs");
 
 const SITE = "https://www.danielshort.me";
 const HOST = "daniel-pc.tail9686c5.ts.net";
@@ -57,7 +59,7 @@ embedHeaders["Content-Security-Policy"] = CSP.replace(
   "frame-ancestors 'none'",
   "frame-ancestors " + SITE,
 );
-const closedScript = `window.parent.postMessage({type:"opencode:closed"},${JSON.stringify(SITE)});`;
+const closedScript = `window.parent.postMessage({type:"opencode:closed",strata:document.documentElement.dataset.strata},${JSON.stringify(SITE)});`;
 const closedHash = crypto
   .createHash("sha256")
   .update(closedScript)
@@ -286,6 +288,8 @@ function createGateway({
   upstreamPort = 4097,
   sessionSeconds = MAX_AGE,
   strataStatusOptions,
+  checkOpenCodeIdle,
+  unloadStrata,
 }) {
   if (
     !secret ||
@@ -300,6 +304,42 @@ function createGateway({
   const upstreamOrigin = "http://127.0.0.1:" + upstreamPort;
   const sessions = new Map();
   const getStrataStatus = createStrataStatus(strataStatusOptions);
+  const checkIdle = checkOpenCodeIdle || createOpenCodeIdleCheck({ upstreamPort, password });
+  const unloadIfIdle = unloadStrata || createStrataUnload();
+  let uncertainMutation = false;
+  let lifecycleGate = Promise.resolve();
+  function lifecycle(operation) {
+    const previous = lifecycleGate;
+    let release;
+    lifecycleGate = new Promise((resolve) => { release = resolve; });
+    return previous.then(operation).finally(release);
+  }
+
+  async function endSession(session) {
+    if (!session || sessions.get(session.id) !== session || session.exp <= Date.now())
+      return "unavailable";
+    // A forwarded mutation might still be entering OpenCode's inbox even after
+    // its socket closes. Do not race that admission by relying on snapshots alone.
+    const mutating = session.mutations > 0;
+    revoke(session, sessions);
+    const anotherSession = () => [...sessions.values()].some((s) => s.exp > Date.now());
+    if (anotherSession()) return "kept-in-use";
+    if (mutating) return "kept-busy";
+    if (uncertainMutation) return "unavailable";
+    try {
+      const work = await checkIdle();
+      if (work?.idle !== true || work.reason !== "idle")
+        return ["busy", "queued"].includes(work?.reason) ? "kept-busy" : "unavailable";
+      // All launches and explicit closes share this gate. No new website session
+      // can appear between this check and the atomic Strata control operation.
+      if (anotherSession()) return "kept-in-use";
+      if (uncertainMutation) return "unavailable";
+      const result = await unloadIfIdle();
+      return ["unloaded", "already-unloaded", "kept-busy"].includes(result) ? result : "unavailable";
+    } catch {
+      return "unavailable";
+    }
+  }
   const recentNonces = () => {
     const threshold = Date.now() - 120000;
     for (const name of fs.readdirSync(nonceDir)) {
@@ -349,6 +389,7 @@ function createGateway({
       cookie,
       subject: claims.sub,
       pending: new Set(),
+      mutations: 0,
     };
     s.timer = setTimeout(() => revoke(s, sessions), sessionSeconds * 1000);
     s.timer.unref();
@@ -363,6 +404,9 @@ function createGateway({
     };
     let up;
     const release = track(session, cancel);
+    const mutating = !["GET", "HEAD"].includes(req.method);
+    let mutationCompleted = false;
+    if (mutating) session.mutations++;
     up = http.request(
       {
         hostname: "127.0.0.1",
@@ -372,6 +416,7 @@ function createGateway({
         headers: upstreamHeaders(req, basic, upstreamOrigin),
       },
       (reply) => {
+        reply.once("end", () => { mutationCompleted = true; });
         const headers = { ...(res.embedded ? embedHeaders : safeHeaders) };
         for (const [k, v] of Object.entries(reply.headers)) {
           if (
@@ -417,6 +462,10 @@ function createGateway({
       else res.destroy();
     });
     res.once("close", () => {
+      // Aborting a transport does not prove that the private server discarded
+      // the action. Keep this gateway lifetime conservative after such an abort.
+      if (mutating && !mutationCompleted) uncertainMutation = true;
+      if (mutating) session.mutations--;
       release();
       up.destroy();
     });
@@ -459,13 +508,13 @@ function createGateway({
           )
             fail(403, "Launch from the website administrator tool.");
           const form = await readForm(req, embedded);
-          const claims = ticketClaims(form.ticket, secret, Date.now());
+          ticketClaims(form.ticket, secret, Date.now());
           const cookie = embedded ? EMBED_COOKIE : COOKIE;
-          const s = openSession(
-            claims,
-            sessionForCookie(req, sessions, cookie),
-            cookie,
-          );
+          const s = await lifecycle(() => {
+            if (res.destroyed || req.socket.destroyed) fail(499, "Launch connection closed.");
+            return openSession(ticketClaims(form.ticket, secret, Date.now()),
+              sessionForCookie(req, sessions, cookie), cookie);
+          });
           return response(res, 303, "", {
             Location: form.mobile ? MOBILE : "/",
             "Set-Cookie": sessionCookie(
@@ -486,11 +535,12 @@ function createGateway({
               403,
               "End the embedded session from the website administrator tool.",
             );
-          revoke(sessionForCookie(req, sessions, EMBED_COOKIE), sessions);
+          const ending = sessionForCookie(req, sessions, EMBED_COOKIE);
+          const strata = ending ? await lifecycle(() => endSession(ending)) : "unavailable";
           return response(
             res,
             200,
-            "<!doctype html><title>OpenCode</title><p>OpenCode session ended.</p><script>" +
+            '<!doctype html><html data-strata="' + strata + '"><title>OpenCode</title><p>OpenCode session ended.</p><script>' +
               closedScript +
               "</script>",
             {
@@ -572,11 +622,11 @@ function createGateway({
               },
             );
           if (req.method !== "POST") fail(405, "Use POST to end the session.");
-          revoke(session, sessions);
+          const strata = await lifecycle(() => endSession(session));
           return response(
             res,
             200,
-            '<!doctype html><meta name="viewport" content="width=device-width"><title>Signed out of OpenCode</title><p>Your OpenCode session has ended.</p><a href="' +
+            '<!doctype html><html data-strata="' + strata + '"><meta name="viewport" content="width=device-width"><title>Signed out of OpenCode</title><p>Your OpenCode session has ended.</p><a href="' +
               SITE_TOOL +
               '">Return to the website</a>',
             {
@@ -682,6 +732,9 @@ function createGateway({
               from.on("message", (data, isBinary) => {
                 from.pause();
                 if (to.readyState !== WebSocket.OPEN) return cancel();
+                // Terminal input can start work that outlives its socket, and
+                // other WebSocket protocols have no common admission receipt.
+                if (from === client) uncertainMutation = true;
                 to.send(data, { binary: isBinary }, (err) =>
                   err ? cancel() : from.resume(),
                 );

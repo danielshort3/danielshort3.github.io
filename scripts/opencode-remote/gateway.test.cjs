@@ -53,6 +53,7 @@ async function harness(t, sessionSeconds = 3600, options = {}) {
   ])
     fs.writeFileSync(path.join(mobileDir, filename), "fixture " + filename);
   const upstream = http.createServer((req, res) => {
+    if (req.url === "/api/pending-mutation") return;
     if (req.url === "/api/event") {
       res.writeHead(200, { "Content-Type": "text/event-stream" });
       res.write("data: ready\n\n");
@@ -88,6 +89,8 @@ async function harness(t, sessionSeconds = 3600, options = {}) {
       mobileDir,
       upstreamPort,
       sessionSeconds,
+      checkOpenCodeIdle: async () => ({ idle: true, reason: "idle" }),
+      unloadStrata: async () => "already-unloaded",
       ...options,
     });
   const gateway = make(),
@@ -152,7 +155,7 @@ async function harness(t, sessionSeconds = 3600, options = {}) {
       p,
     );
   }
-  return { port, make, login, request };
+  return { port, make, login, request, gateway, upstream };
 }
 
 async function strataHarness(t) {
@@ -454,6 +457,265 @@ test("logout closes SSE and websocket connections and revokes the cookie", async
   );
 });
 
+test("only the last authenticated session's explicit close can unload Strata", async (t) => {
+  let checks = 0, unloads = 0;
+  const h = await harness(t, 3600, {
+    checkOpenCodeIdle: async () => { checks++; return { idle: true, reason: "idle" }; },
+    unloadStrata: async () => { unloads++; return "unloaded"; },
+  });
+  const close = (cookie, source = site) => h.request("/opencode-embed/logout", {
+    method: "POST", headers: { cookie, origin: source },
+  });
+  assert.match((await close("")).text, /data-strata="unavailable"/);
+  assert.equal(checks, 0);
+  const a = await h.login(signed({ sub: "admin-a" }), site, h.port, "/opencode-embed");
+  const b = await h.login(signed({ sub: "admin-b" }));
+  const cookieA = a.h["set-cookie"][0].split(";")[0];
+  const cookieB = b.h["set-cookie"][0].split(";")[0];
+  assert.equal((await close(cookieA, "https://untrusted.example")).code, 403);
+  assert.equal(unloads, 0);
+  assert.match((await close(cookieA)).text, /data-strata="kept-in-use"/);
+  assert.equal(checks, 0);
+  assert.equal((await h.request("/api/info", { headers: { cookie: cookieA } })).code, 401);
+  assert.equal((await h.request("/api/info", { headers: { cookie: cookieB } })).code, 200);
+  assert.equal((await h.request("/opencode-logout", { headers: { cookie: cookieB } })).code, 200);
+  assert.equal(checks, 0, "the confirmation page itself never unloads");
+  const ended = await h.request("/opencode-logout", { method: "POST", headers: { cookie: cookieB, origin } });
+  assert.match(ended.text, /data-strata="unloaded"/);
+  assert.equal(checks, 1);
+  assert.equal(unloads, 1);
+  await close(cookieA);
+  assert.equal(unloads, 1, "a replayed or stale logout cannot unload");
+});
+
+test("busy, queued, uncertain, and failed checks end access without unloading", async (t) => {
+  for (const reason of ["busy", "queued", "unavailable", "malformed", "throws"]) {
+    await t.test(reason, async (t) => {
+      let unloads = 0;
+      const h = await harness(t, 3600, {
+        checkOpenCodeIdle: async () => {
+          if (reason === "throws") throw new Error("private backend detail");
+          return reason === "malformed" ? { idle: "yes" } : { idle: false, reason };
+        },
+        unloadStrata: async () => { unloads++; return "unloaded"; },
+      });
+      const a = await h.login(signed(), site, h.port, "/opencode-embed");
+      const cookie = a.h["set-cookie"][0].split(";")[0];
+      const ended = await h.request("/opencode-embed/logout", { method: "POST", headers: { cookie, origin: site } });
+      assert.equal(ended.code, 200);
+      assert.match(ended.text, ["busy", "queued"].includes(reason) ? /data-strata="kept-busy"/ : /data-strata="unavailable"/);
+      assert.equal(unloads, 0);
+      assert.doesNotMatch(ended.text, /private backend detail/);
+      assert.equal((await h.request("/api/info", { headers: { cookie } })).code, 401);
+    });
+  }
+});
+
+test("a new administrator launch waits through the final idle check and atomic unload", async (t) => {
+  let checked, proceed, unloading, finishUnload;
+  const entered = new Promise((resolve) => { checked = resolve; });
+  const checkGate = new Promise((resolve) => { proceed = resolve; });
+  const unloadingStarted = new Promise((resolve) => { unloading = resolve; });
+  const unloadGate = new Promise((resolve) => { finishUnload = resolve; });
+  const h = await harness(t, 3600, {
+    checkOpenCodeIdle: async () => { checked(); await checkGate; return { idle: true, reason: "idle" }; },
+    unloadStrata: async () => { unloading(); await unloadGate; return "unloaded"; },
+  });
+  const a = await h.login(signed(), site, h.port, "/opencode-embed");
+  const cookie = a.h["set-cookie"][0].split(";")[0];
+  const ending = h.request("/opencode-embed/logout", { method: "POST", headers: { cookie, origin: site } });
+  await entered;
+  let launched = false;
+  const launch = h.login(signed({ sub: "new-admin" })).then((response) => { launched = true; return response; });
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(launched, false);
+  proceed();
+  await unloadingStarted;
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(launched, false);
+  finishUnload();
+  assert.match((await ending).text, /data-strata="unloaded"/);
+  const b = await launch;
+  assert.equal(b.code, 303);
+  assert.equal((await h.request("/api/info", { headers: { cookie: b.h["set-cookie"][0].split(";")[0] } })).code, 200);
+});
+
+test("a mutation still entering OpenCode prevents release even if the client is closing", async (t) => {
+  let checks = 0;
+  const h = await harness(t, 3600, {
+    checkOpenCodeIdle: async () => { checks++; return { idle: true, reason: "idle" }; },
+    unloadStrata: async () => { throw new Error("must not unload"); },
+  });
+  const a = await h.login(signed(), site, h.port, "/opencode-embed");
+  const cookie = a.h["set-cookie"][0].split(";")[0];
+  const stream = await new Promise((resolve, reject) => {
+    const req = http.request({ hostname: "127.0.0.1", port: h.port, path: "/api/event", method: "POST",
+      headers: { host, cookie, origin } }, resolve);
+    req.on("error", reject);
+    req.end();
+  });
+  stream.on("error", () => {});
+  stream.resume();
+  const ended = await h.request("/opencode-embed/logout", { method: "POST", headers: { cookie, origin: site } });
+  assert.match(ended.text, /data-strata="kept-busy"/);
+  assert.equal(checks, 0);
+});
+
+test("an aborted mutation remains uncertain after its administrator session is revoked or expires", async (t) => {
+  for (const removal of ["revocation", "expiry"]) {
+    await t.test(removal, async (t) => {
+      let checks = 0, unloads = 0;
+      const h = await harness(t, removal === "expiry" ? 0.35 : 3600, {
+        checkOpenCodeIdle: async () => { checks++; return { idle: true, reason: "idle" }; },
+        unloadStrata: async () => { unloads++; return "unloaded"; },
+      });
+      const a = await h.login(signed(), site, h.port, "/opencode-embed");
+      const cookie = a.h["set-cookie"][0].split(";")[0];
+      let admitted, transportClosed;
+      const upstreamReceived = new Promise((resolve) => { admitted = resolve; });
+      const upstreamClosed = new Promise((resolve) => { transportClosed = resolve; });
+      h.upstream.once("request", (_req, res) => {
+        res.once("close", transportClosed);
+        admitted();
+      });
+      const req = http.request({ hostname: "127.0.0.1", port: h.port, path: "/api/pending-mutation", method: "POST",
+        headers: { host, cookie, origin } });
+      req.on("error", () => {});
+      req.end("pending fixture");
+      await upstreamReceived;
+      req.destroy();
+      await upstreamClosed;
+
+      const close = (value) => h.request("/opencode-embed/logout", {
+        method: "POST", headers: { cookie: value, origin: site },
+      });
+      if (removal === "revocation") {
+        assert.match((await close(cookie)).text, /data-strata="unavailable"/);
+      } else {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+      }
+      assert.equal((await h.request("/api/info", { headers: { cookie } })).code, 401);
+      const next = await h.login(signed({ sub: "next-admin" }), site, h.port, "/opencode-embed");
+      assert.equal(next.code, 303);
+      assert.match((await close(next.h["set-cookie"][0].split(";")[0])).text, /data-strata="unavailable"/);
+      assert.equal(checks, 0, "an idle snapshot cannot clear uncertain admission from an earlier session");
+      assert.equal(unloads, 0);
+    });
+  }
+});
+
+test("a normally completed mutation permits memory release on the last administrator close", async (t) => {
+  let checks = 0, unloads = 0;
+  const h = await harness(t, 3600, {
+    checkOpenCodeIdle: async () => { checks++; return { idle: true, reason: "idle" }; },
+    unloadStrata: async () => { unloads++; return "unloaded"; },
+  });
+  const a = await h.login(signed(), site, h.port, "/opencode-embed");
+  const cookie = a.h["set-cookie"][0].split(";")[0];
+  const mutation = await h.request("/api/session/fixture/prompt", {
+    method: "POST", headers: { cookie, origin }, body: "completed fixture",
+  });
+  assert.equal(mutation.code, 200);
+  const ended = await h.request("/opencode-embed/logout", { method: "POST", headers: { cookie, origin: site } });
+  assert.match(ended.text, /data-strata="unloaded"/);
+  assert.equal(checks, 1);
+  assert.equal(unloads, 1);
+});
+
+test("a launch disconnected while waiting for unload creates no orphan session and consumes no ticket", async (t) => {
+  let entered, finishUnload, unloads = 0;
+  const unloading = new Promise((resolve) => { entered = resolve; });
+  const unloadGate = new Promise((resolve) => { finishUnload = resolve; });
+  const h = await harness(t, 3600, {
+    unloadStrata: async () => { unloads++; entered(); await unloadGate; return "unloaded"; },
+  });
+  const a = await h.login(signed(), site, h.port, "/opencode-embed");
+  const cookie = a.h["set-cookie"][0].split(";")[0];
+  const ending = h.request("/opencode-embed/logout", { method: "POST", headers: { cookie, origin: site } });
+  await unloading;
+  const token = signed({ sub: "disconnected-admin" });
+  const body = "ticket=" + token;
+  let received, disconnected;
+  const queued = new Promise((resolve) => { received = resolve; });
+  const serverDisconnected = new Promise((resolve) => { disconnected = resolve; });
+  h.gateway.once("request", (request) => {
+    request.socket.once("close", disconnected);
+    request.once("end", () => setImmediate(received));
+  });
+  const req = http.request({ hostname: "127.0.0.1", port: h.port, path: "/opencode-launch", method: "POST",
+    headers: { host, origin: site, "content-type": "application/x-www-form-urlencoded", "content-length": Buffer.byteLength(body) } });
+  req.on("error", () => {});
+  req.end(body);
+  try {
+    await queued;
+    req.destroy();
+    await serverDisconnected;
+  } finally {
+    req.destroy();
+    finishUnload();
+  }
+  assert.match((await ending).text, /data-strata="unloaded"/);
+  const retry = await h.login(token);
+  assert.equal(retry.code, 303, "a disconnected launch must not consume the one-time ticket");
+  const ended = await h.request("/opencode-logout", {
+    method: "POST", headers: { cookie: retry.h["set-cookie"][0].split(";")[0], origin },
+  });
+  assert.match(ended.text, /data-strata="unloaded"/, "an orphan administrator would incorrectly keep the model in use");
+  assert.equal(unloads, 2);
+});
+
+test("WebSocket client input prevents release after disconnect while an output-only socket permits it", async (t) => {
+  for (const sendInput of [false, true]) {
+    await t.test(sendInput ? "client input" : "output only", async (t) => {
+      let checks = 0, unloads = 0;
+      const h = await harness(t, 3600, {
+        checkOpenCodeIdle: async () => { checks++; return { idle: true, reason: "idle" }; },
+        unloadStrata: async () => { unloads++; return "unloaded"; },
+      });
+      const a = await h.login();
+      const cookie = a.h["set-cookie"][0].split(";")[0];
+      const ws = new WebSocket("ws://127.0.0.1:" + h.port + "/api/pty/id/connect", {
+        headers: { host, cookie }, origin,
+      });
+      await once(ws, "open");
+      if (sendInput) {
+        const echoed = once(ws, "message");
+        ws.send("terminal fixture");
+        await echoed;
+      }
+      const closed = once(ws, "close");
+      ws.close();
+      await closed;
+      const ended = await h.request("/opencode-logout", { method: "POST", headers: { cookie, origin } });
+      assert.match(ended.text, sendInput ? /data-strata="unavailable"/ : /data-strata="unloaded"/);
+      assert.equal(checks, sendInput ? 0 : 1);
+      assert.equal(unloads, sendInput ? 0 : 1);
+      if (sendInput) {
+        const next = await h.login(signed({ sub: "next-admin" }));
+        const nextEnd = await h.request("/opencode-logout", {
+          method: "POST", headers: { cookie: next.h["set-cookie"][0].split(";")[0], origin },
+        });
+        assert.match(nextEnd.text, /data-strata="unavailable"/);
+        assert.equal(unloads, 0, "socket and session closure do not prove terminal commands have stopped");
+      }
+    });
+  }
+});
+
+test("atomic unload outcomes are whitelisted and logout never leaks errors", async (t) => {
+  for (const outcome of ["unloaded", "already-unloaded", "kept-busy", "unavailable", "<private-path>", null]) {
+    await t.test(String(outcome), async (t) => {
+      const h = await harness(t, 3600, { unloadStrata: async () => outcome });
+      const a = await h.login(signed(), site, h.port, "/opencode-embed");
+      const cookie = a.h["set-cookie"][0].split(";")[0];
+      const ended = await h.request("/opencode-embed/logout", { method: "POST", headers: { cookie, origin: site } });
+      const expected = ["unloaded", "already-unloaded", "kept-busy"].includes(outcome) ? outcome : "unavailable";
+      assert.ok(ended.text.includes('data-strata="' + expected + '"'));
+      assert.doesNotMatch(ended.text, /private-path/);
+    });
+  }
+});
+
 test("website frames use an independent partitioned session and the same administrator controls", async (t) => {
   const h = await harness(t);
   const embeddedLaunch = (token = signed(), source = site, dest = "iframe") =>
@@ -550,7 +812,7 @@ test("website frames use an independent partitioned session and the same adminis
   );
   assert.ok(
     closed.text.includes(
-      'postMessage({type:"opencode:closed"},"' + site + '")',
+      'postMessage({type:"opencode:closed",strata:document.documentElement.dataset.strata},"' + site + '")',
     ),
   );
   assert.equal(

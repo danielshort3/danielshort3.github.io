@@ -91,7 +91,7 @@ test('both OpenCode routes permit the gateway form and frame without widening ot
   assert.equal(config.rewrites.find(rule => rule.source === endpoint).destination, '/api/tools/opencode%2Flaunch');
 });
 
-test('the inline workspace opens only for the current admin and submits into the named frame', async () => {
+test('the inline workspace opens only for the current admin and submits into the named frame', async t => {
   const html = readFileSync(require.resolve('../../pages/opencode.html'), 'utf8');
   const script = readFileSync(require.resolve('../../js/tools/opencode.js'), 'utf8');
   const template = html.match(/<template\b[^>]*data-opencode-workspace[^>]*>([\s\S]*?)<\/template>/i);
@@ -117,7 +117,8 @@ test('the inline workspace opens only for the current admin and submits into the
   let statusReply = { ok: true, json: async () => ({ state: 'loading', stage: 'cache', label: 'Preparing cache', step: 4, steps: 4 }) };
   const timers = new Map();
   let nextTimer = 0;
-  const control = () => ({ attributes: {}, addEventListener() {}, focus() {},
+  const control = () => ({ attributes: {}, events: {},
+    addEventListener(name, callback) { this.events[name] = callback; }, focus() {},
     setAttribute(name, value) { this.attributes[name] = value; },
     removeAttribute(name) { delete this.attributes[name]; },
     querySelectorAll: () => Array.from({ length: 4 }, () => ({ dataset: {} })) });
@@ -284,4 +285,54 @@ test('the inline workspace opens only for the current admin and submits into the
   const messageCount = frameMessages.length;
   viewportListeners.resize();
   assert.equal(frameMessages.length, messageCount, 'an ended workspace receives no viewport messages');
+
+  const outcomes = [
+    ['unloaded', 'Session ended. Strata unloaded and its model memory was released.'],
+    ['already-unloaded', 'Session ended. Strata was already unloaded.'],
+    ['kept-in-use', 'Session ended. Strata remains available for another active session.'],
+    ['kept-busy', 'Session ended. Running or queued work prevented an unload request.'],
+    ['unavailable', 'Session ended. Memory release could not be confirmed; normal idle unloading still applies.'],
+    ['<img src=x onerror=alert(1)>', 'Session ended.'],
+    ['__proto__', 'Session ended.'],
+    [{ message: 'Memory is definitely free' }, 'Session ended.'],
+    [undefined, 'Session ended.']
+  ];
+  for (const isMobile of [false, true]) {
+    for (const [strata, expected] of outcomes) {
+      await t.test(`${isMobile ? 'mobile' : 'desktop'} logout outcome ${typeof strata === 'object' ? 'object' : strata}`, async () => {
+        mobile = isMobile;
+        controls['[data-opencode-open]'].events.click();
+        release(response);
+        await new Promise(setImmediate);
+        const currentStatus = controls['[data-opencode-status]'].textContent;
+        windowListeners.message({ origin: gateway, source: frame.contentWindow, data: { type: 'opencode:closed', strata } });
+        assert.equal(controls['[data-opencode-status]'].textContent, currentStatus, 'an unsolicited acknowledgement cannot end a running session');
+        if (mobile) windowListeners.message({ origin: gateway, source: frame.contentWindow, data: { type: 'opencode:end' } });
+        else controls['[data-opencode-close]'].events.click();
+        assert.equal(submissions.at(-1).action, gateway + '/opencode-embed/logout');
+        const closingStatus = controls['[data-opencode-status]'].textContent;
+        assert.equal(closingStatus, 'Ending the session and checking Strata\u2026');
+        assert.equal([...timers.values()].filter(timer => timer.delay === 90000).length, 1, 'allow bounded idle checks and engine shutdown to finish');
+        assert.equal([...timers.values()].some(timer => timer.delay === 30000), false, 'the old timeout cannot discard a valid unload result');
+        windowListeners.message({ origin: 'https://untrusted.example', source: frame.contentWindow, data: { type: 'opencode:closed', strata: 'unloaded' } });
+        windowListeners.message({ origin: gateway, source: {}, data: { type: 'opencode:closed', strata: 'unloaded' } });
+        assert.equal(controls['[data-opencode-status]'].textContent, closingStatus, 'untrusted frames cannot claim memory was released');
+        windowListeners.message({ origin: gateway, source: frame.contentWindow, data: { type: 'opencode:closed', strata } });
+        assert.equal(controls['[data-opencode-status]'].textContent, expected);
+        assert.equal(controls['[data-opencode-open]'].hidden, false, 'a new session can be opened after every logout outcome');
+        assert.equal([...timers.values()].some(timer => timer.delay === 90000), false, 'acknowledged logout clears its timeout');
+      });
+    }
+  }
+  await t.test('an unacknowledged logout never claims memory was freed', async () => {
+    mobile = false;
+    controls['[data-opencode-open]'].events.click();
+    release(response);
+    await new Promise(setImmediate);
+    controls['[data-opencode-close]'].events.click();
+    await tick(90000);
+    assert.equal(controls['[data-opencode-status]'].textContent,
+      'Chat closed. The PC could not confirm sign-out. Sessions expire after one hour.');
+    assert.equal(controls['[data-opencode-open]'].hidden, false);
+  });
 });

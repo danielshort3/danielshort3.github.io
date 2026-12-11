@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "start": "node gateway.cjs",
-    "test": "node --test gateway.test.cjs"
+    "test": "node --test *.test.cjs"
   },
   "engines": {
     "node": ">=22"

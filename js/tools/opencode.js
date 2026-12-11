@@ -4,6 +4,17 @@
   const gateway = 'https://daniel-pc.tail9686c5.ts.net';
   const embedUrl = gateway + '/opencode-embed';
 
+  function sessionEndedMessage(strata) {
+    switch (strata) {
+      case 'unloaded': return 'Session ended. Strata unloaded and its model memory was released.';
+      case 'already-unloaded': return 'Session ended. Strata was already unloaded.';
+      case 'kept-in-use': return 'Session ended. Strata remains available for another active session.';
+      case 'kept-busy': return 'Session ended. Running or queued work prevented an unload request.';
+      case 'unavailable': return 'Session ended. Memory release could not be confirmed; normal idle unloading still applies.';
+      default: return 'Session ended.';
+    }
+  }
+
   function init() {
     const root = document.querySelector('[data-opencode-launch]');
     if (!root) return;
@@ -221,12 +232,12 @@
       delete document.body.dataset.opencodeMobile;
       window.SiteFrame?.refresh();
       clearTimeout(expiry);
-      render('Ending the OpenCode session…');
+      render('Ending the session and checking Strata…');
       // The PC may be offline. Always restore a way to open a fresh session.
       closeTimeout = setTimeout(() => {
         removeFrame();
         render('Chat closed. The PC could not confirm sign-out. Sessions expire after one hour.');
-      }, 10000);
+      }, 90000);
       postToFrame(embedUrl + '/logout');
     }
 
@@ -318,7 +329,7 @@
       if (event.origin !== gateway || !frame || event.source !== frame.contentWindow) return;
       if (event.data?.type === 'opencode:closed' && closing) {
         removeFrame();
-        render('Session ended.');
+        render(sessionEndedMessage(event.data.strata));
       } else if (mobileSession && event.data?.type === 'opencode:back') {
         window.location.assign('/tools');
       } else if (mobileSession && event.data?.type === 'opencode:end') {
