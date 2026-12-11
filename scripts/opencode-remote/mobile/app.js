@@ -80,6 +80,7 @@
     const local = state.model?.providerID === 'strata';
     $('chat-title').textContent = local ? 'Strata' : 'OpenCode';
     $('model-name').textContent = local ? 'Strata' : modelName(state.model);
+    $('prompt-input').placeholder = 'Message ' + (local ? 'Strata' : modelName(state.model)) + '…';
     $('model-usage').textContent = local ? 'Runs on your PC' :
       state.model?.providerID === 'openai' ? 'Uses your connected ChatGPT plan' : 'Uses the connected provider';
     $('project-name').textContent = projectName(state.directory);

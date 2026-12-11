@@ -194,6 +194,7 @@ async function check() {
     assert.ok(requests.some(request => request.path === '/api/fs/list' && request.query.path === 'src'));
     await page.locator('#file-back-button').click();
     await page.getByRole('button', { name: /README.md/ }).click();
+    await page.locator('#file-content').filter({ hasText: 'Project documentation' }).waitFor();
     assert.match(await page.locator('#file-content').textContent(), /Project documentation/);
     await page.locator('#workspace-tab-changes').click();
     await page.getByText('README.md  +1 −0').waitFor();
