@@ -14,6 +14,7 @@
     let request = null;
     let subject = '';
     let frame = null;
+    let mobileSession = false;
     let closing = false;
     let closeTimeout;
     let expiry;
@@ -48,6 +49,13 @@
         field.name = 'ticket';
         field.value = ticket;
         form.append(field);
+        if (mobileSession) {
+          const view = document.createElement('input');
+          view.type = 'hidden';
+          view.name = 'view';
+          view.value = 'mobile';
+          form.append(view);
+        }
       }
       root.append(form);
       try { form.submit(); } finally { form.remove(); }
@@ -58,13 +66,29 @@
       clearTimeout(closeTimeout);
       frame?.remove();
       frame = null;
+      mobileSession = false;
+      delete document.body.dataset.opencodeMobile;
       closing = false;
+      window.SiteFrame?.refresh();
+    }
+
+    function updateViewport() {
+      if (!frame || !mobileSession || closing) return;
+      const viewport = window.visualViewport;
+      const height = Math.max(1, Math.round(viewport?.height || window.innerHeight));
+      frame.style.height = `${height}px`;
+      frame.style.width = `${viewport?.width || window.innerWidth}px`;
+      frame.style.top = `${viewport?.offsetTop || 0}px`;
+      frame.style.left = `${viewport?.offsetLeft || 0}px`;
+      frame.contentWindow?.postMessage({ type: 'opencode:viewport', height }, gateway);
     }
 
     function endChat() {
       if (!frame || closing) return;
       closing = true;
       frame.style.display = 'none';
+      delete document.body.dataset.opencodeMobile;
+      window.SiteFrame?.refresh();
       clearTimeout(expiry);
       render('Ending the OpenCode session…');
       // The PC may be offline. Always restore a way to open a fresh session.
@@ -97,9 +121,17 @@
         if (result.embedUrl !== embedUrl || !result.ok || typeof result.ticket !== 'string' ||
             !/^[\w-]+\.[\w-]{43}$/.test(result.ticket)) throw new Error('Invalid launch response.');
         frame = workspace.content.querySelector('iframe').cloneNode();
-        root.append(frame);
+        mobileSession = window.matchMedia('(max-width: 767px), (pointer: coarse) and (max-width: 1024px)').matches;
+        if (mobileSession) {
+          frame.dataset.opencodeMobile = 'true';
+          document.body.dataset.opencodeMobile = 'true';
+          document.body.append(frame);
+          updateViewport();
+        } else {
+          root.append(frame);
+        }
         postToFrame(embedUrl, result.ticket);
-        render('Strata on Daniel_PC');
+        render('OpenCode on Daniel_PC');
         expiry = setTimeout(() => {
           removeFrame();
           render('Your one-hour session has ended.');
@@ -139,8 +171,21 @@
       if (event.data?.type === 'opencode:closed' && closing) {
         removeFrame();
         render('Session ended.');
+      } else if (mobileSession && event.data?.type === 'opencode:back') {
+        window.location.assign('/tools');
+      } else if (mobileSession && event.data?.type === 'opencode:end') {
+        endChat();
+      } else if (mobileSession && event.data?.type === 'opencode:ready') {
+        render('Connected to OpenCode on Daniel_PC.');
+        updateViewport();
+      } else if (mobileSession && event.data?.type === 'opencode:error') {
+        removeFrame();
+        render('OpenCode could not connect. Please try again.');
       }
     });
+    window.addEventListener('resize', updateViewport);
+    window.visualViewport?.addEventListener('resize', updateViewport);
+    window.visualViewport?.addEventListener('scroll', updateViewport);
     document.addEventListener('tools:auth-changed', refresh);
     window.addEventListener('pageshow', refresh);
     window.addEventListener('pagehide', () => {

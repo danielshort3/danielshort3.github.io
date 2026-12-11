@@ -100,26 +100,42 @@ test('the inline workspace opens only for the current admin and submits into the
   let admin = false;
   let requests = 0;
   let release;
+  let mobile = false;
   const submissions = [];
   const listeners = {};
+  const windowListeners = {};
+  const viewportListeners = {};
+  const frameMessages = [];
+  const navigation = [];
   const control = () => ({ addEventListener() {} });
-  const frame = { name, remove() {} };
+  const frame = {
+    name, style: {}, dataset: {}, remove() {},
+    contentWindow: { postMessage: (message, target) => frameMessages.push({ message, target }) }
+  };
   const controls = {
     '[data-opencode-open]': control(), '[data-opencode-close]': control(), '[data-opencode-status]': {},
     '[data-opencode-workspace]': { content: { querySelector: () => ({ cloneNode: () => frame }) } }
   };
   const root = { querySelector: key => controls[key], append() {} };
+  const bodyChildren = [];
   const document = {
+    body: { dataset: {}, append: child => bodyChildren.push(child) },
     readyState: 'complete', querySelector: () => root,
     addEventListener: (key, callback) => { listeners[key] = callback; },
     createElement(tag) {
       if (tag === 'input') return {};
       assert.equal(tag, 'form');
-      return { append(input) { this.input = input; }, submit() { submissions.push(this); }, remove() {} };
+      return { inputs: [], append(input) { this.inputs.push(input); }, submit() { submissions.push(this); }, remove() {} };
     }
   };
   const window = {
-    addEventListener() {},
+    addEventListener: (key, callback) => { windowListeners[key] = callback; },
+    matchMedia: () => ({ matches: mobile }),
+    location: { assign: target => navigation.push(target) },
+    visualViewport: {
+      height: 820, width: 390, offsetTop: 0, offsetLeft: 0,
+      addEventListener: (key, callback) => { viewportListeners[key] = callback; }
+    },
     ToolsAuth: {
       getAuth: () => ({}), authIsValid: () => true, isAdmin: () => admin, getUser: () => ({ sub: 'operator' }),
       fetchWithAuth(url, options) {
@@ -154,7 +170,46 @@ test('the inline workspace opens only for the current admin and submits into the
   assert.equal(form.target, name);
   assert.equal(form.method, 'POST');
   assert.equal(form.action, gateway + '/opencode-embed');
-  assert.equal(form.input.name, 'ticket');
-  assert.equal(form.input.type, 'hidden');
-  assert.equal(form.input.value, ticket);
+  assert.equal(form.inputs.length, 1, 'desktop retains the native OpenCode launch');
+  assert.equal(form.inputs[0].name, 'ticket');
+  assert.equal(form.inputs[0].type, 'hidden');
+  assert.equal(form.inputs[0].value, ticket);
+  assert.equal(bodyChildren.length, 0);
+
+  windowListeners.pagehide();
+  mobile = true;
+  windowListeners.pageshow();
+  release(response);
+  await new Promise(setImmediate);
+  const mobileForm = submissions[1];
+  assert.deepEqual(mobileForm.inputs.map(input => [input.name, input.value]), [['ticket', ticket], ['view', 'mobile']]);
+  assert.equal(mobileForm.target, name);
+  assert.equal(bodyChildren[0], frame);
+  assert.equal(document.body.dataset.opencodeMobile, 'true');
+  assert.equal(frame.style.height, '820px');
+  assert.equal(frame.style.width, '390px');
+  assert.equal(controls['[data-opencode-status]'].textContent, 'OpenCode on Daniel_PC');
+
+  window.visualViewport.height = 420;
+  window.visualViewport.offsetTop = 24;
+  viewportListeners.resize();
+  assert.equal(frame.style.height, '420px', 'the frame contracts with the keyboard');
+  assert.equal(frame.style.top, '24px');
+  assert.equal(frameMessages.at(-1).message.height, 420);
+  assert.equal(frameMessages.at(-1).target, gateway);
+
+  windowListeners.message({ origin: 'https://untrusted.example', source: frame.contentWindow, data: { type: 'opencode:back' } });
+  windowListeners.message({ origin: gateway, source: {}, data: { type: 'opencode:back' } });
+  assert.equal(navigation.length, 0);
+  windowListeners.message({ origin: gateway, source: frame.contentWindow, data: { type: 'opencode:back' } });
+  assert.deepEqual(navigation, ['/tools']);
+  windowListeners.message({ origin: gateway, source: frame.contentWindow, data: { type: 'opencode:end' } });
+  assert.equal(document.body.dataset.opencodeMobile, undefined, 'site controls return while logout completes');
+  assert.equal(submissions[2].action, gateway + '/opencode-embed/logout');
+  assert.equal(submissions[2].inputs.length, 0);
+  windowListeners.message({ origin: gateway, source: frame.contentWindow, data: { type: 'opencode:closed' } });
+  assert.equal(controls['[data-opencode-status]'].textContent, 'Session ended.');
+  const messageCount = frameMessages.length;
+  viewportListeners.resize();
+  assert.equal(frameMessages.length, messageCount, 'an ended workspace receives no viewport messages');
 });

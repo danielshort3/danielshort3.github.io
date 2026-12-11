@@ -1,0 +1,698 @@
+"use strict";
+
+const http = require("node:http");
+const fs = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { WebSocket, WebSocketServer } = require("ws");
+
+const SITE = "https://www.danielshort.me";
+const HOST = "daniel-pc.tail9686c5.ts.net";
+const ORIGIN = "https://" + HOST;
+const COOKIE = "__Host-opencode_gateway";
+const EMBED_COOKIE = "__Host-opencode_embed";
+const MAX_AGE = 60 * 60;
+const LAUNCH = "/opencode-launch";
+const EMBED = "/opencode-embed";
+const EMBED_LOGOUT = EMBED + "/logout";
+const MOBILE = "/website-chat";
+const MOBILE_FILES = new Map([
+  [MOBILE, ["index.html", "text/html; charset=utf-8"]],
+  [MOBILE + "/app.js", ["app.js", "application/javascript; charset=utf-8"]],
+  [
+    MOBILE + "/render.js",
+    ["render.js", "application/javascript; charset=utf-8"],
+  ],
+  [MOBILE + "/styles.css", ["styles.css", "text/css; charset=utf-8"]],
+  [MOBILE + "/Inter-Latin.woff2", ["Inter-Latin.woff2", "font/woff2"]],
+]);
+const LOGOUT = "/opencode-logout";
+const SITE_TOOL = SITE + "/tools/opencode";
+// OpenCode 2.5.1 embeds a single inline theme initializer before its module bundle.
+const CSP =
+  "default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-8yYs9IMN4QbDLavzCrz8h5jzbwhLBSd3EzUgsJsTI3g='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://" +
+  HOST +
+  "; media-src 'self' data: blob:; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+
+function fail(status, message) {
+  const error = new Error(message);
+  error.status = status;
+  throw error;
+}
+
+const safeHeaders = {
+  "Cache-Control": "private, no-store, max-age=0",
+  "Referrer-Policy": "no-referrer",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Cross-Origin-Resource-Policy": "same-origin",
+  "Content-Security-Policy": CSP,
+};
+
+const embedHeaders = { ...safeHeaders };
+delete embedHeaders["X-Frame-Options"];
+embedHeaders["Content-Security-Policy"] = CSP.replace(
+  "frame-ancestors 'none'",
+  "frame-ancestors " + SITE,
+);
+const closedScript = `window.parent.postMessage({type:"opencode:closed"},${JSON.stringify(SITE)});`;
+const closedHash = crypto
+  .createHash("sha256")
+  .update(closedScript)
+  .digest("base64");
+
+function response(res, status, text, headers = {}) {
+  res.writeHead(status, {
+    ...(res.embedded ? embedHeaders : safeHeaders),
+    "Content-Type": "text/plain; charset=utf-8",
+    ...headers,
+  });
+  res.end(text);
+}
+
+function requestPath(raw) {
+  if (
+    typeof raw !== "string" ||
+    raw.length > 16384 ||
+    !raw.startsWith("/") ||
+    /[\\#\r\n]/.test(raw) ||
+    raw.startsWith("//")
+  )
+    fail(400, "Invalid request path.");
+  const rawPath = raw.split("?")[0];
+  let decoded;
+  try {
+    decoded = decodeURIComponent(rawPath);
+  } catch {
+    fail(400, "Invalid request path.");
+  }
+  if (
+    /%2f|%5c/i.test(rawPath) ||
+    /[%\\\x00-\x1f\x7f;]/.test(decoded) ||
+    decoded.includes("//") ||
+    decoded.split("/").some((part) => part === ".." || part === ".")
+  )
+    fail(400, "Invalid request path.");
+  return { url: new URL(raw, ORIGIN), pathname: decoded };
+}
+
+function nativeRestricted(target, method) {
+  const p = target.pathname.toLowerCase();
+  if (target.url.searchParams.has("auth_token")) return true;
+  if (
+    /^\/(?:auth|opencode-launch|opencode-logout|opencode-embed)(?:\/|$)/.test(p)
+  )
+    return true;
+  if (
+    /^\/api\/(?:pair|auth|server\/(?:pair|remote|password)|service|remote)(?:\/|$)/.test(
+      p,
+    )
+  )
+    return true;
+  if (
+    /^\/api\/experimental\/(?:secret|machine\/link|push|browser\/tunnel|space)(?:\/|$)/.test(
+      p,
+    )
+  )
+    return true;
+  if (
+    method !== "GET" &&
+    method !== "HEAD" &&
+    /^\/api\/(?:credential|config|integration|experimental\/(?:config|machine|automation))(?:\/|$)/.test(
+      p,
+    )
+  )
+    return true;
+  return false;
+}
+
+function ticketClaims(ticket, secret, now) {
+  const parts = /^([A-Za-z0-9_-]{1,3500})\.([A-Za-z0-9_-]{43})$/.exec(ticket);
+  if (!parts) fail(403, "Invalid or expired launch.");
+  const expected = crypto
+    .createHmac("sha256", secret)
+    .update(parts[1])
+    .digest("base64url");
+  if (!crypto.timingSafeEqual(Buffer.from(parts[2]), Buffer.from(expected)))
+    fail(403, "Invalid or expired launch.");
+  let c;
+  try {
+    c = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+  } catch {
+    fail(403, "Invalid or expired launch.");
+  }
+  const t = Math.floor(now / 1000);
+  if (
+    !c ||
+    c.v !== 1 ||
+    c.aud !== "home-opencode" ||
+    c.iss !== SITE ||
+    c.origin !== SITE ||
+    typeof c.sub !== "string" ||
+    !c.sub.trim() ||
+    c.sub.length > 256 ||
+    typeof c.jti !== "string" ||
+    !/^[A-Za-z0-9_-]{22}$/.test(c.jti) ||
+    !Number.isSafeInteger(c.iat) ||
+    !Number.isSafeInteger(c.exp) ||
+    c.iat > t + 5 ||
+    c.exp <= t ||
+    c.exp <= c.iat ||
+    c.exp - c.iat > 60
+  )
+    fail(403, "Invalid or expired launch.");
+  return c;
+}
+
+async function readForm(req, embedded) {
+  const length = req.headers["content-length"];
+  if (
+    req.headers["content-type"]?.split(";")[0].toLowerCase() !==
+      "application/x-www-form-urlencoded" ||
+    !/^\d{1,4}$/.test(length || "") ||
+    Number(length) > 4096 ||
+    req.headers["content-encoding"]
+  ) {
+    fail(400, "Invalid launch form.");
+  }
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of req) {
+    bytes += chunk.length;
+    if (bytes > 4096) fail(413, "Launch form too large.");
+    chunks.push(chunk);
+  }
+  const fields = new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
+  if (
+    !fields.has("ticket") ||
+    (fields.size !== 1 &&
+      !(embedded && fields.size === 2 && fields.get("view") === "mobile"))
+  )
+    fail(400, "Invalid launch form.");
+  return {
+    ticket: fields.get("ticket"),
+    mobile: fields.get("view") === "mobile",
+  };
+}
+
+function sessionForCookie(req, sessions, cookie) {
+  const values = (req.headers.cookie || "")
+    .split(";")
+    .map((v) => v.trim())
+    .filter((v) => v.startsWith(cookie + "="));
+  if (values.length !== 1) return;
+  const s = sessions.get(values[0].slice(cookie.length + 1));
+  return s && s.cookie === cookie && s.exp > Date.now() ? s : undefined;
+}
+
+function sessionFrom(req, sessions) {
+  return (
+    sessionForCookie(req, sessions, EMBED_COOKIE) ||
+    sessionForCookie(req, sessions, COOKIE)
+  );
+}
+
+function verifyHost(req) {
+  if (![HOST, HOST + ":443"].includes(req.headers.host?.toLowerCase()))
+    fail(403, "Unknown gateway host.");
+}
+
+function sameOriginRequest(req, homeNavigation = false) {
+  const origin = req.headers.origin,
+    site = req.headers["sec-fetch-site"];
+  const navigating =
+    homeNavigation &&
+    req.method === "GET" &&
+    req.headers["sec-fetch-mode"] === "navigate";
+  if (navigating) return;
+  if (
+    (origin && origin !== ORIGIN) ||
+    (site && !["same-origin", "none"].includes(site))
+  )
+    fail(403, "Cross-origin request denied.");
+  if (!["GET", "HEAD"].includes(req.method) && origin !== ORIGIN)
+    fail(403, "Same-origin request required.");
+}
+
+function revoke(session, sessions) {
+  if (!session) return;
+  sessions.delete(session.id);
+  clearTimeout(session.timer);
+  for (const close of [...session.pending]) close();
+}
+
+function track(session, onClose) {
+  if (session.pending.size >= 128) fail(429, "Too many active requests.");
+  session.pending.add(onClose);
+  return () => session.pending.delete(onClose);
+}
+
+function upstreamHeaders(req, basic, upstreamOrigin) {
+  const headers = { authorization: basic };
+  for (const [k, v] of Object.entries(req.headers)) {
+    if (
+      /^(?:accept|accept-encoding|accept-language|content-type|content-length|range|last-event-id|user-agent|if-range|x-opencode-directory|x-opencode-workspace)$/.test(
+        k,
+      )
+    )
+      headers[k] = v;
+  }
+  if (req.headers.origin) headers.origin = upstreamOrigin;
+  return headers;
+}
+
+function sessionCookie(name, value, seconds) {
+  const policy =
+    name === EMBED_COOKIE ? "SameSite=None; Partitioned" : "SameSite=Lax";
+  return (
+    name +
+    "=" +
+    value +
+    "; Path=/; Secure; HttpOnly; " +
+    policy +
+    "; Max-Age=" +
+    seconds
+  );
+}
+
+function createGateway({
+  secret,
+  password,
+  nonceDir,
+  mobileDir = path.join(__dirname, "mobile"),
+  upstreamPort = 4097,
+  sessionSeconds = MAX_AGE,
+}) {
+  if (
+    !secret ||
+    Buffer.byteLength(secret) < 32 ||
+    !password ||
+    Buffer.byteLength(password) < 16
+  )
+    throw Error("Gateway credentials are missing or too short.");
+  fs.mkdirSync(nonceDir, { recursive: true, mode: 0o700 });
+  const basic =
+    "Basic " + Buffer.from("opencode:" + password).toString("base64");
+  const upstreamOrigin = "http://127.0.0.1:" + upstreamPort;
+  const sessions = new Map();
+  const recentNonces = () => {
+    const threshold = Date.now() - 120000;
+    for (const name of fs.readdirSync(nonceDir)) {
+      if (!/^[A-Za-z0-9_-]{22}\.used$/.test(name)) continue;
+      const f = path.join(nonceDir, name);
+      try {
+        if (fs.statSync(f).mtimeMs < threshold) fs.unlinkSync(f);
+      } catch (e) {
+        if (e.code !== "ENOENT") throw e;
+      }
+    }
+  };
+  recentNonces();
+  const reap = setInterval(() => {
+    try {
+      recentNonces();
+    } catch {
+      console.error("Unable to clean expired gateway launch records.");
+    }
+  }, 60000);
+  reap.unref();
+
+  function openSession(claims, previous, cookie) {
+    if (sessions.size >= 256 && !previous)
+      fail(429, "Too many active sessions.");
+    let fd;
+    try {
+      fd = fs.openSync(path.join(nonceDir, claims.jti + ".used"), "wx", 0o600);
+    } catch (e) {
+      if (e.code === "EEXIST") fail(403, "This launch was already used.");
+      throw e;
+    }
+    fs.closeSync(fd);
+    if (
+      cookie === EMBED_COOKIE &&
+      previous?.subject === claims.sub &&
+      previous.exp > Date.now()
+    ) {
+      previous.exp = Date.now() + sessionSeconds * 1000;
+      previous.timer.refresh();
+      return previous;
+    }
+    revoke(previous, sessions);
+    const s = {
+      id: crypto.randomBytes(32).toString("base64url"),
+      exp: Date.now() + sessionSeconds * 1000,
+      cookie,
+      subject: claims.sub,
+      pending: new Set(),
+    };
+    s.timer = setTimeout(() => revoke(s, sessions), sessionSeconds * 1000);
+    s.timer.unref();
+    sessions.set(s.id, s);
+    return s;
+  }
+
+  function proxy(req, res, target, session) {
+    const cancel = () => {
+      up?.destroy();
+      res.destroy();
+    };
+    let up;
+    const release = track(session, cancel);
+    up = http.request(
+      {
+        hostname: "127.0.0.1",
+        port: upstreamPort,
+        path: target.url.pathname + target.url.search,
+        method: req.method,
+        headers: upstreamHeaders(req, basic, upstreamOrigin),
+      },
+      (reply) => {
+        const headers = { ...(res.embedded ? embedHeaders : safeHeaders) };
+        for (const [k, v] of Object.entries(reply.headers)) {
+          if (
+            /^(?:content-type|content-length|content-encoding|content-range|accept-ranges|content-disposition|etag|last-modified)$/.test(
+              k,
+            )
+          )
+            headers[k] = v;
+        }
+        if (reply.headers.location) {
+          let loc;
+          let allowed = false;
+          try {
+            loc = new URL(reply.headers.location, upstreamOrigin + req.url);
+            allowed =
+              [ORIGIN, upstreamOrigin].includes(loc.origin) &&
+              !loc.username &&
+              !loc.password &&
+              !nativeRestricted(requestPath(loc.pathname + loc.search), "GET");
+          } catch {
+            /* Invalid redirects stay inside the gateway. */
+          }
+          if (!allowed) {
+            reply.resume();
+            return response(res, 502, "Upstream redirect denied.");
+          }
+          headers.location = loc.pathname + loc.search + loc.hash;
+        }
+        // A native password challenge must never prompt the user for the private backing password.
+        if (reply.statusCode === 401) {
+          reply.resume();
+          return response(res, 502, "Private OpenCode authentication failed.");
+        }
+        res.writeHead(reply.statusCode, headers);
+        res.flushHeaders();
+        reply.on("error", () => res.destroy());
+        reply.pipe(res);
+      },
+    );
+    up.on("error", () => {
+      if (!res.headersSent && !res.destroyed)
+        response(res, 502, "OpenCode is unavailable.");
+      else res.destroy();
+    });
+    res.once("close", () => {
+      release();
+      up.destroy();
+    });
+    req.once("aborted", cancel);
+    req.pipe(up);
+  }
+
+  const server = http.createServer(
+    { maxHeaderSize: 32768, headersTimeout: 15000, requestTimeout: 120000 },
+    async (req, res) => {
+      try {
+        verifyHost(req);
+        const target = requestPath(req.url);
+        if (target.pathname === LAUNCH || target.pathname === EMBED) {
+          const embedded = target.pathname === EMBED;
+          res.embedded = embedded;
+          if (
+            req.method !== "POST" ||
+            req.headers.origin !== SITE ||
+            target.url.search ||
+            (embedded &&
+              req.headers["sec-fetch-dest"] &&
+              req.headers["sec-fetch-dest"] !== "iframe")
+          )
+            fail(403, "Launch from the website administrator tool.");
+          const form = await readForm(req, embedded);
+          const claims = ticketClaims(form.ticket, secret, Date.now());
+          const cookie = embedded ? EMBED_COOKIE : COOKIE;
+          const s = openSession(
+            claims,
+            sessionForCookie(req, sessions, cookie),
+            cookie,
+          );
+          return response(res, 303, "", {
+            Location: form.mobile ? MOBILE : "/",
+            "Set-Cookie": sessionCookie(
+              cookie,
+              s.id,
+              Math.ceil((s.exp - Date.now()) / 1000),
+            ),
+          });
+        }
+        if (target.pathname === EMBED_LOGOUT) {
+          res.embedded = true;
+          if (
+            req.method !== "POST" ||
+            req.headers.origin !== SITE ||
+            target.url.search
+          )
+            fail(
+              403,
+              "End the embedded session from the website administrator tool.",
+            );
+          revoke(sessionForCookie(req, sessions, EMBED_COOKIE), sessions);
+          return response(
+            res,
+            200,
+            "<!doctype html><title>OpenCode</title><p>OpenCode session ended.</p><script>" +
+              closedScript +
+              "</script>",
+            {
+              "Content-Type": "text/html; charset=utf-8",
+              "Content-Security-Policy":
+                "default-src 'none'; frame-ancestors " +
+                SITE +
+                "; script-src 'sha256-" +
+                closedHash +
+                "'; base-uri 'none'; form-action 'none'",
+              "Set-Cookie": sessionCookie(EMBED_COOKIE, "", 0),
+            },
+          );
+        }
+        const session = sessionFrom(req, sessions);
+        res.embedded = session?.cookie === EMBED_COOKIE;
+        if (!session) {
+          if (req.method === "GET" && target.pathname === "/")
+            return response(
+              res,
+              401,
+              '<!doctype html><meta name="viewport" content="width=device-width"><title>OpenCode</title><p>Sign in to your website and open <a href="' +
+                SITE_TOOL +
+                '">OpenCode</a>.</p>',
+              { "Content-Type": "text/html; charset=utf-8" },
+            );
+          fail(401, "OpenCode administrator session required.");
+        }
+        sameOriginRequest(
+          req,
+          target.pathname === "/" ||
+            target.pathname === MOBILE ||
+            target.pathname === LOGOUT,
+        );
+        if (
+          target.pathname === MOBILE ||
+          target.pathname.startsWith(MOBILE + "/")
+        ) {
+          const asset = MOBILE_FILES.get(target.pathname);
+          if (!asset) fail(404, "Unknown chat asset.");
+          if (!["GET", "HEAD"].includes(req.method))
+            fail(405, "Use GET to load the chat.");
+          let content;
+          try {
+            content = fs.readFileSync(path.join(mobileDir, asset[0]));
+          } catch {
+            fail(503, "The mobile chat is unavailable.");
+          }
+          return response(
+            res,
+            200,
+            req.method === "HEAD" ? undefined : content,
+            {
+              "Content-Type": asset[1],
+              "Content-Length": content.byteLength,
+            },
+          );
+        }
+        if (target.pathname === LOGOUT) {
+          if (req.method === "GET")
+            return response(
+              res,
+              200,
+              '<!doctype html><meta name="viewport" content="width=device-width"><title>End OpenCode session</title><form method="post"><button>End OpenCode session</button></form>',
+              {
+                "Content-Type": "text/html; charset=utf-8",
+                "Referrer-Policy": "same-origin",
+              },
+            );
+          if (req.method !== "POST") fail(405, "Use POST to end the session.");
+          revoke(session, sessions);
+          return response(
+            res,
+            200,
+            '<!doctype html><meta name="viewport" content="width=device-width"><title>Signed out of OpenCode</title><p>Your OpenCode session has ended.</p><a href="' +
+              SITE_TOOL +
+              '">Return to the website</a>',
+            {
+              "Set-Cookie": sessionCookie(session.cookie, "", 0),
+              "Content-Type": "text/html; charset=utf-8",
+            },
+          );
+        }
+        // The native client registers this worker unconditionally. Keep it inert so
+        // it cannot cache a signed-in response or intercept requests after logout.
+        if (req.method === "GET" && target.pathname === "/sw.js") {
+          return response(res, 200, "// Online-only administrator session.\n", {
+            "Content-Type": "application/javascript; charset=utf-8",
+          });
+        }
+        if (
+          nativeRestricted(target, req.method) ||
+          req.headers["service-worker"] ||
+          req.headers["sec-fetch-dest"] === "serviceworker"
+        )
+          fail(403, "Unavailable in a website session.");
+        if (
+          !["GET", "HEAD", "POST", "PATCH", "PUT", "DELETE"].includes(
+            req.method,
+          )
+        )
+          fail(405, "Unsupported method.");
+        proxy(req, res, target, session);
+      } catch (e) {
+        if (!res.headersSent && !res.destroyed)
+          response(
+            res,
+            e.status || 500,
+            e.status ? e.message : "Gateway request failed.",
+          );
+        else res.destroy();
+      }
+    },
+  );
+  const wsServer = new WebSocketServer({
+    noServer: true,
+    perMessageDeflate: false,
+    maxPayload: 16 * 1024 * 1024,
+    handleProtocols: (_offered, req) => req.selectedProtocol || false,
+  });
+  server.on("upgrade", (req, socket, head) => {
+    let upstream, release, client;
+    try {
+      verifyHost(req);
+      const target = requestPath(req.url);
+      const session = sessionFrom(req, sessions);
+      if (!session) fail(401, "Unauthorized");
+      sameOriginRequest(req);
+      if (
+        req.method !== "GET" ||
+        req.headers.origin !== ORIGIN ||
+        nativeRestricted(target, "GET") ||
+        !/^\/api\//.test(target.pathname)
+      )
+        fail(403, "Forbidden");
+      const protocols = (req.headers["sec-websocket-protocol"] || "")
+        .split(",")
+        .map((v) => v.trim())
+        .filter(Boolean);
+      const cancel = () => {
+        upstream?.terminate();
+        client?.terminate();
+        socket.destroy();
+      };
+      release = track(session, cancel);
+      socket.once("error", cancel);
+      socket.once("close", () => {
+        release();
+        upstream?.terminate();
+      });
+      upstream = new WebSocket(
+        "ws://127.0.0.1:" +
+          upstreamPort +
+          target.url.pathname +
+          target.url.search,
+        protocols,
+        {
+          headers: { authorization: basic },
+          origin: upstreamOrigin,
+          perMessageDeflate: false,
+          followRedirects: false,
+          handshakeTimeout: 8000,
+          maxPayload: 16 * 1024 * 1024,
+        },
+      );
+      upstream.on("error", cancel);
+      upstream.once("close", () => {
+        client?.terminate();
+        socket.destroy();
+      });
+      upstream.once("open", () => {
+        if (socket.destroyed || !sessions.has(session.id)) return cancel();
+        req.selectedProtocol = upstream.protocol;
+        try {
+          wsServer.handleUpgrade(req, socket, head, (down) => {
+            client = down;
+            function forward(from, to) {
+              from.on("message", (data, isBinary) => {
+                from.pause();
+                if (to.readyState !== WebSocket.OPEN) return cancel();
+                to.send(data, { binary: isBinary }, (err) =>
+                  err ? cancel() : from.resume(),
+                );
+              });
+            }
+            forward(client, upstream);
+            forward(upstream, client);
+            client.on("error", cancel);
+            client.once("close", () => upstream.terminate());
+          });
+        } catch {
+          cancel();
+        }
+      });
+    } catch (e) {
+      release?.();
+      upstream?.terminate();
+      socket.end(
+        "HTTP/1.1 " +
+          (e.status || 400) +
+          " Request rejected\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
+      );
+    }
+  });
+  server.on("close", () => {
+    clearInterval(reap);
+    for (const s of [...sessions.values()]) revoke(s, sessions);
+    wsServer.close();
+  });
+  return server;
+}
+
+module.exports = { createGateway };
+if (require.main === module) {
+  const dir = path.join(
+    process.env.LOCALAPPDATA,
+    "OpenCode Remote",
+    "private",
+    "redeemed",
+  );
+  createGateway({
+    secret: process.env.OPENCODE_LAUNCH_SECRET,
+    password: process.env.OPENCODE_PASSWORD,
+    nonceDir: dir,
+  }).listen(4096, "127.0.0.1");
+}

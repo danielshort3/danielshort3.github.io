@@ -1,0 +1,48 @@
+@layer components {
+  .opencode-workspace {
+    display: block;
+    width: 100%;
+    height: max(32rem, 75dvh);
+    border: 1px solid #c9d9da;
+    border-radius: .5rem;
+    background: #fff;
+  }
+
+  .opencode-workspace[data-opencode-mobile="true"] {
+    position: fixed;
+    z-index: 2400;
+    inset: 0 auto auto 0;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
+  }
+}
+
+@layer overrides {
+  html:has(body[data-opencode-mobile="true"]),
+  body[data-page="opencode"][data-opencode-mobile="true"] {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+  }
+
+  body[data-page="opencode"][data-opencode-mobile="true"] :is(
+    [data-site-shell-header], [data-site-shell-footer],
+    .mobile-site-masthead, .mobile-section-nav, .mobile-site-dock,
+    .site-frame, [data-personal-accordion-shell]
+  ) {
+    display: none !important;
+  }
+
+  body[data-page="opencode"][data-opencode-mobile="true"] #pcz-banner {
+    position: fixed !important;
+    top: auto !important;
+    bottom: 0 !important;
+    inset-inline: 0 !important;
+    width: 100% !important;
+    z-index: 99999 !important;
+    max-height: calc(100dvh - 12px);
+    overflow-y: auto;
+    padding-bottom: max(8px, env(safe-area-inset-bottom)) !important;
+  }
+}

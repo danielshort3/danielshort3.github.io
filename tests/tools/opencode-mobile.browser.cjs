@@ -1,0 +1,265 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const root = path.resolve(__dirname, '../..');
+const output = path.join(os.tmpdir(), 'opencode-mobile-design-qa');
+const localModel = { id: 'fixture-local', providerID: 'strata' };
+const cloudModel = { id: 'fixture-gpt', providerID: 'openai' };
+const directory = 'C:/Projects/website';
+const sessions = new Map();
+const replies = new Map();
+const requests = [];
+const sockets = new Set();
+const events = new Set();
+let failPrompt = false;
+let permissions = [];
+let forms = [];
+
+function makeSession(id, model = localModel) {
+  const session = { id, title: 'Review the website', location: { directory }, model,
+    time: { created: 1, idle: 2 } };
+  sessions.set(id, session);
+  replies.set(id, []);
+  return session;
+}
+makeSession('ses_history');
+replies.set('ses_history', [{ id: 'history-latest', type: 'assistant', model: localModel,
+  time: { created: 10 }, content: [{ type: 'text', text: 'Saved conversation from the isolated test.' }] }]);
+
+function update(id) {
+  for (const response of events) response.write('data: ' + JSON.stringify({ data: { sessionID: id } }) + '\n\n');
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://localhost');
+    const asset = url.pathname.replace('/website-chat/', '') || 'index.html';
+    if (url.pathname.startsWith('/website-chat/') && ['index.html', 'app.js', 'render.js', 'styles.css', 'Inter-Latin.woff2'].includes(asset)) {
+      const file = asset === 'Inter-Latin.woff2' ? path.join(root, 'css/fonts', asset)
+        : path.join(root, 'scripts/opencode-remote/mobile', asset);
+      const type = asset.endsWith('.js') ? 'application/javascript' : asset.endsWith('.css') ? 'text/css'
+        : asset.endsWith('.woff2') ? 'font/woff2' : 'text/html';
+      res.writeHead(200, { 'Content-Type': type });
+      return res.end(await fs.readFile(file));
+    }
+    if (url.pathname === '/api/event') {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+      res.write(': local test fixture\n\n');
+      events.add(res);
+      res.on('close', () => events.delete(res));
+      return;
+    }
+    let body;
+    if (req.method === 'POST') {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+    }
+    requests.push({ method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body });
+    let result;
+    if (url.pathname === '/api/model') {
+      result = { data: [{ ...localModel, name: 'Strata', enabled: true },
+        { ...cloudModel, name: 'Connected GPT model', enabled: true }], location: { directory } };
+    } else if (url.pathname === '/api/project') {
+      result = [{ canonical: directory, name: 'Personal website' },
+        { canonical: 'C:/Projects/transcriber', name: 'File transcriber' }];
+    } else if (url.pathname === '/api/session') {
+      result = req.method === 'POST' ? { data: makeSession(body.id, body.model) } : { data: [...sessions.values()] };
+    } else if (url.pathname === '/api/fs/list') {
+      result = url.searchParams.get('path') === 'src'
+        ? { data: [{ path: 'src/app.js', type: 'file' }] }
+        : { data: [{ path: 'src\\', type: 'directory' }, { path: 'README.md', type: 'file' }] };
+    } else if (url.pathname.startsWith('/api/fs/read/')) {
+      res.writeHead(200, { 'Content-Type': 'text/plain' });
+      return res.end('# Website\n\nProject documentation for the isolated layout check.');
+    } else if (url.pathname.startsWith('/api/session/')) {
+      const [, , , id, action] = url.pathname.split('/');
+      const session = sessions.get(id);
+      assert.ok(session, 'Request must refer to a fixture session');
+      if (action === 'model') {
+        session.model = body.model;
+        result = { data: session };
+      } else if (action === 'prompt') {
+        if (failPrompt) {
+          failPrompt = false;
+          res.writeHead(503, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ error: 'Fixture connection interrupted. Try again.' }));
+        }
+        const messages = replies.get(id);
+        if (!messages.some(message => message.id === body.id)) {
+          messages.push({ id: body.id, type: 'user', text: body.text, files: body.files,
+            time: { created: Date.now() } },
+          { id: body.id + '-reply', type: 'assistant', model: session.model, time: { created: Date.now() + 1 },
+            content: [{ type: 'text', text: 'The website contains a tools library and a shared account system.\n\n### Starting point\nReview the navigation and page styles.\n\n```javascript\nconst page = "tools";\n```' }] });
+        }
+        result = { data: session };
+        update(id);
+      } else if (action === 'message') {
+        assert.ok(!url.searchParams.has('cursor') || !url.searchParams.has('order'), 'Cursor and order cannot be combined');
+        result = url.searchParams.has('cursor')
+          ? { data: [{ id: 'history-older', type: 'user', text: 'An earlier saved message.', time: { created: 3 } }], cursor: { next: null } }
+          : { data: [...replies.get(id)].reverse(), cursor: { next: id === 'ses_history' ? 'fixture-older' : null } };
+      } else if (action === 'permission') {
+        if (req.method === 'POST') { permissions = []; update(id); }
+        result = { data: permissions };
+      } else if (action === 'form') {
+        if (req.method === 'POST' || req.method === 'DELETE') { forms = []; update(id); }
+        result = { data: forms };
+      } else if (action === 'diff') {
+        result = { data: [{ file: 'README.md', additions: 1, deletions: 0, patch: '+ Test-only documentation line', more: false }] };
+      } else result = { data: session };
+    } else if (url.pathname === '/favicon.ico') {
+      res.writeHead(204);
+      return res.end();
+    } else {
+      res.writeHead(404);
+      return res.end('Unknown fixture route');
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(result));
+  } catch (error) {
+    res.writeHead(500, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: error.message }));
+  }
+});
+server.on('connection', socket => {
+  sockets.add(socket);
+  socket.on('close', () => sockets.delete(socket));
+});
+
+async function screenshot(page, name) {
+  await page.screenshot({ path: path.join(output, name + '.png') });
+}
+
+async function layout(page, width, height) {
+  await page.setViewportSize({ width, height });
+  await page.locator('#prompt-input').focus();
+  const measured = await page.evaluate(() => {
+    const composer = document.getElementById('composer-form').getBoundingClientRect();
+    const conversation = document.getElementById('conversation').getBoundingClientRect();
+    return { overflow: document.documentElement.scrollWidth - innerWidth,
+      bottom: composer.bottom, conversationHeight: conversation.height };
+  });
+  assert.equal(measured.overflow, 0, 'The mobile page must not scroll horizontally');
+  assert.ok(measured.bottom <= height, 'The composer must remain in the viewport');
+  assert.ok(measured.conversationHeight >= 50, 'Messages need usable space above the composer');
+  await screenshot(page, 'mobile-' + width + 'x' + height);
+}
+
+async function check() {
+  await fs.mkdir(output, { recursive: true });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  const errors = [];
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto('http://127.0.0.1:' + server.address().port + '/website-chat/');
+    await page.getByText('Home PC · Connected', { exact: true }).waitFor();
+    assert.equal(await page.locator('#model-name').textContent(), 'Strata');
+    await page.locator('#model-button').click();
+    await screenshot(page, 'mobile-models');
+    await page.getByRole('button', { name: /Connected GPT model/ }).click();
+    assert.match(await page.locator('#model-usage').textContent(), /ChatGPT|provider/);
+    await page.locator('#new-chat-button').click();
+    assert.equal(await page.locator('#model-name').textContent(), 'Strata');
+
+    await page.locator('#prompt-input').fill('Summarize this project.');
+    await page.locator('#attachment-input').setInputFiles({ name: 'notes.md', mimeType: 'text/markdown', buffer: Buffer.from('Fixture project note.') });
+    await page.locator('#attachments').waitFor();
+    await page.locator('#send-button').click();
+    await page.locator('.is-assistant').waitFor();
+    assert.equal(requests.find(request => request.path === '/api/session' && request.method === 'POST').body.model.providerID, 'strata');
+    assert.equal(requests.find(request => request.path.endsWith('/prompt')).body.files[0].name, 'notes.md');
+    await screenshot(page, 'mobile-conversation');
+
+    await page.locator('#project-button').click();
+    await page.locator('#project-list button').first().waitFor();
+    await page.locator('[data-dialog-close="project-dialog"]').click();
+    await page.locator('#workspace-button').click();
+    await page.locator('#files-list button').first().waitFor();
+    await screenshot(page, 'mobile-workspace');
+    const drawer = await page.locator('#workspace-dialog').boundingBox();
+    const composer = await page.locator('#composer-form').boundingBox();
+    assert.ok(drawer.height <= 844 * .61);
+    assert.ok(drawer.y + drawer.height <= composer.y + 3, 'The project sheet must leave the composer visible');
+    await page.getByRole('button', { name: 'src Folder', exact: true }).click();
+    await page.getByRole('button', { name: 'app.js File', exact: true }).waitFor();
+    assert.ok(requests.some(request => request.path === '/api/fs/list' && request.query.path === 'src'));
+    await page.locator('#file-back-button').click();
+    await page.getByRole('button', { name: /README.md/ }).click();
+    assert.match(await page.locator('#file-content').textContent(), /Project documentation/);
+    await page.locator('#workspace-tab-changes').click();
+    await page.getByText('README.md  +1 −0').waitFor();
+    await page.locator('#workspace-tab-activity').click();
+    assert.match(await page.locator('#activity-list').textContent(), /No tool activity/);
+    await page.locator('[data-dialog-close="workspace-dialog"]').click();
+    await page.locator('#history-button').click();
+    assert.ok(await page.locator('#history-list button').count() >= 2);
+    await page.locator('#history-list button').first().click();
+    await page.locator('#older-messages').click();
+    await page.getByText('An earlier saved message.', { exact: true }).waitFor();
+    assert.ok(requests.some(request => request.query.cursor === 'fixture-older' && !request.query.order));
+    await page.locator('#history-button').click();
+    await page.locator('#history-list button').nth(1).click();
+
+    failPrompt = true;
+    await page.locator('#prompt-input').fill('Check retry handling.');
+    await page.locator('#send-button').click();
+    await page.locator('#error-banner').waitFor();
+    await page.locator('#retry-button').click();
+    await page.locator('#error-banner').waitFor({ state: 'hidden' });
+    await page.waitForFunction(() => document.querySelectorAll('.is-assistant').length === 2);
+    const retryRequests = requests.filter(request => request.body?.text === 'Check retry handling.');
+    assert.equal(retryRequests.length, 2);
+    assert.equal(retryRequests[0].body.id, retryRequests[1].body.id, 'Retry must preserve the message id');
+
+    permissions = [{ id: 'permission_fixture', action: 'Read project files',
+      message: '<img src=x onerror="window.fixtureInjected=true">', resources: ['README.md'] }];
+    forms = [{ id: 'form_fixture', title: 'Review preference', fields: [
+      { key: 'note', title: 'Review note', type: 'string', required: true }
+    ] }];
+    await page.locator('#prompt-input').fill('Review the project.');
+    await page.locator('#send-button').click();
+    await page.getByRole('button', { name: 'Allow once', exact: true }).waitFor();
+    assert.equal(await page.locator('#permissions img').count(), 0);
+    assert.equal(await page.evaluate(() => window.fixtureInjected), undefined);
+    await screenshot(page, 'mobile-approval');
+    await page.getByRole('button', { name: 'Allow once', exact: true }).click();
+    await page.getByLabel('Review note', { exact: true }).fill('Only inspect the selected project.');
+    await page.getByRole('button', { name: 'Send answers', exact: true }).click();
+    await page.locator('#permissions').waitFor({ state: 'hidden' });
+    const approved = requests.find(request => request.path.endsWith('/permission/permission_fixture/reply'));
+    const answered = requests.find(request => request.path.endsWith('/form/form_fixture/reply'));
+    assert.equal(approved.body.decision, 'once');
+    assert.equal(answered.body.answer.note, 'Only inspect the selected project.');
+    const links = await page.evaluate(() => {
+      const test = document.createElement('div');
+      MobileRender.markdown(test, '[Documentation](https://example.test/docs) [Unsafe](javascript:alert(1)) <img src=x onerror="window.fixtureInjected=true">');
+      return { links: [...test.querySelectorAll('a')].map(a => ({ href: a.href, rel: a.rel })), images: test.querySelectorAll('img').length };
+    });
+    assert.deepEqual(links, { links: [{ href: 'https://example.test/docs', rel: 'noopener noreferrer' }], images: 0 });
+
+    await layout(page, 390, 844);
+    await layout(page, 320, 720);
+    await layout(page, 390, 420);
+    await layout(page, 320, 360);
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await screenshot(page, 'desktop-conversation');
+    assert.deepEqual(errors, []);
+    console.log('Mobile OpenCode passed model selection, Strata default, send/reply, project files/changes/activity, history, retry idempotency, approvals and form escaping.');
+    console.log('Layouts passed at 390×844, 320×720, 390×420, and 320×360. Screenshots saved to ' + output);
+  } finally {
+    await browser.close();
+    for (const socket of sockets) socket.destroy();
+    await new Promise(resolve => server.close(resolve));
+  }
+}
+
+check().catch(error => { console.error(error); process.exitCode = 1; });

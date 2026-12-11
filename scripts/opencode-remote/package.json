@@ -1,0 +1,14 @@
+{
+  "name": "opencode-remote-gateway",
+  "private": true,
+  "scripts": {
+    "start": "node gateway.cjs",
+    "test": "node --test gateway.test.cjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "ws": "8.23.2"
+  }
+}
