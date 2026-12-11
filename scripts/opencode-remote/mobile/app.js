@@ -13,6 +13,11 @@
   let refreshTimer;
   let drawerGeneration = 0;
   let lastFocused;
+  let modelStatus;
+  let modelStatusTimer;
+  let modelStatusRequest;
+  let modelStatusActive = false;
+  let modelStatusExpired = false;
 
   function notify(type) { parent.postMessage({ type }, site); }
   function element(tag, text, className) {
@@ -76,6 +81,66 @@
     return state.projects.find(project => project.canonical === directory)?.name ||
       directory.replace(/[/\\]+$/, '').split(/[/\\]/).pop() || 'Choose project';
   }
+  function renderModelStatus() {
+    const local = state.model?.providerID === 'strata';
+    const loading = local && modelStatus?.state === 'loading';
+    $('model-loading').hidden = !loading;
+    if (loading) {
+      const step = Math.max(1, Math.min(4, Math.floor(Number(modelStatus.step) || 1)));
+      const labels = { starting: 'Starting Strata', weights: 'Reading model weights', experts: 'Loading model experts', cache: 'Preparing GPU cache' };
+      const label = (labels[modelStatus.stage] || 'Loading Strata') + ' · Step ' + step + ' of 4';
+      if ($('model-loading-label').textContent !== label) $('model-loading-label').textContent = label;
+      $('model-loading-bar').setAttribute('aria-valuetext', label);
+      for (const [index, segment] of [...$('model-loading-bar').children].entries()) {
+        segment.classList.toggle('is-complete', index < step - 1);
+        segment.classList.toggle('is-current', index === step - 1);
+      }
+      const seconds = modelStatus.elapsedSeconds;
+      $('model-loading-time').textContent = Number.isFinite(seconds) && seconds >= 0
+        ? Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0') : '';
+    }
+    if (local) {
+      $('model-usage').textContent = modelStatus?.state === 'unloaded' ? 'Loads on your next message · Runs on your PC' :
+        modelStatus?.state === 'ready' ? 'Strata ready · Runs on your PC' :
+          modelStatus?.state === 'unavailable' ? 'Loading status unavailable · Runs on your PC' : 'Runs on your PC';
+    }
+  }
+  function pauseModelStatus() {
+    clearTimeout(modelStatusTimer);
+    modelStatusTimer = null;
+    modelStatusRequest?.abort();
+  }
+  function scheduleModelStatus(delay = 0) {
+    if (!modelStatusActive || modelStatusExpired || document.hidden || state.model?.providerID !== 'strata' || modelStatusRequest) return;
+    clearTimeout(modelStatusTimer);
+    modelStatusTimer = setTimeout(pollModelStatus, delay);
+  }
+  async function pollModelStatus() {
+    modelStatusTimer = null;
+    if (!modelStatusActive || modelStatusExpired || document.hidden || state.model?.providerID !== 'strata') return;
+    const controller = new AbortController();
+    modelStatusRequest = controller;
+    const timeout = setTimeout(() => controller.abort(), 4000);
+    try {
+      const response = await fetch('/website-model-status', { credentials: 'same-origin', cache: 'no-store', signal: controller.signal });
+      if (response.status === 401) {
+        modelStatusExpired = true;
+        notify('opencode:error');
+        return;
+      }
+      if (!response.ok) throw new Error('Loading status unavailable.');
+      const value = await response.json();
+      if (!['unloaded', 'loading', 'ready', 'unavailable'].includes(value?.state)) throw new Error('Invalid loading status.');
+      modelStatus = value;
+    } catch {
+      if (modelStatusActive && !document.hidden) modelStatus = { state: 'unavailable' };
+    } finally {
+      clearTimeout(timeout);
+      if (modelStatusRequest === controller) modelStatusRequest = null;
+      renderModelStatus();
+      scheduleModelStatus(modelStatus?.state === 'loading' || state.busy || state.sending ? 1000 : 3000);
+    }
+  }
   function updateControls() {
     const local = state.model?.providerID === 'strata';
     $('chat-title').textContent = local ? 'Strata' : 'OpenCode';
@@ -97,6 +162,9 @@
     $('attach-button').disabled = state.sending;
     $('chat-status').textContent = state.busy ? 'Working…' : '';
     $('empty-state').hidden = Boolean(state.session);
+    renderModelStatus();
+    if (!local) pauseModelStatus();
+    else if (!modelStatusRequest && !modelStatusTimer) scheduleModelStatus();
   }
   function openDialog(id) {
     lastFocused = document.activeElement;
@@ -351,6 +419,7 @@
     state.sending = true;
     clearError();
     updateControls();
+    scheduleModelStatus();
     if (!state.pending || state.pending.text !== text) {
       state.pending = {
         id: 'msg_' + crypto.randomUUID().replaceAll('-', ''),
@@ -530,6 +599,8 @@
       }
       connected(true);
       notify('opencode:ready');
+      modelStatusActive = true;
+      scheduleModelStatus();
       connectEvents();
       const previous = stored('session');
       if (previous) {
@@ -565,6 +636,7 @@
   });
   $('back-button').addEventListener('click', () => notify('opencode:back'));
   $('end-session-button').addEventListener('click', () => notify('opencode:end'));
+  $('header-end-session-button').addEventListener('click', () => notify('opencode:end'));
   $('native-workspace-button').addEventListener('click', () => {
     const server = btoa(location.origin).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
     location.assign(state.session ? '/server/' + server + '/session/' + encodeURIComponent(state.session.id) : '/');
@@ -594,13 +666,18 @@
       document.documentElement.style.setProperty('--app-height', Math.max(160, event.data.height) + 'px');
     }
   });
-  window.addEventListener('pagehide', () => { stream?.close(); clearTimeout(refreshTimer); });
-  window.addEventListener('pageshow', event => { if (event.persisted) { refreshTimer = null; connectEvents(); } });
+  window.addEventListener('pagehide', () => { modelStatusActive = false; pauseModelStatus(); stream?.close(); clearTimeout(refreshTimer); });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) { refreshTimer = null; modelStatusActive = true; scheduleModelStatus(); connectEvents(); }
+  });
   const composer = document.querySelector('.composer-dock');
   new ResizeObserver(() => {
     document.documentElement.style.setProperty('--composer-height', composer.getBoundingClientRect().height + 'px');
   }).observe(composer);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshSession(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pauseModelStatus();
+    else { refreshSession(); scheduleModelStatus(); }
+  });
   setInterval(() => { if (!document.hidden && state.session) scheduleRefresh(); }, 5000);
   boot();
 })();

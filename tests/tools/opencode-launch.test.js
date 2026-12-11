@@ -72,6 +72,8 @@ test('both OpenCode routes permit the gateway form and frame without widening ot
     }));
     assert.deepEqual(directives['form-action'], ["'self'", gateway]);
     assert.ok(directives['frame-src'].includes(gateway));
+    assert.ok(directives['connect-src'].includes(gateway));
+    assert.ok(!directives['connect-src'].some(source => source.includes('tail9686c5') && source !== gateway));
     assert.ok(!directives['frame-src'].some(source => source.includes('*') || source === 'https:'));
     assert.deepEqual(directives['frame-ancestors'], ["'self'"]);
     assert.equal(headers['Referrer-Policy'], 'strict-origin-when-cross-origin');
@@ -82,6 +84,9 @@ test('both OpenCode routes permit the gateway form and frame without widening ot
   for (const rule of config.headers.filter(rule => !['/tools/opencode', '/tools/opencode.html'].includes(rule.source))) {
     const csp = rule.headers.find(header => header.key === 'Content-Security-Policy')?.value;
     assert.ok(!csp?.match(/(?:^|;)\s*frame-src\s+([^;]+)/)?.[1].split(/\s+/).includes(gateway));
+    if (!['/tools/transcribe', '/tools/transcribe.html'].includes(rule.source)) {
+      assert.ok(!csp?.match(/(?:^|;)\s*connect-src\s+([^;]+)/)?.[1].split(/\s+/).includes(gateway));
+    }
   }
   assert.equal(config.rewrites.find(rule => rule.source === endpoint).destination, '/api/tools/opencode%2Flaunch');
 });
@@ -107,15 +112,26 @@ test('the inline workspace opens only for the current admin and submits into the
   const viewportListeners = {};
   const frameMessages = [];
   const navigation = [];
-  const control = () => ({ addEventListener() {} });
+  const frameListeners = {};
+  const statusReads = [];
+  let statusReply = { ok: true, json: async () => ({ state: 'loading', stage: 'cache', label: 'Preparing cache', step: 4, steps: 4 }) };
+  const timers = new Map();
+  let nextTimer = 0;
+  const control = () => ({ attributes: {}, addEventListener() {}, focus() {},
+    setAttribute(name, value) { this.attributes[name] = value; },
+    removeAttribute(name) { delete this.attributes[name]; },
+    querySelectorAll: () => Array.from({ length: 4 }, () => ({ dataset: {} })) });
   const frame = {
     name, style: {}, dataset: {}, remove() {},
+    addEventListener: (key, callback) => { frameListeners[key] = callback; },
     closest: () => null,
     getBoundingClientRect: () => ({ top: 250, bottom: 850 }),
     contentWindow: { postMessage: (message, target) => frameMessages.push({ message, target }) }
   };
   const controls = {
     '[data-opencode-open]': control(), '[data-opencode-close]': control(), '[data-opencode-status]': {},
+    '[data-opencode-expand]': control(), '[data-opencode-progress]': control(),
+    '[data-opencode-toolbar]': { getBoundingClientRect: () => ({ height: 44 }) },
     '[data-opencode-workspace]': { content: { querySelector: () => ({ cloneNode: () => frame }) } }
   };
   const root = { querySelector: key => controls[key], append() {}, closest: () => null,
@@ -150,8 +166,18 @@ test('the inline workspace opens only for the current admin and submits into the
       }
     }
   };
-  runInNewContext(script, { window, document, AbortController, setTimeout: () => 1, clearTimeout() {},
+  runInNewContext(script, { window, document, AbortController,
+    fetch: async (url, options) => { statusReads.push({ url, options }); return statusReply; },
+    setTimeout(callback, delay) { const id = ++nextTimer; timers.set(id, { callback, delay }); return id; },
+    clearTimeout(id) { timers.delete(id); },
     ResizeObserver: class { observe() {} disconnect() {} }, requestAnimationFrame: callback => callback() });
+  async function tick(delay) {
+    const [id, timer] = [...timers].find(([, timer]) => timer.delay === delay) || [];
+    assert.ok(timer, `a ${delay}ms status poll was scheduled`);
+    timers.delete(id);
+    timer.callback();
+    await new Promise(setImmediate);
+  }
   const authChanged = listeners['tools:auth-changed'];
   assert.equal(requests, 0);
   assert.equal(controls['[data-opencode-open]'].hidden, true);
@@ -181,7 +207,44 @@ test('the inline workspace opens only for the current admin and submits into the
   assert.equal(form.inputs[0].value, ticket);
   assert.equal(bodyChildren.length, 0);
 
+  assert.equal(statusReads.length, 0, 'status waits until the submitted gateway document loads');
+  frameListeners.load();
+  await new Promise(setImmediate);
+  const progress = controls['[data-opencode-progress]'];
+  assert.equal(statusReads[0].url, gateway + '/website-model-status');
+  assert.equal(statusReads[0].options.credentials, 'include');
+  assert.equal(progress.hidden, false);
+  assert.equal(progress.attributes['aria-valuenow'], '3', 'the fourth active stage does not imply completed startup');
+  assert.equal(progress.attributes['aria-valuetext'], 'Preparing cache. Step 4 of 4.');
+  statusReply = { ok: true, json: async () => ({ state: 'ready', label: 'Strata is ready', step: 4 }) };
+  await tick(1000);
+  assert.equal(progress.hidden, true);
+  assert.equal(controls['[data-opencode-status]'].textContent, 'Strata is ready');
+  statusReply = { ok: false, status: 401 };
+  await tick(3000);
+  assert.match(controls['[data-opencode-status]'].textContent, /Session expired/);
+  assert.equal([...timers.values()].some(timer => [1000, 3000].includes(timer.delay)), false, 'an expired cookie stops status polling');
+  document.hidden = true;
+  listeners.visibilitychange();
+  document.hidden = false;
+  listeners.visibilitychange();
+  assert.equal(statusReads.length, 3, 'visibility does not retry an expired cookie');
+  statusReply = { ok: true, json: async () => ({ state: 'unloaded', label: 'Strata loads with your first prompt', step: 0 }) };
+  frameListeners.load();
+  await new Promise(setImmediate);
+  assert.equal(statusReads.length, 4, 'a later gateway load can restart status polling');
+  document.hidden = true;
+  listeners.visibilitychange();
+  assert.equal([...timers.values()].some(timer => [1000, 3000].includes(timer.delay)), false, 'hidden pages stop status polling');
+  let resolveStatus;
+  statusReply = new Promise(resolve => { resolveStatus = resolve; });
+  document.hidden = false;
+  listeners.visibilitychange();
+  const pendingStatus = statusReads.at(-1).options.signal;
+
   windowListeners.pagehide();
+  assert.equal(pendingStatus.aborted, true, 'leaving the page aborts an in-flight status request');
+  resolveStatus({ ok: true, json: async () => ({ state: 'loading', label: 'Obsolete result', step: 1 }) });
   mobile = true;
   windowListeners.pageshow();
   release(response);
@@ -194,6 +257,8 @@ test('the inline workspace opens only for the current admin and submits into the
   assert.equal(frame.style.height, '820px');
   assert.equal(frame.style.width, '390px');
   assert.equal(controls['[data-opencode-status]'].textContent, 'OpenCode on Daniel_PC');
+  frameListeners.load();
+  assert.equal(statusReads.length, 5, 'the mobile chat owns its own model status polling');
   assert.equal(frameMessages.length, 0, 'viewport messages wait for the gateway document');
   windowListeners.message({ origin: gateway, source: frame.contentWindow, data: { type: 'opencode:ready' } });
 

@@ -61,6 +61,15 @@ a { color: var(--teal-dark); text-underline-offset: .2em; }
 .project-button #project-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-button:hover { color: var(--teal-dark); }
 .workspace-button { flex: none; color: var(--muted); }
+.model-loading { max-width: 1100px; margin: 2px auto 10px; }
+.model-loading__caption { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 5px; color: var(--muted); font-size: 11px; line-height: 1.4; }
+#model-loading-time { flex: none; font-variant-numeric: tabular-nums; }
+.model-loading__bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.model-loading__bar span { height: 4px; border-radius: 2px; background: var(--line); }
+.model-loading__bar .is-complete { background: var(--teal); }
+.model-loading__bar .is-current { background: var(--teal); animation: model-loading-pulse 1.3s ease-in-out infinite; }
+@keyframes model-loading-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .model-loading__bar .is-current { animation: none; background: #8cbdbf; } }
 
 .error-banner { display: flex; align-items: center; justify-content: space-between; flex: none; gap: 16px; padding: 8px 22px; border-bottom: 1px solid #f0d9d4; background: #fff4f1; color: #88382e; font-size: 13px; }
 .error-banner p { margin: 0; overflow-wrap: anywhere; }

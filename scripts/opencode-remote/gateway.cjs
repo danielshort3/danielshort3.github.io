@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { WebSocket, WebSocketServer } = require("ws");
+const { createStrataStatus } = require("./strata-status.cjs");
 
 const SITE = "https://www.danielshort.me";
 const HOST = "daniel-pc.tail9686c5.ts.net";
@@ -16,6 +17,7 @@ const LAUNCH = "/opencode-launch";
 const EMBED = "/opencode-embed";
 const EMBED_LOGOUT = EMBED + "/logout";
 const MOBILE = "/website-chat";
+const MODEL_STATUS = "/website-model-status";
 const MOBILE_FILES = new Map([
   [MOBILE, ["index.html", "text/html; charset=utf-8"]],
   [MOBILE + "/app.js", ["app.js", "application/javascript; charset=utf-8"]],
@@ -64,6 +66,7 @@ const closedHash = crypto
 function response(res, status, text, headers = {}) {
   res.writeHead(status, {
     ...(res.embedded ? embedHeaders : safeHeaders),
+    ...(res.modelStatusCors || {}),
     "Content-Type": "text/plain; charset=utf-8",
     ...headers,
   });
@@ -282,6 +285,7 @@ function createGateway({
   mobileDir = path.join(__dirname, "mobile"),
   upstreamPort = 4097,
   sessionSeconds = MAX_AGE,
+  strataStatusOptions,
 }) {
   if (
     !secret ||
@@ -295,6 +299,7 @@ function createGateway({
     "Basic " + Buffer.from("opencode:" + password).toString("base64");
   const upstreamOrigin = "http://127.0.0.1:" + upstreamPort;
   const sessions = new Map();
+  const getStrataStatus = createStrataStatus(strataStatusOptions);
   const recentNonces = () => {
     const threshold = Date.now() - 120000;
     for (const name of fs.readdirSync(nonceDir)) {
@@ -425,6 +430,22 @@ function createGateway({
       try {
         verifyHost(req);
         const target = requestPath(req.url);
+        if (target.pathname === MODEL_STATUS) {
+          // This one read-only resource can be polled by the parent website.
+          // Attach CORS before authentication so expiry/errors remain readable.
+          if (req.headers.origin === SITE) res.modelStatusCors = {
+            "Access-Control-Allow-Origin": SITE,
+            "Access-Control-Allow-Credentials": "true",
+            Vary: "Origin",
+          };
+          if (req.headers.origin && ![SITE, ORIGIN].includes(req.headers.origin))
+            fail(403, "Cross-origin request denied.");
+          if (req.method !== "GET") fail(405, "Use GET for model status.");
+          if (target.url.search || req.url !== MODEL_STATUS)
+            fail(400, "Invalid model status path.");
+        } else if (target.pathname.startsWith(MODEL_STATUS + "/")) {
+          fail(404, "Unknown model status path.");
+        }
         if (target.pathname === LAUNCH || target.pathname === EMBED) {
           const embedded = target.pathname === EMBED;
           res.embedded = embedded;
@@ -497,6 +518,17 @@ function createGateway({
               { "Content-Type": "text/html; charset=utf-8" },
             );
           fail(401, "OpenCode administrator session required.");
+        }
+        if (target.pathname === MODEL_STATUS) {
+          if (req.headers.origin !== SITE) sameOriginRequest(req);
+          const status = await getStrataStatus();
+          // The session may have ended while the loopback status request waited.
+          if (sessionFrom(req, sessions) !== session)
+            fail(401, "OpenCode administrator session required.");
+          return response(res, 200, JSON.stringify(status), {
+            "Content-Type": "application/json; charset=utf-8",
+            Vary: "Origin",
+          });
         }
         sameOriginRequest(
           req,

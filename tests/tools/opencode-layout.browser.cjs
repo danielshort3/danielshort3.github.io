@@ -28,6 +28,8 @@ async function measure(page) {
       scrollWidth: document.documentElement.scrollWidth,
       viewport: { ...box(viewport), overflow: viewport.scrollHeight - viewport.clientHeight, scrollTop: viewport.scrollTop },
       frame: box(frame),
+      toolbar: box(document.querySelector('[data-opencode-toolbar]')),
+      expanded: document.body.dataset.opencodeExpanded === 'true',
       header: box(document.querySelector('[data-page-masthead]')),
       mobile: document.body.dataset.opencodeMobile === 'true'
     };
@@ -55,6 +57,8 @@ async function check(page, width, height, mobile) {
     assert(dimensions.viewport.overflow <= 1, `${width}x${height}: no surrounding tool scrollbar ${JSON.stringify(dimensions)}`);
     assert(dimensions.scrollHeight <= height + 1, `${width}x${height}: no outer page scrollbar ${JSON.stringify(dimensions)}`);
     assert(dimensions.frame.height >= 120, `${width}x${height}: chat header and composer remain reachable`);
+    assert(dimensions.toolbar.height <= 54, `the session controls use one compact toolbar row: ${JSON.stringify(dimensions)}`);
+    assert(Math.abs(dimensions.toolbar.bottom - dimensions.frame.top) <= 1, 'the toolbar joins the chat panel');
   }
   const prompt = page.frameLocator('iframe.opencode-workspace').getByRole('textbox', { name: 'Prompt' });
   await prompt.fill('A draft survives a window resize.');
@@ -67,14 +71,22 @@ async function check(page, width, height, mobile) {
 async function runCase(browser, origin, viewport, mobile = false) {
   const context = await browser.newContext({ viewport, hasTouch: mobile, serviceWorkers: 'block', reducedMotion: 'reduce' });
   await isolateRequests(context, origin);
+  await context.route(origin + '/tools/opencode', route => route.fulfill({ status: 200,
+    contentType: 'text/html', body: fs.readFileSync(path.join(root, 'pages/opencode.html'), 'utf8') }));
   await context.route('**/js/tools/opencode.js*', route => route.fulfill({ status: 200,
     contentType: 'application/javascript', body: fs.readFileSync(path.join(root, 'js/tools/opencode.js'), 'utf8') }));
   await context.route(gateway + '/**', route => route.fulfill({ status: 200, contentType: 'text/html', body: fixture }));
+  let modelState = { state: 'loading', stage: 'weights', label: 'Loading model weights', step: 2, steps: 4, elapsedSeconds: 3 };
+  await context.route(gateway + '/website-model-status', route => route.fulfill({ status: 200,
+    headers: { 'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true' },
+    contentType: 'application/json', body: JSON.stringify(modelState) }));
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   try {
     await page.goto(origin + '/tools/opencode', { waitUntil: 'domcontentloaded' });
+    // Exercise authored component CSS without rebuilding the shared generated bundle.
+    await page.addStyleTag({ content: fs.readFileSync(path.join(root, 'css/components/opencode.css'), 'utf8') });
     await page.waitForFunction(() => window.__toolsAccountUiController);
     if (await page.locator('#pcz-reject').isVisible()) await page.locator('#pcz-reject').click();
     await settle(page);
@@ -92,10 +104,41 @@ async function runCase(browser, origin, viewport, mobile = false) {
     await page.frameLocator('iframe.opencode-workspace').getByRole('textbox', { name: 'Prompt' }).waitFor();
     await check(page, viewport.width, viewport.height, mobile);
     if (!mobile) {
+      await page.getByRole('progressbar', { name: 'Strata model startup' }).waitFor();
+      assert.match(await page.locator('[data-opencode-status]').textContent(), /Step 2 of 4/);
+      assert.equal(await page.getByRole('progressbar').getAttribute('aria-valuetext'), 'Loading model weights. Step 2 of 4.');
+      assert.equal(await page.locator('[data-opencode-toolbar] [data-opencode-close]').count(), 1);
+      modelState = { state: 'ready', stage: 'ready', label: 'Strata is ready', step: 4, steps: 4, elapsedSeconds: null };
+      await page.locator('[data-opencode-status]').filter({ hasText: 'Strata is ready' }).waitFor();
+      assert.equal(await page.getByRole('progressbar').count(), 0, 'ready models do not retain a loading bar');
+      await page.evaluate(() => {
+        window.__opencodeFixtureFrame = document.querySelector('iframe.opencode-workspace');
+        window.__opencodeFixtureLoads = 0;
+        window.__opencodeFixtureFrame.addEventListener('load', () => window.__opencodeFixtureLoads++);
+      });
+      await page.getByRole('button', { name: 'Expand', exact: true }).click();
+      await settle(page);
+      let expanded = await measure(page);
+      assert(expanded.expanded);
+      assert.equal(expanded.toolbar.top, 0, 'expanded controls start at the top of the window');
+      assert.equal(expanded.frame.width, viewport.width, 'expanded chat uses the full window width');
+      assert(Math.abs(expanded.frame.bottom - viewport.height) <= 1, 'expanded chat reaches the window bottom');
+      assert.equal(await page.getByRole('button', { name: 'Restore', exact: true }).getAttribute('aria-expanded'), 'true');
       await page.setViewportSize({ width: viewport.width, height: viewport.height - 100 });
       await settle(page);
       const prompt = page.frameLocator('iframe.opencode-workspace').getByRole('textbox', { name: 'Prompt' });
       assert.equal(await prompt.inputValue(), 'A draft survives a window resize.');
+      expanded = await measure(page);
+      assert(Math.abs(expanded.frame.bottom - (viewport.height - 100)) <= 1, 'expanded chat follows window resizing');
+      await page.getByRole('button', { name: 'Restore', exact: true }).click();
+      await settle(page);
+      assert.equal(await page.evaluate(() => window.__opencodeFixtureFrame === document.querySelector('iframe.opencode-workspace')), true);
+      assert.equal(await page.evaluate(() => window.__opencodeFixtureLoads), 0, 'expand, resize, and restore never reload the iframe');
+      assert.equal(await prompt.inputValue(), 'A draft survives a window resize.');
+      await page.getByRole('button', { name: 'Expand', exact: true }).click();
+      await page.keyboard.press('Escape');
+      await settle(page);
+      assert.equal((await measure(page)).expanded, false, 'Escape restores while the panel controls have focus');
       await check(page, viewport.width, viewport.height - 100, mobile);
     }
     assert.deepEqual(errors, []);

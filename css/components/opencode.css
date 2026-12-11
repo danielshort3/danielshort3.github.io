@@ -1,11 +1,100 @@
 @layer components {
+  .opencode-panel {
+    overflow: hidden;
+    border: 1px solid #c9d9da;
+    border-radius: .5rem;
+    background: #fff;
+  }
+
+  .opencode-toolbar {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    min-height: 44px;
+    padding: .25rem .5rem;
+    box-sizing: border-box;
+    border-bottom: 1px solid #dbe5e6;
+    background: #f5f9f9;
+  }
+
+  .opencode-toolbar__status {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .opencode-toolbar__status p {
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: .875rem;
+  }
+
+  .opencode-toolbar .btn {
+    flex: 0 0 auto;
+    min-height: 34px;
+    margin: 0;
+    padding: .3rem .65rem;
+    font-size: .875rem;
+    white-space: nowrap;
+  }
+
+  .opencode-progress {
+    display: flex;
+    gap: 3px;
+    width: 100%;
+    max-width: 24rem;
+    height: 4px;
+    margin-top: .2rem;
+  }
+
+  .opencode-progress > span {
+    flex: 1 1 0;
+    border-radius: 2px;
+    background: #dbe5e6;
+  }
+
+  .opencode-progress > [data-state="complete"] {
+    background: #187d83;
+  }
+
+  .opencode-progress > [data-state="active"] {
+    background: linear-gradient(90deg, #d2eeee, #187d83, #d2eeee);
+    background-size: 200% 100%;
+    animation: opencode-model-loading 1.5s linear infinite;
+  }
+
+  @keyframes opencode-model-loading {
+    to { background-position: -200% 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .opencode-progress > [data-state="active"] {
+      animation: none;
+      background: #77b9bd;
+    }
+  }
+
+  .opencode-progress[hidden] {
+    display: none;
+  }
+
   .opencode-workspace {
     display: block;
     width: 100%;
     height: max(32rem, 75dvh);
-    border: 1px solid #c9d9da;
-    border-radius: .5rem;
+    border: 0;
     background: #fff;
+  }
+
+  .opencode-panel[data-opencode-expanded="true"] {
+    position: fixed;
+    z-index: 2500;
+    inset: 0 auto auto 0;
+    width: 100vw;
+    height: 100dvh;
+    border: 0;
+    border-radius: 0;
   }
 
   .opencode-workspace[data-opencode-mobile="true"] {
@@ -19,6 +108,33 @@
 }
 
 @layer overrides {
+  html:has(body[data-opencode-expanded="true"]),
+  body[data-page="opencode"][data-opencode-expanded="true"] {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  body[data-page="opencode"][data-opencode-expanded="true"] [data-opencode-expanded-ancestor] {
+    overflow: visible !important;
+    transform: none !important;
+    perspective: none !important;
+    filter: none !important;
+    backdrop-filter: none !important;
+    contain: none !important;
+    container-type: normal !important;
+    will-change: auto !important;
+    clip-path: none !important;
+  }
+
+  body[data-page="opencode"][data-opencode-expanded="true"] :is(
+    [data-site-shell-header], [data-site-shell-footer], [data-page-masthead],
+    .mobile-site-masthead, .mobile-section-nav, .mobile-site-dock,
+    .site-frame__toolbar, .site-frame__tabs, .personal-accordion__rails,
+    .personal-accordion__toolbar
+  ) {
+    display: none !important;
+  }
+
   html:has(body[data-opencode-mobile="true"]),
   body[data-page="opencode"][data-opencode-mobile="true"] {
     height: 100%;

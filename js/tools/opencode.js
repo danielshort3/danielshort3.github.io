@@ -10,6 +10,9 @@
     const button = root.querySelector('[data-opencode-open]');
     const status = root.querySelector('[data-opencode-status]');
     const close = root.querySelector('[data-opencode-close]');
+    const expand = root.querySelector('[data-opencode-expand]');
+    const toolbar = root.querySelector('[data-opencode-toolbar]');
+    const progress = root.querySelector('[data-opencode-progress]');
     const workspace = root.querySelector('[data-opencode-workspace]');
     let request = null;
     let subject = '';
@@ -18,6 +21,11 @@
     let mobileReady = false;
     let viewportObserver = null;
     let closing = false;
+    let expanded = false;
+    const expandedAncestors = [];
+    let modelPollTimer;
+    let modelRequest = null;
+    let desktopLoaded = false;
     let closeTimeout;
     let expiry;
 
@@ -32,10 +40,95 @@
       button.hidden = !subject || Boolean(frame) || Boolean(request);
       button.disabled = button.hidden;
       close.hidden = !subject || !frame || closing;
+      expand.hidden = !subject || !frame || closing || mobileSession;
       status.textContent = !subject
         ? (account().signedIn ? 'This account does not have administrator access.'
           : 'Sign in with a website administrator account to chat with Strata.')
         : message;
+    }
+
+    function setExpanded(value, restoreFocus = true) {
+      if (value === expanded || (value && (!frame || closing || mobileSession))) return;
+      expanded = value;
+      expand.setAttribute('aria-expanded', String(expanded));
+      expand.textContent = expanded ? 'Restore' : 'Expand';
+      expand.title = expanded ? 'Restore embedded chat' : 'Expand chat to fill this window';
+      if (expanded) {
+        root.dataset.opencodeExpanded = 'true';
+        document.body.dataset.opencodeExpanded = 'true';
+        // Keep the iframe in place: moving it would reload OpenCode and lose the draft.
+        for (let element = root.parentElement; element && element !== document.body; element = element.parentElement) {
+          element.dataset.opencodeExpandedAncestor = 'true';
+          expandedAncestors.push(element);
+        }
+      } else {
+        delete root.dataset.opencodeExpanded;
+        delete document.body.dataset.opencodeExpanded;
+        for (const element of expandedAncestors.splice(0)) delete element.dataset.opencodeExpandedAncestor;
+        for (const property of ['height', 'width', 'top', 'left']) root.style[property] = '';
+      }
+      window.SiteFrame?.refresh();
+      updateViewport();
+      requestAnimationFrame(updateViewport);
+      if (restoreFocus) expand.focus({ preventScroll: true });
+    }
+
+    function stopModelPolling() {
+      clearTimeout(modelPollTimer);
+      modelRequest?.abort();
+      modelRequest = null;
+      progress.hidden = true;
+    }
+
+    async function pollModelStatus() {
+      if (!frame || closing || mobileSession || !desktopLoaded || document.hidden || modelRequest) return;
+      clearTimeout(modelPollTimer);
+      const attempt = new AbortController();
+      modelRequest = attempt;
+      let delay = 3000;
+      const timeout = setTimeout(() => attempt.abort(), 5000);
+      try {
+        const response = await fetch(gateway + '/website-model-status', {
+          credentials: 'include', cache: 'no-store', redirect: 'error', signal: attempt.signal
+        });
+        if (modelRequest !== attempt || !frame || closing) return;
+        if (response.status === 401 || response.status === 403) {
+          desktopLoaded = false;
+          stopModelPolling();
+          render('Session expired · End session to reconnect');
+          return;
+        }
+        if (!response.ok) throw new Error('Model status unavailable.');
+        const result = await response.json();
+        if (modelRequest !== attempt || !frame || closing || mobileSession) return;
+        const loading = result.state === 'loading';
+        const step = Number.isInteger(result.step) ? Math.min(4, Math.max(0, result.step)) : 0;
+        const label = typeof result.label === 'string' && result.label ? result.label : 'Strata status unavailable';
+        progress.hidden = !loading;
+        if (loading && step > 0) {
+          progress.setAttribute('aria-valuenow', String(step - 1));
+          progress.setAttribute('aria-valuetext', `${label}. Step ${step} of 4.`);
+        } else {
+          progress.removeAttribute('aria-valuenow');
+          progress.removeAttribute('aria-valuetext');
+        }
+        progress.querySelectorAll('[data-opencode-progress-step]').forEach((segment, index) => {
+          segment.dataset.state = index + 1 < step ? 'complete' : index + 1 === step ? 'active' : 'pending';
+        });
+        render(loading && step > 0 ? `${label} · Step ${step} of 4` : label);
+        if (loading || result.state === 'unloaded') delay = 1000;
+      } catch {
+        if (modelRequest === attempt && frame && !closing) {
+          progress.hidden = true;
+          render('Strata status unavailable · OpenCode on Daniel_PC');
+        }
+      } finally {
+        clearTimeout(timeout);
+        if (modelRequest === attempt) {
+          modelRequest = null;
+          if (frame && !closing && !mobileSession) modelPollTimer = setTimeout(pollModelStatus, delay);
+        }
+      }
     }
 
     function postToFrame(url, ticket) {
@@ -64,12 +157,15 @@
     }
 
     function removeFrame() {
+      setExpanded(false, false);
+      stopModelPolling();
       clearTimeout(expiry);
       clearTimeout(closeTimeout);
       frame?.remove();
       frame = null;
       mobileSession = false;
       mobileReady = false;
+      desktopLoaded = false;
       viewportObserver?.disconnect();
       viewportObserver = null;
       delete document.body.dataset.opencodeMobile;
@@ -88,6 +184,14 @@
         frame.style.top = `${viewport?.offsetTop || 0}px`;
         frame.style.left = `${viewport?.offsetLeft || 0}px`;
         if (mobileReady) frame.contentWindow?.postMessage({ type: 'opencode:viewport', height }, gateway);
+        return;
+      }
+      if (expanded) {
+        root.style.height = `${screenHeight}px`;
+        root.style.width = `${viewport?.width || window.innerWidth}px`;
+        root.style.top = `${viewport?.offsetTop || 0}px`;
+        root.style.left = `${viewport?.offsetLeft || 0}px`;
+        frame.style.height = `${Math.max(1, Math.floor(screenHeight - toolbar.getBoundingClientRect().height))}px`;
         return;
       }
       const container = frame.closest('.site-frame__viewport');
@@ -110,6 +214,8 @@
 
     function endChat() {
       if (!frame || closing) return;
+      setExpanded(false, false);
+      stopModelPolling();
       closing = true;
       frame.style.display = 'none';
       delete document.body.dataset.opencodeMobile;
@@ -161,6 +267,12 @@
           updateViewport();
         }
         postToFrame(embedUrl, result.ticket);
+        const launchedFrame = frame;
+        frame.addEventListener('load', () => {
+          if (frame !== launchedFrame || mobileSession || closing) return;
+          desktopLoaded = true;
+          pollModelStatus();
+        });
         render('OpenCode on Daniel_PC');
         expiry = setTimeout(() => {
           removeFrame();
@@ -196,6 +308,12 @@
 
     button.addEventListener('click', openChat);
     close.addEventListener('click', endChat);
+    expand.addEventListener('click', () => setExpanded(!expanded));
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || !expanded) return;
+      event.preventDefault();
+      setExpanded(false);
+    });
     window.addEventListener('message', event => {
       if (event.origin !== gateway || !frame || event.source !== frame.contentWindow) return;
       if (event.data?.type === 'opencode:closed' && closing) {
@@ -218,6 +336,10 @@
     window.visualViewport?.addEventListener('resize', updateViewport);
     window.visualViewport?.addEventListener('scroll', updateViewport);
     document.addEventListener('tools:auth-changed', refresh);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stopModelPolling();
+      else pollModelStatus();
+    });
     window.addEventListener('pageshow', refresh);
     window.addEventListener('pagehide', () => {
       request?.abort();

@@ -6,6 +6,10 @@ The website issues a 60-second, single-use administrator ticket. A form POST to 
 
 The gateway serves only the explicitly listed mobile assets. Both interfaces retain the same administrator authentication, request origin validation, and native management restrictions. Administrators share the existing PC profile and Windows permissions. Model selection comes from that OpenCode profile, with Strata selected for a new mobile chat.
 
+The desktop panel keeps End session and Expand/Restore in one compact toolbar. Expanding fills the browser viewport and keeps the same iframe, so the conversation and draft stay intact. Mobile already uses the available viewport and has an End session control in its header.
+
+`GET /website-model-status` requires the existing administrator cookie. It permits credentialed reads from the exact website origin, in addition to the same-origin mobile client; no other proxy routes gain cross-origin access. The dependency-free `strata-status.cjs` reader combines localhost `/v1/status` with a bounded tail of the existing Strata engine log. It returns only fixed stage labels and elapsed time. Strata does not expose a model-loading percentage, so the interface shows four loading stages and an animated active stage. Readiness is confirmed by Strata itself. Idle unloads are reflected without waking the model. No raw logs, local paths, prompts, or credentials are sent to the browser.
+
 Run these checks from the repository root after changing the gateway or client.
 
 ```powershell
@@ -18,6 +22,6 @@ node tests/tools/opencode-mobile.browser.cjs
 
 The browser script uses the repository's Playwright development dependency and mocked API responses. Live Chrome verification separately confirms the website administrator flow and a reply from the PC.
 
-To deploy approved changes, copy `gateway.cjs`, `gateway.test.cjs`, and the `mobile` directory's assets into the same relative locations under the Windows runtime directory. Restart the **OpenCode Website Gateway** scheduled task after its old process has stopped and confirm that port 4096 is listening again. The website's launcher and CSP changes have a separate website deployment. The runtime's `python host_service.py check` confirms that its private backend returns 401 anonymously and 200 with host authentication.
+To deploy approved changes, copy `gateway.cjs`, `strata-status.cjs`, `gateway.test.cjs`, and the `mobile` directory's assets into the same relative locations under the Windows runtime directory. Restart the **OpenCode Website Gateway** scheduled task after its old process has stopped and confirm that port 4096 is listening again. The website's launcher and CSP changes have a separate website deployment. The runtime's `python host_service.py check` confirms that its private backend returns 401 anonymously and 200 with host authentication.
 
 Mobile QA covers the administrator flow through the real website, a prompt and streamed reply, session history and older messages, project and model selection, attachments, cancellation, and the Files, Changes, and Activity views. Check that permission requests and questions are visible and actionable. Verify the safe renderer with HTML-like model text, links, code blocks, choice fields, conditional fields, and failed submissions. Check a narrow phone viewport with the keyboard open, then open Full workspace and end the embedded session. For a Strata test, match the displayed reply to the PC's session model and local inference counters.

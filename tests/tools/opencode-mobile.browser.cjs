@@ -20,6 +20,8 @@ const events = new Set();
 let failPrompt = false;
 let permissions = [];
 let forms = [];
+let modelStatus = { state: 'unloaded', stage: null, step: 0, steps: 4, elapsedSeconds: null };
+let modelStatusCode = 200;
 
 function makeSession(id, model = localModel) {
   const session = { id, title: 'Review the website', location: { directory }, model,
@@ -63,7 +65,10 @@ const server = http.createServer(async (req, res) => {
     }
     requests.push({ method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body });
     let result;
-    if (url.pathname === '/api/model') {
+    if (url.pathname === '/website-model-status') {
+      res.writeHead(modelStatusCode, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify(modelStatus));
+    } else if (url.pathname === '/api/model') {
       result = { data: [{ ...localModel, name: 'Strata', enabled: true },
         { ...cloudModel, name: 'Connected GPT model', enabled: true }], location: { directory } };
     } else if (url.pathname === '/api/project') {
@@ -163,12 +168,36 @@ async function check() {
     await page.goto('http://127.0.0.1:' + server.address().port + '/website-chat/');
     await page.getByText('Home PC · Connected', { exact: true }).waitFor();
     assert.equal(await page.locator('#model-name').textContent(), 'Strata');
+    await page.getByText('Loads on your next message · Runs on your PC', { exact: true }).waitFor();
+    assert.equal(await page.locator('#model-loading').isVisible(), false);
+    assert.equal(await page.locator('#header-end-session-button').isVisible(), true);
+    modelStatus = { state: 'loading', stage: 'weights', step: 2, steps: 4, elapsedSeconds: 7 };
+    await page.getByText('Reading model weights · Step 2 of 4', { exact: true }).waitFor();
+    assert.equal(await page.locator('#model-loading-time').textContent(), '0:07');
+    assert.equal(await page.locator('#model-loading-bar .is-complete').count(), 1);
+    assert.equal(await page.locator('#model-loading-bar .is-current').count(), 1);
+    assert.equal(await page.locator('#model-loading-bar').getAttribute('aria-valuenow'), null, 'Loading stages must not claim a percentage');
+    await screenshot(page, 'mobile-strata-loading');
+    await layout(page, 320, 568);
+    await layout(page, 390, 844);
     await page.locator('#model-button').click();
     await screenshot(page, 'mobile-models');
     await page.getByRole('button', { name: /Connected GPT model/ }).click();
     assert.match(await page.locator('#model-usage').textContent(), /ChatGPT|provider/);
+    assert.equal(await page.locator('#model-loading').isVisible(), false, 'Strata progress is hidden for ChatGPT');
     await page.locator('#new-chat-button').click();
     assert.equal(await page.locator('#model-name').textContent(), 'Strata');
+    modelStatus = { state: 'loading', stage: 'cache', step: 4, steps: 4, elapsedSeconds: 19 };
+    await page.getByText('Preparing GPU cache · Step 4 of 4', { exact: true }).waitFor();
+    assert.equal(await page.locator('#model-loading-bar .is-complete').count(), 3);
+    modelStatus = { state: 'ready', stage: 'ready', step: 4, steps: 4, elapsedSeconds: null };
+    await page.getByText('Strata ready · Runs on your PC', { exact: true }).waitFor();
+    assert.equal(await page.locator('#model-loading').isVisible(), false);
+    modelStatusCode = 503;
+    await page.getByText('Loading status unavailable · Runs on your PC', { exact: true }).waitFor();
+    assert.equal(await page.locator('#error-banner').isVisible(), false, 'Monitoring failure must not become a prompt error');
+    modelStatusCode = 200;
+    modelStatus = { state: 'ready', stage: 'ready', step: 4, steps: 4, elapsedSeconds: null };
 
     await page.locator('#prompt-input').fill('Summarize this project.');
     await page.locator('#attachment-input').setInputFiles({ name: 'notes.md', mimeType: 'text/markdown', buffer: Buffer.from('Fixture project note.') });
@@ -253,8 +282,14 @@ async function check() {
     await layout(page, 320, 360);
     await page.setViewportSize({ width: 1200, height: 800 });
     await screenshot(page, 'desktop-conversation');
+    const expired = page.waitForResponse(response => response.url().endsWith('/website-model-status') && response.status() === 401);
+    modelStatusCode = 401;
+    await expired;
+    const statusRequests = requests.filter(request => request.path === '/website-model-status').length;
+    await new Promise(resolve => setTimeout(resolve, 3500));
+    assert.equal(requests.filter(request => request.path === '/website-model-status').length, statusRequests, 'Expired sessions must stop polling');
     assert.deepEqual(errors, []);
-    console.log('Mobile OpenCode passed model selection, Strata default, send/reply, project files/changes/activity, history, retry idempotency, approvals and form escaping.');
+    console.log('Mobile OpenCode passed staged loading, ready/unavailable states, ChatGPT hiding, expired-session polling cleanup, model selection, Strata default, send/reply, project files/changes/activity, history, retry idempotency, approvals and form escaping.');
     console.log('Layouts passed at 390×844, 320×720, 390×420, and 320×360. Screenshots saved to ' + output);
   } finally {
     await browser.close();

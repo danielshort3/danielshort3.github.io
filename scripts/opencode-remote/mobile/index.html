@@ -39,6 +39,9 @@
         <button class="text-button new-chat-button" id="new-chat-button" type="button">
           <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg><span>New chat</span>
         </button>
+        <button class="icon-button" id="header-end-session-button" type="button" aria-label="End session" title="End session">
+          <svg class="icon" aria-hidden="true"><use href="#icon-exit"></use></svg>
+        </button>
       </div>
       <div class="project-bar">
         <button class="project-button" id="project-button" type="button" aria-haspopup="dialog" aria-controls="project-dialog">
@@ -49,6 +52,12 @@
         <button class="text-button workspace-button" id="workspace-button" type="button" aria-haspopup="dialog" aria-controls="workspace-dialog">
           <svg class="icon" aria-hidden="true"><use href="#icon-files"></use></svg><span>Workspace</span>
         </button>
+      </div>
+      <div class="model-loading" id="model-loading" hidden>
+        <div class="model-loading__caption"><span id="model-loading-label" role="status" aria-live="polite"></span><span id="model-loading-time" aria-hidden="true"></span></div>
+        <div class="model-loading__bar" id="model-loading-bar" role="progressbar" aria-label="Strata model loading">
+          <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
+        </div>
       </div>
     </header>
 

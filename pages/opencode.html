@@ -125,7 +125,7 @@
     root.className = (root.className || '').replace(/\bno-js\b/g, '').trim();
   } catch (_) {}
 })();</script>
-  <link rel="stylesheet" href="dist/styles.b50f14e4.css">
+  <link rel="stylesheet" href="dist/styles.8a03ce5c.css">
   <link rel="stylesheet" href="dist/styles-tools.42b20630.css">
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/svg+xml" href="img/brand/05-ds-favicon-small-icon.svg?v=1fe5b1bd1f72">
@@ -142,7 +142,7 @@
   <script defer src="dist/site-shell.e11f2d9b.js" blocking="render"></script>
 
 <link rel="stylesheet" href="dist/styles-personal-accordion.8d14026e.css">
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:opencode","path":"/tools/opencode","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.b50f14e4.css","/dist/styles-tools.42b20630.css","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.e11f2d9b.js","/js/tools/opencode.js?v=4f0449520a8a","/dist/site-tools-account.2aa76ad3.js","/dist/site-consent.08696cbf.js"],"module":"tools:opencode"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:opencode","path":"/tools/opencode","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.8a03ce5c.css","/dist/styles-tools.42b20630.css","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.e11f2d9b.js","/js/tools/opencode.js?v=f3e7bab6015d","/dist/site-tools-account.2aa76ad3.js","/dist/site-consent.08696cbf.js"],"module":"tools:opencode"}</script>
 </head>
 <body data-page="opencode" class="tools-tool-page site-page personal-accordion-page" data-tools-layout="admin" data-tools-autosave="false" data-tools-title="OpenCode" data-tools-eyebrow="Admin tools" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="tools" data-personal-item="opencode" data-personal-fit="viewport" data-site-route-id="tools:opencode" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="hard" data-personal-chrome="compact" data-site-route-module="tools:opencode">
   <a href="/tools/opencode#main" class="skip-link" data-navigation="hard">Skip to main content</a>
@@ -256,10 +256,16 @@
 <main id="main">
     <section class="surface-band tools-section">
       <div class="wrapper">
-        <div class="tools-card" data-opencode-launch>
-          <div class="tools-actions">
-            <p role="status" data-opencode-status>Sign in with a website administrator account to chat with Strata.</p>
+        <div class="opencode-panel" data-opencode-launch>
+          <div class="opencode-toolbar" data-opencode-toolbar aria-label="OpenCode session controls">
+            <div class="opencode-toolbar__status">
+              <p role="status" data-opencode-status>Sign in with a website administrator account to chat with Strata.</p>
+              <div class="opencode-progress" data-opencode-progress role="progressbar" aria-label="Strata model startup" aria-valuemin="0" aria-valuemax="4" hidden>
+                <span data-opencode-progress-step></span><span data-opencode-progress-step></span><span data-opencode-progress-step></span><span data-opencode-progress-step></span>
+              </div>
+            </div>
             <button type="button" class="btn btn-primary" data-opencode-open hidden disabled>Start chat</button>
+            <button type="button" class="btn btn-secondary" data-opencode-expand aria-expanded="false" title="Expand chat to fill this window" hidden>Expand</button>
             <button type="button" class="btn btn-secondary" data-opencode-close hidden>End session</button>
           </div>
           <template data-opencode-workspace>
@@ -288,7 +294,7 @@
       </nav>
     </div>
   </footer>
-  <script defer src="js/tools/opencode.js?v=4f0449520a8a"></script>
+  <script defer src="js/tools/opencode.js?v=f3e7bab6015d"></script>
   <script defer src="dist/site-tools-account.2aa76ad3.js"></script>
   <script defer src="dist/site-consent.08696cbf.js"></script>
 </body>

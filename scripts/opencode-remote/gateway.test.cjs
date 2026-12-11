@@ -10,6 +10,7 @@ const http = require("node:http");
 const { randomBytes, createHmac } = require("node:crypto");
 const { WebSocketServer, WebSocket } = require("ws");
 const { createGateway } = require("./gateway.cjs");
+const { createStrataStatus } = require("./strata-status.cjs");
 
 const host = "daniel-pc.tail9686c5.ts.net";
 const site = "https://www.danielshort.me";
@@ -39,7 +40,7 @@ async function listen(server) {
   await once(server, "listening");
   return server.address().port;
 }
-async function harness(t, sessionSeconds = 3600) {
+async function harness(t, sessionSeconds = 3600, options = {}) {
   const dir = fs.mkdtempSync(path.join(tmpdir(), "opencode-gateway-test-"));
   const mobileDir = path.join(dir, "mobile");
   fs.mkdirSync(mobileDir);
@@ -87,6 +88,7 @@ async function harness(t, sessionSeconds = 3600) {
       mobileDir,
       upstreamPort,
       sessionSeconds,
+      ...options,
     });
   const gateway = make(),
     port = await listen(gateway);
@@ -152,6 +154,158 @@ async function harness(t, sessionSeconds = 3600) {
   }
   return { port, make, login, request };
 }
+
+async function strataHarness(t) {
+  const dir = fs.mkdtempSync(path.join(tmpdir(), "strata-status-test-"));
+  const logPath = path.join(dir, "engine.log");
+  const state = { loaded: false, code: 200, requests: 0, hang: false, body: null };
+  const server = http.createServer((req, res) => {
+    state.requests++;
+    assert.equal(req.url, "/v1/status");
+    assert.equal(req.method, "GET");
+    if (state.hang) return;
+    res.writeHead(state.code);
+    res.end(state.body === null ? JSON.stringify({ service: "strata", loaded: state.loaded,
+      machine: { secret: "private telemetry" }, prompt: "private prompt" }) : state.body);
+  });
+  const statusPort = await listen(server);
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+    assert.equal(path.dirname(path.resolve(dir)), path.resolve(tmpdir()));
+    assert.ok(path.basename(dir).startsWith("strata-status-test-"));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  let clock = new Date("2026-12-10T12:00:30").getTime();
+  const stamp = "2026-12-10 12:00:00";
+  const marker = `[strata] ${stamp} engine started: C:\\private\\model.exe --secret-private\n`;
+  function log(text, age = 0) {
+    fs.writeFileSync(logPath, text);
+    const modified = new Date(clock - age);
+    fs.utimesSync(logPath, modified, modified);
+  }
+  log("");
+  const options = { statusPort, logPath, timeoutMs: 80, now: () => clock };
+  return { state, options, marker, log, setTime: (value) => { clock = value; },
+    advance: (ms) => { clock += ms; }, read: createStrataStatus(options) };
+}
+
+test("model status has a single authenticated, exact-origin, read-only CORS exception", async (t) => {
+  const strata = await strataHarness(t);
+  strata.state.loaded = true;
+  const h = await harness(t, 3600, { strataStatusOptions: strata.options });
+  const endpoint = "/website-model-status";
+  const anonymous = await h.request(endpoint, { headers: { origin: site } });
+  assert.equal(anonymous.code, 401);
+  assert.equal(anonymous.h["access-control-allow-origin"], site);
+  assert.equal(anonymous.h["access-control-allow-credentials"], "true");
+  assert.equal(anonymous.h.vary, "Origin");
+  assert.equal(strata.state.requests, 0);
+  const login = await h.login(signed(), site, h.port, "/opencode-embed");
+  const cookie = login.h["set-cookie"][0].split(";")[0];
+  const headers = { cookie, origin: site, "sec-fetch-site": "cross-site" };
+  const good = await h.request(endpoint, { headers });
+  assert.equal(good.code, 200);
+  assert.equal(good.h["access-control-allow-origin"], site);
+  assert.equal(good.h["access-control-allow-credentials"], "true");
+  assert.equal(good.h.vary, "Origin");
+  assert.match(good.h["cache-control"], /private, no-store/);
+  assert.deepEqual(JSON.parse(good.text), { state: "ready", stage: "ready",
+    label: "Strata is ready", step: 4, steps: 4, elapsedSeconds: null });
+  assert.doesNotMatch(good.text, /private|prompt|model\.exe|telemetry|127\.0\.0\.1/);
+  for (const source of ["https://danielshort.me", site + ".evil.example", "null", site + "/"])
+    assert.equal((await h.request(endpoint, { headers: { cookie, origin: source } })).code, 403);
+  for (const method of ["POST", "HEAD", "OPTIONS", "PUT"])
+    assert.equal((await h.request(endpoint, { method, headers })).code, 405);
+  for (const url of [endpoint + "?url=http://elsewhere.example", "/%77ebsite-model-status"])
+    assert.equal((await h.request(url, { headers })).code, 400);
+  assert.equal((await h.request(endpoint + "/v1/status", { headers })).code, 404);
+  assert.equal((await h.request("/api/info", { headers })).code, 403);
+  assert.equal(strata.state.requests, 1);
+  const sameOrigin = await h.request(endpoint, { headers: { cookie, origin } });
+  assert.equal(sameOrigin.code, 200);
+  assert.equal(sameOrigin.h["access-control-allow-origin"], undefined);
+  assert.equal((await h.request(endpoint, { headers: { cookie,
+    "sec-fetch-site": "cross-site" } })).code, 403);
+  strata.state.code = 503;
+  const unavailable = await h.request(endpoint, { headers });
+  assert.equal(JSON.parse(unavailable.text).state, "unavailable");
+  assert.equal(unavailable.h["access-control-allow-origin"], site);
+  await h.request("/opencode-embed/logout", { method: "POST", headers });
+  assert.equal((await h.request(endpoint, { headers })).code, 401);
+});
+
+test("Strata reports observed loading stages, never prompt progress or fabricated percentages", async (t) => {
+  const s = await strataHarness(t);
+  assert.equal((await s.read()).state, "unloaded");
+  const stages = [
+    ["", "starting", 1],
+    ["strata generate: 132 MiB of weights loaded from private model\n", "weights", 2],
+    ["strata generate: expert arena: cudaHostRegister PORTABLE ok\n", "experts", 3],
+    ["strata generate: expert cache 5368 slots, 10.44 GiB of VRAM; policy is\n", "cache", 4],
+    ["strata generate: session is up (engine 0.1.75.1)\n", "cache", 4],
+  ];
+  for (const [line, stage, step] of stages) {
+    s.log(s.marker + line + "PP 60 100\nprivate prompt should never leave this file\n");
+    const value = await s.read();
+    assert.equal(value.state, "loading");
+    assert.equal(value.stage, stage);
+    assert.equal(value.step, step);
+    assert.equal(value.steps, 4);
+    assert.equal(value.elapsedSeconds, 30);
+    assert.deepEqual(Object.keys(value).sort(), ["elapsedSeconds", "label", "stage", "state", "step", "steps"]);
+    assert.doesNotMatch(JSON.stringify(value), /private|percent|PP|model\.exe/);
+  }
+  s.state.loaded = true;
+  assert.equal((await s.read()).state, "ready");
+  s.state.loaded = false;
+  assert.equal((await s.read()).state, "unloaded", "observed readiness terminates this log attempt");
+  s.log(s.marker + "strata serve: 1024 MiB of VRAM free with everything loaded\n");
+  assert.equal((await createStrataStatus(s.options)()).state, "unloaded", "completed startup is not stale loading after gateway restart");
+});
+
+test("Strata handles fresh restarts, replaced or truncated logs, terminal failures, and stale starts", async (t) => {
+  const s = await strataHarness(t);
+  s.log(s.marker + "strata serve: 1024 MiB of VRAM free with everything loaded\n" +
+    s.marker.replace("12:00:00", "12:00:20"));
+  assert.equal((await s.read()).elapsedSeconds, 10, "only the latest start is active");
+  s.log("strata generate: expert cache 5368 slots, private old stage\n");
+  assert.equal((await s.read()).state, "unloaded", "truncation clears the previous attempt");
+  fs.unlinkSync(s.options.logPath);
+  s.log(s.marker + "strata generate: expert arena: allocating\n");
+  assert.equal((await s.read()).stage, "experts", "replacement reads fresh evidence");
+  s.log(s.marker + "strata generate: fatal loading private model path\n");
+  assert.equal((await s.read()).state, "unavailable");
+  s.log(s.marker, 180001);
+  assert.equal((await s.read()).state, "unavailable", "no log growth expires loading");
+  s.log(s.marker);
+  s.advance(900001);
+  s.log(s.marker);
+  assert.equal((await s.read()).state, "unavailable", "new unrelated writes do not extend an old attempt forever");
+});
+
+test("Strata status bounds reads and timeout and tolerates unavailable or malformed services", async (t) => {
+  const s = await strataHarness(t);
+  s.log(s.marker + "x".repeat(4096) + "\nstrata generate: session is up\n");
+  assert.equal((await createStrataStatus({ ...s.options, maxLogBytes: 256 })()).state, "unloaded",
+    "a start outside the bounded tail cannot authorize a stage");
+  for (const body of ["invalid JSON", JSON.stringify({ service: "other", loaded: true }),
+    JSON.stringify({ service: "strata", loaded: "yes" }), "x".repeat(65537)]) {
+    s.state.body = body;
+    assert.equal((await s.read()).state, "unavailable");
+  }
+  s.state.body = null;
+  s.state.hang = true;
+  const started = Date.now();
+  assert.equal((await s.read()).state, "unavailable");
+  assert.ok(Date.now() - started < 1000);
+  s.state.hang = false;
+  s.state.loaded = true;
+  fs.unlinkSync(s.options.logPath);
+  assert.equal((await s.read()).state, "ready", "API readiness is authoritative even if a log is unavailable");
+  s.state.loaded = false;
+  assert.equal((await s.read()).state, "unavailable");
+});
 
 test("every gateway surface requires an administrator session; launch proofs expire and survive replay after restart", async (t) => {
   const h = await harness(t);
