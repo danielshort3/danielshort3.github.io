@@ -58,6 +58,17 @@
         : message;
     }
 
+    function showEndFeedback(message) {
+      root.dataset.opencodeFeedback = 'true';
+      status.tabIndex = -1;
+      render(message);
+      requestAnimationFrame(() => {
+        if (root.dataset.opencodeFeedback !== 'true') return;
+        status.focus({ preventScroll: true });
+        status.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      });
+    }
+
     function setExpanded(value, restoreFocus = true) {
       if (value === expanded || (value && (!frame || closing || mobileSession))) return;
       expanded = value;
@@ -232,17 +243,18 @@
       delete document.body.dataset.opencodeMobile;
       window.SiteFrame?.refresh();
       clearTimeout(expiry);
-      render('Ending the session and checking Strata…');
+      showEndFeedback('Ending the session and checking Strata…');
       // The PC may be offline. Always restore a way to open a fresh session.
       closeTimeout = setTimeout(() => {
         removeFrame();
-        render('Chat closed. The PC could not confirm sign-out. Sessions expire after one hour.');
+        showEndFeedback('Chat closed. The PC could not confirm sign-out. Sessions expire after one hour.');
       }, 90000);
       postToFrame(embedUrl + '/logout');
     }
 
     async function openChat() {
       if (frame || request || !subject || subject !== account().sub) return;
+      delete root.dataset.opencodeFeedback;
       const attempt = new AbortController();
       request = attempt;
       render('Connecting to OpenCode on Daniel_PC…');
@@ -329,7 +341,11 @@
       if (event.origin !== gateway || !frame || event.source !== frame.contentWindow) return;
       if (event.data?.type === 'opencode:closed' && closing) {
         removeFrame();
-        render(sessionEndedMessage(event.data.strata));
+        showEndFeedback(sessionEndedMessage(event.data.strata));
+      } else if (closing) {
+        // Requests from the old mobile document can fail as logout revokes its
+        // cookie. Keep its late events from removing the acknowledgement frame.
+        return;
       } else if (mobileSession && event.data?.type === 'opencode:back') {
         window.location.assign('/tools');
       } else if (mobileSession && event.data?.type === 'opencode:end') {

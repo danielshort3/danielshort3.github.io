@@ -30,6 +30,13 @@
     font-size: .875rem;
   }
 
+  .opencode-panel[data-opencode-feedback="true"] .opencode-toolbar__status p {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
   .opencode-toolbar .btn {
     flex: 0 0 auto;
     min-height: 34px;

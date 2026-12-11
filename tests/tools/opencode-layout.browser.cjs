@@ -12,7 +12,8 @@ const root = path.resolve(__dirname, '../..');
 const gateway = 'https://daniel-pc.tail9686c5.ts.net';
 const fixture = '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">' +
   '<style>html,body{margin:0;height:100%;font:16px sans-serif}body{display:grid;grid-template-rows:44px 1fr 60px}main{overflow:auto}</style>' +
-  '<header>OpenCode layout fixture</header><main>Conversation</main><textarea aria-label="Prompt"></textarea>';
+  '<header>OpenCode layout fixture <button id="end">End session</button></header><main>Conversation</main><textarea aria-label="Prompt"></textarea>' +
+  '<script>document.querySelector("#end").onclick=()=>parent.postMessage({type:"opencode:end"},"*");</script>';
 
 async function measure(page) {
   return page.evaluate(() => {
@@ -110,11 +111,21 @@ async function runCase(browser, origin, viewport, mobile = false) {
   await context.route(gateway + '/website-model-status', route => route.fulfill({ status: 200,
     headers: { 'access-control-allow-origin': origin, 'access-control-allow-credentials': 'true' },
     contentType: 'application/json', body: JSON.stringify(modelState) }));
+  let releaseLogout;
+  let logoutRequested;
+  const logoutRequest = new Promise(resolve => { logoutRequested = resolve; });
+  await context.route(gateway + '/opencode-embed/logout', async route => {
+    logoutRequested();
+    await new Promise(resolve => { releaseLogout = resolve; });
+    await route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Session ended</title><script>' +
+      `parent.postMessage({type:"opencode:closed",strata:"unloaded"},${JSON.stringify(origin)});</script>` });
+  });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   try {
     await page.goto(origin + '/tools/opencode', { waitUntil: 'domcontentloaded' });
+    assert.match(await page.title(), /OpenCode/);
     // Exercise authored component CSS without rebuilding the shared generated bundle.
     await page.addStyleTag({ content: fs.readFileSync(path.join(root, 'css/components/opencode.css'), 'utf8') });
     await page.waitForFunction(() => window.__toolsAccountUiController);
@@ -174,7 +185,47 @@ async function runCase(browser, origin, viewport, mobile = false) {
       await settle(page);
       assert.equal((await measure(page)).expanded, false, 'Escape restores while the panel controls have focus');
       await check(page, viewport.width, viewport.height - 100, mobile);
+      await page.getByRole('button', { name: 'Expand', exact: true }).click();
     }
+    if (mobile) await page.frameLocator('iframe.opencode-workspace').getByRole('button', { name: 'End session' }).click();
+    else await page.locator('[data-opencode-close]').click();
+    await logoutRequest;
+    const status = page.locator('[data-opencode-status]');
+    await status.filter({ hasText: 'Ending the session and checking Strata' }).waitFor();
+    await page.evaluate(() => {
+      const source = document.querySelector('iframe.opencode-workspace').contentWindow;
+      for (const type of ['opencode:error', 'opencode:ready', 'opencode:back']) {
+        window.dispatchEvent(new MessageEvent('message', {
+          origin: 'https://daniel-pc.tail9686c5.ts.net', source, data: { type }
+        }));
+      }
+    });
+    assert.match(await status.textContent(), /^Ending the session and checking Strata/,
+      'late old-document events do not destroy the logout acknowledgement');
+    assert.equal(await page.locator('iframe.opencode-workspace').count(), 1);
+    releaseLogout();
+    const expected = 'Session ended. Strata unloaded and its model memory was released.';
+    await status.filter({ hasText: expected }).waitFor();
+    await settle(page);
+    await page.evaluate(() => document.dispatchEvent(new CustomEvent('tools:auth-changed')));
+    assert.equal(await status.textContent(), expected, 'same-account refresh preserves the final result');
+    assert.equal(await page.locator('iframe.opencode-workspace').count(), 0);
+    assert(await page.getByRole('button', { name: 'Start chat' }).isVisible());
+    const feedback = await status.evaluate(element => {
+      const box = element.getBoundingClientRect();
+      return { top: box.top, bottom: box.bottom, left: box.left, right: box.right,
+        width: innerWidth, height: innerHeight, focused: document.activeElement === element,
+        whiteSpace: getComputedStyle(element).whiteSpace,
+        clipped: element.scrollHeight > element.clientHeight + 1 || element.scrollWidth > element.clientWidth + 1 };
+    });
+    assert(feedback.focused, 'closing returns keyboard focus to the result');
+    assert.equal(feedback.whiteSpace, 'normal', 'the complete result wraps instead of using the compact chat ellipsis');
+    assert(!feedback.clipped && feedback.top >= 0 && feedback.bottom <= feedback.height &&
+      feedback.left >= 0 && feedback.right <= feedback.width, `the result is fully readable in the viewport: ${JSON.stringify(feedback)}`);
+    const evidenceDir = path.join(os.tmpdir(), 'opencode-end-feedback-qa');
+    fs.mkdirSync(evidenceDir, { recursive: true });
+    await page.screenshot({ path: path.join(evidenceDir, `${viewport.width}x${viewport.height}-${mobile ? 'mobile' : 'desktop'}.png`) });
+    assert.equal(await page.locator('nextjs-portal, vite-error-overlay').count(), 0);
     assert.deepEqual(errors, []);
   } finally { await context.close(); }
 }
@@ -192,6 +243,7 @@ async function runCase(browser, origin, viewport, mobile = false) {
       await runCase(browser, origin, viewport);
     }
     await runCase(browser, origin, { width: 390, height: 844 }, true);
+    await runCase(browser, origin, { width: 320, height: 720 }, true);
   } finally {
     await browser?.close();
     server.closeAllConnections();

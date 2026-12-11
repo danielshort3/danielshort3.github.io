@@ -11,6 +11,28 @@ const record = (value) => value !== null && typeof value === "object" && !Array.
 const sessionID = (value) => typeof value === "string" && /^ses[A-Za-z0-9_-]{1,200}$/.test(value);
 const result = (reason) => ({ idle: reason === "idle", reason });
 
+function passiveUserShellNotice(item, owner) {
+  // OpenCode 2.5.1 session/session.ts records ShellResult.userNotification with
+  // resume:false after the command has exited. This is context for a future
+  // turn, not a queued inference request. Preserve it; exempt only the exact
+  // successful user-shell shape from shell/result.ts, never background job
+  // notifications (jobID) or unknown synthetic inputs. No text is returned.
+  if (!record(item) || item.type !== "synthetic" || item.delivery !== "steer" ||
+    item.sessionID !== owner || !record(item.time) || !Number.isFinite(item.time.created) ||
+    !record(item.payload)) return false;
+  const payload = item.payload;
+  const metadata = payload.metadata;
+  if (Object.keys(payload).some((key) => !["text", "metadata"].includes(key)) ||
+    typeof payload.text !== "string" || !record(metadata) ||
+    Object.keys(metadata).some((key) => !["source", "shellID", "state", "truncated", "exit"].includes(key)) ||
+    metadata.source !== "shell" || metadata.state !== "completed" ||
+    metadata.exit !== 0 || typeof metadata.truncated !== "boolean" ||
+    typeof metadata.shellID !== "string" || !/^sh_[A-Za-z0-9_-]{1,200}$/.test(metadata.shellID)) return false;
+  const prefix = "The following shell command was executed by the user:\n" +
+    '<background-result kind="shell" id="' + metadata.shellID + '" state="completed" command="';
+  return payload.text.startsWith(prefix) && payload.text.endsWith("\n</background-result>");
+}
+
 function createOpenCodeIdleCheck({ upstreamPort = 4097, password, timeoutMs = 4000 } = {}) {
   if (!Number.isInteger(upstreamPort) || upstreamPort < 1 || upstreamPort > 65535 ||
     typeof password !== "string" || password.length < 16 ||
@@ -78,6 +100,47 @@ function createOpenCodeIdleCheck({ upstreamPort = 4097, password, timeoutMs = 40
       return rows.length > 0;
     }
 
+    async function terminalShellNotices(items, owner) {
+      if (!items.length) return true;
+      if (items.length > 100 || items.some((item) => !passiveUserShellNotice(item, owner))) return false;
+      const waiting = new Set(items);
+      const cursors = new Set();
+      let cursor = null;
+      let count = 0;
+      for (let page = 0; page < 8; page++) {
+        // Filter on the server: no user/assistant prompt history is requested.
+        const suffix = cursor === null ? "&limit=100&order=desc" : "&cursor=" + encodeURIComponent(cursor);
+        const value = await get("/api/session/" + encodeURIComponent(owner) + "/message?type=shell" + suffix);
+        if (!record(value) || !Array.isArray(value.data) || !record(value.cursor) ||
+          !(value.cursor.next === null || (typeof value.cursor.next === "string" &&
+            value.cursor.next.length > 0 && value.cursor.next.length <= 8192)))
+          throw new Error("Invalid shell history");
+        count += value.data.length;
+        if (count > 500) throw new Error("Too much shell history");
+        for (const message of value.data) {
+          if (!record(message) || message.type !== "shell" || typeof message.shellID !== "string")
+            throw new Error("Invalid shell history item");
+          for (const item of waiting) {
+            if (message.shellID !== item.payload.metadata.shellID) continue;
+            // Corroborate the exact notice against the recorded successful exit;
+            // a template-looking synthetic item alone cannot establish idle.
+            const prefix = "The following shell command was executed by the user:\n" +
+              '<background-result kind="shell" id="' + message.shellID + '" state="completed" command="' + message.command + '">\n';
+            if (message.status !== "exited" || message.exit !== 0 || typeof message.command !== "string" ||
+              !record(message.time) || !Number.isFinite(message.time.completed) ||
+              message.time.completed > item.time.created || !item.payload.text.startsWith(prefix)) return false;
+            waiting.delete(item);
+          }
+        }
+        if (!waiting.size) return true;
+        cursor = value.cursor.next;
+        if (cursor === null) return false;
+        if (cursors.has(cursor)) throw new Error("Repeated shell history cursor");
+        cursors.add(cursor);
+      }
+      throw new Error("Too many shell history pages");
+    }
+
     try {
       if (await active()) return result("busy");
 
@@ -113,9 +176,10 @@ function createOpenCodeIdleCheck({ upstreamPort = 4097, password, timeoutMs = 40
           const id = ids[offset++];
           const value = await get("/api/session/" + encodeURIComponent(id) + "/inbox");
           if (!record(value) || !Array.isArray(value.data)) throw new Error("Invalid session inbox");
-          // All returned items are undelivered, including resume:false prompts and
-          // synthetic, compaction, or move items. Never inspect or expose payloads.
-          if (value.data.length) queued = true;
+          // User prompts, background results and unknown/control items remain
+          // blockers, even when parked by resume:false. The sole exception is
+          // a verified passive user-shell result; it is never deleted/delivered.
+          if (!(await terminalShellNotices(value.data, id))) queued = true;
         }
       }));
       if (queued) return result("queued");

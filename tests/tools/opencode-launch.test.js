@@ -117,8 +117,9 @@ test('the inline workspace opens only for the current admin and submits into the
   let statusReply = { ok: true, json: async () => ({ state: 'loading', stage: 'cache', label: 'Preparing cache', step: 4, steps: 4 }) };
   const timers = new Map();
   let nextTimer = 0;
-  const control = () => ({ attributes: {}, events: {},
-    addEventListener(name, callback) { this.events[name] = callback; }, focus() {},
+  const control = () => ({ attributes: {}, events: {}, focusCount: 0, scrollCount: 0,
+    addEventListener(name, callback) { this.events[name] = callback; },
+    focus() { this.focusCount++; }, scrollIntoView() { this.scrollCount++; },
     setAttribute(name, value) { this.attributes[name] = value; },
     removeAttribute(name) { delete this.attributes[name]; },
     querySelectorAll: () => Array.from({ length: 4 }, () => ({ dataset: {} })) });
@@ -130,12 +131,12 @@ test('the inline workspace opens only for the current admin and submits into the
     contentWindow: { postMessage: (message, target) => frameMessages.push({ message, target }) }
   };
   const controls = {
-    '[data-opencode-open]': control(), '[data-opencode-close]': control(), '[data-opencode-status]': {},
+    '[data-opencode-open]': control(), '[data-opencode-close]': control(), '[data-opencode-status]': control(),
     '[data-opencode-expand]': control(), '[data-opencode-progress]': control(),
     '[data-opencode-toolbar]': { getBoundingClientRect: () => ({ height: 44 }) },
     '[data-opencode-workspace]': { content: { querySelector: () => ({ cloneNode: () => frame }) } }
   };
-  const root = { querySelector: key => controls[key], append() {}, closest: () => null,
+  const root = { dataset: {}, querySelector: key => controls[key], append() {}, closest: () => null,
     getBoundingClientRect: () => ({ bottom: 850 }) };
   const bodyChildren = [];
   const document = {
@@ -312,6 +313,16 @@ test('the inline workspace opens only for the current admin and submits into the
         assert.equal(submissions.at(-1).action, gateway + '/opencode-embed/logout');
         const closingStatus = controls['[data-opencode-status]'].textContent;
         assert.equal(closingStatus, 'Ending the session and checking Strata\u2026');
+        assert.equal(root.dataset.opencodeFeedback, 'true', 'ending text uses the readable feedback layout');
+        assert.equal(controls['[data-opencode-status]'].tabIndex, -1);
+        const focusCount = controls['[data-opencode-status]'].focusCount;
+        const scrollCount = controls['[data-opencode-status]'].scrollCount;
+        assert(focusCount > 0 && scrollCount > 0, 'ending feedback returns focus and scroll to the parent status');
+        for (const type of ['opencode:error', 'opencode:ready', 'opencode:back', 'opencode:end']) {
+          windowListeners.message({ origin: gateway, source: frame.contentWindow, data: { type } });
+          assert.equal(controls['[data-opencode-status]'].textContent, closingStatus, 'late mobile events must preserve the closing frame and feedback');
+        }
+        assert.deepEqual(navigation, ['/tools'], 'late back events cannot leave before acknowledgement');
         assert.equal([...timers.values()].filter(timer => timer.delay === 90000).length, 1, 'allow bounded idle checks and engine shutdown to finish');
         assert.equal([...timers.values()].some(timer => timer.delay === 30000), false, 'the old timeout cannot discard a valid unload result');
         windowListeners.message({ origin: 'https://untrusted.example', source: frame.contentWindow, data: { type: 'opencode:closed', strata: 'unloaded' } });
@@ -319,6 +330,8 @@ test('the inline workspace opens only for the current admin and submits into the
         assert.equal(controls['[data-opencode-status]'].textContent, closingStatus, 'untrusted frames cannot claim memory was released');
         windowListeners.message({ origin: gateway, source: frame.contentWindow, data: { type: 'opencode:closed', strata } });
         assert.equal(controls['[data-opencode-status]'].textContent, expected);
+        assert.equal(controls['[data-opencode-status]'].focusCount, focusCount + 1, 'the completed result receives focus');
+        assert.equal(controls['[data-opencode-status]'].scrollCount, scrollCount + 1, 'the complete result stays in view');
         assert.equal(controls['[data-opencode-open]'].hidden, false, 'a new session can be opened after every logout outcome');
         assert.equal([...timers.values()].some(timer => timer.delay === 90000), false, 'acknowledged logout clears its timeout');
       });
