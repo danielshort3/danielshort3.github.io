@@ -68,8 +68,38 @@ async function check(page, width, height, mobile) {
     pageOverflow: dimensions.scrollHeight - height, toolOverflow: dimensions.viewport.overflow }));
 }
 
+async function checkExpandedUnobscured(page) {
+  const obstruction = await page.evaluate(async () => {
+    const frame = document.querySelector('iframe.opencode-workspace');
+    const panel = document.querySelector('[data-opencode-launch]');
+    // Check during the frame's normal motion as well as after it settles.
+    for (let sample = 0; sample < 24; sample++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const panelBox = panel.getBoundingClientRect();
+      if (Math.abs(panelBox.top) > 1 || Math.abs(panelBox.left) > 1) {
+        return { sample, reason: 'expanded panel is offset', top: panelBox.top, left: panelBox.left,
+          ancestors: [...document.querySelectorAll('[data-opencode-expanded-ancestor]')].map(element => {
+            const style = getComputedStyle(element);
+            return { className: element.className, transform: style.transform, contain: style.contain,
+              willChange: style.willChange, containerType: style.containerType, animations: element.getAnimations().length };
+          }) };
+      }
+      const box = frame.getBoundingClientRect();
+      for (const x of [8, innerWidth / 2, innerWidth - 8]) {
+        for (const y of [box.top + 20, (box.top + box.bottom) / 2, box.bottom - 8]) {
+          const hit = document.elementFromPoint(x, y);
+          if (hit !== frame) return { sample, x, y, reason: 'chat is covered', covering: hit?.className || hit?.tagName };
+        }
+      }
+    }
+    return null;
+  });
+  assert.equal(obstruction, null, `expanded chat stays unobscured from its first animation frame: ${JSON.stringify(obstruction)}`);
+  assert.equal(await page.locator('.site-frame__tab:visible').count(), 0, 'the actual site navigation rails are hidden while expanded');
+}
+
 async function runCase(browser, origin, viewport, mobile = false) {
-  const context = await browser.newContext({ viewport, hasTouch: mobile, serviceWorkers: 'block', reducedMotion: 'reduce' });
+  const context = await browser.newContext({ viewport, hasTouch: mobile, serviceWorkers: 'block', reducedMotion: 'no-preference' });
   await isolateRequests(context, origin);
   await context.route(origin + '/tools/opencode', route => route.fulfill({ status: 200,
     contentType: 'text/html', body: fs.readFileSync(path.join(root, 'pages/opencode.html'), 'utf8') }));
@@ -116,7 +146,9 @@ async function runCase(browser, origin, viewport, mobile = false) {
         window.__opencodeFixtureLoads = 0;
         window.__opencodeFixtureFrame.addEventListener('load', () => window.__opencodeFixtureLoads++);
       });
+      assert((await page.locator('.site-frame__tab:visible').count()) > 0, 'the embedded fixture includes the real site navigation rail');
       await page.getByRole('button', { name: 'Expand', exact: true }).click();
+      await checkExpandedUnobscured(page);
       await settle(page);
       let expanded = await measure(page);
       assert(expanded.expanded);
@@ -125,6 +157,7 @@ async function runCase(browser, origin, viewport, mobile = false) {
       assert(Math.abs(expanded.frame.bottom - viewport.height) <= 1, 'expanded chat reaches the window bottom');
       assert.equal(await page.getByRole('button', { name: 'Restore', exact: true }).getAttribute('aria-expanded'), 'true');
       await page.setViewportSize({ width: viewport.width, height: viewport.height - 100 });
+      await checkExpandedUnobscured(page);
       await settle(page);
       const prompt = page.frameLocator('iframe.opencode-workspace').getByRole('textbox', { name: 'Prompt' });
       assert.equal(await prompt.inputValue(), 'A draft survives a window resize.');
@@ -132,6 +165,7 @@ async function runCase(browser, origin, viewport, mobile = false) {
       assert(Math.abs(expanded.frame.bottom - (viewport.height - 100)) <= 1, 'expanded chat follows window resizing');
       await page.getByRole('button', { name: 'Restore', exact: true }).click();
       await settle(page);
+      assert((await page.locator('.site-frame__tab:visible').count()) > 0, 'restoring the chat restores the site navigation rail');
       assert.equal(await page.evaluate(() => window.__opencodeFixtureFrame === document.querySelector('iframe.opencode-workspace')), true);
       assert.equal(await page.evaluate(() => window.__opencodeFixtureLoads), 0, 'expand, resize, and restore never reload the iframe');
       assert.equal(await prompt.inputValue(), 'A draft survives a window resize.');

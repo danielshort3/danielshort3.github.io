@@ -115,6 +115,9 @@
   }
 
   body[data-page="opencode"][data-opencode-expanded="true"] [data-opencode-expanded-ancestor] {
+    /* Animated shell boxes can contain fixed descendants even with transform
+       overridden. Release their boxes while retaining the iframe's DOM ancestry. */
+    display: contents !important;
     overflow: visible !important;
     transform: none !important;
     perspective: none !important;
@@ -129,7 +132,7 @@
   body[data-page="opencode"][data-opencode-expanded="true"] :is(
     [data-site-shell-header], [data-site-shell-footer], [data-page-masthead],
     .mobile-site-masthead, .mobile-section-nav, .mobile-site-dock,
-    .site-frame__toolbar, .site-frame__tabs, .personal-accordion__rails,
+    .site-frame__toolbar, .site-frame__tabs, .site-frame__tab, .personal-accordion__rails,
     .personal-accordion__toolbar
   ) {
     display: none !important;
