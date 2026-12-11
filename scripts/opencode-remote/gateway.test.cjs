@@ -11,6 +11,7 @@ const { randomBytes, createHmac } = require("node:crypto");
 const { WebSocketServer, WebSocket } = require("ws");
 const { createGateway } = require("./gateway.cjs");
 const { createStrataStatus } = require("./strata-status.cjs");
+const { newWebsiteSessionID } = require("./website-session.cjs");
 
 const host = "daniel-pc.tail9686c5.ts.net";
 const site = "https://www.danielshort.me";
@@ -56,7 +57,12 @@ async function harness(t, sessionSeconds = 3600, options = {}) {
     if (req.url === "/api/pending-mutation") return;
     if (req.url === "/api/event") {
       res.writeHead(200, { "Content-Type": "text/event-stream" });
-      res.write("data: ready\n\n");
+      res.write('data: {"type":"server.heartbeat","data":{}}\n\n');
+      return;
+    }
+    if (req.url === "/api/session" && req.method === "GET") {
+      res.setHeader("Content-Type", "application/json");
+      res.end(JSON.stringify({ data: [], cursor: { previous: null, next: null } }));
       return;
     }
     if (req.url === "/outside") {
@@ -91,6 +97,9 @@ async function harness(t, sessionSeconds = 3600, options = {}) {
       sessionSeconds,
       checkOpenCodeIdle: async () => ({ idle: true, reason: "idle" }),
       unloadStrata: async () => "already-unloaded",
+      createChat: async (input = {}, id = newWebsiteSessionID()) => ({
+        ...input, id, model: { providerID: "strata", id: "qwen4-35b-a3b-ud-q4_k_xl" },
+      }),
       ...options,
     });
   const gateway = make(),
@@ -396,7 +405,7 @@ test("proxy replaces credentials, restricts management and origins, and contains
     (
       await h.request("/api/session", {
         method: "POST",
-        headers: { cookie, origin },
+        headers: { cookie, origin, "content-type": "application/json" }, body: "{}",
       })
     ).code,
     200,
@@ -612,7 +621,8 @@ test("a normally completed mutation permits memory release on the last administr
   });
   const a = await h.login(signed(), site, h.port, "/opencode-embed");
   const cookie = a.h["set-cookie"][0].split(";")[0];
-  const mutation = await h.request("/api/session/fixture/prompt", {
+  const { sessionID } = JSON.parse((await h.request("/website-session", { headers: { cookie } })).text);
+  const mutation = await h.request("/api/session/" + sessionID + "/prompt", {
     method: "POST", headers: { cookie, origin }, body: "completed fixture",
   });
   assert.equal(mutation.code, 200);
@@ -620,6 +630,121 @@ test("a normally completed mutation permits memory release on the last administr
   assert.match(ended.text, /data-strata="unloaded"/);
   assert.equal(checks, 1);
   assert.equal(unloads, 1);
+});
+
+test("each website launch starts a separate Strata chat and hides older chats and events", async (t) => {
+  const model = { providerID: "strata", id: "qwen4-35b-a3b-ud-q4_k_xl" };
+  const records = [{ id: "ses_older", title: "Previous private conversation", model }];
+  const h = await harness(t, 3600, {
+    createChat: async (input = {}, id = newWebsiteSessionID()) => {
+      const previous = records.find((item) => item.id === id);
+      if (previous) return previous;
+      const info = { ...input, id, model };
+      records.push(info);
+      return info;
+    },
+  });
+  h.upstream.removeAllListeners("request");
+  h.upstream.on("request", (req, res) => {
+    if (req.url === "/api/event") {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      for (const event of [
+        { type: "server.connected", data: {} },
+        { type: "message.updated", data: { sessionID: "ses_older", text: "old transcript" } },
+        { type: "message.updated", data: { sessionID: records.at(-1).id, text: "current transcript" } },
+      ]) res.write("data: " + JSON.stringify(event) + "\n\n");
+      return res.end();
+    }
+    const data = req.url === "/api/session/active" ?
+      { data: Object.fromEntries(records.map((item) => [item.id, { type: "running" }])) } :
+      req.url === "/api/session" ? { data: records, cursor: { previous: null, next: null } } :
+      { data: records.find((item) => req.url === "/api/session/" + item.id) };
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify(data));
+  });
+  assert.equal((await h.request("/website-session")).code, 401);
+  const first = await h.login(signed(), site, h.port, "/opencode-embed");
+  assert.equal(first.h.location, "/website-start");
+  const cookie = first.h["set-cookie"][0].split(";")[0];
+  const headers = { cookie };
+  const a = JSON.parse((await h.request("/website-session", { headers })).text);
+  assert.notEqual(a.launchID, cookie.split("=")[1], "launch marker is not an authentication token");
+  assert.deepEqual(JSON.parse((await h.request("/api/session", { headers })).text).data.map((x) => x.id), [a.sessionID]);
+  assert.equal((await h.request("/api/session/ses_older/message", { headers })).code, 404);
+  assert.equal((await h.request("/api/session/ses_older/prompt", { method: "POST", headers: { ...headers, origin } })).code, 404);
+  assert.equal((await h.request("/website-start?sessionID=ses_older", { headers })).code, 403);
+  assert.equal((await h.request("/website-session", { headers: { ...headers, origin: site } })).code, 403);
+  assert.match((await h.request("/website-start", { headers })).text, /website-start\.js/);
+  assert.equal((await h.request("/website-start.js", { headers })).code, 200);
+  const active = JSON.parse((await h.request("/api/session/active", { headers })).text);
+  assert.deepEqual(Object.keys(active.data), [a.sessionID]);
+  const events = await h.request("/api/event", { headers });
+  assert.match(events.text, /current transcript/);
+  assert.doesNotMatch(events.text, /old transcript|ses_older/);
+  const renewed = await h.login(signed(), site, h.port, "/opencode-embed", headers);
+  assert.equal(renewed.code, 303);
+  assert.equal((await h.request("/website-session", { headers })).code, 401);
+  headers.cookie = renewed.h["set-cookie"][0].split(";")[0];
+  const b = JSON.parse((await h.request("/website-session", { headers })).text);
+  assert.notEqual(a.launchID, b.launchID);
+  assert.notEqual(a.sessionID, b.sessionID);
+  assert.equal((await h.request("/api/session/" + a.sessionID, { headers })).code, 404);
+  assert.equal(records.length, 3, "prior records are preserved");
+  const post = (body) => h.request("/api/session", {
+    method: "POST", headers: { ...headers, origin, "content-type": "application/json" }, body: JSON.stringify(body),
+  });
+  assert.equal((await post({ model: { providerID: "openai", id: "gpt-test" } })).code, 403);
+  assert.equal((await post({ parentID: a.sessionID })).code, 403);
+  const created = JSON.parse((await post({ id: "ses_older" })).text).data;
+  assert.notEqual(created.id, "ses_older", "caller IDs cannot adopt older records");
+  assert.deepEqual(created.model, model);
+  const retry = JSON.parse((await post({ id: "ses_older" })).text).data;
+  assert.equal(retry.id, created.id, "creation retries remain idempotent");
+  assert.equal((await h.request("/api/session/" + created.id, { headers })).code, 200);
+});
+
+test("native HTML runs the fresh-login guard before application scripts", async (t) => {
+  const h = await harness(t);
+  h.upstream.removeAllListeners("request");
+  h.upstream.on("request", (req, res) => {
+    assert.equal(req.headers["accept-encoding"], "identity");
+    const html = '<!doctype html><html><head><script type="module" src="/app.js"></script></head><body>Workspace</body></html>';
+    res.writeHead(200, { "Content-Type": "text/html", "Content-Length": Buffer.byteLength(html), ETag: '"old"' });
+    res.end(html);
+  });
+  const login = await h.login();
+  const cookie = login.h["set-cookie"][0].split(";")[0];
+  const page = await h.request("/", { headers: { cookie } });
+  assert.equal(page.code, 200);
+  assert(page.text.indexOf('/website-native.js') < page.text.indexOf('type="module"'));
+  assert.equal(page.h.etag, undefined);
+  assert.equal(page.h["content-length"], undefined);
+  assert.equal((await h.request("/website-native.js", { headers: { cookie } })).code, 200);
+});
+
+test("a logout from an earlier launch cannot clear or revoke its replacement", async (t) => {
+  let starts = 0, release, entered;
+  const waiting = new Promise((resolve) => { entered = resolve; });
+  const gate = new Promise((resolve) => { release = resolve; });
+  const h = await harness(t, 3600, { createChat: async () => {
+    if (++starts === 2) { entered(); await gate; }
+    return { id: newWebsiteSessionID(), model: { providerID: "strata", id: "qwen4-35b-a3b-ud-q4_k_xl" } };
+  } });
+  const first = await h.login(signed(), site, h.port, "/opencode-embed");
+  const oldCookie = first.h["set-cookie"][0].split(";")[0];
+  const token = signed();
+  const replacement = h.login(token, site, h.port, "/opencode-embed", { cookie: oldCookie });
+  await waiting;
+  const staleClose = h.request("/opencode-embed/logout", { method: "POST", headers: { cookie: oldCookie, origin: site } });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  release();
+  const next = await replacement;
+  const closed = await staleClose;
+  assert.equal(closed.h["set-cookie"], undefined);
+  const cookie = next.h["set-cookie"][0].split(";")[0];
+  assert.equal((await h.request("/website-session", { headers: { cookie } })).code, 200);
+  assert.equal((await h.login(token, site, h.port, "/opencode-embed", { cookie })).code, 403);
+  assert.equal(starts, 2, "replayed tickets are refused before creating backend records");
 });
 
 test("a launch disconnected while waiting for unload creates no orphan session and consumes no ticket", async (t) => {
@@ -728,7 +853,7 @@ test("website frames use an independent partitioned session and the same adminis
   assert.equal((await embeddedLaunch(signed({ exp: 1 }))).code, 403);
   const embedded = await embeddedLaunch(token);
   assert.equal(embedded.code, 303);
-  assert.equal(embedded.h.location, "/");
+  assert.equal(embedded.h.location, "/website-start");
   assert.equal((await h.login(token)).code, 403);
   const embedCookie = embedded.h["set-cookie"][0];
   assert.match(
@@ -747,10 +872,11 @@ test("website frames use an independent partitioned session and the same adminis
       "sec-fetch-dest": "iframe",
     },
   );
-  assert.equal(
+  assert.notEqual(
     secondTab.h["set-cookie"][0].split(";")[0],
     embeddedHeaders.cookie,
   );
+  embeddedHeaders.cookie = secondTab.h["set-cookie"][0].split(";")[0];
   assert.equal((await embeddedLaunch(secondTabTicket)).code, 403);
   const standalone = await h.login();
   const standaloneHeaders = {
@@ -945,7 +1071,7 @@ test("mobile launches and assets require the same session and strict view select
   assert.equal((await h.request("/", { headers: { cookie } })).code, 200);
 });
 
-test("only a fresh admin launch renews the shared embedded session", async (t) => {
+test("a fresh admin launch replaces embedded access and a used ticket cannot create another chat", async (t) => {
   const h = await harness(t, 0.8);
   const launch = (ticket, cookie) =>
     h.login(
@@ -958,13 +1084,15 @@ test("only a fresh admin launch renews the shared embedded session", async (t) =
         : { "sec-fetch-dest": "iframe" },
     );
   const issued = await launch(signed());
-  const cookie = issued.h["set-cookie"][0].split(";")[0];
+  let cookie = issued.h["set-cookie"][0].split(";")[0];
   const read = () => h.request("/api/info", { headers: { cookie } });
   await new Promise((resolve) => setTimeout(resolve, 460));
   const ticket = signed();
   const renewed = await launch(ticket, cookie);
   assert.equal(renewed.code, 303);
-  assert.equal(renewed.h["set-cookie"][0].split(";")[0], cookie);
+  assert.notEqual(renewed.h["set-cookie"][0].split(";")[0], cookie);
+  assert.equal((await read()).code, 401);
+  cookie = renewed.h["set-cookie"][0].split(";")[0];
   await new Promise((resolve) => setTimeout(resolve, 460));
   assert.equal((await read()).code, 200);
   assert.equal((await launch(ticket, cookie)).code, 403);

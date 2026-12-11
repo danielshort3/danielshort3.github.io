@@ -7,7 +7,7 @@
     session: null, models: [], projects: [], model: null, defaultModel: null,
     directory: '', messages: [], cursor: null, attachments: [], pending: null,
     busy: false, sending: false, connected: false, generation: 0, filePath: '',
-    permissionSignature: '', refreshing: false, refreshAgain: false
+    permissionSignature: '', refreshing: false, refreshAgain: false, launchID: ''
   };
   let stream;
   let refreshTimer;
@@ -73,6 +73,17 @@
   const sessionPath = (id, tail = '') => '/api/session/' + encodeURIComponent(id) + tail;
   const ref = model => ({ id: model.id, providerID: model.providerID });
   const modelKey = model => model ? model.providerID + '/' + model.id : '';
+  function localModel(model) {
+    const selected = state.models.find(item => modelKey(item) === modelKey(model));
+    return selected ? ref(selected) : state.defaultModel ? ref(state.defaultModel) : null;
+  }
+  function launchID(value) {
+    if (typeof value?.launchID !== 'string' || !/^[A-Za-z0-9_-]{16,128}$/.test(value.launchID) ||
+      typeof value.sessionID !== 'string' || !/^ses[A-Za-z0-9_-]{1,200}$/.test(value.sessionID)) {
+      throw new Error('The website session could not be verified. Reopen chat on the website.');
+    }
+    return value.launchID;
+  }
   function modelName(model) {
     if (!model) return 'Strata';
     return state.models.find(item => modelKey(item) === modelKey(model))?.name || model.id;
@@ -146,22 +157,21 @@
     $('chat-title').textContent = local ? 'Strata' : 'OpenCode';
     $('model-name').textContent = local ? 'Strata' : modelName(state.model);
     $('prompt-input').placeholder = 'Message ' + (local ? 'Strata' : modelName(state.model)) + '…';
-    $('model-usage').textContent = local ? 'Runs on your PC' :
-      state.model?.providerID === 'openai' ? 'Uses your connected ChatGPT plan' : 'Uses the connected provider';
+    $('model-usage').textContent = local ? 'Runs on your PC' : 'Strata is unavailable on your PC';
     $('project-name').textContent = projectName(state.directory);
     $('send-button').disabled = !state.connected || state.sending || state.busy ||
-      !state.model || (!$('prompt-input').value.trim() && !state.attachments.length);
+      !local || (!$('prompt-input').value.trim() && !state.attachments.length);
     $('send-button').hidden = state.busy;
     $('stop-button').hidden = !state.busy;
     $('model-button').disabled = state.sending || state.busy || !state.models.length;
     $('new-chat-button').disabled = state.sending;
-    $('history-button').disabled = state.sending;
+    $('native-workspace-button').disabled = state.sending || !state.connected || !local;
     $('project-button').disabled = state.sending;
     $('workspace-change-project').disabled = state.sending;
     $('prompt-input').disabled = state.sending;
     $('attach-button').disabled = state.sending;
     $('chat-status').textContent = state.busy ? 'Working…' : '';
-    $('empty-state').hidden = Boolean(state.session);
+    $('empty-state').hidden = state.messages.length > 0 || state.busy || state.sending;
     renderModelStatus();
     if (!local) pauseModelStatus();
     else if (!modelStatusRequest && !modelStatusTimer) scheduleModelStatus();
@@ -192,11 +202,11 @@
     state.pending = null;
     state.busy = false;
     state.directory = directory;
-    state.model = state.defaultModel;
+    state.model = localModel();
     state.filePath = '';
     state.permissionSignature = '';
     state.attachments = [];
-    stored('session', '');
+    stored('session', 'new');
     $('messages').replaceChildren();
     $('permissions').replaceChildren();
     $('permissions').hidden = true;
@@ -213,7 +223,7 @@
     if (generation !== state.generation) return;
     state.session = result.data;
     state.directory = result.data.location.directory;
-    state.model = result.data.model || state.defaultModel;
+    state.model = localModel(result.data.model);
     state.messages = [];
     state.pending = null;
     state.cursor = null;
@@ -228,21 +238,9 @@
     clearError();
     await refreshSession();
   }
-  async function history() {
-    openDialog('history-dialog');
-    $('history-list').textContent = 'Loading conversations…';
-    const result = await api('/api/session?limit=50&order=desc&archived=false&parentID=null');
-    $('history-list').replaceChildren(...result.data.map(session => row(
-      session.title || 'Untitled chat', projectName(session.location.directory),
-      async () => { closeDialog('history-dialog'); await openSession(session.id); },
-      session.id === state.session?.id
-    )));
-    $('history-empty').hidden = result.data.length > 0;
-  }
   function selectModel() {
     $('model-list').replaceChildren(...state.models.map(model => row(
-      model.name, model.providerID === 'strata' ? 'Home PC · Local' :
-        model.providerID === 'openai' ? 'ChatGPT plan · Cloud' : model.providerID,
+      model.name, 'Home PC · Local',
       async () => {
         if (state.busy || state.sending) return;
         const generation = state.generation;
@@ -357,7 +355,7 @@
       ]);
       if (generation !== state.generation) return;
       state.session = info.data;
-      state.model = info.data.model || state.model;
+      state.model = localModel(info.data.model);
       state.busy = Boolean(info.data.time.busy && (!info.data.time.idle || info.data.time.busy > info.data.time.idle));
       const latest = page.data.reverse();
       const latestIDs = new Set(latest.map(message => message.id));
@@ -415,7 +413,7 @@
   async function send(event) {
     event?.preventDefault();
     const text = $('prompt-input').value.trim();
-    if (state.sending || state.busy || !state.connected || (!text && !state.attachments.length)) return;
+    if (state.sending || state.busy || !state.connected || state.model?.providerID !== 'strata' || (!text && !state.attachments.length)) return;
     state.sending = true;
     clearError();
     updateControls();
@@ -437,6 +435,9 @@
         state.session = result.data;
         stored('session', result.data.id);
       }
+      // Keep this website chat on Strata if its backing model changed elsewhere.
+      await post(sessionPath(state.session.id, '/model'), { model: ref(state.model) });
+      state.session.model = ref(state.model);
       await post(sessionPath(state.session.id, '/prompt'), {
         id: pending.id, text: pending.text, files: pending.files
       });
@@ -586,11 +587,18 @@
   async function boot() {
     clearError();
     try {
-      const [models, projects] = await Promise.all([api('/api/model'), api('/api/project')]);
-      state.models = models.data.filter(model => model.enabled && model.status !== 'deprecated');
-      state.models.sort((a, b) => Number(b.providerID === 'strata') - Number(a.providerID === 'strata') || a.name.localeCompare(b.name));
-      state.defaultModel = state.models.find(model => model.providerID === 'strata');
-      if (!state.defaultModel) throw new Error('Strata is unavailable. Check the local model on your PC.');
+      const [models, projects, websiteSession] = await Promise.all([api('/api/model'), api('/api/project'), api('/website-session')]);
+      state.launchID = launchID(websiteSession);
+      const previous = stored('launch') === state.launchID ? stored('session') : null;
+      stored('launch', state.launchID);
+      if (!previous) stored('session', '');
+      state.models = models.data.filter(model => model.providerID === 'strata' && model.enabled && model.status !== 'deprecated');
+      state.models.sort((a, b) => a.name.localeCompare(b.name));
+      state.defaultModel = state.models[0];
+      if (!state.defaultModel) {
+        state.model = null;
+        throw new Error('Strata is unavailable. Check the local model on your PC.');
+      }
       state.model = ref(state.defaultModel);
       state.directory = models.location.directory;
       state.projects = projects;
@@ -602,9 +610,9 @@
       modelStatusActive = true;
       scheduleModelStatus();
       connectEvents();
-      const previous = stored('session');
-      if (previous) {
-        try { await openSession(previous); }
+      if (previous === 'new') newChat();
+      else {
+        try { await openSession(previous || websiteSession.sessionID); }
         catch { stored('session', ''); newChat(); }
       }
       updateControls();
@@ -618,7 +626,6 @@
   });
   $('stop-button').addEventListener('click', stop);
   $('new-chat-button').addEventListener('click', () => newChat());
-  $('history-button').addEventListener('click', () => history().catch(showError));
   $('model-button').addEventListener('click', selectModel);
   $('project-button').addEventListener('click', selectProject);
   $('workspace-button').addEventListener('click', () => workspace().catch(showError));
@@ -634,12 +641,24 @@
       else await refreshSession();
     } catch (error) { showError(error); }
   });
-  $('back-button').addEventListener('click', () => notify('opencode:back'));
-  $('end-session-button').addEventListener('click', () => notify('opencode:end'));
   $('header-end-session-button').addEventListener('click', () => notify('opencode:end'));
-  $('native-workspace-button').addEventListener('click', () => {
-    const server = btoa(location.origin).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
-    location.assign(state.session ? '/server/' + server + '/session/' + encodeURIComponent(state.session.id) : '/');
+  $('native-workspace-button').addEventListener('click', async () => {
+    if (state.sending || !state.connected || state.model?.providerID !== 'strata') return;
+    const generation = state.generation;
+    $('native-workspace-button').disabled = true;
+    try {
+      if (!state.session) {
+        const result = await post('/api/session', {
+          id: 'ses_' + crypto.randomUUID().replaceAll('-', ''), model: ref(state.model),
+          location: { directory: state.directory }
+        });
+        if (generation !== state.generation) return;
+        state.session = result.data;
+        stored('session', result.data.id);
+      }
+      location.assign('/website-start?sessionID=' + encodeURIComponent(state.session.id));
+    } catch (error) { showError(error); }
+    finally { updateControls(); }
   });
   $('file-back-button').addEventListener('click', () => {
     const parentPath = $('file-content').hidden ? state.filePath.split(/[/\\]/).slice(0, -1).join('/') : state.filePath;
@@ -667,8 +686,25 @@
     }
   });
   window.addEventListener('pagehide', () => { modelStatusActive = false; pauseModelStatus(); stream?.close(); clearTimeout(refreshTimer); });
-  window.addEventListener('pageshow', event => {
-    if (event.persisted) { refreshTimer = null; modelStatusActive = true; scheduleModelStatus(); connectEvents(); }
+  window.addEventListener('pageshow', async event => {
+    if (!event.persisted) return;
+    connected(false);
+    try {
+      const websiteSession = await api('/website-session');
+      const current = launchID(websiteSession);
+      if (current !== state.launchID) {
+        state.launchID = current;
+        stored('launch', current);
+        newChat();
+        await openSession(websiteSession.sessionID);
+      }
+      refreshTimer = null;
+      modelStatusExpired = false;
+      modelStatusActive = true;
+      connected(true);
+      scheduleModelStatus();
+      connectEvents();
+    } catch (error) { showError(error); }
   });
   const composer = document.querySelector('.composer-dock');
   new ResizeObserver(() => {

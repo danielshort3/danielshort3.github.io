@@ -4,10 +4,13 @@ const http = require("node:http");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { Transform } = require("node:stream");
+const { StringDecoder } = require("node:string_decoder");
 const { WebSocket, WebSocketServer } = require("ws");
 const { createStrataStatus } = require("./strata-status.cjs");
 const { createOpenCodeIdleCheck } = require("./opencode-idle.cjs");
 const { createStrataUnload } = require("./strata-unload.cjs");
+const { createWebsiteSession, createWebsiteSessionScope, newWebsiteSessionID } = require("./website-session.cjs");
 
 const SITE = "https://www.danielshort.me";
 const HOST = "daniel-pc.tail9686c5.ts.net";
@@ -20,6 +23,8 @@ const EMBED = "/opencode-embed";
 const EMBED_LOGOUT = EMBED + "/logout";
 const MOBILE = "/website-chat";
 const MODEL_STATUS = "/website-model-status";
+const WEBSITE_SESSION = "/website-session";
+const WEBSITE_START = "/website-start";
 const MOBILE_FILES = new Map([
   [MOBILE, ["index.html", "text/html; charset=utf-8"]],
   [MOBILE + "/app.js", ["app.js", "application/javascript; charset=utf-8"]],
@@ -290,6 +295,7 @@ function createGateway({
   strataStatusOptions,
   checkOpenCodeIdle,
   unloadStrata,
+  createChat,
 }) {
   if (
     !secret ||
@@ -306,6 +312,7 @@ function createGateway({
   const getStrataStatus = createStrataStatus(strataStatusOptions);
   const checkIdle = checkOpenCodeIdle || createOpenCodeIdleCheck({ upstreamPort, password });
   const unloadIfIdle = unloadStrata || createStrataUnload();
+  const freshChat = createChat || ((input = {}, id) => createWebsiteSession({ password, upstreamPort, input, id }));
   let uncertainMutation = false;
   let lifecycleGate = Promise.resolve();
   function lifecycle(operation) {
@@ -373,15 +380,6 @@ function createGateway({
       throw e;
     }
     fs.closeSync(fd);
-    if (
-      cookie === EMBED_COOKIE &&
-      previous?.subject === claims.sub &&
-      previous.exp > Date.now()
-    ) {
-      previous.exp = Date.now() + sessionSeconds * 1000;
-      previous.timer.refresh();
-      return previous;
-    }
     revoke(previous, sessions);
     const s = {
       id: crypto.randomBytes(32).toString("base64url"),
@@ -407,13 +405,20 @@ function createGateway({
     const mutating = !["GET", "HEAD"].includes(req.method);
     let mutationCompleted = false;
     if (mutating) session.mutations++;
+    const scopedList = req.method === "GET" && target.pathname === "/api/session";
+    const scopedActive = req.method === "GET" && target.pathname === "/api/session/active";
+    const scopedRelated = req.method === "GET" && ["/api/form", "/api/permission/request", "/api/experimental/job"].includes(target.pathname);
+    const scopedEvents = req.method === "GET" && target.pathname === "/api/event";
+    const nativeDocument = req.method === "GET" && (target.pathname === "/" || target.pathname.startsWith("/server/"));
+    const proxyHeaders = upstreamHeaders(req, basic, upstreamOrigin);
+    if (scopedList || scopedActive || scopedRelated || scopedEvents || nativeDocument) proxyHeaders["accept-encoding"] = "identity";
     up = http.request(
       {
         hostname: "127.0.0.1",
         port: upstreamPort,
         path: target.url.pathname + target.url.search,
         method: req.method,
-        headers: upstreamHeaders(req, basic, upstreamOrigin),
+        headers: proxyHeaders,
       },
       (reply) => {
         reply.once("end", () => { mutationCompleted = true; });
@@ -449,6 +454,82 @@ function createGateway({
         if (reply.statusCode === 401) {
           reply.resume();
           return response(res, 502, "Private OpenCode authentication failed.");
+        }
+        if (reply.statusCode === 200 && nativeDocument && reply.headers["content-type"]?.startsWith("text/html")) {
+          let size = 0;
+          const chunks = [];
+          reply.on("data", (chunk) => {
+            size += chunk.length;
+            if (size > 4 * 1024 * 1024) reply.destroy(new Error("Workspace document too large"));
+            else chunks.push(chunk);
+          });
+          reply.on("error", () => {
+            if (!res.headersSent && !res.destroyed) response(res, 502, "Workspace unavailable.");
+          });
+          reply.on("end", () => {
+            const html = Buffer.concat(chunks).toString("utf8");
+            if (reply.headers["content-encoding"] || !/<head(?:\s[^>]*)?>/i.test(html))
+              return response(res, 502, "Workspace unavailable.");
+            if (sessionFrom(req, sessions) !== session) return response(res, 401, "Website session ended.");
+            const guarded = html.replace(/<head(?:\s[^>]*)?>/i, '$&<script src="/website-native.js"></script>');
+            return response(res, 200, guarded, { "Content-Type": "text/html; charset=utf-8" });
+          });
+          return;
+        }
+        if (reply.statusCode === 200 && (scopedList || scopedActive || scopedRelated)) {
+          let size = 0;
+          const chunks = [];
+          reply.on("data", (chunk) => {
+            size += chunk.length;
+            if (size > 2 * 1024 * 1024) reply.destroy(new Error("Chat list too large"));
+            else chunks.push(chunk);
+          });
+          reply.on("error", () => {
+            if (!res.headersSent && !res.destroyed) response(res, 502, "Chat list unavailable.");
+            else res.destroy();
+          });
+          reply.on("end", () => {
+            try {
+              const value = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+              const filtered = scopedList ? session.scope.filterList(value) :
+                scopedActive ? session.scope.filterActive(value) : session.scope.filterRelated(value);
+              if (sessionFrom(req, sessions) !== session) return response(res, 401, "Website session ended.");
+              response(res, 200, JSON.stringify(filtered), { "Content-Type": "application/json; charset=utf-8" });
+            } catch { if (!res.destroyed) response(res, 502, "Chat list unavailable."); }
+          });
+          return;
+        }
+        if (reply.statusCode === 200 && scopedEvents) {
+          if (reply.headers["content-encoding"] || !reply.headers["content-type"]?.startsWith("text/event-stream")) {
+            reply.destroy();
+            return response(res, 502, "Chat events unavailable.");
+          }
+          delete headers["content-length"];
+          const decoder = new StringDecoder("utf8");
+          let pending = "";
+          const filter = new Transform({
+            transform(chunk, encoding, callback) {
+              try {
+                pending += decoder.write(chunk);
+                if (pending.length > 1024 * 1024) throw new Error("Event too large");
+                let match;
+                while ((match = /\r?\n\r?\n/.exec(pending))) {
+                  const frame = pending.slice(0, match.index);
+                  pending = pending.slice(match.index + match[0].length);
+                  const data = frame.split(/\r?\n/).filter((line) => line.startsWith("data:"))
+                    .map((line) => line.slice(5).trimStart()).join("\n");
+                  if (!data || session.scope.filterEvent(JSON.parse(data))) this.push(frame + "\n\n");
+                }
+                callback();
+              } catch { callback(new Error("Chat events unavailable")); }
+            },
+          });
+          filter.on("error", () => { reply.destroy(); res.destroy(); });
+          reply.on("error", () => { filter.destroy(); res.destroy(); });
+          res.writeHead(reply.statusCode, headers);
+          res.flushHeaders();
+          reply.pipe(filter).pipe(res);
+          return;
         }
         res.writeHead(reply.statusCode, headers);
         res.flushHeaders();
@@ -510,13 +591,22 @@ function createGateway({
           const form = await readForm(req, embedded);
           ticketClaims(form.ticket, secret, Date.now());
           const cookie = embedded ? EMBED_COOKIE : COOKIE;
-          const s = await lifecycle(() => {
+          const s = await lifecycle(async () => {
             if (res.destroyed || req.socket.destroyed) fail(499, "Launch connection closed.");
-            return openSession(ticketClaims(form.ticket, secret, Date.now()),
+            const claims = ticketClaims(form.ticket, secret, Date.now());
+            if (fs.existsSync(path.join(nonceDir, claims.jti + ".used"))) fail(403, "This launch was already used.");
+            const chat = await freshChat();
+            if (res.destroyed || req.socket.destroyed) fail(499, "Launch connection closed.");
+            const session = openSession(ticketClaims(form.ticket, secret, Date.now()),
               sessionForCookie(req, sessions, cookie), cookie);
+            session.launchID = crypto.randomBytes(16).toString("base64url");
+            session.chatID = chat.id;
+            session.scope = createWebsiteSessionScope(chat.id);
+            session.createRequests = new Map();
+            return session;
           });
           return response(res, 303, "", {
-            Location: form.mobile ? MOBILE : "/",
+            Location: form.mobile ? MOBILE : WEBSITE_START,
             "Set-Cookie": sessionCookie(
               cookie,
               s.id,
@@ -536,7 +626,11 @@ function createGateway({
               "End the embedded session from the website administrator tool.",
             );
           const ending = sessionForCookie(req, sessions, EMBED_COOKIE);
-          const strata = ending ? await lifecycle(() => endSession(ending)) : "unavailable";
+          const closed = ending ? await lifecycle(async () => ({
+            clear: sessions.get(ending.id) === ending && ending.exp > Date.now(),
+            strata: await endSession(ending),
+          })) : { clear: false, strata: "unavailable" };
+          const strata = closed.strata;
           return response(
             res,
             200,
@@ -551,7 +645,7 @@ function createGateway({
                 "; script-src 'sha256-" +
                 closedHash +
                 "'; base-uri 'none'; form-action 'none'",
-              "Set-Cookie": sessionCookie(EMBED_COOKIE, "", 0),
+              ...(closed.clear ? { "Set-Cookie": sessionCookie(EMBED_COOKIE, "", 0) } : {}),
             },
           );
         }
@@ -584,8 +678,61 @@ function createGateway({
           req,
           target.pathname === "/" ||
             target.pathname === MOBILE ||
+            target.pathname === WEBSITE_START ||
             target.pathname === LOGOUT,
         );
+        if (target.pathname === WEBSITE_SESSION) {
+          if (req.method !== "GET" || target.url.search) fail(400, "Invalid website session request.");
+          return response(res, 200, JSON.stringify({ launchID: session.launchID, sessionID: session.chatID }), {
+            "Content-Type": "application/json; charset=utf-8",
+          });
+        }
+        if (target.pathname === WEBSITE_START || target.pathname === WEBSITE_START + ".js" || target.pathname === "/website-native.js") {
+          if (!["GET", "HEAD"].includes(req.method)) fail(405, "Use GET to open the workspace.");
+          const script = target.pathname.endsWith(".js");
+          const chosen = target.url.searchParams.get("sessionID");
+          if (target.url.search && (script || target.url.searchParams.size !== 1 || !session.scope.has(chosen)))
+            fail(403, "Open a chat from this website session.");
+          const content = script ? fs.readFileSync(path.join(__dirname,
+            target.pathname === "/website-native.js" ? "fresh-workspace-guard.js" : "fresh-workspace.js")) :
+            '<!doctype html><meta name="viewport" content="width=device-width"><title>OpenCode</title><p data-website-start-status role="status">Starting a fresh Strata chat…</p><script defer src="/website-start.js"></script>';
+          return response(res, 200, req.method === "HEAD" ? undefined : content, {
+            "Content-Type": script ? "application/javascript; charset=utf-8" : "text/html; charset=utf-8",
+          });
+        }
+        if (!session.scope.allowsPath(target.pathname)) fail(404, "Chat unavailable in this website session.");
+        if (req.method === "POST" && target.pathname === "/api/session") {
+          const launchID = session.launchID;
+          if (req.headers["content-type"]?.split(";")[0] !== "application/json" || req.headers["content-encoding"])
+            fail(400, "Use a JSON chat request.");
+          let bytes = 0;
+          const chunks = [];
+          for await (const chunk of req) {
+            bytes += chunk.length;
+            if (bytes > 262144) fail(413, "Chat request too large.");
+            chunks.push(chunk);
+          }
+          let input;
+          try { input = JSON.parse(Buffer.concat(chunks).toString("utf8")); }
+          catch { fail(400, "Invalid chat request."); }
+          if (!input || typeof input !== "object" || Array.isArray(input)) fail(400, "Invalid chat request.");
+          if (sessionFrom(req, sessions) !== session || session.launchID !== launchID) fail(401, "Website session ended.");
+          if (input.parentID != null && !session.scope.has(input.parentID)) fail(403, "Parent chat unavailable.");
+          if (input.model && input.model.providerID !== "strata") fail(403, "Only Strata is enabled.");
+          if (input.id != null && (typeof input.id !== "string" || !/^ses[A-Za-z0-9_-]{1,200}$/.test(input.id)))
+            fail(400, "Invalid chat identifier.");
+          if (session.createRequests.size >= 128 && !session.createRequests.has(input.id)) fail(429, "Too many chats.");
+          const key = input.id || crypto.randomBytes(16).toString("hex");
+          let id = session.createRequests.get(key);
+          if (!id) { id = newWebsiteSessionID(); session.createRequests.set(key, id); }
+          session.mutations++;
+          try {
+            const info = await freshChat(input, id);
+            if (sessionFrom(req, sessions) !== session || session.launchID !== launchID) fail(401, "Website session ended.");
+            session.scope.trackCreated({ ...input, id, model: info.model }, { data: info });
+            return response(res, 200, JSON.stringify({ data: info }), { "Content-Type": "application/json; charset=utf-8" });
+          } finally { session.mutations--; }
+        }
         if (
           target.pathname === MOBILE ||
           target.pathname.startsWith(MOBILE + "/")
@@ -622,7 +769,11 @@ function createGateway({
               },
             );
           if (req.method !== "POST") fail(405, "Use POST to end the session.");
-          const strata = await lifecycle(() => endSession(session));
+          const closed = await lifecycle(async () => ({
+            clear: sessions.get(session.id) === session && session.exp > Date.now(),
+            strata: await endSession(session),
+          }));
+          const strata = closed.strata;
           return response(
             res,
             200,
@@ -630,7 +781,7 @@ function createGateway({
               SITE_TOOL +
               '">Return to the website</a>',
             {
-              "Set-Cookie": sessionCookie(session.cookie, "", 0),
+              ...(closed.clear ? { "Set-Cookie": sessionCookie(session.cookie, "", 0) } : {}),
               "Content-Type": "text/html; charset=utf-8",
             },
           );
@@ -687,6 +838,7 @@ function createGateway({
         !/^\/api\//.test(target.pathname)
       )
         fail(403, "Forbidden");
+      if (!session.scope.allowsPath(target.pathname)) fail(404, "Chat unavailable");
       const protocols = (req.headers["sec-websocket-protocol"] || "")
         .split(",")
         .map((v) => v.trim())

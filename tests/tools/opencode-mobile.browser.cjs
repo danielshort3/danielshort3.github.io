@@ -22,6 +22,9 @@ let permissions = [];
 let forms = [];
 let modelStatus = { state: 'unloaded', stage: null, step: 0, steps: 4, elapsedSeconds: null };
 let modelStatusCode = 200;
+let strataAvailable = true;
+let launchNumber = 1;
+let websiteSession = { launchID: 'fixture_website_launch_1', sessionID: 'ses_website_launch_1' };
 
 function makeSession(id, model = localModel) {
   const session = { id, title: 'Review the website', location: { directory }, model,
@@ -31,11 +34,17 @@ function makeSession(id, model = localModel) {
   return session;
 }
 makeSession('ses_history');
+makeSession(websiteSession.sessionID);
 replies.set('ses_history', [{ id: 'history-latest', type: 'assistant', model: localModel,
   time: { created: 10 }, content: [{ type: 'text', text: 'Saved conversation from the isolated test.' }] }]);
 
 function update(id) {
   for (const response of events) response.write('data: ' + JSON.stringify({ data: { sessionID: id } }) + '\n\n');
+}
+function nextLaunch() {
+  launchNumber++;
+  websiteSession = { launchID: 'fixture_website_launch_' + launchNumber, sessionID: 'ses_website_launch_' + launchNumber };
+  makeSession(websiteSession.sessionID);
 }
 
 const server = http.createServer(async (req, res) => {
@@ -65,11 +74,17 @@ const server = http.createServer(async (req, res) => {
     }
     requests.push({ method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams), body });
     let result;
-    if (url.pathname === '/website-model-status') {
+    if (url.pathname === '/website-start') {
+      assert.ok(sessions.has(url.searchParams.get('sessionID')), 'Full workspace keeps the current chat');
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      return res.end('<!doctype html><title>Full workspace fixture</title><p>Current chat workspace</p>');
+    } else if (url.pathname === '/website-session') {
+      result = websiteSession;
+    } else if (url.pathname === '/website-model-status') {
       res.writeHead(modelStatusCode, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify(modelStatus));
     } else if (url.pathname === '/api/model') {
-      result = { data: [{ ...localModel, name: 'Strata', enabled: true },
+      result = { data: [...(strataAvailable ? [{ ...localModel, name: 'Strata', enabled: true }] : []),
         { ...cloudModel, name: 'Connected GPT model', enabled: true }], location: { directory } };
     } else if (url.pathname === '/api/project') {
       result = [{ canonical: directory, name: 'Personal website' },
@@ -160,13 +175,25 @@ async function layout(page, width, height) {
 async function check() {
   await fs.mkdir(output, { recursive: true });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  const browser = await chromium.launch({ headless: true });
   const errors = [];
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto('http://127.0.0.1:' + server.address().port + '/website-chat/');
+    const base = 'http://127.0.0.1:' + server.address().port;
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem('fixture-seeded')) return;
+      sessionStorage.setItem('fixture-seeded', 'true');
+      sessionStorage.setItem('opencode-mobile-launch', 'previous_website_launch');
+      sessionStorage.setItem('opencode-mobile-session', 'ses_history');
+    });
+    await page.goto(base + '/website-chat/');
     await page.getByText('Home PC · Connected', { exact: true }).waitFor();
+    await page.waitForFunction(id => sessionStorage.getItem('opencode-mobile-session') === id, websiteSession.sessionID);
+    assert.equal(await page.locator('#messages .message').count(), 0, 'a genuine new login never restores an old conversation');
+    assert.equal(await page.locator('#empty-state').isVisible(), true, 'the new server-created chat starts blank');
+    assert.equal(await page.locator('#history-button, #history-dialog').count(), 0, 'older chats have no mobile browser control');
+    assert(!requests.some(request => request.path.startsWith('/api/session/ses_history')), 'old selection is never read on a new login');
     assert.equal(await page.locator('#model-name').textContent(), 'Strata');
     await page.getByText('Loads on your next message · Runs on your PC', { exact: true }).waitFor();
     assert.equal(await page.locator('#model-loading').isVisible(), false);
@@ -182,9 +209,10 @@ async function check() {
     await layout(page, 390, 844);
     await page.locator('#model-button').click();
     await screenshot(page, 'mobile-models');
-    await page.getByRole('button', { name: /Connected GPT model/ }).click();
-    assert.match(await page.locator('#model-usage').textContent(), /ChatGPT|provider/);
-    assert.equal(await page.locator('#model-loading').isVisible(), false, 'Strata progress is hidden for ChatGPT');
+    assert.equal(await page.getByRole('button', { name: /Connected GPT model/ }).count(), 0, 'cloud models are never offered');
+    assert.equal(await page.locator('#model-list button').count(), 1);
+    await page.locator('#model-list button').first().click();
+    assert.equal(await page.locator('#model-loading').isVisible(), true, 'Strata selection retains its local loading progress');
     await page.locator('#new-chat-button').click();
     assert.equal(await page.locator('#model-name').textContent(), 'Strata');
     modelStatus = { state: 'loading', stage: 'cache', step: 4, steps: 4, elapsedSeconds: 19 };
@@ -206,8 +234,14 @@ async function check() {
     await page.locator('.is-assistant').waitFor();
     assert.equal(requests.find(request => request.path === '/api/session' && request.method === 'POST').body.model.providerID, 'strata');
     assert.equal(requests.find(request => request.path.endsWith('/prompt')).body.files[0].name, 'notes.md');
+    const firstChat = await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session'));
+    await page.reload();
+    await page.locator('.is-assistant').waitFor();
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session')), firstChat,
+      'a reload inside the same website login restores only its current chat');
     await screenshot(page, 'mobile-conversation');
 
+    await page.locator('#prompt-input').fill('Keep this draft while browsing the project.');
     await page.locator('#project-button').click();
     await page.locator('#project-list button').first().waitFor();
     await page.locator('[data-dialog-close="project-dialog"]').click();
@@ -230,14 +264,19 @@ async function check() {
     await page.locator('#workspace-tab-activity').click();
     assert.match(await page.locator('#activity-list').textContent(), /No tool activity/);
     await page.locator('[data-dialog-close="workspace-dialog"]').click();
-    await page.locator('#history-button').click();
-    assert.ok(await page.locator('#history-list button').count() >= 2);
-    await page.locator('#history-list button').first().click();
-    await page.locator('#older-messages').click();
-    await page.getByText('An earlier saved message.', { exact: true }).waitFor();
-    assert.ok(requests.some(request => request.query.cursor === 'fixture-older' && !request.query.order));
-    await page.locator('#history-button').click();
-    await page.locator('#history-list button').nth(1).click();
+    assert.equal(await page.locator('#prompt-input').inputValue(), 'Keep this draft while browsing the project.');
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session')), firstChat,
+      'project drawer navigation does not replace the current chat');
+    nextLaunch();
+    await page.reload();
+    await page.waitForFunction(id => sessionStorage.getItem('opencode-mobile-session') === id, websiteSession.sessionID);
+    assert.equal(await page.locator('#messages .message').count(), 0, 'a second login opens the new blank server chat');
+    assert.equal(await page.locator('#prompt-input').inputValue(), '');
+    assert.equal(await page.locator('#model-name').textContent(), 'Strata');
+    assert(sessions.has(firstChat) && sessions.has('ses_history'), 'older backend records are preserved');
+    await page.locator('#prompt-input').fill('First prompt in this new login.');
+    await page.locator('#send-button').click();
+    await page.locator('.is-assistant').waitFor();
 
     failPrompt = true;
     await page.locator('#prompt-input').fill('Check retry handling.');
@@ -276,6 +315,34 @@ async function check() {
     });
     assert.deepEqual(links, { links: [{ href: 'https://example.test/docs', rel: 'noopener noreferrer' }], images: 0 });
 
+    const currentChat = await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session'));
+    sessions.get(currentChat).model = cloudModel;
+    update(currentChat);
+    await page.locator('#prompt-input').fill('Keep this website request on Strata.');
+    await page.locator('#send-button').click();
+    await page.waitForFunction(text => [...document.querySelectorAll('.is-user')].some(node => node.textContent === text),
+      'Keep this website request on Strata.');
+    assert.equal(sessions.get(currentChat).model.providerID, 'strata', 'a changed backing model is corrected before sending');
+    assert(requests.filter(request => request.body?.model).every(request => request.body.model.providerID === 'strata'),
+      'all explicit model writes select Strata');
+    assert(!requests.some(request => request.method === 'GET' && request.path === '/api/session'), 'the mobile UI never lists older chats');
+    await page.locator('#workspace-button').click();
+    await page.locator('#native-workspace-button').click();
+    await page.waitForURL('**/website-start?sessionID=' + currentChat);
+    await page.goto(base + '/website-chat/');
+    await page.locator('.is-assistant').first().waitFor();
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session')), currentChat,
+      'returning from Full workspace keeps the current chat');
+    nextLaunch();
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await page.waitForFunction(id => sessionStorage.getItem('opencode-mobile-session') === id, websiteSession.sessionID);
+    assert.equal(await page.locator('#messages .message').count(), 0, 'browser Back revalidates the login before restoring old content');
+    await page.locator('#new-chat-button').click();
+    await page.reload();
+    await page.getByText('Home PC · Connected', { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session')), 'new',
+      'an explicitly blank New chat stays blank across same-login reload');
+
     await layout(page, 390, 844);
     await layout(page, 320, 720);
     await layout(page, 390, 420);
@@ -288,8 +355,16 @@ async function check() {
     const statusRequests = requests.filter(request => request.path === '/website-model-status').length;
     await new Promise(resolve => setTimeout(resolve, 3500));
     assert.equal(requests.filter(request => request.path === '/website-model-status').length, statusRequests, 'Expired sessions must stop polling');
+    modelStatusCode = 200;
+    strataAvailable = false;
+    nextLaunch();
+    await page.reload();
+    await page.getByText('Strata is unavailable. Check the local model on your PC.', { exact: true }).waitFor();
+    await page.locator('#prompt-input').fill('Do not fall back to a cloud provider.');
+    assert.equal(await page.locator('#send-button').isDisabled(), true, 'missing Strata never enables cloud fallback');
+    assert.equal(await page.locator('#model-button').isDisabled(), true);
     assert.deepEqual(errors, []);
-    console.log('Mobile OpenCode passed staged loading, ready/unavailable states, ChatGPT hiding, expired-session polling cleanup, model selection, Strata default, send/reply, project files/changes/activity, history, retry idempotency, approvals and form escaping.');
+    console.log('Mobile OpenCode passed Strata-only models, fresh login isolation, same-login reload/workspace restoration, hidden history, no cloud fallback, staged loading, expired-session cleanup, send/reply, project files/changes/activity, retries, approvals and safe rendering.');
     console.log('Layouts passed at 390×844, 320×720, 390×420, and 320×360. Screenshots saved to ' + output);
   } finally {
     await browser.close();

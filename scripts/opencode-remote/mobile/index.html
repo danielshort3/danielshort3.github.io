@@ -29,9 +29,6 @@
   <main class="chat-app" id="chat-app">
     <header class="chat-header">
       <div class="chat-header__row">
-        <button class="icon-button" id="history-button" type="button" aria-label="Recent chats" aria-haspopup="dialog" aria-controls="history-dialog" title="Recent chats">
-          <svg class="icon" aria-hidden="true"><use href="#icon-chats"></use></svg>
-        </button>
         <div class="chat-heading">
           <h1 id="chat-title">New conversation</h1>
           <p class="connection-status is-offline" id="connection-status" role="status">Connecting to your PC…</p>
@@ -105,23 +102,10 @@
     </div>
   </main>
 
-  <dialog class="sheet history-sheet" id="history-dialog" aria-labelledby="history-title">
-    <header class="sheet__header"><h2 id="history-title">Recent chats</h2><button class="icon-button" type="button" data-dialog-close="history-dialog" aria-label="Close recent chats"><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button></header>
-    <div class="sheet__body">
-      <p class="empty-list" id="history-empty">Your conversations will appear here.</p>
-      <div class="picker-list" id="history-list"></div>
-    </div>
-    <footer class="sheet__footer history-footer">
-      <button class="text-button" type="button" id="back-button"><svg class="icon" aria-hidden="true"><use href="#icon-back"></use></svg>Back to website</button>
-      <button class="text-button" type="button" id="native-workspace-button"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg>Full workspace</button>
-      <button class="text-button" type="button" id="end-session-button"><svg class="icon" aria-hidden="true"><use href="#icon-exit"></use></svg>End session</button>
-    </footer>
-  </dialog>
-
   <dialog class="sheet model-sheet" id="model-dialog" aria-labelledby="model-title">
     <header class="sheet__header"><h2 id="model-title">Choose a model</h2><button class="icon-button" type="button" data-dialog-close="model-dialog" aria-label="Close model selector"><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button></header>
     <div class="sheet__body">
-      <p class="sheet__intro">Strata uses your PC. Connected models use their provider.</p>
+      <p class="sheet__intro">These Strata models run on your PC.</p>
       <p class="empty-list" id="model-empty">Loading available models…</p>
       <div class="picker-list" id="model-list"></div>
     </div>
@@ -139,6 +123,7 @@
     <header class="sheet__header">
       <div class="sheet__heading"><h2 id="workspace-title">Workspace</h2><p class="workspace-path" id="workspace-path"></p></div>
       <div class="sheet__header-actions">
+        <button class="icon-button" type="button" id="native-workspace-button" aria-label="Full workspace" title="Full workspace"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg></button>
         <button class="icon-button" type="button" id="workspace-change-project" aria-label="Change project" title="Change project"><svg class="icon" aria-hidden="true"><use href="#icon-folder"></use></svg></button>
         <button class="icon-button" type="button" data-dialog-close="workspace-dialog" aria-label="Close workspace"><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button>
       </div>
