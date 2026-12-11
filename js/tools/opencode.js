@@ -15,6 +15,8 @@
     let subject = '';
     let frame = null;
     let mobileSession = false;
+    let mobileReady = false;
+    let viewportObserver = null;
     let closing = false;
     let closeTimeout;
     let expiry;
@@ -67,20 +69,43 @@
       frame?.remove();
       frame = null;
       mobileSession = false;
+      mobileReady = false;
+      viewportObserver?.disconnect();
+      viewportObserver = null;
       delete document.body.dataset.opencodeMobile;
       closing = false;
       window.SiteFrame?.refresh();
     }
 
     function updateViewport() {
-      if (!frame || !mobileSession || closing) return;
+      if (!frame || closing) return;
       const viewport = window.visualViewport;
-      const height = Math.max(1, Math.round(viewport?.height || window.innerHeight));
+      const screenHeight = viewport?.height || window.innerHeight;
+      if (mobileSession) {
+        const height = Math.max(1, Math.round(screenHeight));
+        frame.style.height = `${height}px`;
+        frame.style.width = `${viewport?.width || window.innerWidth}px`;
+        frame.style.top = `${viewport?.offsetTop || 0}px`;
+        frame.style.left = `${viewport?.offsetLeft || 0}px`;
+        if (mobileReady) frame.contentWindow?.postMessage({ type: 'opencode:viewport', height }, gateway);
+        return;
+      }
+      const container = frame.closest('.site-frame__viewport');
+      const shell = container?.closest('.site-frame');
+      const fixed = shell?.dataset.frameCompact === 'false';
+      const content = fixed ? container.querySelector('[data-site-route-body]') : shell || root;
+      const bounds = frame.getBoundingClientRect();
+      const trailingSpace = Math.max(0, content.getBoundingClientRect().bottom - bounds.bottom);
+      let bottom = screenHeight + (viewport?.offsetTop || 0);
+      if (fixed) {
+        bottom = Math.min(bottom, container.getBoundingClientRect().bottom);
+      } else {
+        const footer = document.querySelector('[data-site-shell-footer]');
+        if (footer) bottom -= footer.getBoundingClientRect().height;
+      }
+      const scrollTop = fixed ? container.scrollTop : window.scrollY;
+      const height = Math.max(1, Math.floor(bottom - bounds.top - scrollTop - trailingSpace));
       frame.style.height = `${height}px`;
-      frame.style.width = `${viewport?.width || window.innerWidth}px`;
-      frame.style.top = `${viewport?.offsetTop || 0}px`;
-      frame.style.left = `${viewport?.offsetLeft || 0}px`;
-      frame.contentWindow?.postMessage({ type: 'opencode:viewport', height }, gateway);
     }
 
     function endChat() {
@@ -129,6 +154,11 @@
           updateViewport();
         } else {
           root.append(frame);
+          viewportObserver = new ResizeObserver(() => requestAnimationFrame(updateViewport));
+          for (const element of [root, root.closest('[data-site-route-body]'), root.closest('.site-frame__viewport')]) {
+            if (element) viewportObserver.observe(element);
+          }
+          updateViewport();
         }
         postToFrame(embedUrl, result.ticket);
         render('OpenCode on Daniel_PC');
@@ -176,6 +206,7 @@
       } else if (mobileSession && event.data?.type === 'opencode:end') {
         endChat();
       } else if (mobileSession && event.data?.type === 'opencode:ready') {
+        mobileReady = true;
         render('Connected to OpenCode on Daniel_PC.');
         updateViewport();
       } else if (mobileSession && event.data?.type === 'opencode:error') {

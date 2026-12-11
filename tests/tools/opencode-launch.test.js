@@ -110,17 +110,20 @@ test('the inline workspace opens only for the current admin and submits into the
   const control = () => ({ addEventListener() {} });
   const frame = {
     name, style: {}, dataset: {}, remove() {},
+    closest: () => null,
+    getBoundingClientRect: () => ({ top: 250, bottom: 850 }),
     contentWindow: { postMessage: (message, target) => frameMessages.push({ message, target }) }
   };
   const controls = {
     '[data-opencode-open]': control(), '[data-opencode-close]': control(), '[data-opencode-status]': {},
     '[data-opencode-workspace]': { content: { querySelector: () => ({ cloneNode: () => frame }) } }
   };
-  const root = { querySelector: key => controls[key], append() {} };
+  const root = { querySelector: key => controls[key], append() {}, closest: () => null,
+    getBoundingClientRect: () => ({ bottom: 850 }) };
   const bodyChildren = [];
   const document = {
     body: { dataset: {}, append: child => bodyChildren.push(child) },
-    readyState: 'complete', querySelector: () => root,
+    readyState: 'complete', querySelector: selector => selector === '[data-opencode-launch]' ? root : null,
     addEventListener: (key, callback) => { listeners[key] = callback; },
     createElement(tag) {
       if (tag === 'input') return {};
@@ -129,6 +132,7 @@ test('the inline workspace opens only for the current admin and submits into the
     }
   };
   const window = {
+    innerHeight: 900, scrollY: 0,
     addEventListener: (key, callback) => { windowListeners[key] = callback; },
     matchMedia: () => ({ matches: mobile }),
     location: { assign: target => navigation.push(target) },
@@ -146,7 +150,8 @@ test('the inline workspace opens only for the current admin and submits into the
       }
     }
   };
-  runInNewContext(script, { window, document, AbortController, setTimeout: () => 1, clearTimeout() {} });
+  runInNewContext(script, { window, document, AbortController, setTimeout: () => 1, clearTimeout() {},
+    ResizeObserver: class { observe() {} disconnect() {} }, requestAnimationFrame: callback => callback() });
   const authChanged = listeners['tools:auth-changed'];
   assert.equal(requests, 0);
   assert.equal(controls['[data-opencode-open]'].hidden, true);
@@ -189,6 +194,8 @@ test('the inline workspace opens only for the current admin and submits into the
   assert.equal(frame.style.height, '820px');
   assert.equal(frame.style.width, '390px');
   assert.equal(controls['[data-opencode-status]'].textContent, 'OpenCode on Daniel_PC');
+  assert.equal(frameMessages.length, 0, 'viewport messages wait for the gateway document');
+  windowListeners.message({ origin: gateway, source: frame.contentWindow, data: { type: 'opencode:ready' } });
 
   window.visualViewport.height = 420;
   window.visualViewport.offsetTop = 24;
