@@ -54,7 +54,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     const asset = url.pathname.replace('/website-chat/', '') || 'index.html';
-    if (url.pathname.startsWith('/website-chat/') && ['index.html', 'app.js', 'chats.js', 'chats.css', 'panel.js', 'workspace.js', 'render.js', 'styles.css', 'code.css', 'workspace.css', 'Inter-Latin.woff2'].includes(asset)) {
+    if (url.pathname.startsWith('/website-chat/') && ['index.html', 'app.js', 'stream.js', 'chats.js', 'chats.css', 'panel.js', 'workspace.js', 'render.js', 'styles.css', 'code.css', 'workspace.css', 'Inter-Latin.woff2'].includes(asset)) {
       const file = asset === 'Inter-Latin.woff2' ? path.join(root, 'css/fonts', asset)
         : path.join(root, 'scripts/opencode-remote/mobile', asset);
       const type = asset.endsWith('.js') ? 'application/javascript' : asset.endsWith('.css') ? 'text/css'
@@ -171,6 +171,85 @@ async function screenshot(page, name) {
   await page.screenshot({ path: path.join(output, name + '.png'), animations: 'disabled' });
 }
 
+async function checkStreaming(page) {
+  nextLaunch();
+  const sessionID = websiteSession.sessionID;
+  const assistantMessageID = 'msg_calculus';
+  const messages = replies.get(sessionID);
+  const question = { id: 'msg_question', type: 'user', text: 'Can you summarize derivatives and integrals?',
+    time: { created: 1 } };
+  sessions.get(sessionID).time.busy = 10;
+  await page.reload();
+  await page.getByText('Generating response…', { exact: true }).waitFor();
+  await page.evaluate(() => {
+    window.replyFrames = [];
+    new MutationObserver(() => {
+      const paragraph = document.querySelector('.is-assistant .message__content p');
+      if (paragraph) window.replyFrames.push(paragraph.textContent);
+    }).observe(document.getElementById('messages'), { childList: true, subtree: true, characterData: true });
+  });
+  function publish(type, detail) {
+    const data = { sessionID, assistantMessageID, ordinal: 1, ...detail };
+    for (const response of events) response.write('data: ' + JSON.stringify({ type, data }) + '\n\n');
+  }
+  const start = 'A derivative measures a rate of change. An integral measures accumulation.';
+  publish('session.text.started', {});
+  publish('session.reasoning.delta', { delta: 'INTERNAL_CONTENT' });
+  publish('session.text.delta', { delta: 'OTHER_CHAT', sessionID: 'ses_history' });
+  publish('session.text.delta', { delta: start });
+  await page.getByText(start, { exact: true }).waitFor();
+  const frames = await page.evaluate(() => window.replyFrames);
+  assert(new Set(frames).size >= 3, 'one large delta is spread across intermediate frames');
+  assert(frames.every(text => start.startsWith(text)), 'no private or unrelated deltas are rendered');
+  assert.equal(messages.length, 0, 'the visible reply is streaming ahead of the saved snapshot');
+  const table = [
+    '---', '', '### Quick summary', '',
+    '| Concept | Question it answers | Symbol | Example |',
+    '|---|---|---|---|',
+    "| **Derivative** | How fast is it changing *right now*? | `f′(x)` | Speed from position |",
+    '| **Integral** | How much has accumulated *in total*? | `∫ f(x) dx` | Distance from speed |',
+    '| **Fundamental Thm** | They undo each other | — | The bridge between them |'
+  ].join('\n');
+  publish('session.text.delta', { delta: '\n\n' + table });
+  await page.getByText('The bridge between them', { exact: true }).waitFor();
+  await page.locator('.reply-table').evaluate(node => { window.firstTable = node; });
+  const conclusion = '\n\n---\n\nFor example, integrating *speed* over time gives distance.';
+  publish('session.text.delta', { delta: conclusion });
+  await page.getByText('speed', { exact: true }).waitFor();
+  const answer = start + '\n\n' + table + conclusion;
+  publish('session.text.ended', { text: answer });
+  messages.push(question, { id: assistantMessageID, type: 'assistant', model: localModel, time: { created: 2, completed: 3 },
+    content: [{ type: 'reasoning', text: 'INTERNAL_CONTENT' }, { type: 'text', text: answer }] });
+  sessions.get(sessionID).time.idle = 12;
+  publish('session.idle', {});
+  await page.locator('#prompt-input[aria-keyshortcuts]').waitFor();
+  assert.match(await page.locator('#prompt-input').getAttribute('placeholder'), /derivative and an integral/);
+  assert.equal(await page.locator('.is-assistant').count(), 1);
+  assert.deepEqual(await page.locator('.message').evaluateAll(nodes => nodes.map(node => node.dataset.messageId)),
+    [question.id, assistantMessageID], 'a fast answer stays below its prompt after the snapshot arrives');
+  assert.equal(await page.locator('.is-assistant[aria-busy]').count(), 0);
+  assert.equal(await page.locator('.reply-table').evaluate(node => node === window.firstTable), true);
+  assert.equal(await page.locator('th[scope=col]').count(), 4);
+  assert.equal(await page.locator('tbody tr').count(), 3);
+  assert.equal(await page.locator('td em').count(), 2);
+  assert.equal(await page.locator('.is-assistant hr').count(), 2);
+  assert.doesNotMatch(await page.locator('.is-assistant').innerText(), /INTERNAL_CONTENT|OTHER_CHAT|---|\|---/);
+  if (await page.locator('#workspace-dialog').isVisible()) {
+    await page.locator('#workspace-button').click();
+    await page.locator('#workspace-dialog').waitFor({ state: 'hidden' });
+  }
+  for (const [width, height] of [[1366, 880], [390, 930], [320, 720]]) {
+    await page.setViewportSize({ width, height });
+    await page.locator('#conversation').evaluate(node => { node.scrollTop = node.scrollHeight; });
+    assert(await page.locator('#conversation').evaluate(node => node.scrollWidth <= node.clientWidth));
+    assert(await page.locator('#prompt-input').evaluate(input => input.scrollHeight <= input.clientHeight + 1));
+    if (width < 400) assert(await page.locator('.reply-table').evaluate(node => node.scrollWidth > node.clientWidth));
+    if (width > 320) await screenshot(page, 'calculus-' + width);
+  }
+  await page.getByRole('button', { name: 'Copy reply' }).click();
+  assert.equal(await page.evaluate(() => window.fixtureClipboard), answer);
+}
+
 async function checkWorkspaceControls(page) {
   assert.equal(await page.locator('#native-workspace-button, #full-workspace-button, #full-dialog').count(), 0);
   assert.equal(await page.getByRole('button', { name: 'Open full workspace' }).count(), 0);
@@ -270,6 +349,7 @@ async function check() {
         async writeText(text) { window.fixtureClipboard = text; }
       } });
       if (sessionStorage.getItem('fixture-seeded')) return;
+      localStorage.setItem('strata.chat.enter-sends', 'false');
       sessionStorage.setItem('fixture-seeded', 'true');
       sessionStorage.setItem('opencode-mobile-launch', 'previous_website_launch');
       sessionStorage.setItem('opencode-mobile-session', 'ses_history');
@@ -319,7 +399,7 @@ async function check() {
     assert.equal(await page.locator('#model-loading').isVisible(), false);
     await screenshot(page, 'mobile-start');
     const starter = page.getByRole('button', { name: 'Investigate an issue' });
-    const followUp = page.locator('#follow-up-button');
+    const followUp = page.locator('#prompt-input[aria-keyshortcuts~="Space"]');
     const promptPosts = () => requests.filter(request => request.path.endsWith('/prompt'));
     const starterBox = await starter.boundingBox();
     await page.locator('#more-button').tap();
@@ -345,6 +425,7 @@ async function check() {
     await page.locator('#more-button').click();
     assert.equal(await page.locator('#header-end-session-button').isVisible(), true);
     await page.locator('#settings-button').click();
+    assert.equal(await page.locator('#enter-sends').count(), 0, 'Enter always sends');
     await page.locator('#show-suggestions').uncheck();
     assert.equal(await page.locator('#suggestions').isVisible(), false);
     await page.locator('#show-suggestions').check();
@@ -382,15 +463,30 @@ async function check() {
     assert.equal(await prompt.getAttribute('rows'), '1');
     const compactHeight = (await page.locator('#composer-form').boundingBox()).height;
     assert.ok(compactHeight <= 70, 'Empty input is a single compact row');
-    await prompt.fill('Summarize this project.\nInclude a short example.\nKeep it brief.');
+    await prompt.fill('Summarize this project.');
+    await prompt.press('Shift+Enter');
+    await page.keyboard.insertText('Include a short example.\nKeep it brief.');
+    assert.equal(await prompt.inputValue(), 'Summarize this project.\nInclude a short example.\nKeep it brief.');
+    await prompt.dispatchEvent('keydown', { key: 'Enter', isComposing: true, bubbles: true });
+    assert.equal(promptPosts().length, 0, 'A newline and IME confirmation do not submit');
     await page.waitForFunction(h => document.getElementById('composer-form').offsetHeight > h + 12, compactHeight);
     await screenshot(page, 'mobile-composer-expanded');
     await page.locator('#attachment-input').setInputFiles({ name: 'notes.md', mimeType: 'text/markdown', buffer: Buffer.from('Fixture project note.') });
     await page.locator('#attachments').waitFor();
-    await page.locator('#send-button').click();
+    await prompt.press('Enter');
     await page.locator('.is-assistant').waitFor();
     assert.equal(await prompt.inputValue(), '');
-    assert.equal((await page.locator('#composer-form').boundingBox()).height, compactHeight, 'Sending collapses the input again');
+    assert.equal(promptPosts().length, 1);
+    assert.equal(promptPosts()[0].body.text, 'Summarize this project.\nInclude a short example.\nKeep it brief.');
+    await followUp.waitFor();
+    assert.ok(await prompt.evaluate(input => input === document.activeElement), 'Enter keeps the composer focused');
+    await page.locator('#dismiss-follow-up').tap();
+    assert.equal(await prompt.getAttribute('placeholder'), 'Message Strata…');
+    assert.equal((await page.locator('#composer-form').boundingBox()).height, compactHeight, 'The empty input can collapse again');
+    await page.keyboard.type('Own message');
+    assert.equal(await prompt.inputValue(), 'Own message', 'Dismissal focuses the input without accepting the suggestion');
+    await prompt.fill('');
+    assert.equal(await followUp.isVisible(), false, 'Dismissing persists for this reply');
     assert.equal(requests.find(request => request.path === '/api/session' && request.method === 'POST').body.model.providerID, 'strata');
     assert.equal(requests.find(request => request.path === '/api/session' && request.method === 'POST').body.location.directory, directory,
       'new chat stays in the current workspace');
@@ -403,7 +499,7 @@ async function check() {
     assert.equal(await page.locator('#older-messages').count(), 0, 'No earlier page on a short chat with a cursor');
     await screenshot(page, 'mobile-conversation');
     await followUp.waitFor();
-    assert.doesNotMatch(await followUp.textContent(), /trim\(\)/);
+    assert.doesNotMatch(await followUp.getAttribute('placeholder'), /trim\(\)/);
     const copy = page.locator('.is-assistant .message__meta .copy-button');
     assert.equal(await copy.getAttribute('aria-label'), 'Copy reply');
     assert.equal(await copy.locator('svg use').getAttribute('href'), '#icon-copy');
@@ -497,9 +593,20 @@ async function check() {
     const secondChat = await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session'));
     assert.notEqual(secondChat, firstChat);
     await followUp.waitFor();
-    const suggested = await page.locator('#follow-up-text').textContent();
+    const suggested = await followUp.getAttribute('placeholder');
     assert.match(suggested, /trim\(\)/, 'The next prompt uses the current reply');
+    assert.equal(await prompt.inputValue(), '', 'A suggestion is only a placeholder');
+    assert.equal(await page.locator('#follow-up-button').count(), 0, 'No separate follow-up message or button');
+    assert.equal(await prompt.evaluate(input => getComputedStyle(input, '::placeholder').color), 'rgb(97, 114, 133)');
+    assert.ok(await prompt.evaluate(input => input.scrollHeight <= input.clientHeight + 1), 'The full suggestion fits in the composer');
     await screenshot(page, 'mobile-follow-up');
+    await prompt.press('Enter');
+    assert.equal(await prompt.inputValue(), '', 'Enter never accepts an empty placeholder');
+    await prompt.press('Escape');
+    assert.equal(await followUp.isVisible(), false);
+    await prompt.press('Space');
+    assert.equal(await prompt.inputValue(), ' ', 'Space remains ordinary when the recommendation has been dismissed');
+    await prompt.fill('');
     await chatPicker.click();
     const firstRow = chats.filter({ hasText: 'Summarize this project.' });
     const secondRow = chats.filter({ hasText: 'How do I trim a project name?' });
@@ -521,7 +628,7 @@ async function check() {
     await page.reload();
     await page.locator('.is-assistant pre').waitFor();
     await followUp.waitFor();
-    assert.equal(await page.locator('#follow-up-text').textContent(), suggested);
+    assert.equal(await followUp.getAttribute('placeholder'), suggested);
     assert.equal(promptPosts().length, 2, 'Switching and suggesting never send prompts');
     await page.locator('#more-button').tap();
     await page.locator('#settings-button').click();
@@ -530,19 +637,29 @@ async function check() {
     await page.locator('#show-suggestions').check();
     await tapOutside(page, '#settings-dialog');
     const beforeFollowUp = requests.length;
+    await followUp.press('Space');
+    await checkSuggestionDraft(page, suggested, beforeFollowUp);
+    await prompt.press('Space');
+    assert.equal(await prompt.inputValue(), suggested + ' ', 'Typing after acceptance edits the draft');
+    await prompt.fill('');
+    await followUp.evaluate(input => input.dispatchEvent(new InputEvent('beforeinput', {
+      inputType: 'insertText', data: ' ', cancelable: true
+    })));
+    await checkSuggestionDraft(page, suggested, beforeFollowUp);
+    await prompt.fill('');
     await followUp.tap();
     await checkSuggestionDraft(page, suggested, beforeFollowUp);
     assert.equal(await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session')), secondChat);
     assert.equal(await page.locator('.is-assistant').count(), 1, 'Drafting a follow-up retains the current thread');
     assert.equal(await followUp.isVisible(), false);
-    await page.locator('#send-button').click();
+    await prompt.press('Enter');
     await page.locator('.is-assistant').nth(1).waitFor();
     assert.equal(promptPosts().length, 3);
     assert.equal(promptPosts().at(-1).path, '/api/session/' + secondChat + '/prompt');
     assert.equal(promptPosts().at(-1).body.text, suggested);
     await followUp.waitFor();
-    assert.notEqual(await page.locator('#follow-up-text').textContent(), suggested);
-    assert.match(await followUp.textContent(), /trim\(\)/, 'The next suggestion retains context across turns');
+    assert.notEqual(await followUp.getAttribute('placeholder'), suggested);
+    assert.match(await followUp.getAttribute('placeholder'), /trim\(\)/, 'The next suggestion retains context across turns');
     await chatPicker.click();
     await firstRow.click();
     await page.locator('.attachment-label').waitFor();
@@ -550,7 +667,7 @@ async function check() {
     assert.equal(await page.evaluate(() => JSON.stringify(sessionStorage).includes('Summarize this project')), false);
     assert.equal(promptPosts().length, 3, 'switching never resends prompts');
     await followUp.waitFor();
-    assert.doesNotMatch(await followUp.textContent(), /trim\(\)/, 'Suggestions stay in their own chat');
+    assert.doesNotMatch(await followUp.getAttribute('placeholder'), /trim\(\)/, 'Suggestions stay in their own chat');
 
     await page.locator('#new-chat-button').click();
     await prompt.fill('Private unsent draft');
@@ -588,7 +705,7 @@ async function check() {
     assert.equal(promptPosts().at(-1).body.text, editedStarter);
     assert.equal(await page.locator('.is-user').count(), 1);
     await followUp.waitFor();
-    assert.match(await followUp.textContent(), /isolate the cause/);
+    assert.match(await followUp.getAttribute('placeholder'), /isolate the cause/);
     // A later answer can resolve a starter after Strata asks for clarification.
     replies.get(starterChat).push({ id: 'solution', type: 'assistant', model: localModel,
       time: { created: Date.now() + 2 }, content: [
@@ -596,7 +713,7 @@ async function check() {
         { type: 'text', text: 'Use `trim()` and compare the lengths before and after.' }
       ] });
     update(starterChat);
-    await followUp.filter({ hasText: 'What edge cases should I test for trim()?' }).waitFor();
+    await page.getByPlaceholder('What edge cases should I test for trim()?', { exact: true }).waitFor();
     assert.equal(promptPosts().length, 4, 'A new recommendation never runs in the background');
     await chatPicker.click();
     await chats.filter({ hasText: 'Private unsent draft' }).click();
@@ -645,7 +762,9 @@ async function check() {
     assert.equal(await secondRow.count(), 0);
     await page.keyboard.press('Escape');
     await page.locator('#prompt-input').fill('First prompt in this new login.');
-    await page.locator('#send-button').click();
+    await prompt.evaluate(input => input.dispatchEvent(new InputEvent('beforeinput', {
+      inputType: 'insertLineBreak', cancelable: true
+    })));
     await page.locator('.is-assistant').waitFor();
 
     failPrompt = true;
@@ -736,7 +855,13 @@ async function check() {
     await prompt.fill('How do I trim a project name?');
     await page.locator('#send-button').click();
     await page.locator('.is-assistant').first().waitFor();
+    await followUp.waitFor();
     await screenshot(page, 'desktop-conversation');
+    const desktopSuggestion = await followUp.getAttribute('placeholder');
+    const beforeDesktopFollowUp = requests.length;
+    await followUp.click();
+    await checkSuggestionDraft(page, desktopSuggestion, beforeDesktopFollowUp);
+    await prompt.fill('');
     await chatPicker.click();
     await secondRow.waitFor();
     await page.locator('#start-chat').click();
@@ -794,6 +919,7 @@ async function check() {
     sessions.get(running).time.idle = 12;
     update(running);
     await page.locator('#turn-status').waitFor({ state: 'hidden' });
+    await checkStreaming(page);
     const expired = statusResponse(401);
     modelStatusCode = 401;
     await expired;

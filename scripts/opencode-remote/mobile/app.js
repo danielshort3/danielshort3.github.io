@@ -150,12 +150,12 @@
     const locked = state.sending || state.switching;
     $('send-button').disabled = !state.connected || locked || state.busy ||
       !local || (!$('prompt-input').value.trim() && !state.attachments.length);
-    $('send-button').hidden = state.busy;
     $('stop-button').hidden = !state.busy;
     $('new-chat-button').disabled = locked;
     $('chats-button').disabled = locked || !state.launchID || !local;
     $('cancel-edit').disabled = locked;
-    $('prompt-input').disabled = locked;
+    // Keep keyboard focus in the composer when Enter sends a message.
+    $('prompt-input').readOnly = locked;
     $('attach-button').disabled = locked;
     renderModelStatus();
     if (!local) pauseModelStatus();
@@ -181,9 +181,11 @@
   const panel = window.createChatPanel({ $, state, workspace, notify, openDialog, resizePrompt, renderAttachments, scheduleModelStatus });
 
   const chats = window.createSessionChats({ $, state, api, sessionPath, launchID, element, panel, openDialog, selectChat });
+  const replies = window.createReplyStream({ paint: paintReply });
 
   function changeChat(info, draftID) {
     chats.leave();
+    replies.reset();
     state.generation++;
     state.session = info;
     if (info) state.directory = info.location.directory;
@@ -226,7 +228,8 @@
     try { await openSession(id); }
     catch (error) { showError(error); }
   }
-  function copyButton(text) {
+  const replyText = new WeakMap();
+  function copyButton(article) {
     const button = $('copy-reply').content.firstElementChild.cloneNode(true);
     let reset;
     function feedback(copied) {
@@ -236,7 +239,7 @@
       button.querySelector('use').setAttribute('href', copied ? '#icon-check' : '#icon-copy');
     }
     button.addEventListener('click', async () => {
-      const copied = await MobileRender.copyText(text, button);
+      const copied = await MobileRender.copyText(replyText.get(article), button);
       if (!button.isConnected) return;
       clearTimeout(reset);
       feedback(copied);
@@ -245,16 +248,77 @@
     });
     return button;
   }
+  function assistantArticle(id, model) {
+    const article = element('article', undefined, 'message is-assistant');
+    article.dataset.messageId = id;
+    const sender = model?.providerID === 'strata' ? 'Strata' : modelName(model);
+    const meta = element('div', sender, 'message__meta');
+    meta.append(copyButton(article));
+    article.append(meta, element('div', undefined, 'message__content'));
+    $('messages').append(article);
+    return article;
+  }
+  function renderReply(article, text) {
+    if (replyText.get(article) === text) return;
+    replyText.set(article, text);
+    const content = article.lastElementChild;
+    const next = document.createDocumentFragment();
+    MobileRender.markdown(next, text);
+    // Preserve finished blocks, keyboard focus and horizontal scroll positions.
+    let first = content.firstChild;
+    while (first && next.firstChild && first.isEqualNode(next.firstChild)) {
+      first = first.nextSibling;
+      next.firstChild.remove();
+    }
+    const scrollBox = node => node?.matches?.('.reply-table') ? node : node?.querySelector?.('pre');
+    const box = scrollBox(first);
+    const replacement = box && scrollBox(next.firstElementChild);
+    const left = box?.scrollLeft;
+    const top = box?.scrollTop;
+    while (first) {
+      const node = first;
+      first = first.nextSibling;
+      node.remove();
+    }
+    content.append(next);
+    if (replacement && replacement.tagName === box.tagName) {
+      if (left) replacement.scrollLeft = left;
+      if (top) replacement.scrollTop = top;
+    }
+  }
+  function paintReply(id, text) {
+    if (!state.session || !text) return;
+    const scroll = $('conversation');
+    const follow = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
+    const article = $('messages').querySelector('[data-message-id="' + CSS.escape(id) + '"]') ||
+      assistantArticle(id, state.model);
+    article.setAttribute('aria-busy', 'true');
+    renderReply(article, text);
+    if (follow) scroll.scrollTop = scroll.scrollHeight;
+  }
   function renderMessages() {
     const container = $('messages');
     const scroll = $('conversation');
     const atBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
     const existing = new Map([...container.querySelectorAll('[data-message-id]')].map(node => [node.dataset.messageId, node]));
+    const ordered = [];
     for (const message of state.messages) {
       if (!['user', 'assistant'].includes(message.type)) continue;
-      const text = message.type === 'user' ? message.text :
-        (message.content || []).filter(part => part.type === 'text').map(part => part.text).join('\n\n');
-      const attachments = message.type === 'user' ? (message.files || []).map(file => file.name || 'Attachment') : [];
+      if (message.type === 'assistant') {
+        const live = replies.preview(message.id);
+        const text = live ?? (message.content || []).filter(part => part.type === 'text').map(part => part.text).join('\n\n');
+        const article = existing.get(message.id);
+        if (text) {
+          const node = article || assistantArticle(message.id, message.model);
+          ordered.push(node);
+          renderReply(node, text);
+          if (live === null) node.removeAttribute('aria-busy');
+          else node.setAttribute('aria-busy', 'true');
+        } else article?.remove();
+        continue;
+      }
+      const text = message.text;
+      const attachments = (message.files || []).map(file => file.name || 'Attachment');
       if (!text && !attachments.length) continue;
       const value = JSON.stringify([text, attachments]);
       let article = existing.get(message.id);
@@ -263,25 +327,35 @@
         article.dataset.messageId = message.id;
         container.append(article);
       }
+      ordered.push(article);
       if (article.dataset.value === value) continue;
       article.dataset.value = value;
       const content = element('div', undefined, 'message__content');
-      if (message.type === 'assistant') MobileRender.markdown(content, text);
-      else content.append(element('p', text));
+      content.append(element('p', text));
       for (const name of attachments) content.append(element('small', name, 'attachment-label'));
       article.replaceChildren();
-      if (message.type === 'assistant') {
-        const sender = message.model?.providerID === 'strata' ? 'Strata' : modelName(message.model);
-        const meta = element('div', sender, 'message__meta');
-        if (text) meta.append(copyButton(text));
-        article.append(meta);
-      }
       article.append(content);
-      if (message.type === 'user' && text) {
+      if (text) {
         const edit = $('edit-message').content.firstElementChild.cloneNode(true);
         edit.addEventListener('click', () => panel.edit(text, attachments.length > 0));
         article.append(edit);
       }
+    }
+    // An event can beat the snapshot containing its question. Preserve the
+    // live tail while inserting newly saved turns in chronological order.
+    const extra = replies.current();
+    if (extra?.shown && !ordered.some(node => node.dataset.messageId === extra.id)) {
+      const node = existing.get(extra.id) || assistantArticle(extra.id, state.model);
+      renderReply(node, extra.shown);
+      node.setAttribute('aria-busy', 'true');
+      ordered.push(node);
+    }
+    const keep = new Set(ordered);
+    for (const node of existing.values()) if (!keep.has(node)) node.remove();
+    let last = null;
+    for (const node of ordered) {
+      if (last && node.previousElementSibling !== last) last.after(node);
+      last = node;
     }
     let previous = $('older-messages');
     if (state.cursor && !previous) {
@@ -333,6 +407,7 @@
     state.refreshing = generation;
     state.refreshAgain = false;
     const id = state.session.id;
+    const incoming = replies.current();
     try {
       const [info, page, permission, forms] = await Promise.all([
         api(sessionPath(id)), messagePage(id),
@@ -346,6 +421,7 @@
       const latestIDs = new Set(latest.map(message => message.id));
       const older = state.messages.filter(message => !latestIDs.has(message.id) && message.time.created < (latest[0]?.time.created || Infinity));
       state.messages = [...older, ...latest];
+      if (!state.busy && incoming === replies.current()) replies.reset();
       chats.remember();
       if (!older.length) state.cursor = page.next;
       renderMessages();
@@ -383,20 +459,27 @@
       }
     }
   }
-  function scheduleRefresh() {
+  function scheduleRefresh(delay = 200) {
     if (refreshTimer) return;
-    refreshTimer = setTimeout(() => { refreshTimer = null; refreshSession(); }, 300);
+    refreshTimer = setTimeout(() => { refreshTimer = null; refreshSession(); }, delay);
   }
   function connectEvents() {
     stream?.close();
     stream = new EventSource('/api/event');
     stream.onopen = () => { connected(true); scheduleRefresh(); };
     stream.onmessage = event => {
-      let data;
-      try { data = JSON.parse(event.data); } catch { return; }
-      if (data.data?.sessionID === state.session?.id) scheduleRefresh();
+      let packet;
+      try { packet = JSON.parse(event.data); } catch { return; }
+      const { type, data } = packet || {};
+      if (!state.session || data?.sessionID !== state.session.id) return;
+      if (type === 'session.reasoning.delta' || type === 'session.tool.input.delta') return;
+      if (type?.startsWith('session.text.') && replies.event(type, data, state.messages)) {
+        if (type !== 'session.text.delta') scheduleRefresh(60);
+        return;
+      }
+      scheduleRefresh(type === 'session.idle' ? 0 : 200);
     };
-    stream.onerror = () => { connected(false); };
+    stream.onerror = () => { replies.reset(); connected(false); };
   }
   async function send(event) {
     event?.preventDefault();
@@ -454,11 +537,11 @@
     catch (error) { showError(error); }
     finally { $('stop-button').disabled = false; }
   }
-  function resizePrompt() {
+  function resizePrompt(refresh = true) {
     const input = $('prompt-input');
     input.style.height = 'auto';
     input.style.height = input.scrollHeight + 'px';
-    updateControls();
+    if (refresh) updateControls();
   }
   function renderAttachments() {
     $('attachments').replaceChildren(...state.attachments.map(file => row(file.name, 'Remove attachment', () => {
@@ -540,12 +623,34 @@
   }
 
   $('composer-form').addEventListener('submit', send);
-  $('prompt-input').addEventListener('input', resizePrompt);
+  const composerInput = $('prompt-input');
+  composerInput.addEventListener('input', resizePrompt);
   window.addEventListener('resize', resizePrompt);
-  $('prompt-input').addEventListener('keydown', event => {
-    if (event.key === 'Enter' && !event.isComposing && !event.shiftKey &&
-      (event.ctrlKey || event.metaKey || $('enter-sends').checked)) send(event);
+  function acceptFollowUp(event) {
+    if ($('dismiss-follow-up').hidden || composerInput.value) return;
+    event.preventDefault();
+    draftSuggestion(composerInput.placeholder, false);
+  }
+  let lineBreak = false;
+  composerInput.addEventListener('click', acceptFollowUp);
+  composerInput.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+    lineBreak = event.key === 'Enter' && event.shiftKey;
+    if (event.key === 'Enter' && !lineBreak) {
+      if (event.repeat) event.preventDefault();
+      else send(event);
+    } else if (event.key === ' ' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey) {
+      acceptFollowUp(event);
+    }
   });
+  // Some phone keyboards report only an input action, without a named key.
+  composerInput.addEventListener('beforeinput', event => {
+    if (!event.cancelable || event.defaultPrevented || event.isComposing) return;
+    if (event.inputType === 'insertText' && event.data === ' ') acceptFollowUp(event);
+    if (!lineBreak && ['insertLineBreak', 'insertParagraph'].includes(event.inputType)) send(event);
+  });
+  composerInput.addEventListener('keyup', () => { lineBreak = false; });
+  composerInput.addEventListener('blur', () => { lineBreak = false; });
   $('stop-button').addEventListener('click', stop);
   $('new-chat-button').addEventListener('click', newChat);
   function draftSuggestion(text, startNew) {
@@ -553,7 +658,7 @@
     const input = $('prompt-input');
     // A starter gets its own local draft. Follow-ups keep the current thread.
     if (startNew) newChat();
-    else if (!state.session || $('follow-up').hidden || input.value || state.attachments.length) return;
+    else if (!state.session || $('dismiss-follow-up').hidden || input.value || state.attachments.length) return;
     input.value = text;
     resizePrompt();
     input.focus({ preventScroll: true });
@@ -562,7 +667,6 @@
   for (const starter of $('suggestions').querySelectorAll('[data-prompt]')) {
     starter.addEventListener('click', () => draftSuggestion(starter.dataset.prompt, true));
   }
-  $('follow-up-button').addEventListener('click', () => draftSuggestion($('follow-up-text').textContent, false));
   $('workspace-button').addEventListener('click', () => workspace.toggle());
   $('attach-button').addEventListener('click', () => $('attachment-input').click());
   $('attachment-input').addEventListener('change', attachFiles);
@@ -588,7 +692,7 @@
   });
   window.addEventListener('offline', () => connected(false));
   window.addEventListener('online', () => { scheduleModelStatus(); scheduleRefresh(); });
-  window.addEventListener('pagehide', () => { modelStatusActive = false; pauseModelStatus(); stream?.close(); clearTimeout(refreshTimer); });
+  window.addEventListener('pagehide', () => { modelStatusActive = false; pauseModelStatus(); replies.reset(); stream?.close(); clearTimeout(refreshTimer); });
   window.addEventListener('pageshow', async event => {
     if (!event.persisted) return;
     connected(false);

@@ -23,24 +23,79 @@
     }
   }
 
+  // Require word boundaries around emphasis so multiplication and identifiers stay literal.
+  const inlineTokens = new RegExp([
+    /\\([*_|\\])/, /`([^`\n]+)`/, /\*\*([^*\n]+)\*\*/,
+    /(?<![\w*])\*(?!\s)([^*\n]+)(?<!\s)\*(?![\w*])/,
+    /(?<!\w)_(?!\s)([^_\n]+)(?<!\s)_(?!\w)/,
+    /\[([^\[\]\n]+)\]\((https?:\/\/[^\s)]+)\)/,
+  ].map(pattern => pattern.source).join("|"), "g");
+
   function inline(container, text) {
-    const tokens =
-      /`([^`\n]+)`|\*\*([^*\n]+)\*\*|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g;
     let position = 0;
-    for (const match of text.matchAll(tokens)) {
-      container.append(
-        document.createTextNode(text.slice(position, match.index)),
-      );
-      container.append(
-        match[1] !== undefined
-          ? element("code", match[1])
-          : match[2] !== undefined
-            ? element("strong", match[2])
-            : safeLink(match[3], match[4]),
-      );
+    for (const match of text.matchAll(inlineTokens)) {
+      if (match.index > position) container.append(document.createTextNode(text.slice(position, match.index)));
+      const [, literal, code, bold, stars, underscores, label, href] = match;
+      if (literal) container.append(document.createTextNode(literal));
+      else if (code) container.append(element("code", code));
+      else if (bold) container.append(element("strong", bold));
+      else if (stars || underscores) container.append(element("em", stars || underscores));
+      else container.append(safeLink(label, href));
       position = match.index + match[0].length;
     }
-    container.append(document.createTextNode(text.slice(position)));
+    if (position < text.length) container.append(document.createTextNode(text.slice(position)));
+  }
+
+  function tableCells(line) {
+    const text = line.trim();
+    const cells = [];
+    let start = 0;
+    // Only unescaped pipes outside code spans separate cells. Outer pipes are optional.
+    for (const match of text.matchAll(/\\.|`[^`]*`|\|/g)) {
+      if (match[0] !== "|") continue;
+      if (match.index > 0) cells.push(text.slice(start, match.index).trim());
+      start = match.index + 1;
+    }
+    if (!start) return null;
+    if (start < text.length) cells.push(text.slice(start).trim());
+    return cells;
+  }
+
+  function replyTable(lines, index) {
+    const markers = tableCells(lines[index + 1]);
+    if (!markers?.length || !markers.every(marker => /^:?-+:?$/.test(marker))) return;
+    const headers = tableCells(lines[index]);
+    if (headers?.length !== markers.length) return;
+    const wrapper = element("div", undefined, "reply-table");
+    wrapper.tabIndex = 0;
+    wrapper.setAttribute("role", "region");
+    wrapper.setAttribute("aria-label", "Response table");
+    const table = element("table");
+    const head = element("thead");
+    const body = element("tbody");
+    wrapper.append(table);
+    table.append(head, body);
+    function row(cells, header) {
+      const tr = element("tr");
+      cells.forEach((value, column) => {
+        const marker = markers[column];
+        const cell = element(header ? "th" : "td");
+        if (header) cell.setAttribute("scope", "col");
+        if (marker.endsWith(":")) cell.className = marker.startsWith(":") ? "align-center" : "align-right";
+        inline(cell, value);
+        tr.append(cell);
+      });
+      return tr;
+    }
+    head.append(row(headers, true));
+    let last = index + 1;
+    while (lines[last + 1]?.includes("|")) {
+      const cells = tableCells(lines[last + 1]);
+      if (!cells?.length || cells.length > headers.length) break;
+      body.append(row(cells, false));
+      last++;
+    }
+    return { wrapper, last };
   }
 
   const languageNames = new Map([
@@ -234,7 +289,8 @@
       fragment.append(codeBlock(code.join("\n"), language));
       code = [];
     }
-    for (const line of lines) {
+    for (let index = 0; index < lines.length; index++) {
+      const line = lines[index];
       const marker = /^\s*(`{3,}|~{3,})/.exec(line);
       if (fence) {
         if (
@@ -259,6 +315,22 @@
         flush();
         list = undefined;
         continue;
+      }
+      if (/^\s*(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/.test(line)) {
+        flush();
+        list = undefined;
+        fragment.append(element("hr"));
+        continue;
+      }
+      if (line.includes("|") && lines[index + 1]?.includes("|")) {
+        const table = replyTable(lines, index);
+        if (table) {
+          flush();
+          list = undefined;
+          fragment.append(table.wrapper);
+          index = table.last;
+          continue;
+        }
       }
       const heading = /^(#{1,6})\s+(.+)$/.exec(line);
       const item = /^\s*(?:([-*+])|(\d+)\.)\s+(.+)$/.exec(line);

@@ -42,6 +42,7 @@ const LIST_FILTERS = new Map([
 const MOBILE_FILES = new Map([
   [MOBILE, ["index.html", "text/html; charset=utf-8"]],
   [MOBILE + "/app.js", ["app.js", "application/javascript; charset=utf-8"]],
+  [MOBILE + "/stream.js", ["stream.js", "application/javascript; charset=utf-8"]],
   [MOBILE + "/workspace.js", ["workspace.js", "application/javascript; charset=utf-8"]],
   [MOBILE + "/panel.js", ["panel.js", "application/javascript; charset=utf-8"]],
   [MOBILE + "/chats.js", ["chats.js", "application/javascript; charset=utf-8"]],
@@ -356,13 +357,18 @@ function createGateway({
   const checkIdle = checkOpenCodeIdle || createOpenCodeIdleCheck({ upstreamPort, password });
   const unloadIfIdle = unloadStrata || createStrataUnload();
   const freshChat = createChat || ((input = {}, id) => createWebsiteSession({ password, upstreamPort, input, id }));
-  async function startChat(directory, input = {}, id) {
+  async function startChat(directory, websiteChat, input = {}, id) {
     if (!directory) return freshChat(input, id);
+    // Track the conversation in OpenCode's own persistent record. The signed
+    // launch determines attribution, even on retries or client-created chats.
     const chat = await freshChat({
-      ...input, location: { directory },
+      ...input, location: { directory }, metadata: { websiteChat },
       permissions: [{ action: "external_directory", resource: "*", effect: "deny" }],
     }, id);
     if (!sameDirectory(directory, chat?.location?.directory)) fail(502, "Unable to open the new workspace.");
+    const saved = chat.metadata?.websiteChat;
+    if (saved?.version !== websiteChat.version || saved.launchID !== websiteChat.launchID ||
+        saved.administrator !== websiteChat.administrator) fail(502, "Could not verify local chat tracking.");
     return chat;
   }
   let uncertainMutation = false;
@@ -604,6 +610,9 @@ function createGateway({
             return response(res, 502, "Chat events unavailable.");
           }
           delete headers["content-length"];
+          headers["cache-control"] = "no-store, no-transform";
+          headers["x-accel-buffering"] = "no";
+          res.socket?.setNoDelay(true);
           const decoder = new StringDecoder("utf8");
           let pending = "";
           const filter = new Transform({
@@ -695,12 +704,19 @@ function createGateway({
             const claims = ticketClaims(form.ticket, secret, Date.now());
             if (fs.existsSync(path.join(nonceDir, claims.jti + ".used"))) fail(403, "This launch was already used.");
             const directory = embedded ? await createWebsiteWorkspace(workspaceDir) : null;
-            const chat = await startChat(directory);
+            const launchID = crypto.randomBytes(16).toString("base64url");
+            const websiteChat = embedded ? {
+              version: 1, launchID,
+              administrator: crypto.createHmac("sha256", secret).update("website-chat-admin\0")
+                .update(claims.sub).digest("hex").slice(0, 24),
+            } : null;
+            const chat = await startChat(directory, websiteChat);
             const scope = createWebsiteSessionScope(chat);
             if (res.destroyed || req.socket.destroyed) fail(499, "Launch connection closed.");
             const session = openSession(ticketClaims(form.ticket, secret, Date.now()),
               sessionForCookie(req, sessions, cookie), cookie);
-            session.launchID = crypto.randomBytes(16).toString("base64url");
+            session.launchID = launchID;
+            session.websiteChat = websiteChat;
             session.chatID = chat.id;
             session.directory = directory;
             session.scope = scope;
@@ -861,7 +877,7 @@ function createGateway({
           if (!id) { id = newWebsiteSessionID(); session.createRequests.set(key, id); }
           session.mutations++;
           try {
-            const info = await startChat(session.directory, input, id);
+            const info = await startChat(session.directory, session.websiteChat, input, id);
             if (sessionFrom(req, sessions) !== session || session.launchID !== launchID) fail(401, "Website session ended.");
             session.scope.trackCreated({ ...input, id, model: info.model }, { data: info });
             return response(res, 200, JSON.stringify({ data: info }), { "Content-Type": "application/json; charset=utf-8" });

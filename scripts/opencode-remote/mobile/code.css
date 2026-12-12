@@ -1,3 +1,44 @@
+.message__content hr {
+  margin-block: 22px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* Keep wide comparisons scrollable within the reply, including by keyboard. */
+.reply-table {
+  max-width: 100%;
+  margin: 14px 0 18px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  /* Each white layer travels with the table, hiding the shadow at its edge. */
+  background:
+    linear-gradient(to right, white 50%, transparent) left / 24px 100% no-repeat local,
+    linear-gradient(to left, white 50%, transparent) right / 24px 100% no-repeat local,
+    linear-gradient(to right, #102e4c18, transparent) left / 12px 100% no-repeat,
+    linear-gradient(to left, #102e4c18, transparent) right / 12px 100% no-repeat;
+  white-space: normal;
+  scrollbar-width: thin;
+  scrollbar-color: #bdcdd6 transparent;
+}
+.reply-table table { width: 100%; border-collapse: collapse; font-size: .9em; line-height: 1.5; }
+.reply-table th, .reply-table td {
+  min-width: 7rem;
+  max-width: 21rem;
+  padding: 10px 13px;
+  overflow-wrap: break-word;
+  text-align: start;
+  vertical-align: top;
+}
+.reply-table th { background: #eff4f6; font-weight: 650; color: #324e66; }
+.reply-table td { border-top: 1px solid var(--line); }
+.reply-table .align-center { text-align: center; }
+.reply-table .align-right { text-align: right; }
+@media (max-width: 450px) {
+  .reply-table { container-type: inline-size; }
+  .reply-table th, .reply-table td { min-width: max(7rem, calc(100cqi / 3)); }
+}
+
 .code-block {
   min-width: 0;
   max-width: 100%;

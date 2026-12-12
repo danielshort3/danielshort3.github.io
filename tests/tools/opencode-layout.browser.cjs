@@ -129,7 +129,8 @@ async function runCase(browser, origin, viewport, mobile = false) {
     // Exercise authored component CSS without rebuilding the shared generated bundle.
     await page.addStyleTag({ content: fs.readFileSync(path.join(root, 'css/components/opencode.css'), 'utf8') });
     await page.waitForFunction(() => window.__toolsAccountUiController);
-    if (await page.locator('#pcz-reject').isVisible()) await page.locator('#pcz-reject').click();
+    await page.locator('#pcz-reject').click();
+    await page.locator('#pcz-banner').waitFor({ state: 'detached' });
     await settle(page);
     await page.evaluate(() => {
       window.ToolsAuth = {
@@ -143,8 +144,23 @@ async function runCase(browser, origin, viewport, mobile = false) {
       document.dispatchEvent(new CustomEvent('tools:auth-changed'));
     });
     await page.frameLocator('iframe.opencode-workspace').getByRole('textbox', { name: 'Prompt' }).waitFor();
-    await check(page, viewport.width, viewport.height, mobile);
-    if (!mobile) {
+    const short = !mobile && viewport.height < 500;
+    if (short) {
+      const prompt = page.frameLocator('iframe.opencode-workspace').getByRole('textbox', { name: 'Prompt' });
+      await prompt.evaluate(() => parent.postMessage({ type: 'opencode:ready' }, '*'));
+      await page.locator('body[data-opencode-expanded="true"]').waitFor();
+      await checkExpandedUnobscured(page);
+      assert.equal((await measure(page)).frame.height, viewport.height);
+      await prompt.fill('Keep this draft through both resizes.');
+      await page.setViewportSize({ width: 1340, height: 850 });
+      await settle(page);
+      assert.equal((await measure(page)).expanded, false);
+      await page.setViewportSize(viewport);
+      await settle(page);
+      await checkExpandedUnobscured(page);
+      assert.equal(await prompt.inputValue(), 'Keep this draft through both resizes.');
+    } else await check(page, viewport.width, viewport.height, mobile);
+    if (!mobile && !short) {
       await page.getByRole('progressbar', { name: 'Strata model startup' }).waitFor();
       assert.match(await page.locator('[data-opencode-status]').textContent(), /Step 2 of 4/);
       assert.equal(await page.getByRole('progressbar').getAttribute('aria-valuetext'), 'Loading model weights. Step 2 of 4.');
@@ -187,7 +203,7 @@ async function runCase(browser, origin, viewport, mobile = false) {
       await check(page, viewport.width, viewport.height - 100, mobile);
       await page.getByRole('button', { name: 'Expand', exact: true }).click();
     }
-    if (mobile) await page.frameLocator('iframe.opencode-workspace').getByRole('button', { name: 'End session' }).click();
+    if (mobile || short) await page.frameLocator('iframe.opencode-workspace').getByRole('button', { name: 'End session' }).click();
     else await page.locator('[data-opencode-close]').click();
     await logoutRequest;
     const status = page.locator('[data-opencode-status]');
@@ -236,8 +252,9 @@ async function runCase(browser, origin, viewport, mobile = false) {
   let browser;
   try {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-    browser = await chromium.launch({ headless: true });
+    browser = await chromium.launch({ headless: true, executablePath: process.env.BROWSER_EXECUTABLE_PATH });
     const origin = 'http://127.0.0.1:' + server.address().port;
+    await runCase(browser, origin, { width: 948, height: 435 });
     for (const viewport of [{ width: 2560, height: 1392 }, { width: 1440, height: 900 },
       { width: 1280, height: 720 }, { width: 900, height: 800 }]) {
       await runCase(browser, origin, viewport);

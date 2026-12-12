@@ -33,6 +33,7 @@
     let viewportObserver = null;
     let closing = false;
     let expanded = false;
+    let autoExpanded = false;
     const expandedAncestors = [];
     let modelPollTimer;
     let modelRequest = null;
@@ -72,7 +73,7 @@
 
     function sendPanelState() {
       if (frame && chatReady && !closing) {
-        frame.contentWindow?.postMessage({ type: 'opencode:panel', expanded, mobile: mobileSession }, gateway);
+        frame.contentWindow?.postMessage({ type: 'opencode:panel', expanded, mobile: mobileSession || autoExpanded }, gateway);
       }
     }
 
@@ -187,6 +188,8 @@
     }
 
     function removeFrame() {
+      chatReady = false;
+      autoExpanded = false;
       setExpanded(false, false);
       stopModelPolling();
       clearTimeout(expiry);
@@ -194,7 +197,6 @@
       frame?.remove();
       frame = null;
       mobileSession = false;
-      chatReady = false;
       toolbar.style.display = '';
       desktopLoaded = false;
       viewportObserver?.disconnect();
@@ -216,6 +218,16 @@
         frame.style.left = `${viewport?.offsetLeft || 0}px`;
         if (chatReady) frame.contentWindow?.postMessage({ type: 'opencode:viewport', height }, gateway);
         return;
+      }
+      // A landscape window can leave only a few pixels below the site header.
+      // Use the existing full-window layout without moving or reloading the frame.
+      if (chatReady) {
+        const short = window.matchMedia('(max-height: 640px)').matches;
+        if ((short && !expanded) || (!short && autoExpanded)) {
+          autoExpanded = short;
+          setExpanded(short, false);
+          return;
+        }
       }
       if (expanded) {
         root.style.height = `${screenHeight}px`;
@@ -245,9 +257,10 @@
 
     function endChat() {
       if (!frame || closing) return;
+      autoExpanded = false;
+      closing = true;
       setExpanded(false, false);
       stopModelPolling();
-      closing = true;
       frame.style.display = 'none';
       delete document.body.dataset.opencodeMobile;
       window.SiteFrame?.refresh();
@@ -348,7 +361,7 @@
       }
     }, true);
     document.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' || !expanded) return;
+      if (event.key !== 'Escape' || !expanded || autoExpanded) return;
       event.preventDefault();
       setExpanded(false);
     });
@@ -373,7 +386,7 @@
         render('Connected to OpenCode on Daniel_PC.');
         sendPanelState();
         updateViewport();
-      } else if (event.data?.type === 'opencode:expand' && chatReady && !mobileSession) {
+      } else if (event.data?.type === 'opencode:expand' && chatReady && !mobileSession && !autoExpanded) {
         setExpanded(!expanded);
       } else if (event.data?.type === 'opencode:error') {
         removeFrame();

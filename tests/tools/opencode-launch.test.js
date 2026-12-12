@@ -106,6 +106,7 @@ test('the inline workspace opens only for the current admin and submits into the
   let requests = 0;
   let release;
   let mobile = false;
+  let shortWindow = false;
   const submissions = [];
   const listeners = {};
   const windowListeners = {};
@@ -156,7 +157,7 @@ test('the inline workspace opens only for the current admin and submits into the
   const window = {
     innerHeight: 900, scrollY: 0,
     addEventListener: (key, callback) => { windowListeners[key] = callback; },
-    matchMedia: () => ({ matches: mobile }),
+    matchMedia: query => ({ matches: query === '(max-height: 640px)' ? shortWindow : mobile }),
     location: { assign: target => navigation.push(target) },
     visualViewport: {
       height: 820, width: 390, offsetTop: 0, offsetLeft: 0,
@@ -340,6 +341,16 @@ test('the inline workspace opens only for the current admin and submits into the
     assert.equal(statusReads.length, reads + 1, 'a late load or returning focus cannot restart duplicate polling');
     assert.equal(progress.hidden, true);
     assert.equal([...timers.values()].some(timer => [1000, 3000].includes(timer.delay)), false);
+    shortWindow = true;
+    viewportListeners.resize();
+    assertPanelState(true, true);
+    assert.equal(frame.style.height, '420px', 'a short desktop window leaves the full viewport available for chat');
+    notify('opencode:expand');
+    assert.equal(document.body.dataset.opencodeExpanded, 'true', 'the chat cannot collapse under the header');
+    shortWindow = false;
+    viewportListeners.resize();
+    assertPanelState(false, false);
+    assert.equal(document.body.dataset.opencodeExpanded, undefined, 'the original layout returns when there is room');
     notify('opencode:expand');
     assert.equal(document.body.dataset.opencodeExpanded, 'true');
     assert.equal(frame.style.height, '420px', 'the unified chat gets the full viewport');

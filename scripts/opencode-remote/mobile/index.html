@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="/website-chat/workspace.css">
   <link rel="stylesheet" href="/website-chat/chats.css">
   <script src="/website-chat/render.js" defer></script>
+  <script src="/website-chat/stream.js" defer></script>
   <script src="/website-chat/workspace.js" defer></script>
   <script src="/website-chat/panel.js" defer></script>
   <script src="/website-chat/chats.js" defer></script>
@@ -100,13 +101,6 @@
         </div>
       </section>
       <div class="messages" id="messages" role="log" aria-label="Conversation" aria-live="polite" aria-relevant="additions text"></div>
-      <div class="follow-up" id="follow-up" hidden>
-        <button type="button" id="follow-up-button" title="Draft a follow-up in this chat">
-          <span class="visually-hidden">Draft a follow-up in this chat. </span>
-          <span id="follow-up-text"></span>
-          <svg class="icon" aria-hidden="true"><use href="#icon-forward"></use></svg>
-        </button>
-      </div>
     </div>
 
     <div class="composer-dock" id="composer-dock">
@@ -120,7 +114,10 @@
           <div class="composer__row">
             <button class="icon-button attach-button" id="attach-button" type="button" aria-label="Attach images or files" title="Attach images or files"><svg class="icon" aria-hidden="true"><use href="#icon-attach"></use></svg></button>
             <label class="visually-hidden" for="prompt-input">Message</label>
-            <textarea id="prompt-input" name="prompt" rows="1" maxlength="100000" placeholder="Message Strata…" autocomplete="off" spellcheck="true"></textarea>
+            <textarea id="prompt-input" name="prompt" rows="1" maxlength="100000" placeholder="Message Strata…" autocomplete="off" spellcheck="true" enterkeyhint="send"></textarea>
+            <button class="icon-button" id="dismiss-follow-up" type="button" aria-label="Dismiss suggestion and type your own message" title="Dismiss suggestion" hidden>
+              <svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg>
+            </button>
             <button class="send-button" id="send-button" type="submit" aria-label="Send message" title="Send message" disabled>
               <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg>
             </button>
@@ -160,8 +157,9 @@
     <header class="sheet__header"><h2 id="settings-title">Chat settings</h2><button class="icon-button" type="button" data-dialog-close="settings-dialog" aria-label="Close settings"><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button></header>
     <div class="sheet-content">
       <label><input type="checkbox" id="show-suggestions" checked> Show prompt suggestions</label>
-      <label><input type="checkbox" id="enter-sends"> Send with Enter</label>
-      <p>Shift + Enter starts a new line. Ctrl or ⌘ + Enter always sends.</p>
+      <p>Enter sends your message. Shift + Enter adds a new line.</p>
+      <p>Tap a gray suggestion or press Space to edit it. Press Escape or tap × to dismiss it.</p>
+      <p>The home PC saves sent messages and replies. This website shows only chats from your current session.</p>
     </div>
   </dialog>
 

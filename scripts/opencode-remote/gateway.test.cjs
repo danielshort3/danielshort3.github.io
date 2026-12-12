@@ -50,6 +50,7 @@ async function harness(t, sessionSeconds = 3600, options = {}) {
     '<!doctype html><html><head><script defer src="/website-chat/app.js"></script></head><body>fixture index.html</body></html>');
   for (const filename of [
     "app.js",
+    "stream.js",
     "render.js",
     "workspace.js",
     "panel.js",
@@ -751,6 +752,52 @@ test("website launches get fresh file roots, including simultaneous logins and r
   assert.equal(fs.readFileSync(file, "utf8"), "Content from this run", "the old files are preserved");
 });
 
+test("website chats carry server-owned tracking in the local transcript, separately per administrator and launch", async (t) => {
+  const created = [];
+  const h = await harness(t, 3600, {
+    createChat: async (input, id = newWebsiteSessionID()) => {
+      created.push(input.metadata);
+      return { ...workspace, ...input, id, model: { providerID: "strata", id: "qwen4-35b-a3b-ud-q4_k_xl" } };
+    },
+  });
+  async function open(sub) {
+    const login = await h.login(signed({ sub }), site, h.port, "/opencode-embed");
+    assert.equal(login.code, 303);
+    const cookie = login.h["set-cookie"][0].split(";")[0];
+    const launch = JSON.parse((await h.request("/website-session", { headers: { cookie } })).text);
+    const { websiteChat } = created.at(-1);
+    assert.equal(websiteChat.launchID, launch.launchID);
+    assert.match(websiteChat.administrator, /^[0-9a-f]{24}$/);
+    assert.equal(websiteChat.version, 1);
+    assert(!JSON.stringify(created.at(-1)).includes(sub));
+    return { cookie, websiteChat };
+  }
+  const a = await open("website-user-a");
+  const b = await open("website-user-b");
+  const next = await open("website-user-a");
+  assert.notEqual(a.websiteChat.administrator, b.websiteChat.administrator);
+  assert.equal(a.websiteChat.administrator, next.websiteChat.administrator);
+  assert.notEqual(a.websiteChat.launchID, next.websiteChat.launchID);
+  const chat = await h.request("/api/session", {
+    method: "POST", headers: { cookie: a.cookie, origin, "content-type": "application/json" },
+    body: JSON.stringify({ metadata: { websiteChat: b.websiteChat, extra: "untrusted" } }),
+  });
+  assert.equal(chat.code, 200);
+  assert.deepEqual(created.at(-1), { websiteChat: a.websiteChat });
+  const standalone = await h.login();
+  assert.equal(standalone.code, 303);
+  assert.equal(created.at(-1), undefined);
+});
+
+test("a website launch must verify the backing chat retained its tracking metadata", async (t) => {
+  const h = await harness(t, 3600, { createChat: async input => ({
+    ...workspace, location: input.location, id: newWebsiteSessionID(),
+  }) });
+  const login = await h.login(signed(), site, h.port, "/opencode-embed");
+  assert.equal(login.code, 502);
+  assert.equal(login.h["set-cookie"], undefined);
+});
+
 test("a backend that ignores the selected workspace cannot expose its default folder", async (t) => {
   const h = await harness(t, 3600, { createChat: async () => ({ ...workspace, id: newWebsiteSessionID() }) });
   const login = await h.login(signed(), site, h.port, "/opencode-embed");
@@ -857,6 +904,8 @@ test("each website launch starts a separate Strata chat and hides older chats an
   const active = JSON.parse((await h.request("/api/session/active", { headers })).text);
   assert.deepEqual(Object.keys(active.data), [a.sessionID]);
   const events = await h.request("/api/event", { headers });
+  assert.equal(events.h["x-accel-buffering"], "no");
+  assert.match(events.h["cache-control"], /no-transform/);
   assert.match(events.text, /current transcript/);
   assert.doesNotMatch(events.text, /old transcript|ses_older/);
   const renewed = await h.login(signed(), site, h.port, "/opencode-embed", headers);
@@ -1214,6 +1263,7 @@ test("mobile launches and assets require the same session and strict view select
   const assets = [
     ["/website-chat", "text/html"],
     ["/website-chat/app.js", "application/javascript"],
+    ["/website-chat/stream.js", "application/javascript"],
     ["/website-chat/render.js", "application/javascript"],
     ["/website-chat/panel.js", "application/javascript"],
     ["/website-chat/chats.js", "application/javascript"],

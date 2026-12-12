@@ -16,7 +16,28 @@ The chat takes over the toolbar when it reports readiness to the parent website.
 
 Tapping a starter opens a new local chat draft and focuses the editable message. It creates no server chat and runs no model until Send. Existing drafts and files stay in the original chat. After a reply, the panel uses the recent messages in the selected chat to suggest one follow-up. It matches topics and short code or file names against local templates, with no background model call. Tapping the follow-up inserts an editable draft in the same chat. Both types of suggestion wait for explicit submission. Drafts, active requests and pending approvals take priority. Turn off **Show prompt suggestions** in Chat settings to hide both kinds of prompts.
 
+The composer shows the follow-up in gray while the field is empty. Click or tap it, or press Space with the field focused, to accept it for editing. Type a different message directly or use Escape or × to dismiss the recommendation. Enter sends and Shift+Enter inserts a line break. The client ignores the old Enter preference. The renderer recognizes pipe tables, emphasis and horizontal rules. Wide tables scroll within the reply.
+
+`mobile/stream.js` consumes the selected chat's OpenCode text events. It spreads bursts across animation frames, skips interpolation for reduced motion and reconciles with the stored transcript after generation. Reasoning and tool input deltas stay out of the answer. Reconnection, chat switches and page closure discard the transient preview.
+
 The overlapping speech bubbles next to **+** open Chats this session. The picker in `mobile/chats.js` uses only the top-level chat IDs returned by the current authenticated `/website-session`, excluding background agents. Selecting a row reopens that chat on the PC without resending a prompt. The page keeps unsent drafts, pending edits and attachments in memory while switching chats. Reloading the page discards unsent drafts. A fresh login starts blank and hides earlier sessions.
+
+Desktop windows up to 640 CSS pixels high use the full viewport while connected, keeping the composer clear of the website header. Increasing the height restores the embedded view without moving the chat frame or losing a draft.
+
+## Reviewing website history on the PC
+
+OpenCode persists prompts and responses locally in `%LOCALAPPDATA%\OpenCode\Profile\data\opencode\opencode.db`. The gateway sets and checks the `websiteChat` metadata on each new embedded chat. A random launch ID groups chats from one run. An HMAC of the verified administrator subject groups repeat visits under a pseudonym. Rotating the gateway secret changes future pseudonyms. No separate transcript is sent to website analytics or cloud storage.
+
+From the repository root, list website conversations, then optionally read a specific chat using its ID from the last column.
+
+```powershell
+python -I -B scripts/opencode-remote/website_history.py
+python -I -B scripts/opencode-remote/website_history.py --chat <chat-id>
+```
+
+The local read-only report covers top-level website chats in the per-launch workspace directories. Messages from before tagging in those directories appear under `unknown`. The default report shows local time, administrator, run, message counts and chat ID. The transcript view shows sent text and assistant answers. It omits attachment contents, tool output and reasoning. Empty launches and unsent drafts are excluded. The report follows the lifetime of OpenCode's native records and is available to the Windows user with access to the profile. The website has no history endpoint.
+
+## Running the gateway
 
 `GET /website-hardware` is restricted to authenticated same-origin requests. The PC status panel reads system-wide RAM and GPU memory usage and the most recently reported generation rate. Unsupported readings are null. The gateway does not return raw system data.
 
@@ -33,19 +54,22 @@ Run these checks from the repository root after changing the gateway or client.
 ```powershell
 npm ci --prefix scripts/opencode-remote
 npm test --prefix scripts/opencode-remote
+python -I -B scripts/opencode-remote/website_history_test.py
 python -B scripts/opencode-remote/strata_idle_unload_test.py "C:\Users\clopt\AppData\Local\Recovered Programs\Applications\Strata\Control 0.1.75.2\serve\server.py"
 node --check scripts/opencode-remote/website-tab.js
 node --check scripts/opencode-remote/mobile/app.js
+node --check scripts/opencode-remote/mobile/stream.js
 node --check scripts/opencode-remote/mobile/render.js
 node --check scripts/opencode-remote/mobile/panel.js
 node --check scripts/opencode-remote/mobile/chats.js
 node --check scripts/opencode-remote/mobile/workspace.js
 node tests/tools/opencode-mobile.browser.cjs
+node tests/tools/opencode-layout.browser.cjs
 ```
 
 The browser script uses the repository's Playwright development dependency and mocked API responses. Live Chrome verification separately confirms the website administrator flow and a reply from the PC.
 
-To deploy approved changes, copy `gateway.cjs`, `strata-status.cjs`, `strata-unload.cjs`, `opencode-idle.cjs`, `website-session.cjs`, `website-workspace.cjs`, `fresh-workspace.js`, `fresh-workspace-guard.js`, `website-tab.js`, the test files, and the `mobile` directory's assets into the same relative locations under the Windows runtime directory. The gateway reads mobile HTML, CSS, and JavaScript from disk on each request, so changes limited to those assets take effect on reload. For server module changes, restart the **OpenCode Website Gateway** scheduled task after its old process has stopped and confirm that port 4096 is listening again. The website's launcher and CSP changes have a separate website deployment. The runtime's `python host_service.py check` confirms that its private backend returns 401 anonymously and 200 with host authentication.
+To deploy approved changes, copy `gateway.cjs`, `strata-status.cjs`, `strata-unload.cjs`, `opencode-idle.cjs`, `website-session.cjs`, `website-workspace.cjs`, `fresh-workspace.js`, `fresh-workspace-guard.js`, `website-tab.js`, `website_history.py`, the test files, and the `mobile` directory's assets into the same relative locations under the Windows runtime directory. The gateway reads mobile HTML, CSS, and JavaScript from disk on each request, so changes limited to those assets take effect on reload. For server module changes, restart the **OpenCode Website Gateway** scheduled task after its old process has stopped and confirm that port 4096 is listening again. The website's launcher and CSP changes have a separate website deployment. The runtime's `python host_service.py check` confirms that its private backend returns 401 anonymously and 200 with host authentication.
 
 Mobile QA covers the administrator flow through the real website, a prompt and streamed reply, a fresh chat with no history, the current folder with no project switcher, automatic Strata selection, startup progress, growing and resetting the message box, copying a reply, attachments, cancellation, and the Files, Changes, and Activity views. Check that permission requests and questions are visible and actionable. Verify the safe renderer with HTML-like model text, links, code blocks, choice fields, conditional fields, and failed submissions. Check a narrow phone viewport with the keyboard open. Test outside taps and reduced motion. Confirm that a starter creates a new draft and a follow-up drafts within the same chat. Neither should send before submission. A second website launch should show an empty folder. Check the drawer and sidebar for unintended native workspace links and end the embedded session. For a Strata test, match the displayed reply to the PC's session model and local inference counters.
 

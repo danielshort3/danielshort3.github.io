@@ -44,6 +44,12 @@
       choices.push('How can I verify the change' + (subject ? ' in ' + subject : '') + '?');
     }
     if (/\b(review|audit)\b/i.test(questions[0])) choices.push('Which finding should I address first, and why?');
+    // Terms such as speed and distance in a calculus example are not performance issues.
+    const derivative = /\b(?:derivatives?|differentiation)\b/i.test(latest);
+    const integral = /\bintegrals?\b|∫/i.test(latest);
+    if (derivative && integral) choices.push('Can we work through a derivative and an integral?');
+    if (integral) choices.push('Can you work through an integral step by step?');
+    if (derivative) choices.push('Can you show how to find a derivative step by step?');
     if (/\b(compare|options|versus|trade-?offs?|alternatives?)\b/i.test(questions[0]) ||
         /\b(?:two|three|both|different) (?:options|approaches|alternatives)\b/i.test(answer)) {
       choices.push('Which option fits my requirements best, and why?');
@@ -61,7 +67,7 @@
     if (/\b(mobile|layout|interface|responsive|accessibility)\b/i.test(latest)) {
       choices.push('How should I check this on a small screen and with a keyboard?');
     }
-    if (/\b(slow|speed|latency|memory|performance)\b/i.test(latest)) {
+    if (/\b(slow|speed up|load speed|latency|memory|performance)\b/i.test(latest)) {
       choices.push('How can I measure the difference before and after?');
     }
     if (subject && !subject.endsWith('()')) choices.push('What depends on ' + subject + ', and how can I check it?');
@@ -82,9 +88,13 @@
     const hardware = $('hardware-dialog');
     const editing = $('editing-prompt');
     const starters = $('suggestions').querySelectorAll('[data-prompt]');
-    const followUp = $('follow-up');
-    const followUpText = $('follow-up-text');
+    const dismissFollowUp = $('dismiss-follow-up');
+    const defaultPlaceholder = input.placeholder;
+    const dismissed = new Map();
+    const suggestions = $('show-suggestions');
     let suggestedFor;
+    let recommendation = '';
+    let replyID;
     let draft;
     let expanded = false;
 
@@ -103,7 +113,6 @@
     const observer = new ResizeObserver(updateScroll);
     observer.observe(scroll);
     observer.observe($('messages'));
-    observer.observe(followUp);
 
     function closeOptions(focus = false) {
       options.hidden = true;
@@ -145,9 +154,10 @@
       });
     }
     document.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog:modal')) return;
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || document.querySelector('dialog:modal')) return;
       if (!options.hidden) closeOptions(true);
       else if (event.target.closest('#workspace-dialog')) return;
+      else if (event.target === input && !dismissFollowUp.hidden) dismissSuggestion();
       else if (draft) finishEdit(true);
       else if (expanded) notify('opencode:expand');
     });
@@ -191,38 +201,55 @@
       closeOptions(true);
       openDialog('settings-dialog');
     });
-    // Only booleans are retained, never prompts, file contents or session data.
-    for (const id of ['show-suggestions', 'enter-sends']) {
-      const checkbox = $(id);
-      const key = 'strata.chat.' + id;
-      try {
-        const saved = localStorage.getItem(key);
-        if (saved !== null) checkbox.checked = saved === 'true';
-      } catch { /* Preferences apply for the current page. */ }
-      checkbox.addEventListener('change', () => {
-        try { localStorage.setItem(key, String(checkbox.checked)); } catch { /* Storage disabled. */ }
-        updateSuggestions();
-      });
+    // Only the preference is persisted. Dismissals belong to a single reply.
+    const preference = 'strata.chat.show-suggestions';
+    try {
+      const saved = localStorage.getItem(preference);
+      if (saved !== null) suggestions.checked = saved === 'true';
+    } catch { /* Preferences apply for the current page. */ }
+    suggestions.addEventListener('change', () => {
+      try { localStorage.setItem(preference, String(suggestions.checked)); } catch { /* Storage disabled. */ }
+      updateSuggestions();
+    });
+    function dismissSuggestion() {
+      if (dismissFollowUp.hidden || !state.session) return;
+      dismissed.set(state.session.id, replyID);
+      updateSuggestions();
+      input.focus({ preventScroll: true });
     }
+    dismissFollowUp.addEventListener('click', dismissSuggestion);
     function updateSuggestions() {
-      const enabled = $('show-suggestions').checked;
+      const enabled = suggestions.checked;
       $('suggestions').hidden = !enabled;
       const ready = enabled && state.connected && state.model?.providerID === 'strata' &&
         !state.switching && !state.sending && !state.busy && $('permissions').hidden;
       for (const starter of starters) starter.disabled = !ready;
-      if (suggestedFor !== state.messages) {
+      if (ready && suggestedFor !== state.messages) {
         suggestedFor = state.messages;
-        const text = nextPrompt(state.messages);
-        if (followUpText.textContent !== text) followUpText.textContent = text;
+        recommendation = nextPrompt(state.messages);
+        replyID = state.messages.findLast(message => message.type === 'assistant')?.id;
       }
-      const show = ready && state.session && followUpText.textContent && !input.value && !draft &&
+      const show = ready && state.session && recommendation && !input.value && !draft &&
+        dismissed.get(state.session.id) !== replyID &&
         !state.attachments.length && !state.pending && $('error-banner').hidden && $('model-loading').hidden &&
         !['failed', 'cancelled', 'interrupted'].includes(state.session.outcome);
-      if (show && followUp.hidden) {
-        const atBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
-        followUp.hidden = false;
-        if (atBottom) bottom();
-      } else if (!show) followUp.hidden = true;
+      dismissFollowUp.hidden = !show;
+      $('send-button').hidden = state.busy || Boolean(show);
+      const placeholder = show ? recommendation : defaultPlaceholder;
+      if (input.placeholder === placeholder) return;
+      const atBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
+      input.placeholder = placeholder;
+      if (show) {
+        input.title = 'Click or press Space to use this suggestion';
+        input.setAttribute('aria-keyshortcuts', 'Space Escape');
+        input.setAttribute('aria-description', 'Suggested follow-up. ' + recommendation + ' Press Space to accept or Escape to dismiss.');
+      } else {
+        input.removeAttribute('title');
+        input.removeAttribute('aria-keyshortcuts');
+        input.removeAttribute('aria-description');
+      }
+      resizePrompt(false);
+      if (atBottom) bottom();
     }
     updateSuggestions();
     function edit(text, hasFiles) {

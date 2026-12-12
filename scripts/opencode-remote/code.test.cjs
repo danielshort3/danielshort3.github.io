@@ -25,7 +25,7 @@ function renderFixture() {
     createTextNode: textContent => ({ textContent }), createDocumentFragment: () => createElement("fragment"),
   };
   const window = {};
-  vm.runInNewContext(source, { document, window });
+  vm.runInNewContext(source, { document, window, URL });
   const { codeBlock, markdown } = window.MobileRender;
   function message(text) {
     const result = createElement("div");
@@ -81,4 +81,75 @@ test("bounded highlighting keeps all source text for a large or unfinished block
   const result = read(codeBlock(text, "typescript"));
   assert.equal(result.text, text);
   assert.ok(result.tokens.length <= 4000);
+});
+
+test("a calculus summary renders as a semantic table with formatted cells and dividers", () => {
+  const { message } = renderFixture();
+  const reply = message([
+    "Integrals answer: *What's the total?*",
+    "---",
+    "### Quick summary",
+    "| Concept | Question it answers | Symbol | Example |",
+    "|---|---|---|---|",
+    "| **Derivative** | How fast is it changing *right now*? | `f′(x)` | Speed from position |",
+    "| **Integral** | How much has accumulated *in total*? | `∫ f(x) dx` | Distance from speed |",
+    "| **Fundamental Thm** | They undo each other | — | The bridge between them |",
+    "---",
+    "Want to go deeper?",
+  ].join("\r\n"));
+  assert.deepEqual(reply.children.map(node => node.tagName), ["p", "hr", "h3", "div", "hr", "p"]);
+  assert.equal(reply.children[0].children[1].tagName, "em");
+  assert.equal(reply.children[0].textContent, "Integrals answer: What's the total?");
+  const wrapper = reply.children[3];
+  assert.equal(wrapper.tabIndex, 0);
+  assert.equal(wrapper.attributes.role, "region");
+  assert.ok(wrapper.attributes["aria-label"]);
+  const [table] = wrapper.children;
+  assert.equal(table.tagName, "table");
+  const [head, body] = table.children;
+  assert.equal(head.tagName, "thead");
+  assert.equal(body.tagName, "tbody");
+  const headers = head.children[0].children;
+  assert.deepEqual(headers.map(node => node.textContent), ["Concept", "Question it answers", "Symbol", "Example"]);
+  assert.ok(headers.every(node => node.tagName === "th" && node.attributes.scope === "col"));
+  assert.equal(body.children.length, 3);
+  const row = body.children[0].children;
+  assert.deepEqual(row.map(node => node.textContent), ["Derivative", "How fast is it changing right now?", "f′(x)", "Speed from position"]);
+  assert.equal(row[0].children[0].tagName, "strong");
+  assert.equal(row[1].children[1].tagName, "em");
+  assert.equal(row[2].children[0].tagName, "code");
+});
+
+test("tables support optional outer pipes, alignment, inert content and escaped delimiters", () => {
+  const { message } = renderFixture();
+  const [wrapper] = message([
+    "Name | Syntax | Link",
+    ":--- | :---: | ---:",
+    "_A_ \\| B | `a | b` | [Read](https://example.test/doc)",
+    "<img src=x onerror=alert(1)> | | [Unsafe](javascript:alert(1))",
+  ].join("\n")).children;
+  const [head, body] = wrapper.children[0].children;
+  const [first, second] = body.children;
+  assert.equal(head.children[0].children[1].className, "align-center");
+  assert.equal(first.children[2].className, "align-right");
+  assert.equal(first.children[0].textContent, "A | B");
+  assert.equal(first.children[0].children[0].tagName, "em");
+  assert.equal(first.children[1].textContent, "a | b");
+  assert.equal(first.children[2].children[0].href, "https://example.test/doc");
+  assert.equal(second.children[1].textContent, "");
+  assert.equal(second.children[0].textContent, "<img src=x onerror=alert(1)>");
+  assert.ok(second.children.every(cell => cell.children.every(child => !child.tagName)));
+});
+
+test("incomplete tables, multiplication, identifiers and fenced Markdown stay literal", () => {
+  const { message } = renderFixture();
+  const source = "A | B\n---|---\n*value* | 5\n---";
+  const [block, text, partial, rule] = message([
+    "~~~md", source, "~~~", "2 * x * 4, a*b*c, total_per_row", "",
+    "| A | B |", "|---|", "***",
+  ].join("\n")).children;
+  assert.equal(read(block).text, source);
+  assert.equal(text.textContent, "2 * x * 4, a*b*c, total_per_row");
+  assert.equal(partial.textContent, "| A | B |\n|---|");
+  assert.equal(rule.tagName, "hr");
 });
