@@ -36,7 +36,9 @@ try {
   assert(toMarkdown(report).includes('not a browser waterfall or Core Web Vitals measurement'));
   const limited = createReport(fixture, { ...budgets, routes: [{ ...budgets.routes[0], maxGzipBytes: 1 }] });
   assert.equal(limited.passed, false, 'real growth above a route limit fails the gate');
-  assert.equal(createReport(fixture, { ...budgets, catalogs: [{ directory: 'icons', maxWebpBytes: 1 }] }).passed, false);
+  const oversized = createReport(fixture, { ...budgets, catalogs: [{ directory: 'icons', maxWebpBytes: 1 }] });
+  assert.equal(oversized.passed, false);
+  assert.match(toMarkdown(oversized), /\| icons \|.*\| Over budget \|/, 'the failing catalog is named in the report');
   fs.unlinkSync(path.join(fixture, 'icons/example.webp'));
   assert.throws(() => createReport(fixture, budgets), /ENOENT/, 'missing published optimized artwork is a build failure');
   assert.throws(() => readAsset(fixture, '../outside.js'), /Unsafe/, 'budget scans stay within the selected output directory');
