@@ -772,7 +772,7 @@ window.DIRECTORY_WORKBENCH = {
       "outputs": [
         "AWS connection, local service, tool, project, and game status history"
       ],
-      "iconImage": "img/tools/icons/aws-status.png?v=89d36525d564",
+      "iconImage": "img/tools/icons/aws-status.png?v=006191b8bca4",
       "iconHtml": "",
       "visibility": "admin",
       "hidden": true,
@@ -890,7 +890,7 @@ window.DIRECTORY_WORKBENCH = {
       "outputs": [
         "Remote OpenCode workspace"
       ],
-      "iconImage": "img/tools/icons/opencode.png?v=68156dd8c8c6",
+      "iconImage": "img/tools/icons/opencode.png?v=f67f9ab3b5ef",
       "iconHtml": "",
       "visibility": "admin",
       "hidden": true,

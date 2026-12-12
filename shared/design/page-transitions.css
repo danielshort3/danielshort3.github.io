@@ -1,0 +1,100 @@
+@layer components {
+  :root {
+    --site-route-motion: 8px;
+    --site-route-enter-duration: 160ms;
+    --site-route-exit-duration: 160ms;
+    --site-route-ease: cubic-bezier(.22, 1, .36, 1);
+    --site-route-exit-ease: cubic-bezier(.4, 0, 1, 1);
+  }
+
+  [data-site-route-content] {
+    min-inline-size: 0;
+  }
+
+  :is(
+    [data-site-route-panel],
+    .personal-accordion__panel,
+    .home-accordion__item.is-active .home-accordion__panel
+  ) {
+    position: relative;
+  }
+
+  .site-route-progress,
+  [data-site-route-progress] {
+    position: absolute;
+    z-index: 5;
+    inset-block-start: 0;
+    inset-inline: 0;
+    block-size: 2px;
+    overflow: hidden;
+    pointer-events: none;
+    background: color-mix(in srgb, var(--panel-color, #005fed) 15%, transparent);
+  }
+
+  .site-route-progress[hidden],
+  [data-site-route-progress][hidden] {
+    display: none !important;
+  }
+
+  .site-route-progress::before,
+  [data-site-route-progress]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    inline-size: 38%;
+    background: var(--panel-color, #005fed);
+    transform: translateX(-120%);
+    animation: site-route-progress 900ms ease-in-out infinite;
+  }
+
+  .site-route-status {
+    position: fixed;
+    inline-size: 1px;
+    block-size: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .site-route-error {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .75rem;
+    margin: .75rem clamp(.75rem, 2vw, 1.25rem) 0;
+    padding: .7rem .9rem;
+    border: 1px solid color-mix(in srgb, var(--panel-color, #005fed) 30%, #d7dee8);
+    border-radius: .65rem;
+    color: #233044;
+    background: #f8fafc;
+    font-size: .875rem;
+  }
+
+  .site-route-error__retry {
+    min-block-size: 2rem;
+    padding: .35rem .75rem;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    color: var(--panel-color, #005fed);
+    background: #fff;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  [aria-busy="true"][href],
+  button[aria-busy="true"] {
+    cursor: progress;
+  }
+
+  @keyframes site-route-progress {
+    from { transform: translateX(-120%); }
+    to { transform: translateX(300%); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-site-route-progress]::before { animation: none; }
+  }
+}

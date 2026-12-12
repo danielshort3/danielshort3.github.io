@@ -11,6 +11,8 @@ Use this as a task index: find the feature, open its source, and choose the rele
 
 ## Website: where to make changes
 
+Check the [shared website guide](shared-website.md) and [shared file map](../build/shared-files.json) first. For every mapped CSS or JavaScript path below, edit its source in [shared](../shared/) or the corresponding [site adapter](../site-adapters/). Run `npm run shared:sync` to regenerate the compatibility files. The normal website build verifies these files before reading them.
+
 | Task | Authoritative entry points | Related behavior / styling |
 | --- | --- | --- |
 | Ask Daniel project and source-linked answers | [Project entry](../content/projects/ask-daniel.json), [demo](../demos/ask-daniel-demo.html), [chat interface](../js/chatbot/site-chatbot.js), [answer API](../api/chatbot.js) | The [site build](../build/generate-chatbot-knowledge.js) regenerates the public source index. [Eligibility tests](../tests/site/chatbot-knowledge-eligibility.test.js) cover published, edited, removed and excluded passages. |

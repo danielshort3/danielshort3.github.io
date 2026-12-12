@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { createHarness } = require('./mobile-contact.test');
-const { verifySignedRequest } = require('../../api/_lib/contact-protection');
+const { validatePayload, verifySignedRequest } = require('../../api/_lib/contact-protection');
 const CONTACT_TEST_SECRET = 'offline-contact-test-secret-32-bytes-minimum';
 const apiSource = fs.readFileSync(path.join(__dirname, '../../api/contact.js'), 'utf8');
 const UNKNOWN = 'We couldn’t confirm delivery. Your message may have been sent. Your draft is still here.';
@@ -104,6 +104,21 @@ async function main() {
   }
   const failure = await apiCase(async () => { throw new Error('sensitive network details'); });
   assert.equal(failure.result.body.error, UNKNOWN);
+
+  // Optional page context shares the API message limit with the visitor's text.
+  for (const size of [20, 3999, 4000]) {
+    const h = browserHarness();
+    const text = 'x'.repeat(size);
+    h.scene.fields.message.value = text;
+    h.scene.form.dispatch('submit');
+    assert.equal(h.requests.length, 1);
+    const payload = JSON.parse(h.requests[0].body);
+    assert(validatePayload(payload), 'the browser payload must still satisfy the contact API');
+    assert.equal(payload.pageUrl, h.window.location.href);
+    if (size === 20) assert.match(payload.message, /Page: https:\/\/example\.test\/contact/);
+    else assert.equal(payload.message, text, 'keep every character when attribution will not fit');
+    h.controller.dispose();
+  }
 
   // Pending submission remains one request across close/reopen and double-click.
   const pending = browserHarness();

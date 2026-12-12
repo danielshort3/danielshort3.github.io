@@ -5,6 +5,7 @@
   const CONTACT_CONTEXT_KEY = 'contactOrigin';
   const MAX_CONTEXT_AGE_MS = 15 * 60 * 1000;
   const SUBMISSION_DEADLINE_MS = 25000;
+  const MESSAGE_LIMIT = 4000;
   const DELIVERY_UNKNOWN = 'We couldn’t confirm delivery. Your message may have been sent. Your draft is still here.';
   const ROUTE_CONTENT_SELECTOR = '[data-site-route-body], [data-site-route-content], [data-personal-detail-content]';
   let activeContact = null;
@@ -57,12 +58,28 @@
       : '';
     const label = `${context.title ? `Page: ${context.title} - ${context.url}` : `Page: ${context.url}`}${audienceLabel}`;
     if (message.includes(label)) return message;
-    return message ? `${message}\n\n${label}` : label;
+    // Preserve the visitor's full message when optional context would exceed the API limit.
+    const attributed = message ? `${message}\n\n${label}` : label;
+    return attributed.length <= MESSAGE_LIMIT ? attributed : message;
   };
   const trackContactEvent = (name, params = {}) => {
     try {
       if (typeof window.gaEvent === 'function') window.gaEvent(name, params);
     } catch (_) {}
+  };
+
+  const contactView = {
+    emailLimit: 254,
+    sendLabel: 'Send message',
+    retryLabel: 'Retry sending',
+    required: ({ label }) => `Enter your ${label}.`,
+    tooLong: ({ label, limit }) => `Keep your ${label} to ${limit} characters or fewer.`,
+    invalidEmail: 'Enter a valid email address, like name@example.com.',
+    opener: (trigger, modal, previous) => modal.contains(document.activeElement) ? previous : document.activeElement,
+    restoreFocus(previous, openButton) {
+      const target = previous && previous !== document.body && document.contains(previous) ? previous : openButton;
+      target?.focus({ preventScroll: true });
+    }
   };
 
   const mountContactForm = (root = document) => {
@@ -130,9 +147,12 @@
     });
     const fieldConfigs = [
       { input: nameInput, indicator: query(modal, '#contact-name-required'), label: 'name', limit: 200 },
-      { input: emailInput, indicator: query(modal, '#contact-email-required'), label: 'email address', limit: 254 },
-      { input: messageInput, indicator: query(modal, '#contact-message-required'), label: 'message', limit: 4000 }
+      { input: emailInput, indicator: query(modal, '#contact-email-required'), label: 'email address', limit: contactView.emailLimit },
+      { input: messageInput, indicator: query(modal, '#contact-message-required'), label: 'message', limit: MESSAGE_LIMIT }
     ];
+    fieldConfigs.forEach(config => {
+      config.defaultIndicator = contactView.initialIndicator?.(config.indicator) || '';
+    });
     let prevFocus = null;
     let sending = false;
     let submitController = null;
@@ -147,6 +167,7 @@
     let pendingHashOpen = false;
     let disposed = false;
     let validationSubmitted = false;
+    let stopViewport = null;
     const modalAccessibility = !inline && typeof window.createModalAccessibility === 'function'
       ? window.createModalAccessibility(modal)
       : null;
@@ -203,16 +224,15 @@
     const trimmed = (input) => (input?.value || '').trim();
     const emailIsValid = () => {
       const value = trimmed(emailInput);
-      if (!value) return false;
-      return emailInput && 'validity' in emailInput
-        ? emailInput.validity.valid
-        : /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+      const hasEmailShape = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+      if (!value || (contactView.requireDomainDot && !hasEmailShape)) return false;
+      return emailInput?.validity?.valid ?? hasEmailShape;
     };
     const updateSubmitState = () => {
       if (!submitBtn) return;
       submitBtn.disabled = sending || !endpoint;
       submitBtn.classList.toggle('is-busy', sending);
-      if (submitLabel) submitLabel.textContent = sending ? 'Sending…' : hasFailure ? 'Retry sending' : 'Send message';
+      if (submitLabel) submitLabel.textContent = sending ? 'Sending…' : hasFailure ? contactView.retryLabel : contactView.sendLabel;
       Object.values(draftInputs).forEach((input) => { if (input) input.readOnly = sending; });
       const discardDraft = content?.querySelector('.draft-recovery-notice button');
       if (discardDraft) discardDraft.disabled = sending;
@@ -231,22 +251,22 @@
       config.input.removeAttribute('aria-invalid');
       config.input.closest('.form-field')?.classList.remove('has-error');
       if (config.indicator) {
-        config.indicator.textContent = '';
+        config.indicator.textContent = config.defaultIndicator;
         config.indicator.hidden = true;
       }
     };
     const validateField = (config) => {
       if (!config?.input) return true;
       if (!trimmed(config.input)) {
-        showFieldError(config, `Enter your ${config.label}.`);
+        showFieldError(config, contactView.required(config));
         return false;
       }
       if (trimmed(config.input).length > config.limit) {
-        showFieldError(config, `Keep your ${config.label} to ${config.limit} characters or fewer.`);
+        showFieldError(config, contactView.tooLong(config));
         return false;
       }
       if (config.input.type === 'email' && !emailIsValid()) {
-        showFieldError(config, 'Enter a valid email address, like name@example.com.');
+        showFieldError(config, contactView.invalidEmail);
         return false;
       }
       clearFieldError(config);
@@ -328,7 +348,7 @@
       } });
       releaseDraftNotice = dismissDraftNotice?.release || null;
     };
-    const open = () => {
+    const open = (trigger) => {
       if (!content || disposed) return;
       pendingHashOpen = false;
       if (hashOpenTimer) window.clearTimeout(hashOpenTimer);
@@ -346,9 +366,10 @@
       // failed state on reopen so a second request cannot accidentally be sent.
       if (!sending && !hasFailure && !modal.classList.contains('contact-success') && modal.dataset.motionState !== 'closing') prepareForm();
       trackContactEvent('contact_modal_open', { page_path: currentPathname() });
-      if (!modal.contains(document.activeElement)) prevFocus = document.activeElement;
+      prevFocus = contactView.opener(trigger, modal, prevFocus);
       modalAccessibility?.show();
       modal.classList.add('active');
+      if (!stopViewport) stopViewport = contactView.observeViewport?.(modal);
       document.body?.classList.add('modal-open');
       content.setAttribute('tabindex', '0');
       content.focus({ preventScroll: true });
@@ -364,17 +385,13 @@
       dismissDraftNotice?.();
       dismissDraftNotice = null;
       const onFinish = () => {
+        stopViewport?.();
+        stopViewport = null;
         releaseDraftNotice?.();
         releaseDraftNotice = null;
         dismissDraftNotice = null;
         content.removeEventListener('keydown', trap);
-        if (restoreFocus) {
-          if (prevFocus && prevFocus !== document.body && document.contains(prevFocus)) {
-            prevFocus.focus({ preventScroll: true });
-          } else {
-            openBtn?.focus({ preventScroll: true });
-          }
-        }
+        if (restoreFocus) contactView.restoreFocus(prevFocus, openBtn);
         syncModalOpenState();
       };
       if (modalAccessibility) modalAccessibility.hide({ onFinish, immediate });
@@ -491,7 +508,7 @@
       }
     };
 
-    listen(openBtn, 'click', open);
+    listen(openBtn, 'click', () => open(openBtn));
     listen(closeBtn, 'click', close);
     listen(modal, 'click', handleModalClick);
     listen(document, 'keydown', handleEscape);
@@ -519,7 +536,7 @@
         }
       });
       listen(config.input, 'blur', () => {
-        if (trimmed(config.input) || validationSubmitted) {
+        if (contactView.validateEmptyOnBlur || trimmed(config.input) || validationSubmitted) {
           validateField(config);
           updateErrorSummary();
         }
@@ -556,6 +573,8 @@
         window.clearTimeout(submissionTimer);
         submissionTimer = 0;
         close({ restoreFocus: false, immediate: true });
+        stopViewport?.();
+        stopViewport = null;
         releaseDraftNotice?.();
         releaseDraftNotice = null;
         modalAccessibility?.dispose();

@@ -162,6 +162,24 @@ async function runSearchChecks({ browser, base, artifactDir }) {
     assert.equal(destination.pathname, '/portfolio/digitGenerator');
     assert.equal(destination.search, '', 'Search results lead to the canonical project page.');
     assert(!new URL(directSearchPage.url()).searchParams.has('q'));
+    const input = directSearchPage.locator('#search-page-q');
+    await input.focus();
+    await directSearchPage.keyboard.press('Escape');
+    await input.fill('starfall ');
+    await directSearchPage.keyboard.press('ArrowDown');
+    await directSearchPage.waitForFunction(() => document.activeElement === document.querySelector('#search-results a'));
+    assert.equal(await input.inputValue(), 'starfall ', 'live search preserves the space before the next word');
+    await directSearchPage.keyboard.press('ArrowDown');
+    assert.equal(await directSearchPage.locator('#search-results a:focus').getAttribute('href'), '/games');
+    await directSearchPage.keyboard.press('ArrowUp');
+    assert.equal(await directSearchPage.locator('#search-results a:focus').getAttribute('href'), '/games/project-starfall');
+    await directSearchPage.keyboard.press('Escape');
+    assert.equal(await input.evaluate(node => node === document.activeElement), true);
+    assert.equal(await input.inputValue(), 'starfall ', 'Escape in the results returns to the current query');
+    await directSearchPage.keyboard.press('Escape');
+    assert.equal(await input.evaluate(node => node === document.activeElement), true, 'clearing the query keeps focus');
+    assert.equal(await input.inputValue(), '');
+    assert.equal(await directSearchPage.evaluate(() => history.state.siteSearch.query), '');
     console.log('Direct search returns a canonical project link.');
   } finally { await directSearch.close(); }
 

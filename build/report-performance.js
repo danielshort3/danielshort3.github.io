@@ -82,8 +82,8 @@ function toMarkdown(report) {
   return ['# Website delivery budget report', '', report.scope, '',
     '| Route | Category | Estimated gzip KB | Limit KB | Result |', '|---|---|---:|---:|---|', ...rows, '',
     '## Approved catalog artwork', '', 'Catalog totals are not initial-page transfers. PNG fallbacks remain available.', '',
-    '| Catalog | Icons | PNG KB | WebP KB | Smaller |', '|---|---:|---:|---:|---:|',
-    ...report.catalogs.map((entry) => `| ${entry.directory} | ${entry.count} | ${(entry.pngBytes / 1000).toFixed(1)} | ${(entry.webpBytes / 1000).toFixed(1)} | ${entry.savingsPercent}% |`), '',
+    '| Catalog | Icons | PNG KB | WebP KB | Smaller | Limit KB | Result |', '|---|---:|---:|---:|---:|---:|---|',
+    ...report.catalogs.map((entry) => `| ${entry.directory} | ${entry.count} | ${(entry.pngBytes / 1000).toFixed(1)} | ${(entry.webpBytes / 1000).toFixed(1)} | ${entry.savingsPercent}% | ${entry.maxWebpBytes / 1000} | ${entry.passed ? 'Pass' : 'Over budget'} |`), '',
     '## Scope and limits', '', ...report.exclusions.map((item) => `- Excludes ${item.charAt(0).toLowerCase()}${item.slice(1)}.`), '', report.rationale, ''].join('\n');
 }
 
@@ -99,6 +99,9 @@ function main() {
   fs.writeFileSync(target, JSON.stringify(report, null, 2) + '\n');
   fs.writeFileSync(target.replace(/\.json$/i, '') + '.md', toMarkdown(report));
   for (const route of report.routes) console.log(`${route.passed ? 'PASS' : 'FAIL'} ${route.route}: ${(route.gzipBytes / 1000).toFixed(1)} KB estimated gzip / ${route.maxGzipBytes / 1000} KB budget`);
+  for (const catalog of report.catalogs) {
+    console.log(`${catalog.passed ? 'PASS' : 'FAIL'} ${catalog.directory}: ${catalog.webpBytes} WebP bytes / ${catalog.maxWebpBytes} budget`);
+  }
   console.log(`Performance report: ${target}`);
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, toMarkdown(report));
   if (args.includes('--check') && !report.passed) process.exitCode = 1;

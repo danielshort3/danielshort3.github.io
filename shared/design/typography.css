@@ -1,0 +1,49 @@
+/* ===================================================================
+   File: typography.css
+   Purpose: Text utility helpers
+=================================================================== */
+@layer utilities {
+  /* reserved for future text helpers */
+
+  /* Inline link styling in text contexts. Library cards provide their own
+     link affordance and focus treatment; do not apply prose-link styling. */
+  p a:not(.btn-primary):not(.btn-secondary):not(.doc-link):not(.pcz-link):not(.hero-kpi-link),
+  li a:not(.home-library__card):not(.btn-primary):not(.btn-secondary):not(.doc-link):not(.pcz-link):not(.hero-kpi-link),
+  .modal-text a:not(.btn-primary):not(.btn-secondary):not(.doc-link):not(.pcz-link) {
+    color: var(--link);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  p a:hover:not(.btn-primary):not(.btn-secondary):not(.doc-link):not(.pcz-link):not(.hero-kpi-link),
+  li a:hover:not(.home-library__card):not(.btn-primary):not(.btn-secondary):not(.doc-link):not(.pcz-link):not(.hero-kpi-link),
+  .modal-text a:hover:not(.btn-primary):not(.btn-secondary):not(.doc-link):not(.pcz-link) {
+    color: var(--link-hover);
+  }
+
+  /* Keep hero KPI cards clean (no text underlines) */
+  .hero-kpis .hero-kpi-link,
+  .hero-kpis .hero-kpi-link:hover,
+  .hero-kpis .hero-kpi-link:visited {
+    text-decoration: none;
+  }
+
+  .surface-band{
+    padding:clamp(2.8rem,6vh,3.8rem) 0;
+  }
+
+  .section-title{
+    margin:0;
+    font-size:clamp(1.85rem,3vw,2.35rem);
+    line-height:1.25;
+    letter-spacing:.02em;
+  }
+
+  .section-subtitle{
+    margin:10px 0 0;
+    max-width:72ch;
+    color:var(--text-muted);
+    font-size:1.02rem;
+    line-height:1.7;
+  }
+}
