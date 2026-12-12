@@ -112,6 +112,8 @@ async function exercise(frame, demo, label, page, requests) {
     await frame.locator('#state-select').selectOption('CO');
     await frame.waitForFunction(() => document.querySelector('#state-title').textContent.includes('Colorado'));
     const previous = await frame.locator('#prob-value').innerText();
+    assert.match(previous, /^\d+\.\d$/, 'The historical model score is on a 0–100 scale.');
+    assert.match(await frame.locator('#icu-value').innerText(), /%$/, 'Observed ICU utilization remains a percentage.');
     const date = await frame.locator('#date-value').innerText();
     let release;
     const gate = new Promise(resolve => { release = resolve; });
@@ -146,6 +148,10 @@ async function exercise(frame, demo, label, page, requests) {
     assert.notEqual(await frame.locator('#kpi-sales').innerText(), '--', `${label}: summary is populated.`);
     await frame.locator('[data-sales-metric="online"]').click();
     assert.equal(await frame.locator('[data-sales-metric="online"]').getAttribute('aria-pressed'), 'true', `${label}: chart metric changes.`);
+    const firstStore = frame.locator('#incident-table .table-row:not(.table-header)').first();
+    assert.match(await firstStore.textContent(), /Store_1869[\s\S]*5,233/);
+    await frame.locator('[data-incident-metric="proven"]').click();
+    assert.match(await firstStore.textContent(), /Store_2017[\s\S]*\$707,513\.11/);
     const region = await frame.locator('#incident-region option').nth(1).getAttribute('value');
     await frame.locator('#incident-region').selectOption(region);
     await frame.locator('#reset-filters').click();
@@ -155,8 +161,10 @@ async function exercise(frame, demo, label, page, requests) {
   } else if (demo === 'target-empty-package') {
     await frame.locator('#status-pill[data-state="ok"]').waitFor();
     const total = await frame.locator('#kpi-total').innerText();
-    const location = await frame.locator('#filter-location option').nth(1).getAttribute('value');
-    await frame.locator('#filter-location').selectOption(location);
+    assert.equal(total, '$94,296.89');
+    await frame.locator('#filter-location').selectOption('Location-03');
+    assert.equal(await frame.locator('#kpi-total').innerText(), '$53,537.24');
+    assert.equal(await frame.locator('#kpi-incidents').innerText(), '3,307');
     assert.notEqual(await frame.locator('#kpi-total').innerText(), total, `${label}: scope updates every summary.`);
     await frame.locator('[data-metric="count"]').click();
     assert.equal(await frame.locator('[data-metric="count"]').getAttribute('aria-pressed'), 'true', `${label}: trend metric changes.`);

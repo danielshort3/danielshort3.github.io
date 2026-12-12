@@ -1,9 +1,9 @@
 {
   "id": "deliveryTip",
-  "title": "Delivery Tip",
-  "subtitle": "Compare delivery shifts and neighborhoods to plan where and when to work.",
-  "outcomeIntro": "My delivery records showed that Friday evenings tended to earn the most in tips per hour.",
-  "metaDescription": "Explore an Excel analysis of delivery shifts and neighborhoods built from personal delivery records to inform where and when to work.",
+  "title": "Pizza Tips by Weekday",
+  "subtitle": "Fridays led in tips per night. Wednesdays led per delivery. Which would I work?",
+  "outcomeIntro": "When I delivered pizza, I wanted to know which nights were worth picking up.",
+  "metaDescription": "Compare tips per night and per delivery across my 1,251 pizza orders. Check the weekday totals, sample sizes and limits in the Excel workbook.",
   "image": "img/projects/deliveryTip.png",
   "iconImage": "img/projects/icons/deliveryTip.png",
   "imageWidth": 960,
@@ -35,18 +35,51 @@
       "label": "Workbook source on GitHub"
     }
   ],
-  "problem": "I wanted to know which shifts and neighborhoods lead to better tips.",
-  "task": "Compare delivery shifts and neighborhoods to identify patterns that could guide when and where to work.",
+  "problem": "A large tip on a quiet night can make a shift look better than a busy night with smaller tips.",
+  "task": "Compare each weekday by both the tips I took home per night and the average tip on each delivery.",
   "actions": [
-    "Built a geospatial heat map and pivot filters from 1,251 deliveries.",
-    "Compared tips by daypart, zone, and order size."
+    "Grouped my ticket history by calendar date in Excel. Each date with a delivery counts as one night worked.",
+    "Divided weekday tips by dates worked for the nightly average and by ticket count for the per-delivery average.",
+    "Checked the Data and Weekday Statistics sheets and used the PivotTables to explore city and housing differences."
   ],
   "results": [
-    "Mid-week shifts tended to have higher tips per delivery, while Friday evenings tended to have higher tips per hour.",
-    "Neighborhood and housing type differences explained a lot of the variation in this dataset.",
-    "Used the dashboard to make better shift and zone choices over time."
+    "Friday brought in $2,741.04 across 367 deliveries on 53 nights. That works out to $51.72 per night and $7.47 per delivery.",
+    "Wednesday brought in $363.04 across 45 deliveries on eight nights, or $45.38 per night and $8.07 per delivery.",
+    "Monday was close to Friday at $51.22 per night across 13 dates. Differences in shift length and order volume could change the ranking."
   ],
   "order": 10,
-  "notes": "The Excel workflow is built from personal delivery-ticket history, so the findings are useful for shift planning but not intended as a universal tipping model.",
-  "relatedProjectId": "pizza"
+  "notes": "These figures cover tips on dates I worked. They exclude wages, vehicle costs and dates I did not work.",
+  "relatedProjectId": "pizza",
+  "decisionBrief": {
+    "finding": "I averaged $51.72 in tips across 53 Fridays. Wednesdays paid the most per delivery at $8.07, but I worked only eight of them.",
+    "decision": "I’d start with Friday for total tips and track shift hours before comparing pay rates.",
+    "context": "I grouped 1,251 tickets by 186 dates in Excel. I recorded order and delivery times, but never clocked the start and end of each shift."
+  },
+  "evaluation": {
+    "status": "measured",
+    "goal": "Compare recorded weekday tips using a denominator that matches the scheduling question.",
+    "dataset": "1,251 deliveries across 186 dates in my Excel workbook, totaling $8,933.49 in tips.",
+    "split": "Descriptive summary of all recorded deliveries from July 2017 through September 2018.",
+    "baseline": "All weekdays combined averaged $48.03 per date worked and $7.14 per delivery.",
+    "metrics": [
+      {
+        "label": "Friday tips per night",
+        "value": "$51.72",
+        "context": "$2,741.04 divided by 53 dates."
+      },
+      {
+        "label": "Wednesday tips per delivery",
+        "value": "$8.07",
+        "context": "$363.04 divided by 45 deliveries across eight dates."
+      }
+    ],
+    "decision": "For a nightly total, compare dates worked. For a typical order, compare deliveries.",
+    "limitations": [
+      "The schedule was uneven and shift boundaries are unavailable. Tips alone exclude wages and expenses."
+    ],
+    "evidence": {
+      "label": "Ticket history and weekday totals (Excel)",
+      "url": "/documents/Project_11.xlsx"
+    }
+  }
 }

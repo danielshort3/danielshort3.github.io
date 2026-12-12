@@ -121,8 +121,8 @@
     root.className = (root.className || '').replace(/\bno-js\b/g, '').trim();
   } catch (_) {}
 })();</script>
-  <link rel="stylesheet" href="dist/styles.77f77e31.css">
-  <link rel="stylesheet" href="css/components/project-page.css?v=4697304ffc70">
+  <link rel="stylesheet" href="dist/styles.361d9adc.css">
+  <link rel="stylesheet" href="css/components/project-page.css?v=bede7076fc44">
   <!-- Legacy source reference retained for tooling: css/components/project-page.css -->
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/svg+xml" href="img/brand/05-ds-favicon-small-icon.svg?v=1fe5b1bd1f72">
@@ -150,12 +150,12 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:image:type" content="image/png">
   <meta name="twitter:creator" content="@danielshort3">
-  <script defer src="dist/site-shell.d7cd8040.js" blocking="render"></script>
+  <script defer src="dist/site-shell.437ba9bc.js" blocking="render"></script>
   <link rel="stylesheet" href="dist/styles-personal-accordion.8d14026e.css">
   <script type="application/ld+json" id="site-jsonld">
     {"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.danielshort.me/#website","url":"https://www.danielshort.me/","name":"Daniel Short","publisher":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US"},{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/","image":"https://www.danielshort.me/img/hero/head-avatar-384.jpg","sameAs":["https://github.com/danielshort3"]},{"@type":"WebPage","@id":"https://www.danielshort.me/portfolio/pizzaDashboard#webpage","url":"https://www.danielshort.me/portfolio/pizzaDashboard","name":"Pizza Delivery Dashboard | Daniel Short","description":"Explore 1,251 historical pizza delivery records in Tableau, with tip summaries, city comparisons, a tip distribution, and monthly delivery counts.","isPartOf":{"@id":"https://www.danielshort.me/#website"},"about":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US","primaryImageOfPage":{"@type":"ImageObject","url":"https://www.danielshort.me/img/projects/pizzaDashboard.png"},"mainEntity":{"@id":"https://www.danielshort.me/portfolio/pizzaDashboard#project"},"breadcrumb":{"@id":"https://www.danielshort.me/portfolio/pizzaDashboard#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://www.danielshort.me/portfolio/pizzaDashboard#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.danielshort.me/"},{"@type":"ListItem","position":2,"name":"Portfolio","item":"https://www.danielshort.me/portfolio"},{"@type":"ListItem","position":3,"name":"Pizza Delivery Dashboard","item":"https://www.danielshort.me/portfolio/pizzaDashboard"}]}]}
   </script>
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"projects:pizzaDashboard","path":"/portfolio/pizzaDashboard","category":"projects","view":"detail","navigation":"soft","styles":["/dist/styles.77f77e31.css","/css/components/project-page.css?v=4697304ffc70","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.d7cd8040.js","/dist/site-consent.79f8b599.js"],"module":"page:content"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"projects:pizzaDashboard","path":"/portfolio/pizzaDashboard","category":"projects","view":"detail","navigation":"soft","styles":["/dist/styles.361d9adc.css","/css/components/project-page.css?v=bede7076fc44","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.437ba9bc.js","/dist/site-consent.79f8b599.js"],"module":"page:content"}</script>
 </head>
 <body data-page="project" class="project-page project-page--compact personal-accordion-page" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="projects" data-personal-item="pizzaDashboard" data-personal-fit="viewport" data-site-route-id="projects:pizzaDashboard" data-site-route-category="projects" data-site-route-view="detail" data-site-route-navigation="soft" data-personal-chrome="compact" data-site-route-module="page:content">
   <a href="/portfolio/pizzaDashboard#main" class="skip-link">Skip to main content</a>
@@ -258,7 +258,7 @@
         <div data-page-masthead-intro>
           <div data-page-masthead-copy>
             <h1>Pizza Delivery Dashboard</h1>
-        <p class="project-subtitle">I tracked $8,933.49 in delivery tips to see which shifts paid best.</p>
+        <p class="project-subtitle">When I compared tips by city, I found that one city had just two deliveries in my records.</p>
           </div>
           <nav data-page-masthead-actions class="project-intro-actions" aria-label="Project actions">
         <a class="project-intro-action project-intro-action--demo" href="https://public.tableau.com/views/Pizza_Delivery/PizzaDeliveryDashboard?:showVizHome=no&amp;:embed=y&amp;:tabs=no" target="_blank" rel="noopener noreferrer" data-content-open="true" data-content-id="pizzaDashboard" data-content-type="project_resource" data-resource-type="demo" data-source-surface="project_intro">Open dashboard</a>
@@ -279,6 +279,11 @@
 
     <section class="project-body project-body--compact">
       <div class="wrapper">
+        <section class="project-decision" aria-label="Decision brief">
+      <h2>My median tip was $6.00 and my average was $7.14. Four of seven cities had fewer than 30 deliveries.</h2>
+      <p>I’d use the median to describe a typical delivery and show the sample size next to every city average.</p>
+      <p>I built a Tableau view of 1,251 deliveries totaling $8,933.49 in tips. My routes and schedule shaped the sample, so a city ranking can be misleading.</p>
+    </section>
         <section class="project-star" aria-label="STAR summary">
       <dl class="project-star-grid" id="project-result">
         <div class="project-star-row">
@@ -287,7 +292,7 @@
             <ul class="project-star-list">
               <li>The recorded deliveries contain $8,933.49 in tips, with a $6.00 median and $7.14 average tip.</li>
               <li>Brought city averages, the full tip distribution, and monthly tip and delivery history into one interactive view.</li>
-              <li>Made the uneven sample sizes visible: four of the seven cities have fewer than 30 recorded deliveries.</li>
+              <li>The seven city counts range from 2 to 794. The dashboard flags the four cities with fewer than 30 recorded deliveries.</li>
             </ul>
           </dd>
         </div>
@@ -341,6 +346,11 @@
       </ul>
       </div>
     </section>
+        <details class="project-methods">
+      <summary>Methods and limitations</summary>
+
+      <p>All city comparisons use my own deliveries between July 2017 and September 2018. The small-sample marker is a reading aid, without a formal significance test.</p>
+    </details>
         <nav class="project-next-steps" aria-label="Continue exploring">
       <a class="project-next-link" href="/portfolio/nonogram" data-content-open="true" data-content-id="nonogram" data-content-type="project" data-resource-type="case_study" data-source-surface="project_next"><span>Explore next</span><strong>Nonogram Solver <svg class="site-direction-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg></strong></a>
       <a class="project-all-link" href="/portfolio">All projects</a>

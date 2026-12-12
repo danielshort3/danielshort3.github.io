@@ -2,7 +2,7 @@
   "id": "shapeClassifier",
   "title": "Shape Classifier Demo",
   "subtitle": "Draw a shape and see how a model classifies it.",
-  "outcomeIntro": "I built a classifier that recognizes five hand-drawn shapes, from circles to octagons.",
+  "outcomeIntro": "I trained a classifier on sketches and built a canvas so I could try it with my own drawings.",
   "metaDescription": "Draw one of five shapes and try a serverless classifier trained on Quick, Draw! sketches. Explore the model, deployment, and limitations.",
   "image": "img/projects/shapeClassifier.png",
   "iconImage": "img/projects/icons/shapeClassifier.png",
@@ -63,33 +63,37 @@
     "Deployed a CPU-only AWS Lambda endpoint so the browser can request predictions."
   ],
   "results": [
-    "Supports five QuickDraw classes—circle, triangle, square, hexagon, and octagon—but a held-out accuracy result has not yet been published.",
-    "Predictions return quickly once the Lambda container is warm; cold starts can take longer."
+    "The canvas shows scores for circles, triangles, squares, hexagons and octagons.",
+    "A drawing outside those five classes still gets a top prediction."
   ],
   "evaluation": {
-    "status": "not-benchmarked",
+    "status": "partial",
     "goal": "Classify a browser-drawn shape as one of five supported QuickDraw classes.",
     "dataset": "Google Quick, Draw! sketches for circle, triangle, square, hexagon, and octagon.",
-    "split": "Train and validation splits were created, but their sizes and sampling procedure are not published.",
-    "baseline": "No simple classifier or majority-class baseline is published.",
+    "split": "The separate comparison used 25,000 training sketches and 5,000 disjoint test images.",
+    "baseline": "The smaller network used two convolutional layers. The original hosted model could not be evaluated alongside it.",
     "metrics": [],
     "decision": "Deployed the ResNet18 classifier for CPU-only serverless inference in the live demonstration.",
     "limitations": [
-      "Held-out accuracy, per-class recall, and confusion-matrix results have not been published.",
-      "QuickDraw sketches may not represent drawings made with the website’s canvas and preprocessing pipeline."
+      "Quick, Draw! sketches may differ from drawings made on this canvas. The demo has five choices and no option for an unsupported shape."
     ],
     "evidence": {
-      "label": "Project repository",
-      "url": "https://github.com/danielshort3/Shape-Analyzer"
+      "label": "Sketch classification comparison",
+      "url": "https://github.com/danielshort3/Shape-Analyzer/tree/05a3e95a993d7b6a1b4d949a45a94182cbbca1ef"
     }
   },
   "order": 3,
-  "notes": "The live demo runs CPU-only serverless inference on five QuickDraw shape classes, so confidence is scoped to that small drawing task.",
+  "notes": "The online classifier processes a fresh drawing on a serverless CPU endpoint.",
   "mobilePreview": {
     "image": "img/projects/shapeClassifier-workspace-preview.webp",
     "width": 1280,
     "height": 748,
     "alt": "Current Shape Classifier workspace with an unclassified square on the black drawing canvas and the Classify shape button."
   },
-  "relatedProjectId": "digitGenerator"
+  "relatedProjectId": "digitGenerator",
+  "decisionBrief": {
+    "finding": "Confusing hexagons and octagons accounted for 481 of 852 mistakes in my separate sketch experiment.",
+    "decision": "I’d collect more examples of these two shapes and compare how well each is recognized before changing the demo.",
+    "context": "I built the online demo with ResNet18. I tested a smaller network on 5,000 drawings because the original weights were unavailable. Its 82.96% accuracy applies only to that smaller model."
+  }
 }

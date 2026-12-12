@@ -13,7 +13,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <base href="/">
-  <title>COVID outbreak drivers Demo</title>
+  <title>Archived ICU Score Map</title>
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#F9F9FA" />
   <link rel="stylesheet" href="dist/styles.css">
@@ -662,6 +662,9 @@
     .covid-workspace .selection-row label { display: grid; gap: 4px; width: min(100%, 280px); color: var(--muted); font-size: .8rem; }
     .covid-workspace .selection-row select { width: 100%; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
     .covid-workspace .model-context { margin: 0; }
+    @media (max-width: 340px) {
+      .covid-workspace .metric-value { font-size: 1.2rem; }
+    }
     .covid-workspace .controls { margin: 0; padding: 0; }
     .covid-workspace .trend { margin: 0; padding: 0; border: 0; }
     .covid-workspace .trend h2 { font-size: 1.05rem; }
@@ -689,11 +692,11 @@
 <body class="demo-summary-workspace covid-workspace">
   <a href="#main" class="skip-link">Skip to main content</a>
   <main id="main">
-    <div id="demo-box" class="demo-surface demo-size-dashboard" role="application" aria-label="COVID outbreak drivers demo">
+    <div id="demo-box" class="demo-surface demo-size-dashboard" role="application" aria-label="Archived ICU score map">
       <header class="card-header demo-surface-header">
         <div class="header-copy">
-          <h1 class="title">COVID outbreak drivers</h1>
-          <p class="subtitle">Explore historical ICU utilization and an experimental risk score by state and date.</p>
+          <h1 class="title">Archived ICU score map</h1>
+          <p class="subtitle">These archived scores predate the correction to the model’s training labels.</p>
         </div>
         <div class="selection-row demo-scope-controls">
           <label for="state-select">State or territory
@@ -727,7 +730,7 @@
           </div>
           <div class="metrics">
             <div class="metric">
-              <div class="metric-label">7-day breach probability</div>
+              <div class="metric-label">Archived model score (0–100)</div>
               <div class="metric-value" id="prob-value">--</div>
             </div>
             <div class="metric">
@@ -735,16 +738,16 @@
               <div class="metric-value" id="icu-value">--</div>
             </div>
           </div>
-          <p class="empty-note model-context">Historical, exploratory model output. The risk score is not an operational forecast. This educational portfolio demonstration is not a medical device and does not diagnose, treat, cure, or prevent any medical condition. Consult a healthcare professional for medical advice, diagnosis, or treatment.</p>
+          <p class="empty-note model-context">The original labels mixed records across states. The map preserves those earlier scores for comparison. A score of 20 does not mean a 20% chance of crossing the threshold. This educational portfolio demonstration is not a medical device and does not diagnose, treat, cure, or prevent any medical condition. Consult a healthcare professional for medical advice, diagnosis, or treatment.</p>
         </section>
 
         <section class="panel trend-panel">
           <div class="trend">
             <h2>Recent trend (45 days)</h2>
-            <svg id="trend-chart" viewBox="0 0 360 140" preserveAspectRatio="none" role="img" aria-label="Selected state risk and ICU trend"></svg>
+            <svg id="trend-chart" viewBox="0 0 360 140" preserveAspectRatio="none" role="img" aria-label="Selected state model score and ICU utilization"></svg>
             <div class="legend">
-              <span class="key"><span class="swatch" style="background:var(--accent)"></span> Risk</span>
-              <span class="key"><span class="swatch" style="background:var(--accent-2)"></span> ICU</span>
+              <span class="key"><span class="swatch" style="background:var(--accent)"></span> Score (0–100)</span>
+              <span class="key"><span class="swatch" style="background:var(--accent-2)"></span> ICU (%)</span>
             </div>
           </div>
         </section>
@@ -753,31 +756,31 @@
           <div class="map-wrap" id="map-wrap" data-ready="false">
             <div class="control-row">
               <div>
-                <h2>State risk map</h2>
+                <h2>Archived state scores</h2>
                 <div class="empty-note">Select a state on the map or use the menu above.</div>
               </div>
             </div>
-            <div class="legend map-legend" aria-label="Risk legend">
-              <span class="key"><span class="swatch" style="background:var(--risk-low)"></span> Low (&lt;5%)</span>
-              <span class="key"><span class="swatch" style="background:var(--risk-elevated)"></span> Elevated (5–15%)</span>
-              <span class="key"><span class="swatch" style="background:var(--risk-high)"></span> High (15%+)</span>
+            <div class="legend map-legend" aria-label="Model score ranges">
+              <span class="key"><span class="swatch" style="background:var(--risk-low)"></span> Below 5</span>
+              <span class="key"><span class="swatch" style="background:var(--risk-elevated)"></span> 5 to under 15</span>
+              <span class="key"><span class="swatch" style="background:var(--risk-high)"></span> 15 and above</span>
             </div>
             <div class="map-svg">
-              <svg id="map-svg" viewBox="0 0 975 610" preserveAspectRatio="xMidYMid meet" role="group" aria-label="State risk map"></svg>
+              <svg id="map-svg" viewBox="0 0 975 610" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Archived state scores"></svg>
             </div>
             <div class="map-tooltip" id="map-tooltip" role="tooltip" hidden></div>
           </div>
         </section>
 
         <details class="demo-disclosure risk-details">
-          <summary>Risk drivers and hotspots</summary>
+          <summary>Historical inputs and scores</summary>
           <div class="demo-disclosure-content">
             <div class="drivers">
-              <h3>Top drivers</h3>
+              <h3>Reported indicators</h3>
               <ul id="drivers-list"></ul>
             </div>
             <div class="hotspots">
-              <h3>Top hotspots</h3>
+              <h3>Highest model scores</h3>
               <ol id="hotspots-list"></ol>
             </div>
             <div class="territories" id="territories-panel">
@@ -975,6 +978,10 @@
       DOM.stateSelect.disabled = !ready || !appState.states.size;
     }
 
+    function formatScore(value) {
+      return Number.isFinite(value) ? (value * 100).toFixed(1) : "--";
+    }
+
     function formatPercent(value) {
       if (value === null || value === undefined || Number.isNaN(value)) {
         return "--";
@@ -990,9 +997,9 @@
     }
 
     function formatRisk(risk) {
-      if (risk === "high") return "High";
-      if (risk === "elevated") return "Elevated";
-      if (risk === "low") return "Low";
+      if (risk === "high") return "Score ≥ 15";
+      if (risk === "elevated") return "Score 5 to <15";
+      if (risk === "low") return "Score < 5";
       return "No data";
     }
 
@@ -1121,7 +1128,7 @@
       if (!stateId) return;
       const data = appState.states.get(stateId);
       const name = data?.name || stateId;
-      const value = data ? formatPercent(data.prob) : "--";
+      const value = data ? formatScore(data.prob) : "--";
       const tooltip = DOM.tooltip;
       tooltip.textContent = `${name}: ${value}`;
       tooltip.hidden = false;
@@ -1154,7 +1161,7 @@
         const risk = data ? data.risk : "unknown";
         shape.dataset.risk = risk || "unknown";
         shape.dataset.active = appState.activeState === stateId;
-        shape.setAttribute("aria-label", data ? `${data.name} ${formatPercent(data.prob)}` : stateId);
+        shape.setAttribute("aria-label", data ? `${data.name}, archived score ${formatScore(data.prob)} out of 100` : stateId);
       });
       updateLabels();
     }
@@ -1164,7 +1171,7 @@
       labels.forEach((label) => {
         const stateId = label.dataset.state;
         const data = appState.states.get(stateId);
-        label.textContent = data ? formatPercent(data.prob) : "--";
+        label.textContent = data ? formatScore(data.prob) : "--";
         label.dataset.risk = data ? data.risk : "unknown";
       });
     }
@@ -1179,7 +1186,7 @@
         items.push({ name: "No data", prob: null });
       }
       DOM.hotspotsList.innerHTML = items.map((item) => {
-        return `<li><span>${item.name}</span><span class="hotspot-score">${formatPercent(item.prob)}</span></li>`;
+        return `<li><span>${item.name}</span><span class="hotspot-score">${formatScore(item.prob)}</span></li>`;
       }).join("");
     }
 
@@ -1191,13 +1198,13 @@
       }
       DOM.territoriesPanel.style.display = "grid";
       DOM.territoriesList.innerHTML = territories.map((item) => {
-        return `<li><span>${item.name}</span><span>${formatPercent(item.prob)}</span></li>`;
+        return `<li><span>${item.name}</span><span>${formatScore(item.prob)}</span></li>`;
       }).join("");
     }
 
     function updateDrivers(drivers) {
       if (!drivers || !drivers.length) {
-        DOM.driversList.innerHTML = "<li class=\"empty-note\">No drivers available</li>";
+        DOM.driversList.innerHTML = "<li class=\"empty-note\">No indicators available</li>";
         return;
       }
       DOM.driversList.innerHTML = drivers.map((driver) => {
@@ -1206,7 +1213,13 @@
       }).join("");
     }
 
+    let plottedHistory = [];
+    window.addEventListener("resize", () => {
+      if (plottedHistory.length) requestAnimationFrame(() => updateTrend(plottedHistory));
+    });
+
     function updateTrend(history) {
+      plottedHistory = history || [];
       const svg = DOM.trendChart;
       svg.innerHTML = "";
       if (!history || history.length === 0) {
@@ -1214,8 +1227,9 @@
         return;
       }
       const slice = history.slice(-45);
-      const width = 360;
-      const height = 140;
+      const width = Math.max(190, Math.round(svg.clientWidth || 360));
+      const height = 190;
+      svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
       const chart = { top: 10, right: 12, bottom: 24, left: 44 };
       const maxX = Math.max(1, slice.length - 1);
       const clamp = (val) => Math.max(0, Math.min(1, Number.isFinite(val) ? val : 0));
@@ -1265,7 +1279,7 @@
         label.setAttribute("fill", "var(--text-muted)");
         label.setAttribute("font-size", "11");
         label.setAttribute("text-anchor", "end");
-        label.textContent = `${Math.round(tick * 100)}%`;
+        label.textContent = `${Math.round(tick * 100)}`;
         svg.appendChild(label);
       });
 
@@ -1329,7 +1343,7 @@
       DOM.stateTitle.textContent = data.name;
       DOM.riskPill.dataset.risk = data.risk || "unknown";
       DOM.riskPill.textContent = formatRisk(data.risk);
-      DOM.probValue.textContent = formatPercent(data.prob);
+      DOM.probValue.textContent = formatScore(data.prob);
       DOM.icuValue.textContent = formatPercent(data.icuUtilization);
       updateDrivers(data.drivers);
       updateTrend([]);

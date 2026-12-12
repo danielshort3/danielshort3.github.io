@@ -14,9 +14,9 @@
     "href": "portfolio",
     "header": "Featured Projects",
     "featuredProjectIds": [
-      "retailStore",
-      "ask-daniel",
-      "digitGenerator"
+      "handwritingRating",
+      "prompt-themes",
+      "deliveryTip"
     ],
     "links": [
       {

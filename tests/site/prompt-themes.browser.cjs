@@ -34,7 +34,7 @@ async function exercise(browser, base, mobile) {
     await page.goto(base + '/portfolio');
     const consent = page.locator('#pcz-reject');
     if (await consent.isVisible()) await consent.click();
-    await page.getByRole('region', { name: 'Data stories', exact: true }).locator('a[href="/portfolio/prompt-themes"]').click();
+    await page.getByRole('region', { name: 'Start here', exact: true }).locator('a[href="/portfolio/prompt-themes"]').click();
     const action = page.getByRole('link', { name: 'Explore this theme', exact: true });
     assert.equal(await action.getAttribute('href'), '/prompt-themes-demo?day=2026-05-04&theme=tourism');
     await page.getByRole('heading', { name: 'Tourism grew to nearly a quarter of my prompts.' }).waitFor();

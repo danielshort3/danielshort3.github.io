@@ -241,7 +241,7 @@ const FALLBACK_AUDIENCES = {
     shortLabel: 'Personal',
     portfolioPath: '/portfolio',
     resumePath: '',
-    featuredProjectIds: ['retailStore', 'ask-daniel', 'digitGenerator', 'smartSentence', 'website'],
+    featuredProjectIds: ['handwritingRating', 'prompt-themes', 'deliveryTip'],
     portfolioTitle: 'Project Library',
     portfolioDescription: 'Machine learning, analytics, software tools, and browser experiments by Daniel Short.'
   }

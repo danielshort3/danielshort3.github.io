@@ -29,8 +29,8 @@
         {
           id: 'handwritingRating',
           label: 'Featured project',
-          title: 'Handwriting Legibility Scoring',
-          description: 'Try a handwriting demo and explore how confidently a model recognizes handwritten digits.',
+          title: 'Handwritten Digit Recognition',
+          description: 'Try a digit classifier and see why it missed all 11 of my nines.',
           href: '/portfolio/handwritingRating',
           icon: 'pencil',
           accent: '#005fed',
@@ -50,11 +50,9 @@
         }
       ],
       featuredProjectIds: [
-        'retailStore',
-        'ask-daniel',
-        'digitGenerator',
-        'smartSentence',
-        'website'
+        'handwritingRating',
+        'prompt-themes',
+        'deliveryTip'
       ],
       portfolioTitle: 'Project Library',
       portfolioDescription: 'AI and analytics projects that explore real-world questions and solve everyday problems.',

@@ -520,7 +520,7 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
     'icon-backed homepage cards should use specific semantic icon assignments');
   const expectedItemIds = {
     about: [],
-    projects: ['sheetMusicUpscale', 'handwritingRating', 'babynames'],
+    projects: ['handwritingRating', 'prompt-themes', 'deliveryTip'],
     tools: ['text-compare', 'qr-code-generator', 'screen-recorder'],
     games: ['project-starfall', 'stellar-dogfight', 'ocean-wave-simulation'],
     contact: ['contact-form', 'email', 'github']
@@ -649,7 +649,7 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
     `${id} item should be labelled by a semantic accordion heading button`);
   });
   const aboutHtml = getItemHtml('about');
-  const startHereProjectIds = ['sheetMusicUpscale', 'handwritingRating', 'babynames'];
+  const startHereProjectIds = ['handwritingRating', 'prompt-themes', 'deliveryTip'];
   const connections = about.aboutStory?.connections || [];
   const expectedConnections = [
     { id: 'ai', href: '/portfolio/ask-daniel', title: /AI & machine learning/i, contentType: 'project', contentId: 'ask-daniel' },
@@ -908,6 +908,8 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
 
   const requiredRoutes = [
     '/portfolio/handwritingRating',
+    '/portfolio/prompt-themes',
+    '/portfolio/deliveryTip',
     '/portfolio/babynames',
     '/portfolio/sheetMusicUpscale',
     '/tools/text-compare',
@@ -951,8 +953,8 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
   assert(JSON.stringify(Object.fromEntries(Object.entries(homeLibraryData)
     .map(([id, library]) => [id, library.items?.length || 0]))) === JSON.stringify(expectedLibraryCounts),
   'generated HOME_LIBRARY_DATA should expose all 18 projects, 10 public tools, and 7 games');
-  assert(homeLibraryData.projects.items.find((item) => item.id === 'prompt-themes')?.group === 'Data stories',
-    'The personal project library should list Prompt Themes Over Time under Data stories');
+  assert(homeLibraryData.projects.items.find((item) => item.id === 'prompt-themes')?.group === 'Start here',
+    'The personal project library should list Prompt Themes Over Time under Start here');
   const projectGroupNames = [...new Set(homeLibraryData.projects.items.map((item) => item.group))];
   assert(JSON.stringify(projectGroupNames) === JSON.stringify(['Start here', 'Machine learning', 'Data stories', 'Practical applications']) &&
     JSON.stringify(homeLibraryData.projects.items.filter((item) => item.group === 'Start here').map((item) => item.id)) === JSON.stringify(startHereProjectIds),

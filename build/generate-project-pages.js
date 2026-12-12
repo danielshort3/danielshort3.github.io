@@ -444,6 +444,32 @@ function formatResourceLabel(resource) {
   return pieces.join(' · ');
 }
 
+function renderDecisionBrief(brief) {
+  if (!brief) return '';
+  for (const key of ['finding', 'decision', 'context']) {
+    if (typeof brief[key] !== 'string' || !brief[key].trim()) throw new Error('Incomplete project decision brief: ' + key);
+  }
+  return `<section class="project-decision" aria-label="Decision brief">
+      <h2>${escapeHtml(brief.finding)}</h2>
+      <p>${escapeHtml(brief.decision)}</p>
+      <p>${escapeHtml(brief.context)}</p>
+    </section>`;
+}
+
+function renderProjectMethods({ evaluation, notes, id }) {
+  const paragraphs = [evaluation?.dataset, evaluation?.split, evaluation?.baseline, evaluation?.decision,
+    ...(evaluation?.limitations || []), notes].filter(Boolean);
+  const metrics = (evaluation?.metrics || []).map(({ label, value, context }) =>
+    `<li><strong>${escapeHtml(label)}</strong> ${escapeHtml(String(value))} ${escapeHtml(context || '')}</li>`);
+  const benchmark = require('../js/portfolio/project-benchmarks.cjs').render(id);
+  if (!paragraphs.length && !metrics.length) return benchmark;
+  return `${benchmark}<details class="project-methods">
+      <summary>Methods and limitations</summary>
+      ${metrics.length ? '<ul>' + metrics.join('') + '</ul>' : ''}
+      ${[...new Set(paragraphs)].map(line => '<p>' + escapeHtml(line) + '</p>').join('\n      ')}
+    </details>`;
+}
+
 function renderProjectPage(project, { nextProject: nextProjectCandidate } = {}) {
   project = versionImageContent(project);
   const id = String(project.id || '').trim();
@@ -1042,7 +1068,8 @@ ${mobileLaunch ? `            ${mobileLaunch}\n` : ''}            ${renderEmbedd
   const projectSections = project.promptStory
     ? [renderPromptThemesStory(project, { escapeHtml, resourcesHtml: renderResourceCards(supportingResources) })]
     : [starSummary, demoTabs || projectPreview, safeResources];
-  const projectBodySections = [...projectSections, nextSteps].filter(Boolean).join('\n        ');
+  const projectBodySections = [renderDecisionBrief(project.decisionBrief), ...projectSections,
+    renderProjectMethods(project), nextSteps].filter(Boolean).join('\n        ');
 
   return `<!DOCTYPE html>
 <html lang="en" class="no-js">

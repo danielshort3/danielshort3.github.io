@@ -301,6 +301,11 @@
     transition: opacity var(--motion-base, 220ms) var(--easing-standard, ease);
     pointer-events: none;
   }
+  /* Without the scripted frame, keep the contact action in normal document flow. */
+  html.no-js .project-question-dock { position: static; }
+  .project-body :is(summary, a, button) {
+    scroll-margin-block-end: calc(72px + env(safe-area-inset-bottom, 0px));
+  }
   /* A dedicated footer keeps the floating action clear of the project content. */
   .site-frame__slot-content > .project-question-dock {
     flex: 0 0 auto;

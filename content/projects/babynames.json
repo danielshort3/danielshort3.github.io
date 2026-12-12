@@ -66,21 +66,25 @@
   "problem": "My wife asked me to suggest baby names. I wanted something that learns her taste instead of guessing.",
   "task": "Create personalized baby-name recommendations from recorded preferences and historical naming trends.",
   "actions": [
-    "Aggregated SSA baby-name records (1880-present) and engineered trend features.",
-    "Built a simple 'quiz' script to collect like/dislike labels.",
-    "Trained several models and averaged their scores to produce recommendations."
+    "Built trend features from Social Security Administration records. The demo’s source year is 2024.",
+    "Collected personal ratings with a quiz and combined several models’ scores to rank suggestions."
   ],
   "results": [
-    "Generated personalized top 50 name lists for boys and girls.",
-    "Helped us narrow the list when naming our child."
+    "The public demo includes 1,237 ratings for girls’ names and 1,025 for boys’ names.",
+    "We used the two lists to narrow our options when naming our child."
   ],
   "order": 13,
-  "notes": "Uses SSA baby-name data plus personal quiz labels; recommendations are preference predictions, not a population forecast.",
+  "notes": "The demo separates names that received ratings from model recommendations. A predicted rating represents a preference within this family.",
   "mobilePreview": {
     "image": "img/projects/babynames-preview.webp",
     "width": 1280,
     "height": 800,
     "alt": "Baby Name Predictor showing rating distribution, favorite girl names, and recommendations."
   },
-  "relatedProjectId": "sheetMusicUpscale"
+  "relatedProjectId": "sheetMusicUpscale",
+  "decisionBrief": {
+    "finding": "From 2,262 rating entries, the demo shows two shortlists of 50 names each.",
+    "decision": "My wife and I used the suggestions as a starting point for choosing a name together.",
+    "context": "I combined personal ratings with U.S. naming trends. The rankings reflect our preferences, and a score cannot tell us which name a family will choose."
+  }
 }

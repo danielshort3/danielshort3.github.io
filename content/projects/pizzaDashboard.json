@@ -2,7 +2,7 @@
   "id": "pizzaDashboard",
   "title": "Pizza Delivery Dashboard",
   "subtitle": "Explore recorded tips, city comparisons, and monthly delivery history.",
-  "outcomeIntro": "I tracked $8,933.49 in delivery tips to see which shifts paid best.",
+  "outcomeIntro": "When I compared tips by city, I found that one city had just two deliveries in my records.",
   "metaDescription": "Explore 1,251 historical pizza delivery records in Tableau, with tip summaries, city comparisons, a tip distribution, and monthly delivery counts.",
   "image": "img/projects/pizzaDashboard.png",
   "iconImage": "img/projects/icons/pizzaDashboard.png",
@@ -56,15 +56,20 @@
   "results": [
     "The recorded deliveries contain $8,933.49 in tips, with a $6.00 median and $7.14 average tip.",
     "Brought city averages, the full tip distribution, and monthly tip and delivery history into one interactive view.",
-    "Made the uneven sample sizes visible: four of the seven cities have fewer than 30 recorded deliveries."
+    "The seven city counts range from 2 to 794. The dashboard flags the four cities with fewer than 30 recorded deliveries."
   ],
   "order": 14,
-  "notes": "Historical personal delivery records, not current demand. The first and last months are partial. Delivery time is elapsed order-to-delivery time, not driver work hours; 34 records have zero elapsed minutes. Small city samples limit comparisons.",
+  "notes": "All city comparisons use my own deliveries between July 2017 and September 2018. The small-sample marker is a reading aid, without a formal significance test.",
   "mobilePreview": {
     "image": "img/projects/pizzaDashboard-preview.webp",
     "width": 1280,
     "height": 906,
     "alt": "Pizza Delivery Dashboard showing city comparisons, tip distributions, and delivery history."
   },
-  "relatedProjectId": "deliveryTip"
+  "relatedProjectId": "deliveryTip",
+  "decisionBrief": {
+    "finding": "My median tip was $6.00 and my average was $7.14. Four of seven cities had fewer than 30 deliveries.",
+    "decision": "I’d use the median to describe a typical delivery and show the sample size next to every city average.",
+    "context": "I built a Tableau view of 1,251 deliveries totaling $8,933.49 in tips. My routes and schedule shaped the sample, so a city ranking can be misleading."
+  }
 }

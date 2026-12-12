@@ -121,8 +121,8 @@
     root.className = (root.className || '').replace(/\bno-js\b/g, '').trim();
   } catch (_) {}
 })();</script>
-  <link rel="stylesheet" href="dist/styles.77f77e31.css">
-  <link rel="stylesheet" href="css/components/project-page.css?v=4697304ffc70">
+  <link rel="stylesheet" href="dist/styles.361d9adc.css">
+  <link rel="stylesheet" href="css/components/project-page.css?v=bede7076fc44">
   <!-- Legacy source reference retained for tooling: css/components/project-page.css -->
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/svg+xml" href="img/brand/05-ds-favicon-small-icon.svg?v=1fe5b1bd1f72">
@@ -143,12 +143,12 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:image:type" content="image/png">
   <meta name="twitter:creator" content="@danielshort3">
-  <script defer src="dist/site-shell.d7cd8040.js" blocking="render"></script>
+  <script defer src="dist/site-shell.437ba9bc.js" blocking="render"></script>
   <link rel="stylesheet" href="dist/styles-personal-accordion.8d14026e.css">
   <script type="application/ld+json" id="site-jsonld">
     {"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.danielshort.me/#website","url":"https://www.danielshort.me/","name":"Daniel Short","publisher":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US"},{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/","image":"https://www.danielshort.me/img/hero/head-avatar-384.jpg","sameAs":["https://github.com/danielshort3"]},{"@type":"WebPage","@id":"https://www.danielshort.me/portfolio/shapeClassifier#webpage","url":"https://www.danielshort.me/portfolio/shapeClassifier","name":"Shape Classifier Demo | Daniel Short","description":"Draw one of five shapes and try a serverless classifier trained on Quick, Draw! sketches. Explore the model, deployment, and limitations.","isPartOf":{"@id":"https://www.danielshort.me/#website"},"about":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US","primaryImageOfPage":{"@type":"ImageObject","url":"https://www.danielshort.me/img/projects/shapeClassifier.png"},"mainEntity":{"@id":"https://www.danielshort.me/portfolio/shapeClassifier#project"},"breadcrumb":{"@id":"https://www.danielshort.me/portfolio/shapeClassifier#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://www.danielshort.me/portfolio/shapeClassifier#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.danielshort.me/"},{"@type":"ListItem","position":2,"name":"Portfolio","item":"https://www.danielshort.me/portfolio"},{"@type":"ListItem","position":3,"name":"Shape Classifier Demo","item":"https://www.danielshort.me/portfolio/shapeClassifier"}]}]}
   </script>
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"projects:shapeClassifier","path":"/portfolio/shapeClassifier","category":"projects","view":"detail","navigation":"soft","styles":["/dist/styles.77f77e31.css","/css/components/project-page.css?v=4697304ffc70","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/dist/site-shell.d7cd8040.js","/dist/site-consent.79f8b599.js"],"module":"page:content"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"projects:shapeClassifier","path":"/portfolio/shapeClassifier","category":"projects","view":"detail","navigation":"soft","styles":["/dist/styles.361d9adc.css","/css/components/project-page.css?v=bede7076fc44","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/dist/site-shell.437ba9bc.js","/dist/site-consent.79f8b599.js"],"module":"page:content"}</script>
 </head>
 <body data-page="project" class="project-page project-page--compact personal-accordion-page" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="projects" data-personal-item="shapeClassifier" data-personal-fit="viewport" data-site-route-id="projects:shapeClassifier" data-site-route-category="projects" data-site-route-view="detail" data-site-route-navigation="soft" data-personal-chrome="compact" data-site-route-module="page:content">
   <a href="/portfolio/shapeClassifier#main" class="skip-link">Skip to main content</a>
@@ -251,7 +251,7 @@
         <div data-page-masthead-intro>
           <div data-page-masthead-copy>
             <h1>Shape Classifier Demo</h1>
-        <p class="project-subtitle">I built a classifier that recognizes five hand-drawn shapes, from circles to octagons.</p>
+        <p class="project-subtitle">I trained a classifier on sketches and built a canvas so I could try it with my own drawings.</p>
           </div>
           <nav data-page-masthead-actions class="project-intro-actions" aria-label="Project actions">
         <a class="project-intro-action project-intro-action--demo" href="/shape-demo" data-content-open="true" data-content-id="shapeClassifier" data-content-type="project_resource" data-resource-type="demo" data-source-surface="project_intro">Try the demo</a>
@@ -272,14 +272,19 @@
 
     <section class="project-body project-body--compact">
       <div class="wrapper">
+        <section class="project-decision" aria-label="Decision brief">
+      <h2>Confusing hexagons and octagons accounted for 481 of 852 mistakes in my separate sketch experiment.</h2>
+      <p>I’d collect more examples of these two shapes and compare how well each is recognized before changing the demo.</p>
+      <p>I built the online demo with ResNet18. I tested a smaller network on 5,000 drawings because the original weights were unavailable. Its 82.96% accuracy applies only to that smaller model.</p>
+    </section>
         <section class="project-star" aria-label="STAR summary">
       <dl class="project-star-grid" id="project-result">
         <div class="project-star-row">
           <dt class="project-star-label">Result</dt>
           <dd class="project-star-value">
             <ul class="project-star-list">
-              <li>Supports five QuickDraw classes—circle, triangle, square, hexagon, and octagon—but a held-out accuracy result has not yet been published.</li>
-              <li>Predictions return quickly once the Lambda container is warm; cold starts can take longer.</li>
+              <li>The canvas shows scores for circles, triangles, squares, hexagons and octagons.</li>
+              <li>A drawing outside those five classes still gets a top prediction.</li>
             </ul>
           </dd>
         </div>
@@ -336,6 +341,21 @@
       </div>
       </details>
     </section>
+        <details class="project-methods">
+    <summary>Which shapes were confused?</summary>
+    <p>I trained a separate two-convolution baseline on 25,000 sketches. It classified 4,148 of 5,000 disjoint test drawings correctly (82.96%). Hexagon recall was 60.3% and octagon recall was 70.1%. Confusion between those two classes accounted for 481 of the 852 mistakes.</p>
+    <p>I would collect more varied polygon sketches and test those classes again. The original ResNet18 checkpoint was unavailable for this comparison. The baseline score applies only to the new model.</p>
+    <a href="https://github.com/danielshort3/Shape-Analyzer/tree/05a3e95a993d7b6a1b4d949a45a94182cbbca1ef">Review the method and code on GitHub</a>
+  </details><details class="project-methods">
+      <summary>Methods and limitations</summary>
+
+      <p>Google Quick, Draw! sketches for circle, triangle, square, hexagon, and octagon.</p>
+      <p>The separate comparison used 25,000 training sketches and 5,000 disjoint test images.</p>
+      <p>The smaller network used two convolutional layers. The original hosted model could not be evaluated alongside it.</p>
+      <p>Deployed the ResNet18 classifier for CPU-only serverless inference in the live demonstration.</p>
+      <p>Quick, Draw! sketches may differ from drawings made on this canvas. The demo has five choices and no option for an unsupported shape.</p>
+      <p>The online classifier processes a fresh drawing on a serverless CPU endpoint.</p>
+    </details>
         <nav class="project-next-steps" aria-label="Continue exploring">
       <a class="project-next-link" href="/portfolio/ufoDashboard" data-content-open="true" data-content-id="ufoDashboard" data-content-type="project" data-resource-type="case_study" data-source-surface="project_next"><span>Explore next</span><strong>UFO Sightings Dashboard <svg class="site-direction-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg></strong></a>
       <a class="project-all-link" href="/portfolio">All projects</a>

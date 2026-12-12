@@ -1,6 +1,10 @@
 """Validate the downloadable Delivery Tip workbook and its pivot refresh source."""
 import re
 import sys
+from collections import defaultdict
+from datetime import date, timedelta
+from decimal import Decimal
+from statistics import median
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
@@ -9,8 +13,47 @@ SHEET = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 PIVOT_FIELDS = {"City", "Gated Community", "Housing", "Tip", "Tip Percentage"}
 
 
+def check_delivery_totals(book):
+  # Derive the denominators from source dates. Several tickets can share a date.
+  data = ElementTree.fromstring(book.read("xl/worksheets/sheet1.xml"))
+  strings = ["".join(item.itertext()) for item in ElementTree.fromstring(book.read("xl/sharedStrings.xml"))]
+  rows = data.findall(f"{SHEET}sheetData/{SHEET}row")
+
+  def field(row, col):
+    cell = row.find(f"{SHEET}c[@r='{col}{row.get('r')}']")
+    value = cell.findtext(f"{SHEET}v")
+    return strings[int(value)] if cell.get("t") == "s" else value
+
+  if [field(rows[3], col) for col in "BFM"] != ["Date", "Tip", "City"]:
+    raise ValueError("Expected date, tip and city on the Data sheet")
+  tips = defaultdict(list)
+  dates = defaultdict(set)
+  cities = defaultdict(int)
+  for row in rows[4:]:
+    worked = date(1899, 12, 30) + timedelta(days=int(Decimal(field(row, "B"))))
+    cents = round(Decimal(field(row, "F")) * 100)
+    dates[worked.weekday()].add(worked)
+    tips[worked.weekday()].append(cents)
+    cities[field(row, "M")] += 1
+
+  all_tips = [tip for weekday in tips.values() for tip in weekday]
+  if (len(all_tips), sum(map(len, dates.values())), sum(all_tips), median(all_tips)) != (1251, 186, 893349, 600):
+    raise ValueError("Recheck the delivery total, dates and median before publishing the dashboard")
+  if sorted(cities.values()) != [2, 10, 12, 16, 69, 348, 794]:
+    raise ValueError("Recheck the city sample sizes")
+  # Monday, Wednesday and Friday in Python weekday order.
+  for day, nights, orders, total in [(0, 13, 85, 66582), (2, 8, 45, 36304), (4, 53, 367, 274104)]:
+    if (len(dates[day]), len(tips[day]), sum(tips[day])) != (nights, orders, total):
+      raise ValueError(f"Weekday {day} changed. Recheck the published comparisons")
+  if max(tips, key=lambda day: sum(tips[day]) / len(dates[day])) != 4:
+    raise ValueError("Friday must lead by tips per date worked")
+  if max(tips, key=lambda day: sum(tips[day]) / len(tips[day])) != 2:
+    raise ValueError("Wednesday must lead by tips per delivery")
+
+
 def check_workbook(filename):
   with ZipFile(filename) as book:
+    check_delivery_totals(book)
     parts = book.namelist()
     workbook = ElementTree.fromstring(book.read("xl/workbook.xml"))
     if len(workbook.findall(f"{SHEET}sheets/{SHEET}sheet")) != 6:

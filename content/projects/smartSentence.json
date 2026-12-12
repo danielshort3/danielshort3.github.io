@@ -2,7 +2,7 @@
   "id": "smartSentence",
   "title": "Smart Sentence Retriever",
   "subtitle": "Find relevant sentences by meaning, even when the wording differs.",
-  "outcomeIntro": "I built a search that finds passages in Alice in Wonderland by meaning, even when the wording differs.",
+  "outcomeIntro": "I wanted to find a passage in Alice’s Adventures in Wonderland even when I couldn’t remember the wording.",
   "metaDescription": "Find relevant sentences by meaning in an interactive semantic-search demo. Explore the NLP workflow, deployment, and evaluation limitations.",
   "image": "img/projects/smartSentence.png",
   "iconImage": "img/projects/icons/smartSentence.png",
@@ -58,7 +58,7 @@
     "description": "Describe an idea to find related sentences in Alice in Wonderland."
   },
   "demoInstructions": {
-    "lead": "Search a fixed Alice in Wonderland corpus by meaning, not exact wording.",
+    "lead": "Try a phrase that describes a scene in Alice’s Adventures in Wonderland in your own words.",
     "bullets": [
       "Type a query (a phrase or full sentence).",
       "Adjust “Top results” to control how many matches are returned.",
@@ -73,34 +73,33 @@
   "problem": "I wanted a fast way to retrieve sentences that answer a question even when the wording doesn't match exactly.",
   "task": "Build a semantic-search demo that retrieves and ranks relevant sentences even when a question uses different wording.",
   "actions": [
-    "Cleaned Project Gutenberg text, split it into sentences, and precomputed embeddings for the fixed corpus.",
-    "Compared several embedding models on a sample subset and balanced clustering quality against model size and serverless deployment cost.",
-    "Deployed the selected model behind an immutable AWS Lambda alias and a same-origin IAM proxy, with a browser demo that checks `/health` before ranking top-k matches by cosine similarity."
+    "Split the Project Gutenberg edition into sentences and precomputed a numerical representation for each one.",
+    "Compared model sizes and the way similar sentences clustered on a small sample.",
+    "Built a serverless search that ranks sentences by cosine similarity to the query and shows a warm-up message while the service starts."
   ],
   "results": [
-    "Shipped a working semantic-search demo for Alice in Wonderland that returns ranked sentence matches instead of keyword hits.",
-    "Kept the site embed usable with warm-up status, inline similarity bars, and an open-in-new-tab fallback for a larger view."
+    "The demo returns ranked sentences with a similarity bar for each match.",
+    "Readers can vary the number of results to inspect near misses alongside the highest-ranked passage."
   ],
   "personalStory": {
     "why": "I wanted to find sentences by meaning when the query and source use different words.",
-    "surprise": "Embedding quality was only one tradeoff; model size, cold starts, and serverless cost mattered to whether the demo felt useful.",
-    "next": "I’d publish a repeatable relevance and latency benchmark across the candidate embedding models."
+    "surprise": "A model that grouped similar passages together could still miss the sentence that answered my question.",
+    "next": "I’d compare the deployed endpoint with the smaller offline model on the same questions and time both warm and cold requests."
   },
   "evaluation": {
-    "status": "not-benchmarked",
+    "status": "partial",
     "goal": "Retrieve sentences that are semantically relevant to a query when the wording does not match exactly.",
     "dataset": "A fixed Alice’s Adventures in Wonderland corpus from Project Gutenberg.",
-    "split": "The repository includes an exploratory benchmark command over up to 1,000 sentences, but no fixed labeled evaluation split is published.",
-    "baseline": "No keyword-search or labeled-relevance baseline is published.",
+    "split": "I selected 12 questions and target passages before scoring. A different relevant passage could still count as a miss.",
+    "baseline": "TF-IDF ranks passages using weighted word overlap. The comparison used the same queries and source text for both methods.",
     "metrics": [],
     "decision": "Selected an embedding model by balancing exploratory clustering behavior, model size, and serverless deployment cost.",
     "limitations": [
-      "Comparative relevance, nDCG, recall-at-k, warm latency, and cold-start latency results have not been published.",
-      "Silhouette score on unlabeled sentence embeddings would not by itself establish search relevance."
+      "The offline comparison does not measure the deployed endpoint’s relevance or cold-start time."
     ],
     "evidence": {
-      "label": "Project repository",
-      "url": "https://github.com/danielshort3/Smart-Sentence-Finder"
+      "label": "Offline passage comparison",
+      "url": "https://github.com/danielshort3/Smart-Sentence-Finder/tree/242632984f9fabb858d226511a33bdcb79437171"
     }
   },
   "order": 1,
@@ -110,5 +109,10 @@
     "height": 962,
     "alt": "Current Sentence Search workspace with a sample query, Search button, example prompts, and advanced settings."
   },
-  "relatedProjectId": "ask-daniel"
+  "relatedProjectId": "ask-daniel",
+  "decisionBrief": {
+    "finding": "In a 12-question test, a small language model found ten target passages in its first five results. A keyword method found nine.",
+    "decision": "I’d keep keyword search as a fast baseline and test more paraphrases before choosing a model on that one-question difference.",
+    "context": "I defined one target per question and compared MiniLM with TF-IDF on 847 passages. The offline model differs from the one running in the demo."
+  }
 }

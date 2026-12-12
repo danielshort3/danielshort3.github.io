@@ -121,8 +121,8 @@
     root.className = (root.className || '').replace(/\bno-js\b/g, '').trim();
   } catch (_) {}
 })();</script>
-  <link rel="stylesheet" href="dist/styles.77f77e31.css">
-  <link rel="stylesheet" href="css/components/project-page.css?v=4697304ffc70">
+  <link rel="stylesheet" href="dist/styles.361d9adc.css">
+  <link rel="stylesheet" href="css/components/project-page.css?v=bede7076fc44">
   <!-- Legacy source reference retained for tooling: css/components/project-page.css -->
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/svg+xml" href="img/brand/05-ds-favicon-small-icon.svg?v=1fe5b1bd1f72">
@@ -143,12 +143,12 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:image:type" content="image/png">
   <meta name="twitter:creator" content="@danielshort3">
-  <script defer src="dist/site-shell.d7cd8040.js" blocking="render"></script>
+  <script defer src="dist/site-shell.437ba9bc.js" blocking="render"></script>
   <link rel="stylesheet" href="dist/styles-personal-accordion.8d14026e.css">
   <script type="application/ld+json" id="site-jsonld">
     {"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.danielshort.me/#website","url":"https://www.danielshort.me/","name":"Daniel Short","publisher":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US"},{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/","image":"https://www.danielshort.me/img/hero/head-avatar-384.jpg","sameAs":["https://github.com/danielshort3"]},{"@type":"WebPage","@id":"https://www.danielshort.me/portfolio/targetEmptyPackage#webpage","url":"https://www.danielshort.me/portfolio/targetEmptyPackage","name":"Empty-Package Shrink Dashboard | Daniel Short","description":"Explore an anonymized retail shrink dashboard that compares empty-package incident counts, retail value, locations, and trends over time.","isPartOf":{"@id":"https://www.danielshort.me/#website"},"about":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US","primaryImageOfPage":{"@type":"ImageObject","url":"https://www.danielshort.me/img/projects/targetEmptyPackage.png"},"mainEntity":{"@id":"https://www.danielshort.me/portfolio/targetEmptyPackage#project"},"breadcrumb":{"@id":"https://www.danielshort.me/portfolio/targetEmptyPackage#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://www.danielshort.me/portfolio/targetEmptyPackage#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.danielshort.me/"},{"@type":"ListItem","position":2,"name":"Portfolio","item":"https://www.danielshort.me/portfolio"},{"@type":"ListItem","position":3,"name":"Empty-Package Shrink Dashboard","item":"https://www.danielshort.me/portfolio/targetEmptyPackage"}]}]}
   </script>
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"projects:targetEmptyPackage","path":"/portfolio/targetEmptyPackage","category":"projects","view":"detail","navigation":"soft","styles":["/dist/styles.77f77e31.css","/css/components/project-page.css?v=4697304ffc70","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/dist/site-shell.d7cd8040.js","/dist/site-consent.79f8b599.js"],"module":"page:content"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"projects:targetEmptyPackage","path":"/portfolio/targetEmptyPackage","category":"projects","view":"detail","navigation":"soft","styles":["/dist/styles.361d9adc.css","/css/components/project-page.css?v=bede7076fc44","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/dist/site-shell.437ba9bc.js","/dist/site-consent.79f8b599.js"],"module":"page:content"}</script>
 </head>
 <body data-page="project" class="project-page project-page--compact personal-accordion-page" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="projects" data-personal-item="targetEmptyPackage" data-personal-fit="viewport" data-site-route-id="projects:targetEmptyPackage" data-site-route-category="projects" data-site-route-view="detail" data-site-route-navigation="soft" data-personal-chrome="compact" data-site-route-module="page:content">
   <a href="/portfolio/targetEmptyPackage#main" class="skip-link">Skip to main content</a>
@@ -251,7 +251,7 @@
         <div data-page-masthead-intro>
           <div data-page-masthead-copy>
             <h1>Empty-Package Shrink Dashboard</h1>
-        <p class="project-subtitle">I used recovered empty packages to identify the stores and departments driving the most recorded losses.</p>
+        <p class="project-subtitle">I wanted to know where to start reviewing empty-package recoveries.</p>
           </div>
           <nav data-page-masthead-actions class="project-intro-actions" aria-label="Project actions">
         <a class="project-intro-action project-intro-action--demo" href="/target-empty-package-demo" data-content-open="true" data-content-id="targetEmptyPackage" data-content-type="project_resource" data-resource-type="demo" data-source-surface="project_intro">Try the demo</a>
@@ -264,15 +264,19 @@
 
     <section class="project-body project-body--compact">
       <div class="wrapper">
+        <section class="project-decision" aria-label="Decision brief">
+      <h2>Location-03 accounted for $53,537.24 of $94,296.89 in recorded retail value, or 56.8%.</h2>
+      <p>I’d start by checking recovery and reporting practices there, then compare locations using equivalent sales and coverage periods.</p>
+      <p>I grouped 5,955 anonymized records across seven locations. A recovered package records an observation. Its retail price alone cannot establish theft or net loss.</p>
+    </section>
         <section class="project-star" aria-label="STAR summary">
       <dl class="project-star-grid" id="project-result">
         <div class="project-star-row">
           <dt class="project-star-label">Result</dt>
           <dd class="project-star-value">
             <ul class="project-star-list">
-              <li>Identified a small set of locations, departments, and recovery paths driving disproportionate shrink.</li>
-              <li>Made growth periods and hotspots visible enough for targeted review instead of broad manual scanning.</li>
-              <li>Created a reusable BI workflow that can be refreshed and extended with anomaly alerts.</li>
+              <li>Location-03 accounted for 3,307 of 5,955 records (55.5%) and 56.8% of total recorded retail value.</li>
+              <li>Location-02 was second at $26,582.12 across 1,673 records. Both measures point to the same first review.</li>
             </ul>
           </dd>
         </div>
@@ -282,19 +286,18 @@
         <dl class="project-star-grid">
           <div class="project-star-row">
             <dt class="project-star-label">Situation</dt>
-            <dd class="project-star-value">Empty-package shrink was growing, and leaders needed a single view of trends, hotspots, and forecasted risk across locations and departments.</dd>
+            <dd class="project-star-value">A site with frequent empty-package recoveries could have higher sales, more thorough reporting or a different product mix.</dd>
           </div>
           <div class="project-star-row">
             <dt class="project-star-label">Task</dt>
-            <dd class="project-star-value">Create a reusable Excel dashboard for locating empty-package shrink hotspots and comparing trends and forecasted risk.</dd>
+            <dd class="project-star-value">Compare counts and retail value across locations and departments to choose where to investigate first.</dd>
           </div>
           <div class="project-star-row">
             <dt class="project-star-label">Action</dt>
             <dd class="project-star-value">
               <ul class="project-star-list">
-                <li>Cleaned and anonymized 2021-2023 loss-prevention records into a dashboard-ready dataset.</li>
-              <li>Built Excel drill-downs for location, department, associate, recovery location, date range, incident count, and retail value.</li>
-              <li>Added trend and forecasting views so stakeholders could spot acceleration, not just historical totals.</li>
+                <li>Cleaned and anonymized recovery records from January 2021 through June 2023.</li>
+              <li>Built an Excel dashboard with filters for location, department and date, and reproduced the comparisons in a browser view.</li>
               </ul>
             </dd>
           </div>
@@ -303,7 +306,7 @@
     </section>
         <section class="project-demo-shell" data-demo-fit="content" aria-label="Project demo">
       <div class="project-demo-header">
-        <div class="project-demo-heading"><h2 class="section-title project-demo-title">Empty-package Recoveries</h2><p class="project-demo-description">Explore anonymized recovery records by location, department, and time.</p></div>
+        <div class="project-demo-heading"><h2 class="section-title project-demo-title">Empty-package Recoveries</h2><p class="project-demo-description">Compare how often empty packages were recorded and how much the products retailed for. The records cannot establish net losses.</p></div>
         <div class="project-demo-header-actions">
           <div class="project-demo-help">
       <button class="project-demo-help-trigger" type="button" aria-label="Demo instructions" aria-describedby="project-demo-targetEmptyPackage-instructions">
@@ -343,8 +346,13 @@
       </div>
       </details>
     </section>
+        <details class="project-methods">
+      <summary>Methods and limitations</summary>
+
+      <p>The archive runs from January 31, 2021 through June 30, 2023. Reporting intensity and store traffic can affect counts. The first quarter is incomplete.</p>
+    </details>
         <nav class="project-next-steps" aria-label="Continue exploring">
-      <a class="project-next-link" href="/portfolio/handwritingRating" data-content-open="true" data-content-id="handwritingRating" data-content-type="project" data-resource-type="case_study" data-source-surface="project_next"><span>Explore next</span><strong>Handwriting Legibility Scoring <svg class="site-direction-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg></strong></a>
+      <a class="project-next-link" href="/portfolio/handwritingRating" data-content-open="true" data-content-id="handwritingRating" data-content-type="project" data-resource-type="case_study" data-source-surface="project_next"><span>Explore next</span><strong>Handwritten Digit Recognition <svg class="site-direction-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg></strong></a>
       <a class="project-all-link" href="/portfolio">All projects</a>
     </nav>
       </div>

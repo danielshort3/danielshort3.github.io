@@ -2,7 +2,7 @@
   "id": "ufoDashboard",
   "title": "UFO Sightings Dashboard",
   "subtitle": "Explore where and when historical UFO reports were recorded.",
-  "outcomeIntro": "I mapped 6,334 UFO reports across 48 states to explore where and when sightings clustered in 2013.",
+  "outcomeIntro": "I built a Tableau dashboard to see when and where people reported unusual sightings.",
   "metaDescription": "Explore historical UFO report records in Tableau, with geographic, seasonal, time-of-day, and reported-shape comparisons for the contiguous U.S.",
   "image": "img/projects/ufoDashboard.png",
   "iconImage": "img/projects/icons/ufoDashboard.png",
@@ -57,16 +57,21 @@
   ],
   "results": [
     "The default 2013 view contains 6,334 report records across 48 states, with California contributing 653 (10.3%).",
-    "July has the most reports in that view: 810, or 12.8% of the total.",
+    "July accounted for 12.8% of the 2013 reports, the largest share of any month.",
     "71.9% of reports in that view have recorded times from 18:00 through 23:59."
   ],
   "order": 4,
-  "notes": "Historical archive through May 2014, not a current NUFORC feed. Counts represent report records and are not population-adjusted or independently verified events. Recorded hours have no documented timezone normalization.",
+  "notes": "The archive ends in May 2014. Counts lack population adjustment and independent verification. Recorded hours have no documented time zone normalization.",
   "mobilePreview": {
     "image": "img/projects/ufoDashboard-preview.webp",
     "width": 1280,
     "height": 896,
     "alt": "UFO Sightings Dashboard showing report counts by location, reported shape, month, and recorded hour."
   },
-  "relatedProjectId": "covidAnalysis"
+  "relatedProjectId": "covidAnalysis",
+  "decisionBrief": {
+    "finding": "July led with 810 of 6,334 reports in the contiguous U.S. in 2013. Nearly 72% of the year’s reports listed evening times.",
+    "decision": "I’d check reporting coverage and time zones before interpreting a cluster as an unusual event.",
+    "context": "I filtered the archive to one complete calendar year and 48 states. Counts depend on who reported a sighting and how each report was recorded."
+  }
 }

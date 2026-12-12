@@ -160,14 +160,6 @@
     "preview": "/img/resume-previews/73fa30d18bb3512918f8.webp"
   },
   {
-    "id": "project:covidAnalysis",
-    "label": "COVID-19 Outbreak Drivers",
-    "path": "/portfolio/covidAnalysis",
-    "group": "Portfolio",
-    "description": "I estimated each state’s risk of exceeding 90% ICU occupancy within the next seven days.",
-    "preview": "/img/resume-previews/05b0e06db6e31acdb026.webp"
-  },
-  {
     "id": "project:androidApp",
     "label": "Daniel Short for Android",
     "path": "/portfolio/androidApp",
@@ -192,27 +184,19 @@
     "preview": "/img/resume-previews/f8bc232c45ee5e4cd895.webp"
   },
   {
-    "id": "project:deliveryTip",
-    "label": "Delivery Tip",
-    "path": "/portfolio/deliveryTip",
-    "group": "Portfolio",
-    "description": "My delivery records showed that Friday evenings tended to earn the most in tips per hour.",
-    "preview": "/img/resume-previews/8f60bd6cf36c814370b0.webp"
-  },
-  {
     "id": "project:targetEmptyPackage",
     "label": "Empty-Package Shrink Dashboard",
     "path": "/portfolio/targetEmptyPackage",
     "group": "Portfolio",
-    "description": "I used recovered empty packages to identify the stores and departments driving the most recorded losses.",
+    "description": "I wanted to know where to start reviewing empty-package recoveries.",
     "preview": "/img/resume-previews/9eb3a2ae59daa2d764ba.webp"
   },
   {
     "id": "project:handwritingRating",
-    "label": "Handwriting Legibility Scoring",
+    "label": "Handwritten Digit Recognition",
     "path": "/portfolio/handwritingRating",
     "group": "Portfolio",
-    "description": "The model recognized 76% of my handwritten digit samples.",
+    "description": "My wife says my handwriting is hard to read.",
     "preview": "/img/resume-previews/e79fd715d174851b7b26.webp"
   },
   {
@@ -220,7 +204,7 @@
     "label": "Nonogram Solver",
     "path": "/portfolio/nonogram",
     "group": "Portfolio",
-    "description": "I trained an agent to solve 5 × 5 picture puzzles one move at a time.",
+    "description": "I trained an agent to tackle a 5 × 5 picture puzzle one move at a time.",
     "preview": "/img/resume-previews/98341e7887dacb048d83.webp"
   },
   {
@@ -228,15 +212,23 @@
     "label": "Pizza Delivery Dashboard",
     "path": "/portfolio/pizzaDashboard",
     "group": "Portfolio",
-    "description": "I tracked $8,933.49 in delivery tips to see which shifts paid best.",
+    "description": "When I compared tips by city, I found that one city had just two deliveries in my records.",
     "preview": "/img/resume-previews/b235d3befa42b7b165d1.webp"
+  },
+  {
+    "id": "project:deliveryTip",
+    "label": "Pizza Tips by Weekday",
+    "path": "/portfolio/deliveryTip",
+    "group": "Portfolio",
+    "description": "When I delivered pizza, I wanted to know which nights were worth picking up.",
+    "preview": "/img/resume-previews/8f60bd6cf36c814370b0.webp"
   },
   {
     "id": "project:pizza",
     "label": "Pizza Tips Regression Modeling",
     "path": "/portfolio/pizza",
     "group": "Portfolio",
-    "description": "Order value was the strongest predictor of tip size in my pizza delivery records.",
+    "description": "Larger orders tended to bring larger tips in my delivery records.",
     "preview": "/img/resume-previews/37d481e13a4f7ee853f4.webp"
   },
   {
@@ -247,11 +239,19 @@
     "description": "I grouped my ChatGPT prompts by meaning to see which subjects I kept returning to."
   },
   {
+    "id": "project:covidAnalysis",
+    "label": "Seven-Day ICU Occupancy Forecasting",
+    "path": "/portfolio/covidAnalysis",
+    "group": "Portfolio",
+    "description": "Could I flag a state’s ICU capacity problem before reported occupancy reached 90%?",
+    "preview": "/img/resume-previews/05b0e06db6e31acdb026.webp"
+  },
+  {
     "id": "project:shapeClassifier",
     "label": "Shape Classifier Demo",
     "path": "/portfolio/shapeClassifier",
     "group": "Portfolio",
-    "description": "I built a classifier that recognizes five hand-drawn shapes, from circles to octagons.",
+    "description": "I trained a classifier on sketches and built a canvas so I could try it with my own drawings.",
     "preview": "/img/resume-previews/6f28682929bd88b680a8.webp"
   },
   {
@@ -259,7 +259,7 @@
     "label": "Sheet Music Watermark Removal & Upscale",
     "path": "/portfolio/sheetMusicUpscale",
     "group": "Portfolio",
-    "description": "I restored scanned sheet music so the notes are easier to read.",
+    "description": "As a horn player, I wanted to see whether cleaning up a scan would help me read the part.",
     "preview": "/img/resume-previews/0a914c14a0c18af48f2f.webp"
   },
   {
@@ -267,7 +267,7 @@
     "label": "Smart Sentence Retriever",
     "path": "/portfolio/smartSentence",
     "group": "Portfolio",
-    "description": "I built a search that finds passages in Alice in Wonderland by meaning, even when the wording differs.",
+    "description": "I wanted to find a passage in Alice’s Adventures in Wonderland even when I couldn’t remember the wording.",
     "preview": "/img/resume-previews/aad144606341216ea528.webp"
   },
   {
@@ -275,7 +275,7 @@
     "label": "Store-Level Loss & Sales ETL",
     "path": "/portfolio/retailStore",
     "group": "Portfolio",
-    "description": "I combined sales and loss records so investigators could narrow their review to a few store-level hotspots.",
+    "description": "I built a retail dashboard to decide which stores to review first.",
     "preview": "/img/resume-previews/15ee3c062eec7cce15aa.webp"
   },
   {
@@ -291,7 +291,7 @@
     "label": "UFO Sightings Dashboard",
     "path": "/portfolio/ufoDashboard",
     "group": "Portfolio",
-    "description": "I mapped 6,334 UFO reports across 48 states to explore where and when sightings clustered in 2013.",
+    "description": "I built a Tableau dashboard to see when and where people reported unusual sightings.",
     "preview": "/img/resume-previews/8c88426c368b8b480a10.webp"
   },
   {
@@ -374,34 +374,11 @@
     "description": "Explore the Jupyter notebook for Baby Name Predictor."
   },
   {
-    "id": "demo:covid-outbreak-demo",
-    "label": "COVID-19 Outbreak Drivers demo",
-    "path": "/covid-outbreak-demo",
-    "group": "Demos",
-    "description": "Explore historical ICU utilization and an experimental risk score by state and date.",
-    "preview": "/img/resume-previews/9bfee463a6de28a5dfee.webp"
-  },
-  {
-    "id": "document:Project_11.pdf",
-    "label": "Delivery Tip · Project_11.pdf",
-    "path": "/documents/Project_11.pdf",
-    "group": "Documents",
-    "description": "Read the PDF report for Delivery Tip.",
-    "preview": "/img/resume-previews/882e683f1a506bb392e5.webp"
-  },
-  {
-    "id": "document:Project_11.xlsx",
-    "label": "Delivery Tip · Project_11.xlsx",
-    "path": "/documents/Project_11.xlsx",
-    "group": "Documents",
-    "description": "Open the Excel workbook for Delivery Tip."
-  },
-  {
     "id": "demo:target-empty-package-demo",
     "label": "Empty-Package Shrink Dashboard demo",
     "path": "/target-empty-package-demo",
     "group": "Demos",
-    "description": "Explore anonymized recovery records by location, department, and time.",
+    "description": "Compare how often empty packages were recorded and how much the products retailed for.",
     "preview": "/img/resume-previews/fe40082ecf8ba7e113a8.webp"
   },
   {
@@ -421,10 +398,10 @@
   },
   {
     "id": "demo:handwriting-rating-demo",
-    "label": "Handwriting Legibility Scoring demo",
+    "label": "Handwritten Digit Recognition demo",
     "path": "/handwriting-rating-demo",
     "group": "Demos",
-    "description": "Draw a digit to see how the model recognizes it.",
+    "description": "Draw a digit to compare the model’s ten guesses.",
     "preview": "/img/resume-previews/ec65ccf3648b0a40cb69.webp"
   },
   {
@@ -432,8 +409,23 @@
     "label": "Nonogram Solver demo",
     "path": "/nonogram-demo",
     "group": "Demos",
-    "description": "Watch an AI agent reveal a 5 × 5 picture from its row and column clues.",
+    "description": "Watch an agent attempt a 5 × 5 puzzle using the row and column clues.",
     "preview": "/img/resume-previews/73225416c4a8c3ec8775.webp"
+  },
+  {
+    "id": "document:Project_11.pdf",
+    "label": "Pizza Tips by Weekday · Project_11.pdf",
+    "path": "/documents/Project_11.pdf",
+    "group": "Documents",
+    "description": "Read the PDF report for Pizza Tips by Weekday.",
+    "preview": "/img/resume-previews/882e683f1a506bb392e5.webp"
+  },
+  {
+    "id": "document:Project_11.xlsx",
+    "label": "Pizza Tips by Weekday · Project_11.xlsx",
+    "path": "/documents/Project_11.xlsx",
+    "group": "Documents",
+    "description": "Open the Excel workbook for Pizza Tips by Weekday."
   },
   {
     "id": "demo:pizza-tips-demo",
@@ -464,6 +456,14 @@
     "path": "/prompt-themes-demo",
     "group": "Demos",
     "description": "Follow a theme through four years of prompts, one day at a time."
+  },
+  {
+    "id": "demo:covid-outbreak-demo",
+    "label": "Seven-Day ICU Occupancy Forecasting demo",
+    "path": "/covid-outbreak-demo",
+    "group": "Demos",
+    "description": "The map preserves scores from the original model, before the label correction.",
+    "preview": "/img/resume-previews/9bfee463a6de28a5dfee.webp"
   },
   {
     "id": "demo:shape-demo",
@@ -500,7 +500,7 @@
     "label": "Store-Level Loss & Sales ETL demo",
     "path": "/retail-loss-sales-demo",
     "group": "Demos",
-    "description": "Explore monthly sales, compare incident hotspots, and follow shrink trends.",
+    "description": "Switch between incident count and proven theft value.",
     "preview": "/img/resume-previews/a03059d9eff947146e2d.webp"
   },
   {

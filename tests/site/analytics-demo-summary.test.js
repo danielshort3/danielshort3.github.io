@@ -49,7 +49,7 @@ function createHarness(name, getJson = async () => ({})) {
     setInterval() {}, console
   });
   const script = readDemo(name).match(/<script type="module">([\s\S]*?)<\/script>/)[1];
-  vm.runInContext(script.replace(/\n    init\(\);\s*$/, ''), context);
+  vm.runInContext(script.replace(/\n    (?:init|loadData)\(\);\s*$/, ''), context);
   return { getElement, evaluate: (code) => vm.runInContext(code, context) };
 }
 
@@ -66,6 +66,25 @@ async function run() {
   const retail = readDemo('retail-loss-sales');
   assert(retail.indexOf('<section class="panel kpi-panel">') < retail.indexOf('<section class="panel sales-panel">'),
     'Retail summary must precede its first chart in reading and mobile order');
+  const retailData = require('../../demos/data/retail-loss-sales/data.json');
+  const retailProject = require('../../content/projects/retailStore.json');
+  const { stores, monthly, year } = retailData.incidents;
+  const months = monthly.filter(row => row.month.startsWith(year + '-'));
+  assert.deepStrictEqual(months.map(row => row.month), ['2023-02', '2023-03', '2023-05', '2023-06']);
+  assert.strictEqual(stores.length, 2016);
+  assert.strictEqual(stores.reduce((sum, row) => sum + row.incidents, 0), months.reduce((sum, row) => sum + row.incidents, 0));
+  const retailDemo = createHarness('retail-loss-sales');
+  for (const metric of ['incidents', 'proven']) {
+    const top = [...stores].sort((a, b) => b[metric] - a[metric])[0];
+    const value = top[metric].toLocaleString('en-US', metric === 'proven' ? { style: 'currency', currency: 'USD' } : {});
+    retailDemo.evaluate(`renderIncidentTable([${JSON.stringify(top)}], "${metric}")`);
+    const table = retailDemo.getElement('incident-table').innerHTML;
+    for (const text of [top.store, value]) {
+      assert(table.includes(text) && retailProject.decisionBrief.finding.includes(text), 'Store ranking must match the selected metric and decision brief');
+    }
+  }
+  const archive = readDemo('covid-outbreak');
+  assert(archive.includes('Archived model score') && !archive.includes('breach probability'));
   const targetMarkup = readDemo('target-empty-package');
   const summary = targetMarkup.match(/<section class="panel exec-panel"[^>]*>[\s\S]*?<\/section>/)?.[0] || '';
   assert(targetMarkup.indexOf('<section class="panel filters-panel"') < targetMarkup.indexOf('<section class="panel exec-panel"'),
@@ -100,6 +119,15 @@ async function run() {
   assert.strictEqual(target.getElement('kpi-incidents').textContent, '0');
   assert.strictEqual(target.getElement('kpi-avg').textContent, '--', 'An empty selection must not invent an average');
 
+  const packages = require('../../demos/data/target-empty-package/data.json').rows;
+  const caseStudy = require('../../content/projects/targetEmptyPackage.json');
+  const cents = rows => rows.reduce((sum, row) => sum + Math.round(row.value * 100), 0);
+  const location = packages.filter(row => row.location === 'Location-03');
+  const share = (100 * cents(location) / cents(packages)).toFixed(1) + '%';
+  assert.deepStrictEqual([packages.length, location.length, cents(packages), cents(location)], [5955, 3307, 9429689, 5353724]);
+  for (const text of [share, '$53,537.24', '$94,296.89']) assert(caseStudy.decisionBrief.finding.includes(text));
+  assert.strictEqual(share, '56.8%');
+
   const pending = new Map();
   const requests = [];
   const covid = createHarness('covid-outbreak', (url) => {
@@ -128,6 +156,8 @@ async function run() {
   pending.get('state/NY.json')({ history: [{ date: '2021-01-01' }, { date: '2021-01-03' }] });
   await new Promise((resolve) => setImmediate(resolve));
   assert.strictEqual(covid.getElement('state-title').textContent, 'New York');
+  assert.strictEqual(covid.getElement('prob-value').textContent, '20.0', 'Archived scores must avoid probability units');
+  assert.strictEqual(covid.getElement('icu-value').textContent, '70.0%', 'Observed ICU utilization keeps its percentage units');
   assert.strictEqual(covid.evaluate('JSON.stringify(renderedHistories.at(-1))'), '["2021-01-01"]',
     'Historical trend must exclude dates later than the selected summary date');
   pending.get('state/CO.json')({ history: [{ date: '2021-01-02' }] });

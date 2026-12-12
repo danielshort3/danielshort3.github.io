@@ -121,8 +121,8 @@
     root.className = (root.className || '').replace(/\bno-js\b/g, '').trim();
   } catch (_) {}
 })();</script>
-  <link rel="stylesheet" href="dist/styles.77f77e31.css">
-  <link rel="stylesheet" href="css/components/project-page.css?v=4697304ffc70">
+  <link rel="stylesheet" href="dist/styles.361d9adc.css">
+  <link rel="stylesheet" href="css/components/project-page.css?v=bede7076fc44">
   <!-- Legacy source reference retained for tooling: css/components/project-page.css -->
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/svg+xml" href="img/brand/05-ds-favicon-small-icon.svg?v=1fe5b1bd1f72">
@@ -143,12 +143,12 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:image:type" content="image/png">
   <meta name="twitter:creator" content="@danielshort3">
-  <script defer src="dist/site-shell.d7cd8040.js" blocking="render"></script>
+  <script defer src="dist/site-shell.437ba9bc.js" blocking="render"></script>
   <link rel="stylesheet" href="dist/styles-personal-accordion.8d14026e.css">
   <script type="application/ld+json" id="site-jsonld">
     {"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.danielshort.me/#website","url":"https://www.danielshort.me/","name":"Daniel Short","publisher":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US"},{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/","image":"https://www.danielshort.me/img/hero/head-avatar-384.jpg","sameAs":["https://github.com/danielshort3"]},{"@type":"WebPage","@id":"https://www.danielshort.me/portfolio/digitGenerator#webpage","url":"https://www.danielshort.me/portfolio/digitGenerator","name":"Synthetic Digit Generator | Daniel Short","description":"Generate MNIST-style handwritten digits with a variational autoencoder. Explore the live demo, training approach, and model limitations.","isPartOf":{"@id":"https://www.danielshort.me/#website"},"about":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US","primaryImageOfPage":{"@type":"ImageObject","url":"https://www.danielshort.me/img/projects/digitGenerator.png"},"mainEntity":{"@id":"https://www.danielshort.me/portfolio/digitGenerator#project"},"breadcrumb":{"@id":"https://www.danielshort.me/portfolio/digitGenerator#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://www.danielshort.me/portfolio/digitGenerator#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.danielshort.me/"},{"@type":"ListItem","position":2,"name":"Portfolio","item":"https://www.danielshort.me/portfolio"},{"@type":"ListItem","position":3,"name":"Synthetic Digit Generator","item":"https://www.danielshort.me/portfolio/digitGenerator"}]}]}
   </script>
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"projects:digitGenerator","path":"/portfolio/digitGenerator","category":"projects","view":"detail","navigation":"soft","styles":["/dist/styles.77f77e31.css","/css/components/project-page.css?v=4697304ffc70","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/dist/site-shell.d7cd8040.js","/dist/site-consent.79f8b599.js"],"module":"page:content"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"projects:digitGenerator","path":"/portfolio/digitGenerator","category":"projects","view":"detail","navigation":"soft","styles":["/dist/styles.361d9adc.css","/css/components/project-page.css?v=bede7076fc44","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/dist/site-shell.437ba9bc.js","/dist/site-consent.79f8b599.js"],"module":"page:content"}</script>
 </head>
 <body data-page="project" class="project-page project-page--compact personal-accordion-page" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="projects" data-personal-item="digitGenerator" data-personal-fit="viewport" data-site-route-id="projects:digitGenerator" data-site-route-category="projects" data-site-route-view="detail" data-site-route-navigation="soft" data-personal-chrome="compact" data-site-route-module="page:content">
   <a href="/portfolio/digitGenerator#main" class="skip-link">Skip to main content</a>
@@ -264,6 +264,11 @@
 
     <section class="project-body project-body--compact">
       <div class="wrapper">
+        <section class="project-decision" aria-label="Decision brief">
+      <h2>My model reconstructed handwritten digits more closely than a simple average image, but the generated digits varied less than real samples.</h2>
+      <p>I’d compare grids at the same random seed and look for repeated or hard-to-read digits before selecting a generator.</p>
+      <p>I trained a variational autoencoder on MNIST and checked 5,000 pairs of images for pixel differences. That measure alone cannot tell us how recognizable a digit is.</p>
+    </section>
         <section class="project-star" aria-label="STAR summary">
       <dl class="project-star-grid" id="project-result">
         <div class="project-star-row">
@@ -340,6 +345,22 @@
       </div>
       </details>
     </section>
+        <details class="project-methods">
+    <summary>Reconstruction and variation</summary>
+    <p>I measured mean squared error per pixel over 10,000 MNIST images. Reconstructions scored 0.006243 compared with 0.067470 for the mean training image. Across 5,000 disjoint pairs, generated images varied less than the real samples (0.10621 vs 0.13412).</p>
+    <p>Pixel variation alone cannot establish quality. Test loss influenced the historical checkpoint. The revised training code uses 54,000 training and 6,000 validation images before a final test.</p>
+    <a href="https://github.com/danielshort3/Handwritten-Digit-Generator/tree/f3bf14eac365101c6bbaea5e265b76242e27b3b8">Review the method and code on GitHub</a>
+  </details><details class="project-methods">
+      <summary>Methods and limitations</summary>
+      <ul><li><strong>Best test loss</strong> 93.5655 Lowest recorded BCE + KL loss across the 100-epoch notebook run.</li></ul>
+      <p>MNIST provides 60,000 training digits and 10,000 test digits.</p>
+      <p>I used the standard training and test partitions and checked test loss throughout training.</p>
+      <p>Epoch 1 test loss was 107.9880 using the notebook’s binary-cross-entropy plus KL-divergence objective.</p>
+      <p>Saved the checkpoint with the lowest recorded test loss for the interactive generator.</p>
+      <p>Checkpoint selection reused test images.</p>
+      <p>The original study did not measure whether people could recognize each generated digit or how often samples repeated.</p>
+      <p>MNIST captures a narrow range of handwritten digits. Its examples cannot represent every writing style.</p>
+    </details>
         <nav class="project-next-steps" aria-label="Continue exploring">
       <a class="project-next-link" href="/portfolio/sheetMusicUpscale" data-content-open="true" data-content-id="sheetMusicUpscale" data-content-type="project" data-resource-type="case_study" data-source-surface="project_next"><span>Explore next</span><strong>Sheet Music Watermark Removal &amp; Upscale <svg class="site-direction-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg></strong></a>
       <a class="project-all-link" href="/portfolio">All projects</a>

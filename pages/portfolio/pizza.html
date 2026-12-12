@@ -121,8 +121,8 @@
     root.className = (root.className || '').replace(/\bno-js\b/g, '').trim();
   } catch (_) {}
 })();</script>
-  <link rel="stylesheet" href="dist/styles.77f77e31.css">
-  <link rel="stylesheet" href="css/components/project-page.css?v=4697304ffc70">
+  <link rel="stylesheet" href="dist/styles.361d9adc.css">
+  <link rel="stylesheet" href="css/components/project-page.css?v=bede7076fc44">
   <!-- Legacy source reference retained for tooling: css/components/project-page.css -->
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/svg+xml" href="img/brand/05-ds-favicon-small-icon.svg?v=1fe5b1bd1f72">
@@ -143,12 +143,12 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:image:type" content="image/png">
   <meta name="twitter:creator" content="@danielshort3">
-  <script defer src="dist/site-shell.d7cd8040.js" blocking="render"></script>
+  <script defer src="dist/site-shell.437ba9bc.js" blocking="render"></script>
   <link rel="stylesheet" href="dist/styles-personal-accordion.8d14026e.css">
   <script type="application/ld+json" id="site-jsonld">
     {"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.danielshort.me/#website","url":"https://www.danielshort.me/","name":"Daniel Short","publisher":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US"},{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/","image":"https://www.danielshort.me/img/hero/head-avatar-384.jpg","sameAs":["https://github.com/danielshort3"]},{"@type":"WebPage","@id":"https://www.danielshort.me/portfolio/pizza#webpage","url":"https://www.danielshort.me/portfolio/pizza","name":"Pizza Tips Regression Modeling | Daniel Short","description":"Explore regression models of delivery tips using delivery records and weather data, with methods, findings, and limits on interpretation.","isPartOf":{"@id":"https://www.danielshort.me/#website"},"about":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US","primaryImageOfPage":{"@type":"ImageObject","url":"https://www.danielshort.me/img/projects/pizza.png"},"mainEntity":{"@id":"https://www.danielshort.me/portfolio/pizza#project"},"breadcrumb":{"@id":"https://www.danielshort.me/portfolio/pizza#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://www.danielshort.me/portfolio/pizza#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.danielshort.me/"},{"@type":"ListItem","position":2,"name":"Portfolio","item":"https://www.danielshort.me/portfolio"},{"@type":"ListItem","position":3,"name":"Pizza Tips Regression Modeling","item":"https://www.danielshort.me/portfolio/pizza"}]}]}
   </script>
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"projects:pizza","path":"/portfolio/pizza","category":"projects","view":"detail","navigation":"soft","styles":["/dist/styles.77f77e31.css","/css/components/project-page.css?v=4697304ffc70","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/dist/site-shell.d7cd8040.js","/dist/site-consent.79f8b599.js"],"module":"page:content"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"projects:pizza","path":"/portfolio/pizza","category":"projects","view":"detail","navigation":"soft","styles":["/dist/styles.361d9adc.css","/css/components/project-page.css?v=bede7076fc44","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/dist/site-shell.437ba9bc.js","/dist/site-consent.79f8b599.js"],"module":"page:content"}</script>
 </head>
 <body data-page="project" class="project-page project-page--compact personal-accordion-page" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="projects" data-personal-item="pizza" data-personal-fit="viewport" data-site-route-id="projects:pizza" data-site-route-category="projects" data-site-route-view="detail" data-site-route-navigation="soft" data-personal-chrome="compact" data-site-route-module="page:content">
   <a href="/portfolio/pizza#main" class="skip-link">Skip to main content</a>
@@ -251,7 +251,7 @@
         <div data-page-masthead-intro>
           <div data-page-masthead-copy>
             <h1>Pizza Tips Regression Modeling</h1>
-        <p class="project-subtitle">Order value was the strongest predictor of tip size in my pizza delivery records.</p>
+        <p class="project-subtitle">Larger orders tended to bring larger tips in my delivery records.</p>
           </div>
           <nav data-page-masthead-actions class="project-intro-actions" aria-label="Project actions">
         <a class="project-intro-action project-intro-action--demo" href="/pizza-tips-demo" data-content-open="true" data-content-id="pizza" data-content-type="project_resource" data-resource-type="demo" data-source-surface="project_intro">Try the demo</a>
@@ -264,15 +264,20 @@
 
     <section class="project-body project-body--compact">
       <div class="wrapper">
+        <section class="project-decision" aria-label="Decision brief">
+      <h2>Order value was the strongest predictor in my Excel analysis. The separate browser model explained about 30% of the variation in log-transformed tips.</h2>
+      <p>I’d use the estimate to compare example orders. It leaves considerable uncertainty about any individual tip.</p>
+      <p>I joined 1,251 deliveries to weather data. The browser model’s fit is measured on the same orders used for training, so its accuracy on future orders is unknown.</p>
+    </section>
         <section class="project-star" aria-label="STAR summary">
       <dl class="project-star-grid" id="project-result">
         <div class="project-star-row">
           <dt class="project-star-label">Result</dt>
           <dd class="project-star-value">
             <ul class="project-star-list">
-              <li>Order cost was the strongest predictor of tip size in the regression.</li>
-              <li>Housing type (apartment vs. house) showed a statistically significant difference in this sample.</li>
-              <li>Weather and delivery time didn’t show a meaningful effect on tip size.</li>
+              <li>Order cost had the strongest association with tip size in the Excel regression. Weather and delivery duration showed little evidence of a relationship in this sample.</li>
+              <li>House and apartment tips differed in a separate group comparison. Many factors could explain the difference.</li>
+              <li>The browser model’s in-sample R² was 0.302 for log-transformed tip dollars and 0.076 for log-transformed tip percentage.</li>
             </ul>
           </dd>
         </div>
@@ -282,7 +287,7 @@
         <dl class="project-star-grid">
           <div class="project-star-row">
             <dt class="project-star-label">Situation</dt>
-            <dd class="project-star-value">Tips varied a lot by neighborhood and housing type. I wanted to see what actually drives them.</dd>
+            <dd class="project-star-value">How much of the variation in tips could I explain with order value, delivery time and weather?</dd>
           </div>
           <div class="project-star-row">
             <dt class="project-star-label">Task</dt>
@@ -292,8 +297,9 @@
             <dt class="project-star-label">Action</dt>
             <dd class="project-star-value">
               <ul class="project-star-list">
-                <li>Merged 1,251 delivery tickets with NOAA weather, then cleaned the data in Power Query.</li>
-              <li>Ran a multiple regression in Excel: Tip = f(cost, delivery time, rain, max/min temperature).</li>
+                <li>Combined my delivery records with NOAA weather observations and cleaned the data in Power Query.</li>
+              <li>Fit a multiple regression in Excel using order cost, delivery duration, rainfall and daily high and low temperatures. Compared housing groups separately.</li>
+              <li>Built a separate browser estimator using order and location information. It models the logarithm of one plus the tip.</li>
               </ul>
             </dd>
           </div>
@@ -338,10 +344,16 @@
         <li><a class="project-link" href="https://github.com/danielshort3/danielshort3.github.io/blob/main/build/build-pizza-tips-model.js" target="_blank" rel="noopener noreferrer"><img class="project-link-icon" src="/img/icons/github-icon-64.webp?v=16ea8b5855c8" alt="" aria-hidden="true" loading="lazy" decoding="async" width="20" height="20"><span class="project-link-label">Demo estimator training code on GitHub</span></a></li>
         <li><a class="project-link" href="documents/Project_1.pdf" data-content-open="true" data-content-id="pizza" data-content-type="project_resource" data-resource-type="report" data-source-surface="project_links"><img class="project-link-icon" src="img/icons/pdf-icon.png" alt="" aria-hidden="true" loading="lazy" decoding="async" width="20" height="20"><span class="project-link-label">Project report · PDF · 5.0 MB</span></a></li>
         <li><a class="project-link" href="documents/Project_1.xlsx"><img class="project-link-icon" src="img/icons/excel-icon.png" alt="" aria-hidden="true" loading="lazy" decoding="async" width="20" height="20"><span class="project-link-label">Workbook · XLSX · 410 KB</span></a></li>
+        <li><a class="project-link" href="/js/demos/pizza-tips-model.js"><span class="project-link-label">Browser model coefficients and fit</span></a></li>
       </ul>
       </div>
       </details>
     </section>
+        <details class="project-methods">
+      <summary>Methods and limitations</summary>
+
+      <p>The web estimator fits a separate model for tip percentage. Its intervals use training residuals. Their coverage on future deliveries has not been tested.</p>
+    </details>
         <nav class="project-next-steps" aria-label="Continue exploring">
       <a class="project-next-link" href="/portfolio/babynames" data-content-open="true" data-content-id="babynames" data-content-type="project" data-resource-type="case_study" data-source-surface="project_next"><span>Explore next</span><strong>Baby Name Predictor <svg class="site-direction-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg></strong></a>
       <a class="project-all-link" href="/portfolio">All projects</a>

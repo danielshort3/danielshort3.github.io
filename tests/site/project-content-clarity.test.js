@@ -50,13 +50,16 @@ function runProjectContentClarityTests({ assert }) {
       question.includes(`data-contact-message="Hi Daniel, I have a question about ${escape(project.title)}:`),
     `${project.id} should retain a native contact fallback and provide the project name to the existing prefill flow`);
 
-    assert(!html.includes('project-evidence') && !html.includes('Evidence &amp; limitations'),
-      `${project.id} should omit the disabled evidence section and disclosure from rendered markup`);
+    assert(project.decisionBrief && ['finding', 'decision', 'context'].every(key =>
+      project.decisionBrief[key]?.trim() && html.includes(escape(project.decisionBrief[key]))),
+    `${project.id} presents the finding, decision and context`);
+    if (project.evaluation || project.notes) assert(html.includes('Methods and limitations'),
+      `${project.id} exposes the supporting evidence`);
     const generatedPaths = [`pages/portfolio/${project.id}.html`];
     for (const generatedPath of generatedPaths) {
       const generated = fs.readFileSync(path.join(ROOT, generatedPath), 'utf8');
-      assert(!generated.includes('project-evidence') && !generated.includes('Evidence &amp; limitations'),
-        `${generatedPath} should omit the evidence section`);
+      assert((generated.match(/class="project-decision"/g) || []).length === 1 &&
+        generated.includes(escape(project.decisionBrief.finding)), `${generatedPath} has the current brief`);
       assert(generated.match(/class="project-next-link"[^>]*data-content-id="([^"]+)"/)?.[1] === nextId,
         `${generatedPath} should follow the complete project cycle`);
     }

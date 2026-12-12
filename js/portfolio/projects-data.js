@@ -4,7 +4,7 @@ window.PROJECTS = [
     "id": "smartSentence",
     "title": "Smart Sentence Retriever",
     "subtitle": "Find relevant sentences by meaning, even when the wording differs.",
-    "outcomeIntro": "I built a search that finds passages in Alice in Wonderland by meaning, even when the wording differs.",
+    "outcomeIntro": "I wanted to find a passage in Alice’s Adventures in Wonderland even when I couldn’t remember the wording.",
     "metaDescription": "Find relevant sentences by meaning in an interactive semantic-search demo. Explore the NLP workflow, deployment, and evaluation limitations.",
     "image": "img/projects/smartSentence.png",
     "iconImage": "img/projects/icons/smartSentence.png?v=f4c998ae5507",
@@ -60,7 +60,7 @@ window.PROJECTS = [
       "description": "Describe an idea to find related sentences in Alice in Wonderland."
     },
     "demoInstructions": {
-      "lead": "Search a fixed Alice in Wonderland corpus by meaning, not exact wording.",
+      "lead": "Try a phrase that describes a scene in Alice’s Adventures in Wonderland in your own words.",
       "bullets": [
         "Type a query (a phrase or full sentence).",
         "Adjust “Top results” to control how many matches are returned.",
@@ -75,34 +75,33 @@ window.PROJECTS = [
     "problem": "I wanted a fast way to retrieve sentences that answer a question even when the wording doesn't match exactly.",
     "task": "Build a semantic-search demo that retrieves and ranks relevant sentences even when a question uses different wording.",
     "actions": [
-      "Cleaned Project Gutenberg text, split it into sentences, and precomputed embeddings for the fixed corpus.",
-      "Compared several embedding models on a sample subset and balanced clustering quality against model size and serverless deployment cost.",
-      "Deployed the selected model behind an immutable AWS Lambda alias and a same-origin IAM proxy, with a browser demo that checks `/health` before ranking top-k matches by cosine similarity."
+      "Split the Project Gutenberg edition into sentences and precomputed a numerical representation for each one.",
+      "Compared model sizes and the way similar sentences clustered on a small sample.",
+      "Built a serverless search that ranks sentences by cosine similarity to the query and shows a warm-up message while the service starts."
     ],
     "results": [
-      "Shipped a working semantic-search demo for Alice in Wonderland that returns ranked sentence matches instead of keyword hits.",
-      "Kept the site embed usable with warm-up status, inline similarity bars, and an open-in-new-tab fallback for a larger view."
+      "The demo returns ranked sentences with a similarity bar for each match.",
+      "Readers can vary the number of results to inspect near misses alongside the highest-ranked passage."
     ],
     "personalStory": {
       "why": "I wanted to find sentences by meaning when the query and source use different words.",
-      "surprise": "Embedding quality was only one tradeoff; model size, cold starts, and serverless cost mattered to whether the demo felt useful.",
-      "next": "I’d publish a repeatable relevance and latency benchmark across the candidate embedding models."
+      "surprise": "A model that grouped similar passages together could still miss the sentence that answered my question.",
+      "next": "I’d compare the deployed endpoint with the smaller offline model on the same questions and time both warm and cold requests."
     },
     "evaluation": {
-      "status": "not-benchmarked",
+      "status": "partial",
       "goal": "Retrieve sentences that are semantically relevant to a query when the wording does not match exactly.",
       "dataset": "A fixed Alice’s Adventures in Wonderland corpus from Project Gutenberg.",
-      "split": "The repository includes an exploratory benchmark command over up to 1,000 sentences, but no fixed labeled evaluation split is published.",
-      "baseline": "No keyword-search or labeled-relevance baseline is published.",
+      "split": "I selected 12 questions and target passages before scoring. A different relevant passage could still count as a miss.",
+      "baseline": "TF-IDF ranks passages using weighted word overlap. The comparison used the same queries and source text for both methods.",
       "metrics": [],
       "decision": "Selected an embedding model by balancing exploratory clustering behavior, model size, and serverless deployment cost.",
       "limitations": [
-        "Comparative relevance, nDCG, recall-at-k, warm latency, and cold-start latency results have not been published.",
-        "Silhouette score on unlabeled sentence embeddings would not by itself establish search relevance."
+        "The offline comparison does not measure the deployed endpoint’s relevance or cold-start time."
       ],
       "evidence": {
-        "label": "Project repository",
-        "url": "https://github.com/danielshort3/Smart-Sentence-Finder"
+        "label": "Offline passage comparison",
+        "url": "https://github.com/danielshort3/Smart-Sentence-Finder/tree/242632984f9fabb858d226511a33bdcb79437171"
       }
     },
     "order": 1,
@@ -112,7 +111,12 @@ window.PROJECTS = [
       "height": 962,
       "alt": "Current Sentence Search workspace with a sample query, Search button, example prompts, and advanced settings."
     },
-    "relatedProjectId": "ask-daniel"
+    "relatedProjectId": "ask-daniel",
+    "decisionBrief": {
+      "finding": "In a 12-question test, a small language model found ten target passages in its first five results. A keyword method found nine.",
+      "decision": "I’d keep keyword search as a fast baseline and test more paraphrases before choosing a model on that one-question difference.",
+      "context": "I defined one target per question and compared MiniLM with TF-IDF on 847 passages. The offline model differs from the one running in the demo."
+    }
   },
   {
     "id": "ask-daniel",
@@ -178,38 +182,43 @@ window.PROJECTS = [
       "I designed the chat so readers can follow a source, ask another question, or see when the site has too little information to answer."
     ],
     "results": [
-      "A visitor can ask what I learned from delivery tips, open the underlying project, and read how I reached the finding.",
+      "A question about Friday tips surfaced the workbook page among the top five passages. Checking only the first match would have missed it.",
       "Publishing a change rebuilds the source index alongside the website. Updating a project does not require editing a second set of chatbot answers."
     ],
     "personalStory": {
       "why": "I wanted someone who remembered the story behind a project to be able to find it, even if they had forgotten its name.",
       "surprise": "A link to the original project lets readers check details that a short answer leaves out.",
-      "next": "I’d test the assistant with questions that visitors phrase in their own words and check whether each linked page supports the answer."
+      "next": "I’d ask independent readers for new questions and check the answers and citations separately."
     },
     "evaluation": {
-      "status": "not-benchmarked",
+      "status": "partial",
       "goal": "Help a reader find and verify an answer in the published website.",
-      "dataset": "Public pages and project descriptions from danielshort.me, indexed at build time.",
-      "split": "There is no published held-out set of visitor questions.",
-      "baseline": "A reader can use the website’s search to find the original page directly. I haven’t published a measured comparison.",
+      "dataset": "Fifteen factual questions with expected public passages and ten unsupported questions, including five about details missing from otherwise relevant pages.",
+      "split": "I wrote the cases for an offline check using keyword search. They contain no visitor messages.",
+      "baseline": "I compared the first passage with up to five passages that fit the answer context. Each match required both the expected URL and the requested fact in the same passage.",
       "metrics": [],
-      "decision": "Show the supporting links in the conversation so readers can inspect them.",
+      "decision": "Keep multiple sources available and test more questions about missing details before relying on the confidence threshold.",
       "limitations": [
-        "A page can be relevant without supporting every detail in an answer. I haven’t published a citation-accuracy rate."
+        "The test exercises local search and the early decision to decline a question. It leaves optional embeddings, conversation history and generated answers untested."
       ],
       "evidence": {
-        "label": "Website source index",
-        "url": "https://github.com/danielshort3/danielshort3.github.io/blob/main/build/generate-chatbot-knowledge.js"
+        "label": "Offline evaluation and architecture",
+        "url": "https://github.com/danielshort3/danielshort3.github.io/blob/main/docs/ASK_DANIEL_EVALUATION.md"
       }
     },
     "order": 2,
-    "relatedProjectId": "smartSentence"
+    "relatedProjectId": "smartSentence",
+    "decisionBrief": {
+      "finding": "A question about my instrument found the right biography. A separate question about a missing detail passed the same confidence check.",
+      "decision": "I’d keep several passages and check for the requested fact before treating a related page as evidence.",
+      "context": "I connected a public search index to Amazon Bedrock. My 25-question test covers keyword retrieval and early declines. It cannot tell me whether a generated answer is accurate."
+    }
   },
   {
     "id": "shapeClassifier",
     "title": "Shape Classifier Demo",
     "subtitle": "Draw a shape and see how a model classifies it.",
-    "outcomeIntro": "I built a classifier that recognizes five hand-drawn shapes, from circles to octagons.",
+    "outcomeIntro": "I trained a classifier on sketches and built a canvas so I could try it with my own drawings.",
     "metaDescription": "Draw one of five shapes and try a serverless classifier trained on Quick, Draw! sketches. Explore the model, deployment, and limitations.",
     "image": "img/projects/shapeClassifier.png",
     "iconImage": "img/projects/icons/shapeClassifier.png?v=bde61c2ac512",
@@ -270,41 +279,45 @@ window.PROJECTS = [
       "Deployed a CPU-only AWS Lambda endpoint so the browser can request predictions."
     ],
     "results": [
-      "Supports five QuickDraw classes—circle, triangle, square, hexagon, and octagon—but a held-out accuracy result has not yet been published.",
-      "Predictions return quickly once the Lambda container is warm; cold starts can take longer."
+      "The canvas shows scores for circles, triangles, squares, hexagons and octagons.",
+      "A drawing outside those five classes still gets a top prediction."
     ],
     "evaluation": {
-      "status": "not-benchmarked",
+      "status": "partial",
       "goal": "Classify a browser-drawn shape as one of five supported QuickDraw classes.",
       "dataset": "Google Quick, Draw! sketches for circle, triangle, square, hexagon, and octagon.",
-      "split": "Train and validation splits were created, but their sizes and sampling procedure are not published.",
-      "baseline": "No simple classifier or majority-class baseline is published.",
+      "split": "The separate comparison used 25,000 training sketches and 5,000 disjoint test images.",
+      "baseline": "The smaller network used two convolutional layers. The original hosted model could not be evaluated alongside it.",
       "metrics": [],
       "decision": "Deployed the ResNet18 classifier for CPU-only serverless inference in the live demonstration.",
       "limitations": [
-        "Held-out accuracy, per-class recall, and confusion-matrix results have not been published.",
-        "QuickDraw sketches may not represent drawings made with the website’s canvas and preprocessing pipeline."
+        "Quick, Draw! sketches may differ from drawings made on this canvas. The demo has five choices and no option for an unsupported shape."
       ],
       "evidence": {
-        "label": "Project repository",
-        "url": "https://github.com/danielshort3/Shape-Analyzer"
+        "label": "Sketch classification comparison",
+        "url": "https://github.com/danielshort3/Shape-Analyzer/tree/05a3e95a993d7b6a1b4d949a45a94182cbbca1ef"
       }
     },
     "order": 3,
-    "notes": "The live demo runs CPU-only serverless inference on five QuickDraw shape classes, so confidence is scoped to that small drawing task.",
+    "notes": "The online classifier processes a fresh drawing on a serverless CPU endpoint.",
     "mobilePreview": {
       "image": "img/projects/shapeClassifier-workspace-preview.webp?v=86d67424b74b",
       "width": 1280,
       "height": 748,
       "alt": "Current Shape Classifier workspace with an unclassified square on the black drawing canvas and the Classify shape button."
     },
-    "relatedProjectId": "digitGenerator"
+    "relatedProjectId": "digitGenerator",
+    "decisionBrief": {
+      "finding": "Confusing hexagons and octagons accounted for 481 of 852 mistakes in my separate sketch experiment.",
+      "decision": "I’d collect more examples of these two shapes and compare how well each is recognized before changing the demo.",
+      "context": "I built the online demo with ResNet18. I tested a smaller network on 5,000 drawings because the original weights were unavailable. Its 82.96% accuracy applies only to that smaller model."
+    }
   },
   {
     "id": "ufoDashboard",
     "title": "UFO Sightings Dashboard",
     "subtitle": "Explore where and when historical UFO reports were recorded.",
-    "outcomeIntro": "I mapped 6,334 UFO reports across 48 states to explore where and when sightings clustered in 2013.",
+    "outcomeIntro": "I built a Tableau dashboard to see when and where people reported unusual sightings.",
     "metaDescription": "Explore historical UFO report records in Tableau, with geographic, seasonal, time-of-day, and reported-shape comparisons for the contiguous U.S.",
     "image": "img/projects/ufoDashboard.png",
     "iconImage": "img/projects/icons/ufoDashboard.png?v=e69e3b95cc4d",
@@ -359,25 +372,30 @@ window.PROJECTS = [
     ],
     "results": [
       "The default 2013 view contains 6,334 report records across 48 states, with California contributing 653 (10.3%).",
-      "July has the most reports in that view: 810, or 12.8% of the total.",
+      "July accounted for 12.8% of the 2013 reports, the largest share of any month.",
       "71.9% of reports in that view have recorded times from 18:00 through 23:59."
     ],
     "order": 4,
-    "notes": "Historical archive through May 2014, not a current NUFORC feed. Counts represent report records and are not population-adjusted or independently verified events. Recorded hours have no documented timezone normalization.",
+    "notes": "The archive ends in May 2014. Counts lack population adjustment and independent verification. Recorded hours have no documented time zone normalization.",
     "mobilePreview": {
       "image": "img/projects/ufoDashboard-preview.webp?v=4d442797f7c3",
       "width": 1280,
       "height": 896,
       "alt": "UFO Sightings Dashboard showing report counts by location, reported shape, month, and recorded hour."
     },
-    "relatedProjectId": "covidAnalysis"
+    "relatedProjectId": "covidAnalysis",
+    "decisionBrief": {
+      "finding": "July led with 810 of 6,334 reports in the contiguous U.S. in 2013. Nearly 72% of the year’s reports listed evening times.",
+      "decision": "I’d check reporting coverage and time zones before interpreting a cluster as an unusual event.",
+      "context": "I filtered the archive to one complete calendar year and 48 states. Counts depend on who reported a sighting and how each report was recorded."
+    }
   },
   {
     "id": "covidAnalysis",
-    "title": "COVID-19 Outbreak Drivers",
-    "subtitle": "Explore early warning signals for ICU strain and the factors behind them.",
-    "outcomeIntro": "I estimated each state’s risk of exceeding 90% ICU occupancy within the next seven days.",
-    "metaDescription": "Explore historical ICU strain signals in HHS data with an interactive state-level risk demo, XGBoost methods, and documented evaluation limitations.",
+    "title": "Seven-Day ICU Occupancy Forecasting",
+    "subtitle": "A simple occupancy rule caught more high-occupancy days than my XGBoost model.",
+    "outcomeIntro": "Could I flag a state’s ICU capacity problem before reported occupancy reached 90%?",
+    "metaDescription": "Compare XGBoost and a simple ICU occupancy rule on 15,930 state-days. Review the label correction, missed warnings and archived map.",
     "image": "img/projects/covidAnalysis.png",
     "iconImage": "img/projects/icons/covidAnalysis.png?v=b98d5c0231de",
     "imageWidth": 1446,
@@ -408,95 +426,111 @@ window.PROJECTS = [
       },
       {
         "icon": "img/icons/jupyter-icon.png",
-        "url": "https://github.com/danielshort3/Covid-Analysis/blob/main/covid_analysis.ipynb",
-        "label": "Current Notebook (GitHub)"
+        "url": "https://github.com/danielshort3/Covid-Analysis/blob/1137f1876321ebe04267d593274ccb846b9ffd65/covid_analysis.ipynb",
+        "label": "Executed evaluation notebook"
       },
       {
         "icon": "img/icons/website-icon.png?v=8dd14621da4e",
-        "url": "https://healthdata.gov/Hospital/COVID-19-Reported-Patient-Impact-and-Hospital-Capa/anag-cw7u",
+        "url": "https://catalog.data.gov/dataset/covid-19-reported-patient-impact-and-hospital-capacity-by-state-timeseries-raw",
         "label": "HHS Dataset",
         "type": "data"
+      },
+      {
+        "label": "Test results and alert counts (JSON)",
+        "url": "https://github.com/danielshort3/Covid-Analysis/blob/1137f1876321ebe04267d593274ccb846b9ffd65/results/evaluation.json"
+      },
+      {
+        "label": "State-day predictions (CSV)",
+        "url": "https://github.com/danielshort3/Covid-Analysis/blob/1137f1876321ebe04267d593274ccb846b9ffd65/results/test-predictions.csv"
       }
     ],
     "embed": {
       "type": "iframe",
       "url": "covid-outbreak-demo.html",
-      "heading": "COVID Outbreak Drivers",
-      "description": "Explore historical ICU utilization and an experimental risk score by state and date."
+      "heading": "Archived ICU score map",
+      "description": "The map preserves scores from the original model, before the label correction. See the notebook for the corrected test."
     },
     "demoInstructions": {
-      "lead": "Start with a state's historical ICU utilization and exploratory risk score, then explore the trend and map.",
+      "lead": "This historical map predates the corrected evaluation. Its model scores are uncalibrated.",
       "bullets": [
-        "Explore the bundled historical risk scores; the dashboard runs in your browser.",
-        "Drag the date slider to move through time.",
         "Choose a state or territory from the menu, or select a state on the map.",
-        "Expand Risk drivers and hotspots for supporting detail."
+        "Move the date slider to compare the original model score with reported ICU utilization.",
+        "Expand the details to inspect the historical inputs and highest scores."
       ]
     },
-    "problem": "Using 2020-2023 HHS hospital-capacity data, I built an early-warning model to flag states at risk of crossing 90% ICU utilization in the next 7 days.",
-    "task": "Develop an early-warning model that flags states at risk of exceeding 90% ICU utilization within seven days and explains the main risk drivers.",
+    "problem": "My original forecast labels mixed adjacent rows from different states. Some historical predictors were also misaligned, and early stopping used the evaluation period.",
+    "task": "For each state and date, predict whether adult ICU occupancy reaches at least 90% on any of the following seven calendar dates.",
     "actions": [
-      "Cleaned and enriched 50k+ rows from the HHS hospital-capacity time series; added rolling stats, trends, and 1/3/7/14-day lag features.",
-      "Trained an XGBoost classifier with class-imbalance weighting and a strict time-based train/test split."
+      "Rebuilt the forecast windows within each jurisdiction, required seven complete future dates and aligned historical features by date.",
+      "Kept fitting, early stopping, cutoff selection and testing in separate time periods. On calibration data I chose the cutoff with the highest recall at 75% precision or better.",
+      "Compared the frozen model with a rule that flags dates when occupancy is already at least 90%."
     ],
     "results": [
-      "Used SHAP to highlight the top drivers and embedded an interactive plot in the report.",
-      "Top driver was the share of ICU beds occupied by COVID patients.",
-      "Exported daily, per-state risk scores (probability of breaching 90% ICU utilization within 7 days)."
+      "Across 15,930 test state-days, the simple rule made 119 alerts with 25 false alarms. All 29 XGBoost alerts were correct, but the model missed 279 positives.",
+      "Among the 214 positive state-days that started below 90%, XGBoost identified only three. The other 26 model alerts occurred when occupancy was already high."
     ],
     "evaluation": {
       "status": "measured",
-      "goal": "Flag states at risk of exceeding 90% ICU utilization within the next seven days.",
-      "dataset": "56,853 state-date rows derived from the HHS hospital-capacity time series.",
-      "split": "38,217 rows before 2022-07-01 for training and 18,636 rows from 2022-07-01 onward for time-based evaluation.",
-      "baseline": "No-skill AUROC is 0.500; approximately 4.1% positive prevalence in the evaluation period implies a PR-AUC baseline of about 0.041.",
+      "goal": "Identify state-days followed by at least one day with adult ICU occupancy at or above 90% in the next week.",
+      "dataset": "HHS state-level hospital reports. The final test spans 54 jurisdictions and 15,930 state-days, including 308 positives.",
+      "split": "Separate periods for fitting, early stopping and choosing an alert cutoff. The final test ran from July 1, 2023 through April 20, 2024.",
+      "baseline": "Current occupancy at or above 90% flagged 94 of 308 positives with 25 false alarms.",
       "metrics": [
         {
-          "label": "AUROC",
-          "value": "0.606",
-          "context": "Time-based evaluation period."
+          "label": "XGBoost recall",
+          "value": "9.4%",
+          "context": "29 of 308 positives at the frozen cutoff of 0.855694, compared with 30.5% for the rule."
         },
         {
-          "label": "PR-AUC",
-          "value": "0.060",
-          "context": "Compared with an approximate prevalence baseline of 0.041."
+          "label": "XGBoost precision",
+          "value": "100%",
+          "context": "All 29 alerts were correct, across only three jurisdictions."
         },
         {
-          "label": "Recall at 75% precision",
-          "value": "0.000",
-          "context": "The model did not identify positives at the stated precision target."
+          "label": "Early warnings",
+          "value": "3 of 214",
+          "context": "Positive state-days that began below 90% occupancy."
         },
         {
-          "label": "Confusion matrix at 0.5",
-          "value": "31 TP / 728 FN",
-          "context": "17,601 true negatives and 276 false positives."
+          "label": "Average precision",
+          "value": "0.446",
+          "context": "Ranking by current occupancy achieved 0.521."
+        },
+        {
+          "label": "ROC AUC",
+          "value": "0.940",
+          "context": "Current occupancy scored 0.906. The better ROC ranking did not translate into more warnings."
         }
       ],
-      "decision": "Treat the output as an exploratory risk-scoring demonstration, not an operational alerting model; performance does not support use at a 75% precision target.",
+      "decision": "Revisit early detection before considering any real-world alerting use.",
       "limitations": [
-        "The post-cutoff evaluation data was also passed to XGBoost for early stopping, so it is not an untouched final holdout.",
-        "The target is highly imbalanced and aggregated at the state level; the model is not a clinical forecast."
+        "Overlapping seven-day windows can count one period of high occupancy several times. Historical reporting revisions limit any reconstruction of real-time conditions."
       ],
       "evidence": {
-        "label": "Current XGBoost notebook",
-        "url": "https://github.com/danielshort3/Covid-Analysis/blob/main/covid_analysis.ipynb"
+        "label": "Reproducible evaluation",
+        "url": "https://github.com/danielshort3/Covid-Analysis/blob/1137f1876321ebe04267d593274ccb846b9ffd65/results/evaluation.json"
       }
     },
     "order": 5,
-    "notes": "The model is a 7-day state-level ICU breach risk scorer based on HHS hospital-capacity data, not a clinical forecast.",
+    "notes": "The original dashboard uses archived scores. The corrected test is documented separately in the notebook and predictions.",
     "mobilePreview": {
       "image": "img/projects/covidAnalysis-preview.webp?v=500c45797b33",
       "width": 1280,
       "height": 800,
-      "alt": "Historical COVID outbreak risk map with state-level percentages and the risk legend."
+      "alt": "Archived ICU model scores by state before the seven-day label correction."
     },
-    "relatedProjectId": "retailStore"
+    "relatedProjectId": "retailStore",
+    "decisionBrief": {
+      "finding": "Of 308 state-days followed by high occupancy, the simple rule flagged 94 and XGBoost flagged 29. Only three model alerts came before occupancy reached 90%.",
+      "decision": "I would keep the simple rule as a benchmark. Both methods miss too many early warnings for operational use.",
+      "context": "I rebuilt seven-day labels within each state and corrected 889 of 18,630 comparable labels. Revised historical reports can differ from what was available on the day."
+    }
   },
   {
     "id": "targetEmptyPackage",
     "title": "Empty-Package Shrink Dashboard",
-    "subtitle": "Locate retail shrink hotspots and compare trends over time.",
-    "outcomeIntro": "I used recovered empty packages to identify the stores and departments driving the most recorded losses.",
+    "subtitle": "Compare the number of empty packages with the retail value they represent.",
+    "outcomeIntro": "I wanted to know where to start reviewing empty-package recoveries.",
     "metaDescription": "Explore an anonymized retail shrink dashboard that compares empty-package incident counts, retail value, locations, and trends over time.",
     "image": "img/projects/targetEmptyPackage.png",
     "iconImage": "img/projects/icons/targetEmptyPackage.png?v=ffffe9b8b0cd",
@@ -542,7 +576,7 @@ window.PROJECTS = [
       "type": "iframe",
       "url": "target-empty-package-demo.html",
       "heading": "Empty-package Recoveries",
-      "description": "Explore anonymized recovery records by location, department, and time."
+      "description": "Compare how often empty packages were recorded and how much the products retailed for. The records cannot establish net losses."
     },
     "demoInstructions": {
       "lead": "Start with recorded retail value, incidents, average record value, and quarter change, then explore the trend and breakdowns.",
@@ -556,18 +590,16 @@ window.PROJECTS = [
     "role": [
       "Built the Excel dashboard workflow (cleanup, drill-downs, and reporting)."
     ],
-    "notes": "Employee and location identifiers are anonymized; the dashboard compares both incident count and retail value so hotspots are not judged by volume alone.",
-    "problem": "Empty-package shrink was growing, and leaders needed a single view of trends, hotspots, and forecasted risk across locations and departments.",
-    "task": "Create a reusable Excel dashboard for locating empty-package shrink hotspots and comparing trends and forecasted risk.",
+    "notes": "The archive runs from January 31, 2021 through June 30, 2023. Reporting intensity and store traffic can affect counts. The first quarter is incomplete.",
+    "problem": "A site with frequent empty-package recoveries could have higher sales, more thorough reporting or a different product mix.",
+    "task": "Compare counts and retail value across locations and departments to choose where to investigate first.",
     "actions": [
-      "Cleaned and anonymized 2021-2023 loss-prevention records into a dashboard-ready dataset.",
-      "Built Excel drill-downs for location, department, associate, recovery location, date range, incident count, and retail value.",
-      "Added trend and forecasting views so stakeholders could spot acceleration, not just historical totals."
+      "Cleaned and anonymized recovery records from January 2021 through June 2023.",
+      "Built an Excel dashboard with filters for location, department and date, and reproduced the comparisons in a browser view."
     ],
     "results": [
-      "Identified a small set of locations, departments, and recovery paths driving disproportionate shrink.",
-      "Made growth periods and hotspots visible enough for targeted review instead of broad manual scanning.",
-      "Created a reusable BI workflow that can be refreshed and extended with anomaly alerts."
+      "Location-03 accounted for 3,307 of 5,955 records (55.5%) and 56.8% of total recorded retail value.",
+      "Location-02 was second at $26,582.12 across 1,673 records. Both measures point to the same first review."
     ],
     "order": 6,
     "mobilePreview": {
@@ -576,14 +608,19 @@ window.PROJECTS = [
       "height": 800,
       "alt": "Empty-package recoveries dashboard showing the quarterly trend and recorded retail value by location."
     },
-    "relatedProjectId": "retailStore"
+    "relatedProjectId": "retailStore",
+    "decisionBrief": {
+      "finding": "Location-03 accounted for $53,537.24 of $94,296.89 in recorded retail value, or 56.8%.",
+      "decision": "I’d start by checking recovery and reporting practices there, then compare locations using equivalent sales and coverage periods.",
+      "context": "I grouped 5,955 anonymized records across seven locations. A recovered package records an observation. Its retail price alone cannot establish theft or net loss."
+    }
   },
   {
     "id": "handwritingRating",
-    "title": "Handwriting Legibility Scoring",
-    "subtitle": "Explore how confidently a model recognizes your handwritten digits.",
-    "outcomeIntro": "The model recognized 76% of my handwritten digit samples.",
-    "metaDescription": "Try a handwritten-digit recognition demo and compare MNIST results with a small personal handwriting sample. Review the methods and limitations.",
+    "title": "Handwritten Digit Recognition",
+    "subtitle": "Draw a digit and see why my nines fooled a model that scored 99.08% on MNIST.",
+    "outcomeIntro": "My wife says my handwriting is hard to read. I tested a digit classifier on 110 samples of my own.",
+    "metaDescription": "Try a handwritten digit classifier and compare 9,908 correct MNIST predictions with 80 of 110 on my own writing. See which digits it missed.",
     "image": "img/projects/handwritingRating.png",
     "iconImage": "img/projects/icons/handwritingRating.png?v=25918dc175e2",
     "imageWidth": 1138,
@@ -618,25 +655,29 @@ window.PROJECTS = [
       {
         "icon": "img/icons/pdf-icon.png",
         "url": "https://danielshort-public-documents-886623862678-us-east-2.s3.us-east-2.amazonaws.com/documents/Project_8.pdf",
-        "label": "PDF"
+        "label": "Original project report"
       },
       {
         "icon": "img/icons/jupyter-icon.png",
         "url": "https://danielshort-public-documents-886623862678-us-east-2.s3.us-east-2.amazonaws.com/documents/Project_8.ipynb",
-        "label": "Notebook"
+        "label": "Original notebook (batch averages)"
       },
       {
         "icon": "img/icons/website-icon.png?v=8dd14621da4e",
         "url": "https://www.tensorflow.org/datasets/catalog/mnist",
         "label": "MNIST Dataset",
         "type": "data"
+      },
+      {
+        "label": "Saved model weights",
+        "url": "https://github.com/danielshort3/Handwriting-Rating/blob/c3bc4192bb74bce050d32f8dfbbfd2330c69f4b9/models/model_3.pth"
       }
     ],
     "embed": {
       "type": "iframe",
       "url": "handwriting-rating-demo.html",
-      "heading": "Handwriting Rating",
-      "description": "Draw a digit to see how the model recognizes it."
+      "heading": "Handwritten digit recognition",
+      "description": "Draw a digit to compare the model’s ten guesses. Its confidence measures how it classifies this image."
     },
     "demoInstructions": {
       "lead": "Draw a digit (0-9) or load a sample, then compare the model's guesses.",
@@ -647,55 +688,65 @@ window.PROJECTS = [
         "Select Clear to draw another digit."
       ]
     },
-    "problem": "My wife says my handwriting is hard to read. I wanted an objective score.",
-    "task": "Build a handwritten-digit recognition model and use its confidence to explore legibility scoring.",
+    "problem": "Would a classifier that performed well on the standard MNIST image collection recognize digits written by me?",
+    "task": "Compare recognition on MNIST and my own samples, then look for systematic errors.",
     "actions": [
-      "Built three digit-recognition models, moving from a simple baseline to a CNN.",
-      "Trained on MNIST (60,000 digits) and selected the best model.",
-      "Deployed it behind a serverless scoring API for the live demo."
+      "Trained three models on 60,000 MNIST digits and compared their scores on the same 10,000 test images.",
+      "Resized my digits to 28 × 28 pixels, converted them to grayscale and inverted the tones. I scored the saved model on 11 examples of each digit, counting each image once.",
+      "Built a drawing demo that shows all ten scores so a confident mistake is easy to spot."
     ],
     "results": [
-      "The best model reached ~99% test accuracy on MNIST (see notebook).",
-      "On a small personal handwriting set, accuracy was ~75.6% (not a benchmark; see notebook).",
-      "My wife was right."
+      "The saved model scored 99.08% on MNIST and 72.73% on my samples. It read eight of my nines as eights and three as ones.",
+      "The original project notebook reports 75.56% on my writing. It averages four batch scores equally, giving the last 14 images the same weight as each group of 32. The saved model was evaluated separately, so the two figures describe different runs.",
+      "Digit recognition tells me which marks confuse this classifier. I still need a human to judge whether my handwriting is easy to read."
     ],
     "evaluation": {
       "status": "measured",
-      "goal": "Recognize handwritten digits and use model confidence as one input to a legibility score.",
-      "dataset": "MNIST plus a small personal handwriting set used only as a domain-shift check.",
-      "split": "Standard MNIST training and test datasets: 60,000 training digits and 10,000 test digits.",
-      "baseline": "The first model reached 92.302% accuracy on the MNIST test set.",
+      "goal": "Measure how the same saved weights classify benchmark digits and one writer’s samples.",
+      "dataset": "MNIST and 110 images of my digits, with 11 images per class.",
+      "split": "60,000 MNIST training images and 10,000 test images. The test set informed model selection. The personal images were a separate check.",
+      "baseline": "The linear model in the original notebook averaged 92.30% across MNIST test batches.",
       "metrics": [
         {
-          "label": "Best MNIST test accuracy",
-          "value": "98.952%",
-          "context": "Model v3, selected from the three notebook architectures."
+          "label": "MNIST accuracy",
+          "value": "99.08%",
+          "context": "9,908 correct out of 10,000 images with the saved weights."
         },
         {
-          "label": "Personal handwriting accuracy",
-          "value": "75.56%",
-          "context": "Small custom set; included as a domain-shift check, not a benchmark."
+          "label": "Personal accuracy",
+          "value": "72.73%",
+          "context": "80 correct out of 110 images using those same weights."
+        },
+        {
+          "label": "Nines recognized",
+          "value": "0 of 11",
+          "context": "Nines accounted for 11 of the 30 personal errors."
         }
       ],
-      "decision": "Selected model v3 because it produced the highest recorded MNIST test accuracy.",
+      "decision": "Keep the demo focused on digit recognition. Check new writers before estimating how well it generalizes.",
       "limitations": [
-        "MNIST is a narrow digit-recognition dataset and does not represent general handwriting legibility.",
-        "The custom handwriting sample is small and its size is not documented in the published result."
+        "One person wrote all 110 samples. Image preparation and writing style may both affect the result.",
+        "The original notebook’s 75.56% is an unweighted average of batch scores from another run."
       ],
       "evidence": {
-        "label": "Evaluation notebook",
-        "url": "https://danielshort-public-documents-886623862678-us-east-2.s3.us-east-2.amazonaws.com/documents/Project_8.ipynb"
+        "label": "Saved model weights",
+        "url": "https://github.com/danielshort3/Handwriting-Rating/blob/c3bc4192bb74bce050d32f8dfbbfd2330c69f4b9/models/model_3.pth"
       }
     },
     "order": 7,
-    "notes": "MNIST is the training baseline; the personal handwriting scores are a domain-shift check, not a full handwriting benchmark.",
+    "notes": "These are offline evaluations. The drawing demo accepts new inputs and cannot measure how easily people read someone’s writing.",
     "mobilePreview": {
       "image": "img/projects/handwritingRating-workspace-preview.webp?v=2757424b916b",
       "width": 1280,
       "height": 976,
       "alt": "Close-up preview of a handwritten six on the black drawing canvas with the Rate digit button below."
     },
-    "relatedProjectId": "shapeClassifier"
+    "relatedProjectId": "shapeClassifier",
+    "decisionBrief": {
+      "finding": "The saved model recognized 9,908 of 10,000 MNIST digits but only 80 of my 110 samples. It missed all 11 of my nines.",
+      "decision": "I’d test more writers and capture conditions before using this model outside the demo.",
+      "context": "I compared three PyTorch models and checked errors digit by digit. One writer can expose a failure without telling us how often it happens to others."
+    }
   },
   {
     "id": "digitGenerator",
@@ -770,13 +821,13 @@ window.PROJECTS = [
     "personalStory": {
       "why": "I wanted to generate new handwritten digits instead of only recognizing them.",
       "surprise": "A smooth latent space made generation fast, but MNIST’s narrow style limits how representative the samples are of real handwriting.",
-      "next": "I’d compare latent sizes and add explicit fidelity and diversity evaluation before calling one model better."
+      "next": "I’d compare several latent sizes against human ratings of how easy each sample is to recognize."
     },
     "evaluation": {
       "status": "partial",
       "goal": "Generate plausible MNIST-style digits by sampling a learned variational latent space.",
-      "dataset": "MNIST: 60,000 training digits and 10,000 test digits.",
-      "split": "The standard MNIST train and test datasets were used; the test loss also selected the saved checkpoint.",
+      "dataset": "MNIST provides 60,000 training digits and 10,000 test digits.",
+      "split": "I used the standard training and test partitions and checked test loss throughout training.",
       "baseline": "Epoch 1 test loss was 107.9880 using the notebook’s binary-cross-entropy plus KL-divergence objective.",
       "metrics": [
         {
@@ -787,29 +838,34 @@ window.PROJECTS = [
       ],
       "decision": "Saved the checkpoint with the lowest recorded test loss for the interactive generator.",
       "limitations": [
-        "The test set was used for checkpoint selection, so it is not an untouched final holdout.",
-        "No FID-style, classifier-based, diversity, or human-quality benchmark is published; generated samples remain a qualitative result."
+        "Checkpoint selection reused test images.",
+        "The original study did not measure whether people could recognize each generated digit or how often samples repeated."
       ],
       "evidence": {
-        "label": "Training notebook",
-        "url": "https://danielshort-public-documents-886623862678-us-east-2.s3.us-east-2.amazonaws.com/documents/Project_9.ipynb"
+        "label": "Reconstruction and variation study",
+        "url": "https://github.com/danielshort3/Handwritten-Digit-Generator/tree/f3bf14eac365101c6bbaea5e265b76242e27b3b8"
       }
     },
     "order": 8,
-    "notes": "Trained on MNIST; generated samples reflect that digit domain rather than real handwriting diversity.",
+    "notes": "MNIST captures a narrow range of handwritten digits. Its examples cannot represent every writing style.",
     "mobilePreview": {
       "image": "img/projects/digitGenerator-workspace-preview.webp?v=37a30c9e5b0b",
       "width": 1200,
       "height": 1404,
       "alt": "Current Digit Generator workspace with Regenerate controls, a six-by-six grid of recorded digit samples, and advanced settings below."
     },
-    "relatedProjectId": "handwritingRating"
+    "relatedProjectId": "handwritingRating",
+    "decisionBrief": {
+      "finding": "My model reconstructed handwritten digits more closely than a simple average image, but the generated digits varied less than real samples.",
+      "decision": "I’d compare grids at the same random seed and look for repeated or hard-to-read digits before selecting a generator.",
+      "context": "I trained a variational autoencoder on MNIST and checked 5,000 pairs of images for pixel differences. That measure alone cannot tell us how recognizable a digit is."
+    }
   },
   {
     "id": "sheetMusicUpscale",
     "title": "Sheet Music Watermark Removal & Upscale",
     "subtitle": "Restore sheet-music scans and make small notation easier to read.",
-    "outcomeIntro": "I restored scanned sheet music so the notes are easier to read.",
+    "outcomeIntro": "As a horn player, I wanted to see whether cleaning up a scan would help me read the part.",
     "metaDescription": "Compare original, restored, and upscaled sheet-music scans. Explore the U-Net and VDSR workflow, project code, and evaluation limitations.",
     "image": "img/projects/sheetMusicUpscale.png?v=854f9a56864c",
     "iconImage": "img/projects/icons/sheetMusicUpscale.png?v=72c57065af22",
@@ -934,7 +990,8 @@ window.PROJECTS = [
       "Wrapped it in a simple GUI so I could run the full pipeline."
     ],
     "results": [
-      "Typical runs produce cleaner, more readable output in seconds per page (hardware- and batch-dependent)."
+      "The example retains its original dimensions during cleanup. The final step increases each dimension by about 2.8 times.",
+      "The comparison shows the same measure at all three stages so I can inspect small marks directly."
     ],
     "evaluation": {
       "status": "partial",
@@ -955,14 +1012,19 @@ window.PROJECTS = [
     },
     "order": 9,
     "notes": "Designed for low-resolution, watermarked page images; output quality depends on scan quality and staff-line preservation.",
-    "relatedProjectId": "handwritingRating"
+    "relatedProjectId": "handwritingRating",
+    "decisionBrief": {
+      "finding": "The preview follows one page from 612 × 792 pixels to 1,700 × 2,200, with an intermediate view after watermark removal.",
+      "decision": "I’d check noteheads and staff lines against the original before using a restored part in rehearsal.",
+      "context": "I combined a U-Net cleanup model with a super-resolution model. The aligned comparison lets me spot individual changes, but one page cannot establish how often notation survives."
+    }
   },
   {
     "id": "deliveryTip",
-    "title": "Delivery Tip",
-    "subtitle": "Compare delivery shifts and neighborhoods to plan where and when to work.",
-    "outcomeIntro": "My delivery records showed that Friday evenings tended to earn the most in tips per hour.",
-    "metaDescription": "Explore an Excel analysis of delivery shifts and neighborhoods built from personal delivery records to inform where and when to work.",
+    "title": "Pizza Tips by Weekday",
+    "subtitle": "Fridays led in tips per night. Wednesdays led per delivery. Which would I work?",
+    "outcomeIntro": "When I delivered pizza, I wanted to know which nights were worth picking up.",
+    "metaDescription": "Compare tips per night and per delivery across my 1,251 pizza orders. Check the weekday totals, sample sizes and limits in the Excel workbook.",
     "image": "img/projects/deliveryTip.png",
     "iconImage": "img/projects/icons/deliveryTip.png?v=bef4109277ea",
     "imageWidth": 960,
@@ -994,27 +1056,60 @@ window.PROJECTS = [
         "label": "Workbook source on GitHub"
       }
     ],
-    "problem": "I wanted to know which shifts and neighborhoods lead to better tips.",
-    "task": "Compare delivery shifts and neighborhoods to identify patterns that could guide when and where to work.",
+    "problem": "A large tip on a quiet night can make a shift look better than a busy night with smaller tips.",
+    "task": "Compare each weekday by both the tips I took home per night and the average tip on each delivery.",
     "actions": [
-      "Built a geospatial heat map and pivot filters from 1,251 deliveries.",
-      "Compared tips by daypart, zone, and order size."
+      "Grouped my ticket history by calendar date in Excel. Each date with a delivery counts as one night worked.",
+      "Divided weekday tips by dates worked for the nightly average and by ticket count for the per-delivery average.",
+      "Checked the Data and Weekday Statistics sheets and used the PivotTables to explore city and housing differences."
     ],
     "results": [
-      "Mid-week shifts tended to have higher tips per delivery, while Friday evenings tended to have higher tips per hour.",
-      "Neighborhood and housing type differences explained a lot of the variation in this dataset.",
-      "Used the dashboard to make better shift and zone choices over time."
+      "Friday brought in $2,741.04 across 367 deliveries on 53 nights. That works out to $51.72 per night and $7.47 per delivery.",
+      "Wednesday brought in $363.04 across 45 deliveries on eight nights, or $45.38 per night and $8.07 per delivery.",
+      "Monday was close to Friday at $51.22 per night across 13 dates. Differences in shift length and order volume could change the ranking."
     ],
     "order": 10,
-    "notes": "The Excel workflow is built from personal delivery-ticket history, so the findings are useful for shift planning but not intended as a universal tipping model.",
-    "relatedProjectId": "pizza"
+    "notes": "These figures cover tips on dates I worked. They exclude wages, vehicle costs and dates I did not work.",
+    "relatedProjectId": "pizza",
+    "decisionBrief": {
+      "finding": "I averaged $51.72 in tips across 53 Fridays. Wednesdays paid the most per delivery at $8.07, but I worked only eight of them.",
+      "decision": "I’d start with Friday for total tips and track shift hours before comparing pay rates.",
+      "context": "I grouped 1,251 tickets by 186 dates in Excel. I recorded order and delivery times, but never clocked the start and end of each shift."
+    },
+    "evaluation": {
+      "status": "measured",
+      "goal": "Compare recorded weekday tips using a denominator that matches the scheduling question.",
+      "dataset": "1,251 deliveries across 186 dates in my Excel workbook, totaling $8,933.49 in tips.",
+      "split": "Descriptive summary of all recorded deliveries from July 2017 through September 2018.",
+      "baseline": "All weekdays combined averaged $48.03 per date worked and $7.14 per delivery.",
+      "metrics": [
+        {
+          "label": "Friday tips per night",
+          "value": "$51.72",
+          "context": "$2,741.04 divided by 53 dates."
+        },
+        {
+          "label": "Wednesday tips per delivery",
+          "value": "$8.07",
+          "context": "$363.04 divided by 45 deliveries across eight dates."
+        }
+      ],
+      "decision": "For a nightly total, compare dates worked. For a typical order, compare deliveries.",
+      "limitations": [
+        "The schedule was uneven and shift boundaries are unavailable. Tips alone exclude wages and expenses."
+      ],
+      "evidence": {
+        "label": "Ticket history and weekday totals (Excel)",
+        "url": "/documents/Project_11.xlsx"
+      }
+    }
   },
   {
     "id": "retailStore",
     "title": "Store-Level Loss & Sales ETL",
-    "subtitle": "Bring store data together to spot unusual loss and sales patterns.",
-    "outcomeIntro": "I combined sales and loss records so investigators could narrow their review to a few store-level hotspots.",
-    "metaDescription": "Explore a retail loss and sales data pipeline with an interactive dashboard for comparing stores, spotting unusual patterns, and planning investigations.",
+    "subtitle": "See why ranking stores by incident count and theft value points to different stores.",
+    "outcomeIntro": "I built a retail dashboard to decide which stores to review first.",
+    "metaDescription": "Compare retail incident counts and proven theft value across 2,016 stores. See why single-store sales and inventory shrink need separate context.",
     "image": "img/projects/retailStore.png",
     "iconImage": "img/projects/icons/retailStore.png?v=4b1b3b8c44ef",
     "imageWidth": 1410,
@@ -1054,16 +1149,21 @@ window.PROJECTS = [
         "icon": "img/icons/website-icon.png?v=8dd14621da4e",
         "url": "https://www.danielshort.me/retail-loss-sales-demo",
         "label": "Live Demo"
+      },
+      {
+        "type": "data",
+        "url": "/demos/data/retail-loss-sales/data.json",
+        "label": "Anonymized dashboard totals (JSON)"
       }
     ],
     "embed": {
       "type": "iframe",
       "url": "retail-loss-sales-demo.html",
       "heading": "Store Loss and Sales",
-      "description": "Explore monthly sales, compare incident hotspots, and follow shrink trends."
+      "description": "Switch between incident count and proven theft value. Sales and inventory cover different populations and dates."
     },
     "demoInstructions": {
-      "lead": "Start with sales, incident count, and shrink summaries; each metric shows its own source period and population.",
+      "lead": "Compare stores by incident count, then select Proven $ to see how the ranking changes.",
       "bullets": [
         "Pick a region to filter the incident chart; the summary statistics retain their stated source populations.",
         "Switch sales metrics (Total, Online, Drive-up) to change the sales view.",
@@ -1074,24 +1174,22 @@ window.PROJECTS = [
     "role": [
       "Led the analysis: SQL modeling/ETL, anomaly detection, and reporting."
     ],
-    "notes": "Store, state, and employee identifiers are anonymized; risk rankings normalize incident signals with sales context so high-volume stores are not treated as high-risk by volume alone.",
-    "problem": "Leaders needed one reliable way to compare security incidents, theft hotspots, and sales signals without stitching together separate reports.",
-    "task": "Unify incident, sales, and HR data into consistent reporting that highlights unusual patterns and supports investigation planning.",
+    "notes": "In my retail role, I supported investigations and redesigned reporting workflows. That workplace experience motivated the project. This dashboard cannot measure the impact of those changes.",
+    "problem": "The store with the most reports might need staffing help. Another store could have fewer reports but more dollars at stake.",
+    "task": "Separate workload from financial exposure and show which stores and dates each measure covers.",
     "actions": [
-      "Modeled incident, sales, and HR data in SQL so stores, regions, time periods, and risk measures use consistent definitions.",
-      "Built Python reporting views that separate frequency, severity, and sales context for faster investigation planning.",
-      "Used anomaly detection to flag outlier stores, regions, and associate patterns for review."
+      "Grouped anonymized incident records by store and compared incident counts with proven theft dollars.",
+      "Built separate sales and inventory views, keeping their source periods and store populations visible.",
+      "Added a region filter and a metric switch to check whether the same stores lead each ranking."
     ],
     "results": [
-      "In my retail role, inventory loss fell by 24% and theft reporting improved by 57.6%. I supported investigations and redesigned the reporting dashboards and workflows.",
-      "The public notebook compares security incidents by store format and recorded theft by state. The dashboard lets you explore sales and incident trends.",
-      "Narrowed broad incident data into a short, explainable list of hotspots worth investigating.",
-      "Kept identifiers anonymized so the case study can show the workflow without exposing people or locations."
+      "The 2023 incident summary totals 883,105 incidents across four reported months. Store_1869 led in volume and Store_2017 in proven theft value.",
+      "The weekly sales series is for Store_8353. Dividing other stores’ losses by these sales would give a misleading rate."
     ],
     "personalStory": {
       "why": "I wanted to turn scattered incident and sales data into a short, explainable list of stores worth investigating.",
-      "surprise": "Raw incident volume was misleading; sales context and normalization changed which stores looked genuinely unusual.",
-      "next": "I’d calibrate alert thresholds against reviewed cases and add drift monitoring so the ranking stays useful over time."
+      "surprise": "The busiest store and the store with the largest dollar total were different. A single sales series could not explain that difference.",
+      "next": "I’d collect matching store-month sales and foot traffic before comparing rates."
     },
     "order": 11,
     "mobilePreview": {
@@ -1100,13 +1198,18 @@ window.PROJECTS = [
       "height": 800,
       "alt": "Store loss and sales dashboard showing summary metrics and its monthly sales trend."
     },
-    "relatedProjectId": "targetEmptyPackage"
+    "relatedProjectId": "targetEmptyPackage",
+    "decisionBrief": {
+      "finding": "Store_1869 led with 5,233 incidents. Store_2017 led in proven theft value at $707,513.11 across 2,086 incidents.",
+      "decision": "I’d review Store_1869 for workload and Store_2017 for high-value cases. The sales series covers one store, so it cannot normalize the rankings.",
+      "context": "I built separate SQL and Python summaries for incidents, sales and inventory. The incident comparison covers 2,016 stores in February, March, May and June 2023."
+    }
   },
   {
     "id": "pizza",
     "title": "Pizza Tips Regression Modeling",
     "subtitle": "Explore which delivery and weather factors are associated with larger tips.",
-    "outcomeIntro": "Order value was the strongest predictor of tip size in my pizza delivery records.",
+    "outcomeIntro": "Larger orders tended to bring larger tips in my delivery records.",
     "metaDescription": "Explore regression models of delivery tips using delivery records and weather data, with methods, findings, and limits on interpretation.",
     "image": "img/projects/pizza.png",
     "iconImage": "img/projects/icons/pizza.png?v=425800be9bae",
@@ -1145,6 +1248,10 @@ window.PROJECTS = [
         "icon": "img/icons/excel-icon.png",
         "url": "documents/Project_1.xlsx",
         "label": "Excel"
+      },
+      {
+        "label": "Browser model coefficients and fit",
+        "url": "/js/demos/pizza-tips-model.js"
       }
     ],
     "embed": {
@@ -1162,26 +1269,32 @@ window.PROJECTS = [
         "Select “Reset” to return to the computed example."
       ]
     },
-    "problem": "Tips varied a lot by neighborhood and housing type. I wanted to see what actually drives them.",
+    "problem": "How much of the variation in tips could I explain with order value, delivery time and weather?",
     "task": "Test which recorded delivery and weather factors are associated with tip size using regression analysis.",
     "actions": [
-      "Merged 1,251 delivery tickets with NOAA weather, then cleaned the data in Power Query.",
-      "Ran a multiple regression in Excel: Tip = f(cost, delivery time, rain, max/min temperature)."
+      "Combined my delivery records with NOAA weather observations and cleaned the data in Power Query.",
+      "Fit a multiple regression in Excel using order cost, delivery duration, rainfall and daily high and low temperatures. Compared housing groups separately.",
+      "Built a separate browser estimator using order and location information. It models the logarithm of one plus the tip."
     ],
     "results": [
-      "Order cost was the strongest predictor of tip size in the regression.",
-      "Housing type (apartment vs. house) showed a statistically significant difference in this sample.",
-      "Weather and delivery time didn’t show a meaningful effect on tip size."
+      "Order cost had the strongest association with tip size in the Excel regression. Weather and delivery duration showed little evidence of a relationship in this sample.",
+      "House and apartment tips differed in a separate group comparison. Many factors could explain the difference.",
+      "The browser model’s in-sample R² was 0.302 for log-transformed tip dollars and 0.076 for log-transformed tip percentage."
     ],
     "order": 12,
-    "notes": "Delivery records were joined to NOAA daily weather; missing distance and time-of-day controls limit causal interpretation.",
+    "notes": "The web estimator fits a separate model for tip percentage. Its intervals use training residuals. Their coverage on future deliveries has not been tested.",
     "mobilePreview": {
       "image": "img/projects/pizza-preview.webp?v=9138cc3d984d",
       "width": 1280,
       "height": 800,
       "alt": "Pizza Tip Estimator showing an example order, estimated tip, and delivery controls."
     },
-    "relatedProjectId": "pizzaDashboard"
+    "relatedProjectId": "pizzaDashboard",
+    "decisionBrief": {
+      "finding": "Order value was the strongest predictor in my Excel analysis. The separate browser model explained about 30% of the variation in log-transformed tips.",
+      "decision": "I’d use the estimate to compare example orders. It leaves considerable uncertainty about any individual tip.",
+      "context": "I joined 1,251 deliveries to weather data. The browser model’s fit is measured on the same orders used for training, so its accuracy on future orders is unknown."
+    }
   },
   {
     "id": "babynames",
@@ -1251,29 +1364,33 @@ window.PROJECTS = [
     "problem": "My wife asked me to suggest baby names. I wanted something that learns her taste instead of guessing.",
     "task": "Create personalized baby-name recommendations from recorded preferences and historical naming trends.",
     "actions": [
-      "Aggregated SSA baby-name records (1880-present) and engineered trend features.",
-      "Built a simple 'quiz' script to collect like/dislike labels.",
-      "Trained several models and averaged their scores to produce recommendations."
+      "Built trend features from Social Security Administration records. The demo’s source year is 2024.",
+      "Collected personal ratings with a quiz and combined several models’ scores to rank suggestions."
     ],
     "results": [
-      "Generated personalized top 50 name lists for boys and girls.",
-      "Helped us narrow the list when naming our child."
+      "The public demo includes 1,237 ratings for girls’ names and 1,025 for boys’ names.",
+      "We used the two lists to narrow our options when naming our child."
     ],
     "order": 13,
-    "notes": "Uses SSA baby-name data plus personal quiz labels; recommendations are preference predictions, not a population forecast.",
+    "notes": "The demo separates names that received ratings from model recommendations. A predicted rating represents a preference within this family.",
     "mobilePreview": {
       "image": "img/projects/babynames-preview.webp?v=f3d837c3ec2f",
       "width": 1280,
       "height": 800,
       "alt": "Baby Name Predictor showing rating distribution, favorite girl names, and recommendations."
     },
-    "relatedProjectId": "sheetMusicUpscale"
+    "relatedProjectId": "sheetMusicUpscale",
+    "decisionBrief": {
+      "finding": "From 2,262 rating entries, the demo shows two shortlists of 50 names each.",
+      "decision": "My wife and I used the suggestions as a starting point for choosing a name together.",
+      "context": "I combined personal ratings with U.S. naming trends. The rankings reflect our preferences, and a score cannot tell us which name a family will choose."
+    }
   },
   {
     "id": "pizzaDashboard",
     "title": "Pizza Delivery Dashboard",
     "subtitle": "Explore recorded tips, city comparisons, and monthly delivery history.",
-    "outcomeIntro": "I tracked $8,933.49 in delivery tips to see which shifts paid best.",
+    "outcomeIntro": "When I compared tips by city, I found that one city had just two deliveries in my records.",
     "metaDescription": "Explore 1,251 historical pizza delivery records in Tableau, with tip summaries, city comparisons, a tip distribution, and monthly delivery counts.",
     "image": "img/projects/pizzaDashboard.png",
     "iconImage": "img/projects/icons/pizzaDashboard.png?v=290c248e01e7",
@@ -1327,24 +1444,29 @@ window.PROJECTS = [
     "results": [
       "The recorded deliveries contain $8,933.49 in tips, with a $6.00 median and $7.14 average tip.",
       "Brought city averages, the full tip distribution, and monthly tip and delivery history into one interactive view.",
-      "Made the uneven sample sizes visible: four of the seven cities have fewer than 30 recorded deliveries."
+      "The seven city counts range from 2 to 794. The dashboard flags the four cities with fewer than 30 recorded deliveries."
     ],
     "order": 14,
-    "notes": "Historical personal delivery records, not current demand. The first and last months are partial. Delivery time is elapsed order-to-delivery time, not driver work hours; 34 records have zero elapsed minutes. Small city samples limit comparisons.",
+    "notes": "All city comparisons use my own deliveries between July 2017 and September 2018. The small-sample marker is a reading aid, without a formal significance test.",
     "mobilePreview": {
       "image": "img/projects/pizzaDashboard-preview.webp?v=c6b55936e84b",
       "width": 1280,
       "height": 906,
       "alt": "Pizza Delivery Dashboard showing city comparisons, tip distributions, and delivery history."
     },
-    "relatedProjectId": "deliveryTip"
+    "relatedProjectId": "deliveryTip",
+    "decisionBrief": {
+      "finding": "My median tip was $6.00 and my average was $7.14. Four of seven cities had fewer than 30 deliveries.",
+      "decision": "I’d use the median to describe a typical delivery and show the sample size next to every city average.",
+      "context": "I built a Tableau view of 1,251 deliveries totaling $8,933.49 in tips. My routes and schedule shaped the sample, so a city ranking can be misleading."
+    }
   },
   {
     "id": "nonogram",
     "title": "Nonogram Solver",
-    "subtitle": "Watch a trained agent work through a five-by-five picture puzzle.",
-    "outcomeIntro": "I trained an agent to solve 5 × 5 picture puzzles one move at a time.",
-    "metaDescription": "Watch a trained agent solve five-by-five Nonogram puzzles and explore the reinforcement-learning approach, demo, and evaluation limitations.",
+    "subtitle": "Test a puzzle agent against a solver that reasons from row and column clues.",
+    "outcomeIntro": "I trained an agent to tackle a 5 × 5 picture puzzle one move at a time.",
+    "metaDescription": "Compare a trained puzzle agent with logical deductions on 1,000 generated 5 × 5 Nonograms. Watch an attempt and check the answer key.",
     "image": "img/projects/nonogram.png",
     "iconImage": "img/projects/icons/nonogram.png?v=f5404d1edd34",
     "imageWidth": 1228,
@@ -1389,10 +1511,10 @@ window.PROJECTS = [
       "type": "iframe",
       "url": "nonogram-demo.html",
       "heading": "Nonogram Solver",
-      "description": "Watch an AI agent reveal a 5 × 5 picture from its row and column clues."
+      "description": "Watch an agent attempt a 5 × 5 puzzle using the row and column clues."
     },
     "demoInstructions": {
-      "lead": "Generate a new Nonogram puzzle, then watch the agent solve it step-by-step.",
+      "lead": "Generate a new Nonogram puzzle, then watch the agent attempt it step by step.",
       "bullets": [
         "Click “New Puzzle” to generate a board.",
         "Once it’s ready, the button switches to “Solve With AI”. Click it to start solving.",
@@ -1407,34 +1529,50 @@ window.PROJECTS = [
       "Shaped rewards around unique guesses, row/column completions, and full-board solves to guide exploration."
     ],
     "results": [
-      "Evaluated on generated 5x5 boards, but the published materials do not yet include a reproducible held-out solve-rate result."
+      "The demo shows individual moves and lets you compare the board with the answer key.",
+      "In a separate test, I kept every committed move and counted only completely correct boards. A partial row earned no credit."
     ],
     "evaluation": {
-      "status": "not-benchmarked",
+      "status": "measured",
       "goal": "Measure whether the learned policy can complete unseen generated 5x5 Nonogram boards.",
-      "dataset": "Generated 5x5 Nonogram puzzles.",
-      "split": "The project references held-out boards, but split sizes, seeds, and a reproducible evaluation set are not published.",
-      "baseline": "No rule-based, search-based, or random-policy baseline is published.",
-      "metrics": [],
-      "decision": "Retained the hybrid CNN and Transformer policy for the live step-by-step solver demonstration.",
+      "dataset": "1,000 distinct generated 5 × 5 boards, each with a unique solution.",
+      "split": "The test scored the saved policy without answer feedback. Training board identities were unavailable for an overlap check.",
+      "baseline": "The comparison solver used only deductions from the row and column clues.",
+      "metrics": [
+        {
+          "label": "Saved agent",
+          "value": "0 of 1,000",
+          "context": "Every committed move stayed on the board."
+        },
+        {
+          "label": "Logical deductions",
+          "value": "986 of 1,000",
+          "context": "Solved without guessing."
+        }
+      ],
+      "decision": "Use the agent to study mistakes. Use deductions first for a reliable solver.",
       "limitations": [
-        "A held-out solve rate with board count, seed, and confidence interval has not been published.",
-        "Results on generated 5x5 boards do not establish performance on larger or human-authored puzzles."
+        "The result applies to small generated boards with unique solutions. Larger and hand-authored puzzles require their own tests."
       ],
       "evidence": {
-        "label": "Project repository",
-        "url": "https://github.com/danielshort3/Nonogram-Solver"
+        "label": "Saved policy and evaluation",
+        "url": "https://github.com/danielshort3/Nonogram-Solver/tree/7ba40b1cbbcdd69a0d9eb41d5b5c0c010865dd25"
       }
     },
     "order": 15,
-    "notes": "The solver focuses on generated 5x5 puzzles; scaling to larger puzzles would need curriculum learning or search.",
+    "notes": "A correct move and a completely solved board answer different evaluation questions.",
     "mobilePreview": {
       "image": "img/projects/nonogram-preview.webp?v=7fbbfb001fb4",
       "width": 1280,
       "height": 800,
       "alt": "Nonogram Solver showing a completed five-by-five puzzle, its clues, and the solver accuracy."
     },
-    "relatedProjectId": "digitGenerator"
+    "relatedProjectId": "digitGenerator",
+    "decisionBrief": {
+      "finding": "On 1,000 puzzles, logical deductions solved 986. My trained agent solved none when it had to commit to each move without seeing the answers.",
+      "decision": "I’d start with row and column deductions and use exact search on the 14 remaining puzzles.",
+      "context": "I trained a reinforcement learning agent for boards with 25 cells. I couldn’t check whether any evaluation boards had appeared in training because I hadn’t logged those grids."
+    }
   },
   {
     "id": "minesweeper",
@@ -1492,7 +1630,12 @@ window.PROJECTS = [
       "The demo uses the 9x9 / 10-mine model for interactive inference."
     ],
     "order": 16,
-    "notes": "Training boards are generated on the fly with randomized mine density and a protected first click, so results depend on that environment setup."
+    "notes": "Training boards are generated on the fly with randomized mine density and a protected first click, so results depend on that environment setup.",
+    "decisionBrief": {
+      "finding": "The best reported result was about 72% wins on a 9 × 9 board with ten mines.",
+      "decision": "Compare agents on the same board sizes and rules before picking one for a harder game.",
+      "context": "I trained 12 variants with a safe first move. That setup limits comparisons with other board sizes or starting rules."
+    }
   },
   {
     "id": "website",
@@ -1535,8 +1678,8 @@ window.PROJECTS = [
       "Added Google Analytics 4, structured data, and lazy loading for heavy assets."
     ],
     "results": [
-      "Optimized for fast, mobile-friendly pages with a hashed CSS bundle, lazy-loaded media, and minimal JavaScript.",
-      "Makes projects easy to share with clean URLs, social previews, and a searchable portfolio."
+      "The same project records supply the library, individual case studies and search descriptions.",
+      "Every public project can be reached through a direct link or by following the next-project navigation."
     ],
     "personalStory": {
       "why": "I wanted one fast, mobile-friendly place where projects, tools, games, and professional work were easy to understand and share.",
@@ -1546,7 +1689,12 @@ window.PROJECTS = [
     "order": 17,
     "notes": "Project pages are generated from structured content with canonical metadata and sitemap updates, so portfolio changes stay consistent across the site.",
     "imageAlt": "Daniel Short homepage with all five colored navigation tabs fully collapsed.",
-    "relatedProjectId": "smartSentence"
+    "relatedProjectId": "smartSentence",
+    "decisionBrief": {
+      "finding": "The public library brings together 18 projects, 10 tools and seven games. Each project has its own shareable address.",
+      "decision": "I kept the homepage to three project picks and grouped the full collection by subject so readers can choose where to start.",
+      "context": "I generate pages and search metadata from the same records. Automated checks catch missing links and inconsistent text, but they cannot tell me how easily a visitor found something."
+    }
   },
   {
     "id": "androidApp",
@@ -1593,13 +1741,18 @@ window.PROJECTS = [
       "next": "I’d continue refining the native alternatives and prepare a stable distribution channel."
     },
     "order": 18,
-    "notes": "This is a review-channel APK for direct installation, not a Play Store release. The page checks the public release feed for the current download.",
-    "relatedProjectId": "website"
+    "notes": "The review build installs directly from this site. The download page checks the release feed for the current APK.",
+    "relatedProjectId": "website",
+    "decisionBrief": {
+      "finding": "The Android app stores project summaries offline. It can refresh published content without requiring another app installation.",
+      "decision": "I kept summaries and bookmarks available offline and linked to the web for interactive demos.",
+      "context": "I built a Kotlin and Jetpack Compose review app for Android 8 and newer. Native features still require a signed update, and online demos need a connection."
+    }
   },
   {
     "id": "prompt-themes",
     "title": "Prompt Themes Over Time",
-    "subtitle": "Explore how four years of ChatGPT prompts moved among 12 themes.",
+    "subtitle": "See how tourism grew from 0.3% to 22.8% of my prompts across comparable months.",
     "outcomeIntro": "I grouped my ChatGPT prompts by meaning to see which subjects I kept returning to.",
     "metaDescription": "See how tourism grew as a share of Daniel Short’s ChatGPT prompts from 2023 to 2026, then explore daily patterns across 12 themes.",
     "image": "img/projects/prompt-themes.png?v=1e63699905da",
@@ -1662,7 +1815,13 @@ window.PROJECTS = [
         "label": "Explorer source code (JavaScript)"
       }
     ],
-    "order": 19
+    "order": 19,
+    "decisionBrief": {
+      "finding": "Tourism rose from 27 of 7,883 prompts in 2023 to 1,297 of 5,680 in 2026, comparing January through November.",
+      "decision": "I compared shares alongside counts so a busy year of chatting wouldn’t hide a change in what I asked about.",
+      "context": "I grouped prompts locally into 12 themes and published only aggregate counts. These labels describe one person’s questions and can miss ambiguous topics."
+    },
+    "notes": "The daily archive covers December 10, 2022 through December 3, 2026. The yearly comparison excludes December in every year. Toggle strong matches to see how borderline assignments affect the pattern."
   },
   {
     "id": "adVerification",
@@ -1720,12 +1879,17 @@ window.PROJECTS = [
       "A device observed at three regional stops earns one credit. Readers can inspect the excluded examples and verify the downloadable aggregate proof."
     ],
     "notes": "The mapped campaign uses simulated visits. The separate regional lab generates evidence locally and exports aggregate counts, signatures and batch commitments. Its device tokens and observations stay in session memory. The receipt and correction exercise is also available from the verification lab.",
-    "order": 999
+    "order": 999,
+    "decisionBrief": {
+      "finding": "Six signed views and eight presence observations yield two unique matched devices in the verification exercise.",
+      "decision": "Count a qualifying device once across the region, even when it appears at several stops.",
+      "context": "I built a simulated campaign and a separate proof exercise. Device matches cannot establish that an ad caused a trip."
+    }
   }
 ];
 
 window.FEATURED_IDS = [
-  "retailStore",
-  "ask-daniel",
-  "digitGenerator"
+  "handwritingRating",
+  "prompt-themes",
+  "deliveryTip"
 ];

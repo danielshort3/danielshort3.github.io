@@ -43,6 +43,11 @@
     "next": "I’d continue refining the native alternatives and prepare a stable distribution channel."
   },
   "order": 18,
-  "notes": "This is a review-channel APK for direct installation, not a Play Store release. The page checks the public release feed for the current download.",
-  "relatedProjectId": "website"
+  "notes": "The review build installs directly from this site. The download page checks the release feed for the current APK.",
+  "relatedProjectId": "website",
+  "decisionBrief": {
+    "finding": "The Android app stores project summaries offline. It can refresh published content without requiring another app installation.",
+    "decision": "I kept summaries and bookmarks available offline and linked to the web for interactive demos.",
+    "context": "I built a Kotlin and Jetpack Compose review app for Android 8 and newer. Native features still require a signed update, and online demos need a connection."
+  }
 }

@@ -54,5 +54,10 @@
     "The demo uses the 9x9 / 10-mine model for interactive inference."
   ],
   "order": 16,
-  "notes": "Training boards are generated on the fly with randomized mine density and a protected first click, so results depend on that environment setup."
+  "notes": "Training boards are generated on the fly with randomized mine density and a protected first click, so results depend on that environment setup.",
+  "decisionBrief": {
+    "finding": "The best reported result was about 72% wins on a 9 × 9 board with ten mines.",
+    "decision": "Compare agents on the same board sizes and rules before picking one for a harder game.",
+    "context": "I trained 12 variants with a safe first move. That setup limits comparisons with other board sizes or starting rules."
+  }
 }

@@ -142,7 +142,7 @@ async function runViewport(browser, base, settings) {
     assert(await frame.locator('#rate').isDisabled(), 'Rate digit waits for drawing or sample input.');
     assert(await frame.locator('#prediction-output').isHidden(), 'Scores stay hidden until a prediction is available.');
     assert.match(frame.url(), /\/demos\/handwriting-rating-demo\.html/);
-    assert.equal(await frame.title(), 'Handwriting Rating Demo');
+    assert.equal(await frame.title(), 'Handwritten Digit Recognition Demo');
     const sampleButtons = frame.locator('button[data-sample-digit]');
     assert.deepEqual(await sampleButtons.evaluateAll(buttons => buttons.map(button => button.dataset.sampleDigit)), Array.from({ length: 10 }, (_, digit) => String(digit)));
     assert.equal(await frame.locator('select').count(), 0, 'All sample choices are visible without a dropdown.');

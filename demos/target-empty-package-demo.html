@@ -617,7 +617,7 @@
     <header class="card-header demo-surface-header">
       <div class="header-copy">
         <h1 class="title">Empty-package recoveries</h1>
-        <p class="subtitle">Follow recovery trends and explore patterns by location, department, or associate.</p>
+        <p class="subtitle">These are retail prices for products linked to empty packages. The records alone cannot establish theft or net losses.</p>
       </div>
       <div class="demo-scope-controls">
         <span class="pill" id="date-range-pill">Loading dates</span>
@@ -994,7 +994,7 @@
       const topLocation = groupBy(rows, "location")[0];
       const largest = rows.reduce((max, row) => (row.value > max.value ? row : max), rows[0] || null);
 
-      DOM.kpiTotal.textContent = formatCurrency(totalValue, 0);
+      DOM.kpiTotal.textContent = formatCurrency(totalValue, Number.isInteger(totalValue) ? 0 : 2);
       DOM.kpiTotalSub.textContent = totalCount
         ? (range ? `${formatDate(range.start)} to ${formatDate(range.end)}` : "No dates")
         : "No data";
@@ -1035,9 +1035,9 @@
       DOM.kpiQoQSub.textContent = qoqSub;
 
       if (topLocation && totalValue > 0) {
-        const share = Math.round((topLocation.value / totalValue) * 100);
+        const share = ((topLocation.value / totalValue) * 100).toFixed(1);
         DOM.kpiHotspot.textContent = topLocation.key;
-        DOM.kpiHotspotSub.textContent = `${formatCurrency(topLocation.value, 0)} (${share}% of value)`;
+        DOM.kpiHotspotSub.textContent = `${formatCurrency(topLocation.value, 2)} (${share}% of value)`;
       } else {
         DOM.kpiHotspot.textContent = "--";
         DOM.kpiHotspotSub.textContent = "No data";
@@ -1084,6 +1084,10 @@
         : "No data";
     }
 
+    window.addEventListener("resize", () => {
+      if (dataReady) requestAnimationFrame(() => renderTrend(state.quarterSeries));
+    });
+
     function renderTrend(series) {
       const metric = state.metric;
       if (!series.length) {
@@ -1092,9 +1096,10 @@
         return;
       }
 
-      const width = 640;
+      const width = Math.max(190, Math.round(DOM.trendChart.clientWidth || 640));
       const height = 220;
-      const pad = { top: 20, right: 18, bottom: 34, left: 46 };
+      DOM.trendChart.setAttribute("viewBox", `0 0 ${width} ${height}`);
+      const pad = { top: 20, right: 26, bottom: 34, left: 62 };
       const maxValue = Math.max(...series.map((item) => item[metric]), 1);
       const chartWidth = width - pad.left - pad.right;
       const chartHeight = height - pad.top - pad.bottom;
@@ -1122,9 +1127,10 @@
         };
       });
 
-      const labelStep = Math.max(1, Math.ceil(series.length / 6));
+      const labelStep = Math.max(1, Math.ceil((series.length - 1) / Math.max(1, Math.floor(chartWidth / 70))));
       const xLabels = series.map((item, idx) => {
-        if (idx % labelStep !== 0 && idx !== series.length - 1) return null;
+        const last = series.length - 1;
+        if (idx > 0 && idx < last && (idx % labelStep !== 0 || (last - idx) * step < 60)) return null;
         return {
           text: item.key,
           x: pad.left + idx * step
@@ -1135,10 +1141,10 @@
         <rect x="0" y="0" width="${width}" height="${height}" fill="none" />
         ${labels.map((label) => `
           <line x1="${pad.left}" x2="${width - pad.right}" y1="${label.y}" y2="${label.y}" stroke="${gridColor}" stroke-width="1" opacity="0.5" />
-          <text x="${pad.left - 10}" y="${label.y + 4}" text-anchor="end" font-size="11" fill="#94a3b8">${metric === "value" ? formatCurrency(label.value, 0) : formatNumber(label.value)}</text>
+          <text x="${pad.left - 10}" y="${label.y + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${metric === "value" ? formatCurrency(label.value, 0) : formatNumber(label.value)}</text>
         `).join("")}
         ${xLabels.map((label) => `
-          <text x="${label.x}" y="${height - 10}" text-anchor="middle" font-size="11" fill="#94a3b8">${label.text}</text>
+          <text x="${label.x}" y="${height - 10}" text-anchor="middle" font-size="11" fill="var(--muted)">${label.text}</text>
         `).join("")}
         <path d="${path}" fill="none" stroke="${lineColor}" stroke-width="2.4" />
         ${points.map((point) => `
@@ -1167,7 +1173,7 @@
           <li class="breakdown-item">
             <div class="breakdown-top">
               <span>${label}</span>
-              <span>${formatCurrency(item.value, 0)}</span>
+              <span>${formatCurrency(item.value, 2)}</span>
             </div>
             <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
             <div class="breakdown-meta">${formatNumber(item.count)} incidents</div>
@@ -1198,7 +1204,7 @@
           <li class="record-item">
             <div class="record-row">
               <span>${locationLabel}</span>
-              <span>${formatCurrency(row.value, 0)}</span>
+              <span>${formatCurrency(row.value, 2)}</span>
             </div>
             <div class="record-meta">${dateLabel} | Dept ${deptLabel} | ${conditionLabel}</div>
           </li>
