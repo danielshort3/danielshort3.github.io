@@ -122,9 +122,10 @@ const server = http.createServer(async (req, res) => {
         update(id);
       } else if (action === 'message') {
         assert.ok(!url.searchParams.has('cursor') || !url.searchParams.has('order'), 'Cursor and order cannot be combined');
-        result = url.searchParams.has('cursor')
-          ? { data: [{ id: 'history-older', type: 'user', text: 'An earlier saved message.', time: { created: 3 } }], cursor: { next: null } }
-          : { data: [...replies.get(id)].reverse(), cursor: { next: id === 'ses_history' ? 'fixture-older' : null } };
+        const start = Number(url.searchParams.get('cursor')) || 0;
+        const limit = Number(url.searchParams.get('limit')) || 50;
+        const data = [...replies.get(id)].reverse().slice(start, start + limit);
+        result = { data, cursor: { next: data.length ? String(start + data.length) : null } };
       } else if (action === 'permission') {
         if (req.method === 'POST') { permissions = []; update(id); }
         result = { data: permissions };
@@ -163,10 +164,16 @@ async function layout(page, width, height) {
   const measured = await page.evaluate(() => {
     const composer = document.getElementById('composer-form').getBoundingClientRect();
     const conversation = document.getElementById('conversation').getBoundingClientRect();
-    return { overflow: document.documentElement.scrollWidth - innerWidth,
+    const controls = ['attach-button', 'prompt-input', 'send-button'].map(id => document.getElementById(id).getBoundingClientRect());
+    const centers = controls.map(rect => rect.top + rect.height / 2);
+    return { overflow: document.documentElement.scrollWidth - innerWidth, vertical: document.documentElement.scrollHeight - innerHeight,
+      singleRow: Math.max(...centers) - Math.min(...centers) < 4 && controls[0].right <= controls[1].left &&
+        controls[1].right <= controls[2].left && controls[2].right <= innerWidth,
       bottom: composer.bottom, conversationHeight: conversation.height };
   });
   assert.equal(measured.overflow, 0, 'The mobile page must not scroll horizontally');
+  assert.equal(measured.vertical, 0, 'Only the message list should scroll vertically');
+  assert.equal(measured.singleRow, true, 'Attach, the empty message input and Send share one line');
   assert.ok(measured.bottom <= height, 'The composer must remain in the viewport');
   assert.ok(measured.conversationHeight >= 50, 'Messages need usable space above the composer');
   await screenshot(page, 'mobile-' + width + 'x' + height);
@@ -175,7 +182,7 @@ async function layout(page, width, height) {
 async function check() {
   await fs.mkdir(output, { recursive: true });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.BROWSER_EXECUTABLE_PATH });
   const errors = [];
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -192,64 +199,84 @@ async function check() {
     });
     const base = 'http://127.0.0.1:' + server.address().port;
     await page.addInitScript(() => {
+      // Exercise the full copy interaction without changing the user's system clipboard.
+      Object.defineProperty(navigator, 'clipboard', { value: {
+        async writeText(text) { window.fixtureClipboard = text; }
+      } });
       if (sessionStorage.getItem('fixture-seeded')) return;
       sessionStorage.setItem('fixture-seeded', 'true');
       sessionStorage.setItem('opencode-mobile-launch', 'previous_website_launch');
       sessionStorage.setItem('opencode-mobile-session', 'ses_history');
     });
+    const statusResponse = code => page.waitForResponse(response =>
+      response.url().endsWith('/website-model-status') && response.status() === code);
+    const unloaded = statusResponse(200);
     await page.goto(base + '/website-chat/');
-    await page.getByText('Home PC · Connected', { exact: true }).waitFor();
+    await unloaded;
+    await page.locator('#connection-status:not(.is-offline)').waitFor({ state: 'attached' });
+    assert.equal(await page.locator('#connection-status').textContent(), 'Home PC · Connected');
     assert.equal(page.url(), base + '/website-chat/');
     assert.equal(await page.title(), 'OpenCode chat');
     await page.waitForFunction(id => sessionStorage.getItem('opencode-mobile-session') === id, websiteSession.sessionID);
     assert.equal(await page.locator('#messages .message').count(), 0, 'a genuine new login never restores an old conversation');
     assert.equal(await page.locator('#empty-state').isVisible(), true, 'the new server-created chat starts blank');
     assert.equal(await page.locator('#history-button, #history-dialog').count(), 0, 'older chats have no mobile browser control');
-    assert.equal(await page.locator('#project-name').innerText(), 'website');
+    assert.equal(await page.locator('#workspace-button #project-name').innerText(), 'website');
+    assert.equal(await page.locator('#workspace-button').getAttribute('aria-controls'), 'workspace-dialog');
+    assert.ok((await page.locator('.chat-header').boundingBox()).height <= 80, 'The folder fits in the compact header');
     assert.equal(await page.locator('#project-button, #project-dialog, #workspace-change-project').count(), 0,
       'the current workspace label has no project selector');
     assert.equal(await page.getByText('File transcriber', { exact: true }).count(), 0);
     assert(!requests.some(request => request.path === '/api/project'), 'a new login never requests the global project list');
     assert(!requests.some(request => request.path.startsWith('/api/session/ses_history')), 'old selection is never read on a new login');
-    assert.equal(await page.locator('#model-name').textContent(), 'Strata');
-    await page.getByText('Loads on your next message · Runs on your PC', { exact: true }).waitFor();
+    assert.equal(await page.locator('#chat-title').textContent(), 'Strata');
+    assert.equal(await page.locator('#model-button, #model-dialog, #model-usage').count(), 0);
+    assert.doesNotMatch(await page.locator('body').innerText(), /Runs on your PC|Loads on your next message|Connected GPT model/i);
     assert.equal(await page.locator('#model-loading').isVisible(), false);
     assert.equal(await page.locator('#header-end-session-button').isVisible(), true);
+    await screenshot(page, 'mobile-start');
     modelStatus = { state: 'loading', stage: 'weights', step: 2, steps: 4, elapsedSeconds: 7 };
     await page.getByText('Reading model weights · Step 2 of 4', { exact: true }).waitFor();
     assert.equal(await page.locator('#model-loading-time').textContent(), '0:07');
     assert.equal(await page.locator('#model-loading-bar .is-complete').count(), 1);
     assert.equal(await page.locator('#model-loading-bar .is-current').count(), 1);
-    assert.equal(await page.locator('#model-loading-bar').getAttribute('aria-valuenow'), null, 'Loading stages must not claim a percentage');
+    const progress = page.getByRole('progressbar', { name: 'Strata model loading' });
+    assert.equal(await progress.getAttribute('aria-valuenow'), null, 'Loading stages must not claim a percentage');
+    assert.equal(await progress.getAttribute('aria-valuetext'), 'Reading model weights · Step 2 of 4');
     await screenshot(page, 'mobile-strata-loading');
     await layout(page, 320, 568);
     await layout(page, 390, 844);
-    await page.locator('#model-button').click();
-    await screenshot(page, 'mobile-models');
-    assert.equal(await page.getByRole('button', { name: /Connected GPT model/ }).count(), 0, 'cloud models are never offered');
-    assert.equal(await page.locator('#model-list button').count(), 1);
-    await page.locator('#model-list button').first().click();
-    assert.equal(await page.locator('#model-loading').isVisible(), true, 'Strata selection retains its local loading progress');
     await page.locator('#new-chat-button').click();
-    assert.equal(await page.locator('#model-name').textContent(), 'Strata');
+    assert.equal(await page.locator('#model-loading').isVisible(), true, 'A new chat retains local startup progress');
+    assert.equal(await page.locator('#chat-title').textContent(), 'Strata');
     assert.equal(await page.locator('#project-name').innerText(), 'website');
     modelStatus = { state: 'loading', stage: 'cache', step: 4, steps: 4, elapsedSeconds: 19 };
     await page.getByText('Preparing GPU cache · Step 4 of 4', { exact: true }).waitFor();
+    assert.equal(await progress.getAttribute('aria-valuetext'), 'Preparing GPU cache · Step 4 of 4');
     assert.equal(await page.locator('#model-loading-bar .is-complete').count(), 3);
     modelStatus = { state: 'ready', stage: 'ready', step: 4, steps: 4, elapsedSeconds: null };
-    await page.getByText('Strata ready · Runs on your PC', { exact: true }).waitFor();
-    assert.equal(await page.locator('#model-loading').isVisible(), false);
+    await page.locator('#model-loading').waitFor({ state: 'hidden' });
+    assert.doesNotMatch(await page.locator('body').innerText(), /Strata ready|Runs on your PC/i);
     modelStatusCode = 503;
-    await page.getByText('Loading status unavailable · Runs on your PC', { exact: true }).waitFor();
+    await statusResponse(503);
+    assert.equal(await page.locator('#model-loading').isVisible(), false);
     assert.equal(await page.locator('#error-banner').isVisible(), false, 'Monitoring failure must not become a prompt error');
     modelStatusCode = 200;
     modelStatus = { state: 'ready', stage: 'ready', step: 4, steps: 4, elapsedSeconds: null };
 
-    await page.locator('#prompt-input').fill('Summarize this project.');
+    const prompt = page.locator('#prompt-input');
+    assert.equal(await prompt.getAttribute('rows'), '1');
+    const compactHeight = (await page.locator('#composer-form').boundingBox()).height;
+    assert.ok(compactHeight <= 70, 'Empty input is a single compact row');
+    await prompt.fill('Summarize this project.\nInclude a short example.\nKeep it brief.');
+    await page.waitForFunction(h => document.getElementById('composer-form').offsetHeight > h + 12, compactHeight);
+    await screenshot(page, 'mobile-composer-expanded');
     await page.locator('#attachment-input').setInputFiles({ name: 'notes.md', mimeType: 'text/markdown', buffer: Buffer.from('Fixture project note.') });
     await page.locator('#attachments').waitFor();
     await page.locator('#send-button').click();
     await page.locator('.is-assistant').waitFor();
+    assert.equal(await prompt.inputValue(), '');
+    assert.equal((await page.locator('#composer-form').boundingBox()).height, compactHeight, 'Sending collapses the input again');
     assert.equal(requests.find(request => request.path === '/api/session' && request.method === 'POST').body.model.providerID, 'strata');
     assert.equal(requests.find(request => request.path === '/api/session' && request.method === 'POST').body.location.directory, directory,
       'new chat stays in the current workspace');
@@ -259,7 +286,44 @@ async function check() {
     await page.locator('.is-assistant').waitFor();
     assert.equal(await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session')), firstChat,
       'a reload inside the same website login restores only its current chat');
+    assert.equal(await page.locator('#older-messages').count(), 0, 'No earlier page on a short chat with a cursor');
     await screenshot(page, 'mobile-conversation');
+    const copy = page.locator('.is-assistant .message__meta .copy-button');
+    assert.equal(await copy.getAttribute('aria-label'), 'Copy reply');
+    assert.equal(await copy.locator('svg use').getAttribute('href'), '#icon-copy');
+    const metaBox = await page.locator('.is-assistant .message__meta').boundingBox();
+    const copyBox = await copy.boundingBox();
+    assert.ok(copyBox.x > metaBox.x + metaBox.width / 2 && copyBox.y < metaBox.y + metaBox.height,
+      'The copy control sits at the right of the reply heading');
+    assert.equal(await page.locator('.is-user .copy-button').count(), 0);
+    assert.doesNotMatch(await page.locator('.is-assistant').innerText(), /^Copy$/m);
+    await copy.click();
+    await page.locator('.copy-button.is-copied[aria-label="Copied"]').waitFor();
+    assert.equal(await copy.locator('svg use').getAttribute('href'), '#icon-check');
+    await copy.evaluate(button => Promise.all(button.getAnimations().map(animation => animation.finished)));
+    assert.equal(await copy.evaluate(button => getComputedStyle(button).color),
+      await page.locator('#connection-status').evaluate(status => getComputedStyle(status, '::before').backgroundColor),
+      'The confirmation checkmark uses the green success color');
+    const replyText = replies.get(firstChat)[1].content[0].text;
+    assert.equal(await page.evaluate(() => window.fixtureClipboard), replyText, 'Copy preserves full Markdown and code');
+    await screenshot(page, 'mobile-copied');
+    await page.locator('.copy-button:not(.is-copied)[aria-label="Copy reply"]').waitFor({ timeout: 4000 });
+    assert.equal(await copy.locator('svg use').getAttribute('href'), '#icon-copy');
+    // An embedded cross-origin chat may need selection-based copy instead.
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = async () => { throw new Error('Clipboard restricted'); };
+      document.execCommand = command => {
+        const selection = document.activeElement;
+        if (command !== 'copy' || !(selection instanceof HTMLTextAreaElement)) return false;
+        window.fixtureSelection = selection.value.slice(selection.selectionStart, selection.selectionEnd);
+        return true;
+      };
+    });
+    await copy.click();
+    await page.locator('.copy-button.is-copied').waitFor();
+    assert.equal(await page.evaluate(() => window.fixtureSelection), replyText);
+    assert.equal(await page.locator('body > textarea').count(), 0, 'Temporary copy field was removed');
+    assert.ok(await copy.evaluate(button => document.activeElement === button), 'Copy restores focus');
 
     await page.locator('#prompt-input').fill('Keep this draft while browsing the project.');
     await page.locator('#workspace-button').click();
@@ -288,12 +352,26 @@ async function check() {
     assert.equal(await page.locator('#prompt-input').inputValue(), 'Keep this draft while browsing the project.');
     assert.equal(await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session')), firstChat,
       'project drawer navigation does not replace the current chat');
+
+    const records = Array.from({ length: 51 }, (_, i) => ({
+      id: 'page-' + i, type: 'user', text: 'Page item ' + i, time: { created: i + 1 }
+    }));
+    replies.set(firstChat, records.slice(0, 50));
+    await page.reload();
+    await page.locator('[data-message-id="page-49"]').waitFor();
+    assert.equal(await page.locator('#older-messages').count(), 0, 'Even a full final page has no earlier messages');
+    replies.set(firstChat, records);
+    await page.reload();
+    await page.locator('#older-messages').click();
+    await page.locator('[data-message-id="page-0"]').waitFor();
+    assert.equal(await page.locator('.message').count(), 51);
+    assert.equal(await page.locator('#older-messages').count(), 0, 'Only show the control for nonempty pages');
     nextLaunch();
     await page.reload();
     await page.waitForFunction(id => sessionStorage.getItem('opencode-mobile-session') === id, websiteSession.sessionID);
     assert.equal(await page.locator('#messages .message').count(), 0, 'a second login opens the new blank server chat');
     assert.equal(await page.locator('#prompt-input').inputValue(), '');
-    assert.equal(await page.locator('#model-name').textContent(), 'Strata');
+    assert.equal(await page.locator('#chat-title').textContent(), 'Strata');
     assert(sessions.has(firstChat) && sessions.has('ses_history'), 'older backend records are preserved');
     await page.locator('#prompt-input').fill('First prompt in this new login.');
     await page.locator('#send-button').click();
@@ -360,7 +438,7 @@ async function check() {
     assert.equal(await page.locator('#messages .message').count(), 0, 'browser Back revalidates the login before restoring old content');
     await page.locator('#new-chat-button').click();
     await page.reload();
-    await page.getByText('Home PC · Connected', { exact: true }).waitFor();
+    await page.locator('#connection-status:not(.is-offline)').waitFor({ state: 'attached' });
     assert.equal(await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session')), 'new',
       'an explicitly blank New chat stays blank across same-login reload');
 
@@ -370,7 +448,7 @@ async function check() {
     await layout(page, 320, 360);
     await page.setViewportSize({ width: 1200, height: 800 });
     await screenshot(page, 'desktop-conversation');
-    const expired = page.waitForResponse(response => response.url().endsWith('/website-model-status') && response.status() === 401);
+    const expired = statusResponse(401);
     modelStatusCode = 401;
     await expired;
     const statusRequests = requests.filter(request => request.path === '/website-model-status').length;
@@ -383,11 +461,12 @@ async function check() {
     await page.getByText('Strata is unavailable. Check the local model on your PC.', { exact: true }).waitFor();
     await page.locator('#prompt-input').fill('Do not fall back to a cloud provider.');
     assert.equal(await page.locator('#send-button').isDisabled(), true, 'missing Strata never enables cloud fallback');
-    assert.equal(await page.locator('#model-button').isDisabled(), true);
+    assert.equal(await page.locator('#connection-status.is-offline').count(), 1);
+    assert.equal(await page.locator('#model-button, #model-dialog').count(), 0);
     assert(!requests.some(request => request.path === '/api/project'),
       'reloads, workspace navigation and subsequent logins never request project history');
     assert.deepEqual(errors, []);
-    console.log('Mobile OpenCode passed Strata-only models, fresh login isolation, same-login reload/workspace restoration, hidden history, no cloud fallback, staged loading, expired-session cleanup, send/reply, project files/changes/activity, retries, approvals and safe rendering.');
+    console.log('Mobile OpenCode passed compact header, growing composer, reply copy feedback, Strata-only selection, fresh login isolation, same-login reload/workspace restoration, hidden history, no cloud fallback, staged loading, expired-session cleanup, send/reply, project files/changes/activity, retries, approvals and safe rendering.');
     console.log('Layouts passed at 390×844, 320×720, 390×420, and 320×360. Screenshots saved to ' + output);
   } finally {
     await browser.close();

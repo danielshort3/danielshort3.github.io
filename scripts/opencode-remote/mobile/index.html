@@ -11,7 +11,8 @@
 </head>
 <body>
   <svg class="icon-definitions" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-    <symbol id="icon-chats" viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l-3 3V9.5A7.5 7.5 0 0 1 9.5 2H13a7 7 0 0 1 7 7Z"/><path d="M7 8h8M7 12h5"/></symbol>
+    <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="7" y="7" width="14" height="14" rx="3"/><path d="M16 7V5.5A2.5 2.5 0 0 0 13.5 3h-8A2.5 2.5 0 0 0 3 5.5v8A2.5 2.5 0 0 0 5.5 16H7"/></symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
     <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
     <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
@@ -22,31 +23,36 @@
     <symbol id="icon-change" viewBox="0 0 24 24"><path d="M5 8h14M5 16h14m-4-12 4 4-4 4M9 12l-4 4 4 4"/></symbol>
     <symbol id="icon-activity" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
     <symbol id="icon-exit" viewBox="0 0 24 24"><path d="M9 4H4v16h5m6-12 4 4-4 4M9 12h10"/></symbol>
-    <symbol id="icon-attach" viewBox="0 0 24 24"><path d="m8 13 7-7a3 3 0 0 1 4 4L9 20a5 5 0 0 1-7-7L12 3"/></symbol>
+    <symbol id="icon-attach" viewBox="0 0 24 24"><path d="m20 11-9 9a5.66 5.66 0 0 1-8-8l9-9a4 4 0 1 1 5.66 5.66l-8.5 8.5A2 2 0 0 1 6.33 14.33L14 6.66"/></symbol>
     <symbol id="icon-expand" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-8 8M10 20H4v-6m0 6 8-8"/></symbol>
   </svg>
+
+  <template id="copy-reply">
+    <button type="button" class="copy-button" aria-label="Copy reply" title="Copy reply">
+      <svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>
+    </button>
+  </template>
 
   <main class="chat-app" id="chat-app">
     <header class="chat-header">
       <div class="chat-header__row">
         <div class="chat-heading">
-          <h1 id="chat-title">New conversation</h1>
-          <p class="connection-status is-offline" id="connection-status" role="status">Connecting to your PC…</p>
+          <div class="chat-heading__title">
+            <h1 id="chat-title">Strata</h1>
+            <span class="connection-status is-offline" id="connection-status" role="status"><span>Connecting…</span></span>
+          </div>
+          <button class="workspace-button" id="workspace-button" type="button" aria-haspopup="dialog" aria-controls="workspace-dialog" title="Open workspace">
+            <svg class="icon icon--small" aria-hidden="true"><use href="#icon-folder"></use></svg>
+            <span class="visually-hidden">Open workspace</span>
+            <span id="project-name">Current workspace</span>
+            <svg class="icon icon--small" aria-hidden="true"><use href="#icon-chevron"></use></svg>
+          </button>
         </div>
         <button class="text-button new-chat-button" id="new-chat-button" type="button">
           <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg><span>New chat</span>
         </button>
         <button class="icon-button" id="header-end-session-button" type="button" aria-label="End session" title="End session">
           <svg class="icon" aria-hidden="true"><use href="#icon-exit"></use></svg>
-        </button>
-      </div>
-      <div class="project-bar">
-        <span class="project-label">
-          <svg class="icon" aria-hidden="true"><use href="#icon-folder"></use></svg>
-          <span id="project-name">Current workspace</span>
-        </span>
-        <button class="text-button workspace-button" id="workspace-button" type="button" aria-haspopup="dialog" aria-controls="workspace-dialog">
-          <svg class="icon" aria-hidden="true"><use href="#icon-files"></use></svg><span>Workspace</span>
         </button>
       </div>
       <div class="model-loading" id="model-loading" hidden>
@@ -77,38 +83,19 @@
         <form class="composer" id="composer-form">
           <div class="attachments" id="attachments" aria-label="Attached files" hidden></div>
           <input id="attachment-input" type="file" multiple accept="image/*,.txt,.md,.json,.csv,.js,.py,.html,.css" hidden>
-          <label class="visually-hidden" for="prompt-input">Message</label>
-          <textarea id="prompt-input" name="prompt" rows="2" maxlength="100000" placeholder="Message Strata…" autocomplete="off" spellcheck="true" aria-describedby="model-usage"></textarea>
-          <div class="composer__actions">
-            <div class="composer__options">
-              <button class="icon-button attach-button" id="attach-button" type="button" aria-label="Attach images or files" title="Attach images or files"><svg class="icon" aria-hidden="true"><use href="#icon-attach"></use></svg></button>
-              <button class="model-button" id="model-button" type="button" aria-haspopup="dialog" aria-controls="model-dialog">
-                <span class="model-mark" aria-hidden="true"></span>
-                <span id="model-name">Strata</span>
-                <svg class="icon icon--small" aria-hidden="true"><use href="#icon-chevron"></use></svg>
-              </button>
-            </div>
-            <div class="send-actions">
-              <button class="send-button" id="send-button" type="submit" aria-label="Send message" title="Send message" disabled>
-                <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg>
-              </button>
-              <button class="stop-button" id="stop-button" type="button" aria-label="Stop response" title="Stop response" hidden><span aria-hidden="true"></span></button>
-            </div>
+          <div class="composer__row">
+            <button class="icon-button attach-button" id="attach-button" type="button" aria-label="Attach images or files" title="Attach images or files"><svg class="icon" aria-hidden="true"><use href="#icon-attach"></use></svg></button>
+            <label class="visually-hidden" for="prompt-input">Message</label>
+            <textarea id="prompt-input" name="prompt" rows="1" maxlength="100000" placeholder="Message Strata…" autocomplete="off" spellcheck="true"></textarea>
+            <button class="send-button" id="send-button" type="submit" aria-label="Send message" title="Send message" disabled>
+              <svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg>
+            </button>
+            <button class="stop-button" id="stop-button" type="button" aria-label="Stop response" title="Stop response" hidden><span aria-hidden="true"></span></button>
           </div>
         </form>
-        <p class="model-usage" id="model-usage">Strata runs on your PC.</p>
       </div>
     </div>
   </main>
-
-  <dialog class="sheet model-sheet" id="model-dialog" aria-labelledby="model-title">
-    <header class="sheet__header"><h2 id="model-title">Choose a model</h2><button class="icon-button" type="button" data-dialog-close="model-dialog" aria-label="Close model selector"><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button></header>
-    <div class="sheet__body">
-      <p class="sheet__intro">These Strata models run on your PC.</p>
-      <p class="empty-list" id="model-empty">Loading available models…</p>
-      <div class="picker-list" id="model-list"></div>
-    </div>
-  </dialog>
 
   <dialog class="sheet workspace-sheet" id="workspace-dialog" aria-labelledby="workspace-title">
     <header class="sheet__header">

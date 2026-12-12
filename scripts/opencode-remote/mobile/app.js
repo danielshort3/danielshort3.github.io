@@ -41,8 +41,11 @@
   function clearError() { $('error-banner').hidden = true; }
   function connected(value) {
     state.connected = value;
-    $('connection-status').textContent = value ? 'Home PC · Connected' : 'Reconnecting to Home PC…';
-    $('connection-status').classList.toggle('is-offline', !value);
+    const status = $('connection-status');
+    const label = value ? 'Home PC · Connected' : 'Reconnecting…';
+    if (status.textContent !== label) status.firstElementChild.textContent = label;
+    status.title = label;
+    status.classList.toggle('is-offline', !value);
     updateControls();
   }
   async function api(path, options = {}) {
@@ -109,11 +112,6 @@
       $('model-loading-time').textContent = Number.isFinite(seconds) && seconds >= 0
         ? Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0') : '';
     }
-    if (local) {
-      $('model-usage').textContent = modelStatus?.state === 'unloaded' ? 'Loads on your next message · Runs on your PC' :
-        modelStatus?.state === 'ready' ? 'Strata ready · Runs on your PC' :
-          modelStatus?.state === 'unavailable' ? 'Loading status unavailable · Runs on your PC' : 'Runs on your PC';
-    }
   }
   function pauseModelStatus() {
     clearTimeout(modelStatusTimer);
@@ -153,16 +151,11 @@
   }
   function updateControls() {
     const local = state.model?.providerID === 'strata';
-    $('chat-title').textContent = local ? 'Strata' : 'OpenCode';
-    $('model-name').textContent = local ? 'Strata' : modelName(state.model);
-    $('prompt-input').placeholder = 'Message ' + (local ? 'Strata' : modelName(state.model)) + '…';
-    $('model-usage').textContent = local ? 'Runs on your PC' : 'Strata is unavailable on your PC';
     $('project-name').textContent = projectName(state.directory);
     $('send-button').disabled = !state.connected || state.sending || state.busy ||
       !local || (!$('prompt-input').value.trim() && !state.attachments.length);
     $('send-button').hidden = state.busy;
     $('stop-button').hidden = !state.busy;
-    $('model-button').disabled = state.sending || state.busy || !state.models.length;
     $('new-chat-button').disabled = state.sending;
     $('native-workspace-button').disabled = state.sending || !state.connected || !local;
     $('prompt-input').disabled = state.sending;
@@ -181,12 +174,11 @@
     $(id).close();
     lastFocused?.focus();
   }
-  function row(title, subtitle, action, selected = false) {
+  function row(title, subtitle, action) {
     const button = element('button', undefined, 'choice-row');
     button.type = 'button';
     button.append(element('span', title, 'choice-row__title'));
     if (subtitle) button.append(element('span', subtitle, 'choice-row__detail'));
-    if (selected) button.setAttribute('aria-current', 'true');
     button.addEventListener('click', () => Promise.resolve(action()).catch(showError));
     return button;
   }
@@ -234,21 +226,46 @@
     clearError();
     await refreshSession();
   }
-  function selectModel() {
-    $('model-list').replaceChildren(...state.models.map(model => row(
-      model.name, 'Home PC · Local',
-      async () => {
-        if (state.busy || state.sending) return;
-        const generation = state.generation;
-        if (state.session) await post(sessionPath(state.session.id, '/model'), { model: ref(model) });
-        if (generation !== state.generation) return;
-        state.model = ref(model);
-        closeDialog('model-dialog');
-        updateControls();
-      }, modelKey(model) === modelKey(state.model)
-    )));
-    $('model-empty').hidden = state.models.length > 0;
-    openDialog('model-dialog');
+  async function copyReply(text, button) {
+    // The website's cross-origin frame may only permit a user-initiated copy.
+    if (navigator.clipboard?.writeText && document.featurePolicy?.allowsFeature('clipboard-write') !== false) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch { /* Try selection-based copy in restricted browsers. */ }
+    }
+    const selection = element('textarea', undefined, 'visually-hidden');
+    selection.readOnly = true;
+    selection.value = text;
+    document.body.append(selection);
+    try {
+      selection.select();
+      selection.setSelectionRange(0, text.length);
+      return document.execCommand('copy');
+    } catch { return false; }
+    finally {
+      selection.remove();
+      button.focus({ preventScroll: true });
+    }
+  }
+  function copyButton(text) {
+    const button = $('copy-reply').content.firstElementChild.cloneNode(true);
+    let reset;
+    function feedback(copied) {
+      button.classList.toggle('is-copied', copied);
+      button.title = copied ? 'Copied' : 'Copy reply';
+      button.setAttribute('aria-label', button.title);
+      button.querySelector('use').setAttribute('href', copied ? '#icon-check' : '#icon-copy');
+    }
+    button.addEventListener('click', async () => {
+      const copied = await copyReply(text, button);
+      if (!button.isConnected) return;
+      clearTimeout(reset);
+      feedback(copied);
+      if (copied) reset = setTimeout(() => feedback(false), 1600);
+      else showError(new Error('Select the reply text to copy it.'));
+    });
+    return button;
   }
   function renderMessages() {
     const container = $('messages');
@@ -276,30 +293,12 @@
       for (const name of attachments) content.append(element('small', name, 'attachment-label'));
       article.replaceChildren();
       if (message.type === 'assistant') {
-        article.append(element('div', message.model?.providerID === 'strata' ? 'Strata' : modelName(message.model), 'message__meta'));
+        const sender = message.model?.providerID === 'strata' ? 'Strata' : modelName(message.model);
+        const meta = element('div', sender, 'message__meta');
+        if (text) meta.append(copyButton(text));
+        article.append(meta);
       }
       article.append(content);
-      if (message.type === 'assistant' && text) {
-        const copy = element('button', 'Copy', 'text-button');
-        copy.type = 'button';
-        copy.addEventListener('click', async () => {
-          try { await navigator.clipboard.writeText(text); copy.textContent = 'Copied'; }
-          catch {
-            const selection = document.createElement('textarea');
-            selection.value = text;
-            selection.style.position = 'fixed';
-            selection.style.opacity = '0';
-            document.body.append(selection);
-            selection.select();
-            const copied = document.execCommand('copy');
-            selection.remove();
-            copy.focus();
-            if (copied) copy.textContent = 'Copied';
-            else showError(new Error('Select the reply text to copy it.'));
-          }
-        });
-        article.append(copy);
-      }
     }
     let previous = $('older-messages');
     if (state.cursor && !previous) {
@@ -311,18 +310,33 @@
     if (!state.cursor) previous?.remove();
     if (atBottom) scroll.scrollTop = scroll.scrollHeight;
   }
+  // OpenCode returns a cursor even on the final non-empty page. A short
+  // page is complete. Check a full page's boundary once before offering it.
+  const messagePageSize = 50;
+  let checkedBoundary;
+  async function messagePage(id, cursor) {
+    const query = cursor ? 'cursor=' + encodeURIComponent(cursor) : 'order=desc';
+    const page = await api(sessionPath(id, '/message?limit=' + messagePageSize + '&' + query));
+    const next = page.cursor.next;
+    if (!next || page.data.length < messagePageSize) return { data: page.data, next: null };
+    if (checkedBoundary?.id !== id || checkedBoundary.cursor !== next) {
+      const earlier = await api(sessionPath(id, '/message?limit=1&cursor=' + encodeURIComponent(next)));
+      checkedBoundary = { id, cursor: next, hasMore: earlier.data.length > 0 };
+    }
+    return { data: page.data, next: checkedBoundary.hasMore ? next : null };
+  }
   async function loadOlder() {
     const id = state.session?.id;
     const generation = state.generation;
     const button = $('older-messages');
     button.disabled = true;
     try {
-      const page = await api(sessionPath(id, '/message?limit=50&cursor=' + encodeURIComponent(state.cursor)));
+      const page = await messagePage(id, state.cursor);
       if (generation !== state.generation) return;
       const oldHeight = $('conversation').scrollHeight;
       const oldTop = $('conversation').scrollTop;
       state.messages = [...page.data.reverse(), ...state.messages];
-      state.cursor = page.cursor.next;
+      state.cursor = page.next;
       $('messages').replaceChildren();
       renderMessages();
       $('conversation').scrollTop = oldTop + $('conversation').scrollHeight - oldHeight;
@@ -337,7 +351,7 @@
     const id = state.session.id;
     try {
       const [info, page, permission, forms] = await Promise.all([
-        api(sessionPath(id)), api(sessionPath(id, '/message?limit=50&order=desc')),
+        api(sessionPath(id)), messagePage(id),
         api(sessionPath(id, '/permission')), api(sessionPath(id, '/form'))
       ]);
       if (generation !== state.generation) return;
@@ -348,7 +362,7 @@
       const latestIDs = new Set(latest.map(message => message.id));
       const older = state.messages.filter(message => !latestIDs.has(message.id) && message.time.created < (latest[0]?.time.created || Infinity));
       state.messages = [...older, ...latest];
-      if (!older.length) state.cursor = page.cursor.next;
+      if (!older.length) state.cursor = page.next;
       renderMessages();
       const signature = JSON.stringify([permission.data, forms.data]);
       $('permissions').hidden = !permission.data.length && !forms.data.length;
@@ -446,8 +460,9 @@
     finally { $('stop-button').disabled = false; }
   }
   function resizePrompt() {
-    $('prompt-input').style.height = 'auto';
-    $('prompt-input').style.height = Math.min($('prompt-input').scrollHeight, 120) + 'px';
+    const input = $('prompt-input');
+    input.style.height = 'auto';
+    input.style.height = input.scrollHeight + 'px';
     updateControls();
   }
   function renderAttachments() {
@@ -560,7 +575,6 @@
     if (!tools.length) $('activity-list').textContent = state.busy ? 'The model is working.' : 'No tool activity in this conversation.';
   }
   async function workspace(tab = 'files') {
-    $('workspace-title').textContent = 'Project tools';
     if (!$('workspace-dialog').open) openDialog('workspace-dialog');
     for (const name of ['files', 'changes', 'activity']) {
       $('workspace-tab-' + name).setAttribute('aria-selected', String(name === tab));
@@ -604,12 +618,12 @@
 
   $('composer-form').addEventListener('submit', send);
   $('prompt-input').addEventListener('input', resizePrompt);
+  window.addEventListener('resize', resizePrompt);
   $('prompt-input').addEventListener('keydown', event => {
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) send(event);
   });
   $('stop-button').addEventListener('click', stop);
   $('new-chat-button').addEventListener('click', newChat);
-  $('model-button').addEventListener('click', selectModel);
   $('workspace-button').addEventListener('click', () => workspace().catch(showError));
   $('attach-button').addEventListener('click', () => $('attachment-input').click());
   $('attachment-input').addEventListener('change', attachFiles);
