@@ -43,6 +43,175 @@
     container.append(document.createTextNode(text.slice(position)));
   }
 
+  const languageNames = new Map([
+    ["JavaScript", "js jsx mjs cjs javascript"], ["TypeScript", "ts tsx mts cts typescript"],
+    ["Python", "python py pyw"], ["Shell", "bash sh zsh shell console"], ["PowerShell", "ps1 powershell pwsh"],
+    ["JSON", "json jsonc jsonl"], ["HTML", "html htm"], ["XML", "xml svg"], ["CSS", "css scss sass"],
+    ["Markdown", "md markdown mdx"], ["YAML", "yml yaml"], ["SQL", "sql"], ["C", "c h"],
+    ["C++", "cpp cc hpp c++"], ["C#", "cs csharp c#"], ["Java", "java"], ["Kotlin", "kt kts kotlin"],
+    ["Ruby", "rb ruby"], ["PHP", "php"], ["Rust", "rs rust"], ["Go", "go golang"], ["Swift", "swift"],
+    ["Diff", "patch diff"], ["Plain text", "txt text plaintext"]
+  ].flatMap(([label, names]) => names.split(" ").map(name => [name, label])));
+
+  const keywords = new Set(("and as async await break case catch class const continue def default do " +
+    "else elif end enum export extends finally fn for from func function if implements import in interface " +
+    "is let match module mut new not of or package private protected public raise return static struct " +
+    "switch this throw try type use var void while with yield select where join insert update delete " +
+    "group by order limit into values create table null true false undefined none").split(" "));
+
+  const codeTokens = new RegExp([
+    /<!--[\s\S]*?(?:-->|$)/, /\/\*[\s\S]*?(?:\*\/|$)/, /\/\/[^\r\n]*/,
+    /"(?:\\[\s\S]?|[^"\\\r\n])*(?:"|(?=[\r\n]|$))/,
+    /'(?:\\[\s\S]?|[^'\\\r\n])*(?:'|(?=[\r\n]|$))/,
+    /\x60(?:\\[\s\S]?|[^\x60\\])*(?:\x60|$)/,
+    /\b(?:0x[\da-f]+|\d+(?:\.\d+)?)\b/, /<\/?[a-z][\w:-]*/, /[$\w]+/
+  ].map(pattern => pattern.source).join("|"), "gi");
+
+  function tokenPattern(language) {
+    if (language === "Diff") return /^(?:@@|diff |index |[-+])[^\r\n]*/gm;
+    if (["Python", "Ruby", "Shell", "PowerShell", "YAML"].includes(language))
+      return new RegExp(/#[^\r\n]*/.source + "|" + codeTokens.source, "gi");
+    if (language === "SQL") return new RegExp(/--[^\r\n]*/.source + "|" + codeTokens.source, "gi");
+    if (language === "Markdown") return new RegExp(/^#{1,6} .*/.source + "|" + codeTokens.source, "gim");
+    return codeTokens;
+  }
+
+  // Tokens and all intervening text stay inert, including malformed or unfinished
+  // fences. Bound the number of spans for large files and minified bundles.
+  function highlightedCode(text, language) {
+    const code = element("code");
+    if (language === "Plain text" || text.length > 205000) {
+      code.textContent = text;
+      return code;
+    }
+    let start = 0;
+    let count = 0;
+    for (const match of text.matchAll(tokenPattern(language))) {
+      const token = match[0];
+      const end = match.index + token.length;
+      let kind;
+      if (language === "Diff") {
+        if (/^(?:--- |\+\+\+ |@@|diff |index )/.test(token)) kind = "hunk";
+        else kind = token.startsWith("+") ? "addition" : "deletion";
+      } else if (/^(?:\/\/|\/\*|<!--|--|#)/.test(token)) kind = "comment";
+      else if (/^['"\x60]/.test(token)) kind = /^\s*:/.test(text.slice(end, end + 32)) ? "name" : "string";
+      else if (/^\d/.test(token)) kind = "number";
+      else if (token[0] === "<" || keywords.has(token.toLowerCase())) kind = "keyword";
+      else if (token[0] === "$" || /^\s*[:(=]/.test(text.slice(end, end + 32))) kind = "name";
+      if (!kind) continue;
+      if (match.index > start) code.append(document.createTextNode(text.slice(start, match.index)));
+      code.append(element("span", token, "syntax-" + kind));
+      start = end;
+      if (++count >= 4000) break;
+    }
+    if (start < text.length) code.append(document.createTextNode(text.slice(start)));
+    return code;
+  }
+
+  async function copyText(text, trigger) {
+    if (navigator.clipboard?.writeText && document.featurePolicy?.allowsFeature("clipboard-write") !== false) {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch { /* Cross-origin frames may require selection-based copying. */ }
+    }
+    const selection = element("textarea", undefined, "visually-hidden");
+    selection.readOnly = true;
+    selection.value = text;
+    // Controls outside the active modal are inert and cannot receive focus.
+    (trigger.closest("dialog[open]") || document.body).append(selection);
+    try {
+      selection.focus({ preventScroll: true });
+      selection.select();
+      selection.setSelectionRange(0, text.length);
+      return document.execCommand("copy");
+    } catch { return false; }
+    finally {
+      selection.remove();
+      trigger.focus({ preventScroll: true });
+    }
+  }
+
+  function codeAction(name, label) {
+    const control = button();
+    control.className = "code-action";
+    control.title = label;
+    control.setAttribute("aria-label", label);
+    const ns = "http://www.w3.org/2000/svg";
+    const icon = document.createElementNS(ns, "svg");
+    icon.setAttribute("class", "icon");
+    icon.setAttribute("aria-hidden", "true");
+    const use = document.createElementNS(ns, "use");
+    use.setAttribute("href", "#icon-" + name);
+    icon.append(use);
+    control.append(icon);
+    return control;
+  }
+
+  function codeBlock(value, hint = "", viewer = null) {
+    const text = String(value ?? "");
+    const extension = String(hint).toLowerCase().split(/[./\\]/).pop();
+    const language = languageNames.get(extension) || (/^[a-z][a-z0-9+#-]{0,18}$/.test(extension) ? extension : "Code");
+    const pre = element("pre", undefined, "code-source");
+    pre.tabIndex = 0;
+    pre.setAttribute("aria-label", language);
+    // Number short snippets without including the gutter in selections or copies.
+    if (language !== "Diff" && text.length < 64000 && text.includes("\n")) {
+      const lines = text.split("\n", 401).length;
+      if (lines <= 400) pre.setAttribute("data-lines", Array.from({ length: lines }, (_, i) => i + 1).join("\n"));
+    }
+    pre.append(highlightedCode(text, language));
+    if (!document.createElementNS) return pre;
+    const block = element("div", undefined, "code-block");
+    const actions = element("div", undefined, "code-toolbar");
+    const note = element("span", "", "code-feedback");
+    note.setAttribute("role", "status");
+    const copy = codeAction("copy", "Copy code");
+    const expand = viewer ? codeAction("close", "Close code viewer") : codeAction("expand", "Expand code");
+    let reset;
+    copy.addEventListener("click", async () => {
+      const copied = await copyText(text, copy);
+      if (!copy.isConnected) return;
+      clearTimeout(reset);
+      note.textContent = copied ? "Copied" : "Select text to copy";
+      copy.classList.toggle("is-copied", copied);
+      copy.querySelector("use").setAttribute("href", copied ? "#icon-check" : "#icon-copy");
+      reset = setTimeout(() => {
+        note.textContent = "";
+        copy.classList.remove("is-copied");
+        copy.querySelector("use").setAttribute("href", "#icon-copy");
+      }, copied ? 1600 : 4000);
+    });
+    if (viewer) {
+      expand.autofocus = true;
+      expand.addEventListener("click", () => viewer.close());
+    } else {
+      expand.setAttribute("aria-haspopup", "dialog");
+      expand.addEventListener("click", () => {
+        const dialog = element("dialog", undefined, "code-viewer");
+        dialog.setAttribute("aria-label", language + " viewer");
+        dialog.append(codeBlock(text, hint, dialog));
+        document.body.append(dialog);
+        const preview = dialog.querySelector("pre");
+        const hide = () => dialog.close();
+        window.addEventListener("pagehide", hide, { once: true });
+        dialog.addEventListener("close", () => {
+          window.removeEventListener("pagehide", hide);
+          pre.scrollTop = preview.scrollTop;
+          pre.scrollLeft = preview.scrollLeft;
+          dialog.remove();
+          if (expand.isConnected) expand.focus({ preventScroll: true });
+        }, { once: true });
+        dialog.showModal();
+        preview.scrollTop = pre.scrollTop;
+        preview.scrollLeft = pre.scrollLeft;
+      });
+    }
+    actions.append(element("span", language, "code-language"), note, copy, expand);
+    block.append(actions, pre);
+    return block;
+  }
+
   function markdown(container, text) {
     const fragment = document.createDocumentFragment();
     const lines = String(text ?? "")
@@ -51,6 +220,7 @@
     let paragraph = [],
       list,
       fence,
+      language,
       code = [];
     function flush() {
       if (paragraph.length) {
@@ -61,9 +231,7 @@
       }
     }
     function flushCode() {
-      const pre = element("pre");
-      pre.append(element("code", code.join("\n")));
-      fragment.append(pre);
+      fragment.append(codeBlock(code.join("\n"), language));
       code = [];
     }
     for (const line of lines) {
@@ -72,7 +240,8 @@
         if (
           marker &&
           marker[1][0] === fence[0] &&
-          marker[1].length >= fence.length
+          marker[1].length >= fence.length &&
+          !line.slice(marker[0].length).trim()
         ) {
           flushCode();
           fence = undefined;
@@ -83,6 +252,7 @@
         flush();
         list = undefined;
         fence = marker[1];
+        language = line.slice(marker[0].length).trim().split(/\s+/, 1)[0];
         continue;
       }
       if (!line.trim()) {
@@ -369,5 +539,5 @@
     );
   }
 
-  window.MobileRender = Object.freeze({ markdown, approvals });
+  window.MobileRender = Object.freeze({ markdown, approvals, codeBlock, copyText });
 })();

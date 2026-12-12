@@ -46,10 +46,15 @@ async function harness(t, sessionSeconds = 3600, options = {}) {
   const dir = fs.mkdtempSync(path.join(tmpdir(), "opencode-gateway-test-"));
   const mobileDir = path.join(dir, "mobile");
   fs.mkdirSync(mobileDir);
+  fs.writeFileSync(path.join(mobileDir, "index.html"),
+    '<!doctype html><html><head><script defer src="/website-chat/app.js"></script></head><body>fixture index.html</body></html>');
   for (const filename of [
-    "index.html",
     "app.js",
     "render.js",
+    "workspace.js",
+    "panel.js",
+    "workspace.css",
+    "code.css",
     "styles.css",
     "Inter-Latin.woff2",
   ])
@@ -246,6 +251,54 @@ test("model status has a single authenticated, exact-origin, read-only CORS exce
   assert.equal(unavailable.h["access-control-allow-origin"], site);
   await h.request("/opencode-embed/logout", { method: "POST", headers });
   assert.equal((await h.request(endpoint, { headers })).code, 401);
+});
+
+test("hardware readings are authenticated, same-origin only and limited to aggregate numbers", async (t) => {
+  const strata = await strataHarness(t);
+  strata.state.body = JSON.stringify({
+    service: "strata", loaded: true, model: "private-model", prompt: "private prompt",
+    machine: {
+      ram: { used_gib: 12.5, total_gib: 64 },
+      gpu: { name: "private GPU", used_mib: 4567, total_mib: 8192, temp_c: 37 },
+    },
+    last_timings: { predicted_per_second: 48.3, prompt_n: 452 },
+  });
+  const h = await harness(t, 3600, { strataStatusOptions: strata.options });
+  const endpoint = "/website-hardware";
+  async function check(code, headers, method = "GET", path = endpoint) {
+    const res = await h.request(path, { method, headers });
+    assert.equal(res.code, code);
+    assert.equal(res.h["access-control-allow-origin"], undefined);
+    assert.equal(res.h["access-control-allow-credentials"], undefined);
+    return res;
+  }
+  await check(401, { origin: site });
+  const login = await h.login(signed(), site, h.port, "/opencode-embed");
+  const cookie = login.h["set-cookie"][0].split(";")[0];
+  const headers = { cookie, origin, "sec-fetch-site": "same-origin" };
+  await check(403, { cookie, origin: site });
+  await check(403, { cookie, origin: "https://other.example" });
+  await check(403, { cookie, "sec-fetch-site": "cross-site" });
+  for (const method of ["HEAD", "OPTIONS", "POST", "PUT", "DELETE"])
+    await check(405, headers, method);
+  for (const path of [endpoint + "?raw=1", "/%77ebsite-hardware", endpoint + "/v1/status"])
+    await check(400, headers, "GET", path);
+  assert.equal(strata.state.requests, 0, "rejected requests do not contact Strata");
+  const good = await check(200, headers);
+  assert.match(good.h["content-type"], /^application\/json/);
+  assert.match(good.h["cache-control"], /private, no-store/);
+  assert.deepEqual(JSON.parse(good.text), {
+    state: "ready", stage: "ready", label: "Strata is ready", step: 4, steps: 4, elapsedSeconds: null,
+    hardware: { ramUsedMiB: 12800, ramTotalMiB: 65536, vramUsedMiB: 4567, vramTotalMiB: 8192, tokensPerSecond: 48.3 },
+  });
+  strata.state.body = JSON.stringify({ service: "strata", loaded: false, machine: { gpu: null },
+    last_timings: { predicted_per_second: "private" } });
+  assert.deepEqual(JSON.parse((await check(200, { cookie })).text).hardware, {
+    ramUsedMiB: null, ramTotalMiB: null, vramUsedMiB: null, vramTotalMiB: null, tokensPerSecond: null,
+  });
+  await h.request("/opencode-embed/logout", { method: "POST", headers: { cookie, origin: site } });
+  await check(401, headers);
+  assert.equal(strata.state.requests, 2);
 });
 
 test("Strata reports observed loading stages, never prompt progress or fabricated percentages", async (t) => {
@@ -709,7 +762,7 @@ test("each website launch starts a separate Strata chat and hides older chats an
   });
   assert.equal((await h.request("/website-session")).code, 401);
   const first = await h.login(signed(), site, h.port, "/opencode-embed");
-  assert.equal(first.h.location, "/website-start");
+  assert.equal(first.h.location, "/website-chat");
   const cookie = first.h["set-cookie"][0].split(";")[0];
   const headers = { cookie };
   const a = JSON.parse((await h.request("/website-session", { headers })).text);
@@ -765,6 +818,38 @@ test("native HTML runs the fresh-login guard before application scripts", async 
   assert.equal(page.h.etag, undefined);
   assert.equal(page.h["content-length"], undefined);
   assert.equal((await h.request("/website-native.js", { headers: { cookie } })).code, 200);
+});
+
+test("only embedded workspace documents allow the authenticated chat as a nested frame ancestor", async (t) => {
+  const h = await harness(t);
+  h.upstream.removeAllListeners("request");
+  h.upstream.on("request", (_req, res) => {
+    res.writeHead(200, { "Content-Type": "text/html" });
+    res.end("<!doctype html><html><head></head><body>Native workspace</body></html>");
+  });
+  const embedded = await h.login(signed(), site, h.port, "/opencode-embed");
+  const headers = { cookie: embedded.h["set-cookie"][0].split(";")[0], "sec-fetch-site": "same-origin",
+    "sec-fetch-mode": "navigate", "sec-fetch-dest": "iframe" };
+  const { sessionID } = JSON.parse((await h.request("/website-session", { headers })).text);
+  const directives = (res) => res.h["content-security-policy"].split(";").map((part) => part.trim());
+  const ancestors = (res) => directives(res).filter((part) => part.startsWith("frame-ancestors "));
+  const chat = await h.request("/website-chat", { headers });
+  assert.equal(chat.code, 200);
+  assert.deepEqual(ancestors(chat), ["frame-ancestors " + site]);
+  assert.ok(directives(chat).includes("frame-src 'self' blob:"));
+  for (const path of ["/website-start?sessionID=" + sessionID, "/server/local/session/" + sessionID]) {
+    const page = await h.request(path, { headers });
+    assert.equal(page.code, 200);
+    assert.equal(page.h["x-frame-options"], undefined);
+    assert.deepEqual(ancestors(page), ["frame-ancestors " + site + " 'self'"]);
+  }
+  const standalone = await h.login();
+  for (const path of ["/website-start", "/"]) {
+    const page = await h.request(path, { headers: { cookie: standalone.h["set-cookie"][0].split(";")[0] } });
+    assert.equal(page.code, 200);
+    assert.equal(page.h["x-frame-options"], "DENY");
+    assert.deepEqual(ancestors(page), ["frame-ancestors 'none'"]);
+  }
 });
 
 test("a logout from an earlier launch cannot clear or revoke its replacement", async (t) => {
@@ -898,7 +983,7 @@ test("website frames use an independent partitioned session and the same adminis
   assert.equal((await embeddedLaunch(signed({ exp: 1 }))).code, 403);
   const embedded = await embeddedLaunch(token);
   assert.equal(embedded.code, 303);
-  assert.equal(embedded.h.location, "/website-start");
+  assert.equal(embedded.h.location, "/website-chat");
   assert.equal((await h.login(token)).code, 403);
   const embedCookie = embedded.h["set-cookie"][0];
   assert.match(
@@ -1046,6 +1131,10 @@ test("mobile launches and assets require the same session and strict view select
     ["/website-chat", "text/html"],
     ["/website-chat/app.js", "application/javascript"],
     ["/website-chat/render.js", "application/javascript"],
+    ["/website-chat/panel.js", "application/javascript"],
+    ["/website-chat/workspace.js", "application/javascript"],
+    ["/website-chat/code.css", "text/css"],
+    ["/website-chat/workspace.css", "text/css"],
     ["/website-chat/styles.css", "text/css"],
     ["/website-chat/Inter-Latin.woff2", "font/woff2"],
   ];
@@ -1054,7 +1143,8 @@ test("mobile launches and assets require the same session and strict view select
     const asset = await h.request(url, { headers: { cookie } });
     assert.equal(asset.code, 200);
     assert.ok(asset.h["content-type"].startsWith(contentType));
-    assert.match(asset.text, /^fixture /);
+    if (url === "/website-chat") assert.match(asset.text, /<body>fixture index\.html<\/body>/);
+    else assert.match(asset.text, /^fixture /);
     assert.equal(asset.h["x-frame-options"], undefined);
     assert.match(
       asset.h["content-security-policy"],
@@ -1114,6 +1204,208 @@ test("mobile launches and assets require the same session and strict view select
     405,
   );
   assert.equal((await h.request("/", { headers: { cookie } })).code, 200);
+});
+
+async function tabHarness(t) {
+  const delay = 100;
+  const work = { reason: "idle", checks: 0, unloads: 0 };
+  const h = await harness(t, 3600, {
+    tabCloseDelayMs: delay,
+    checkOpenCodeIdle: async () => {
+      work.checks++;
+      return { idle: work.reason === "idle", reason: work.reason };
+    },
+    unloadStrata: async () => { work.unloads++; return "unloaded"; },
+  });
+  async function launch(sub = "admin", cookie) {
+    const result = await h.login(signed({ sub }), site, h.port, "/opencode-embed", cookie ? { cookie } : {});
+    assert.equal(result.code, 303);
+    return result.h["set-cookie"][0].split(";")[0];
+  }
+  const get = (cookie, url = "/website-session") => h.request(url, { headers: { cookie } });
+  async function page(cookie, url = "/website-chat") {
+    const result = await h.request(url, {
+      headers: { cookie, "sec-fetch-dest": "iframe", "sec-fetch-mode": "navigate" },
+    });
+    assert.equal(result.code, 200);
+    const matches = [...result.text.matchAll(/<script src="\/website-tab\.js" data-website-page="([\w-]{22})" defer><\/script>/g)];
+    assert.equal(matches.length, 1, "each embedded document gets exactly one page marker");
+    assert.match(result.h["cache-control"], /no-store/);
+    if (url === "/website-chat") assert.equal(Number(result.h["content-length"]), Buffer.byteLength(result.text));
+    if (url.startsWith("/server/")) {
+      assert.match(result.text, /website-native\.js.*website-tab\.js.*app\.js/);
+    }
+    return matches[0][1];
+  }
+  async function leave(cookie, marker) {
+    const result = await h.request("/website-tab/close", {
+      method: "POST", headers: { cookie, origin, "x-opencode-page": marker },
+    });
+    assert.equal(result.code, 204);
+    assert.equal(result.h["set-cookie"], undefined, "a delayed close must never clear a newer cookie");
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, delay + 30));
+  return { ...h, work, launch, get, page, leave, settle };
+}
+
+test("tab close releases Strata once only after the last embedded document leaves", async (t) => {
+  const h = await tabHarness(t);
+  const cookie = await h.launch();
+  const first = await h.page(cookie);
+  const second = await h.page(cookie);
+  assert.notEqual(first, second);
+  const script = await h.get(cookie, "/website-tab.js");
+  assert.equal(script.code, 200);
+  assert.match(script.h["content-type"], /^application\/javascript/);
+  assert.match(script.text, /\/website-tab\/close/);
+  assert.equal((await h.request("/website-chat", { method: "HEAD", headers: { cookie } })).code, 200);
+  const probe = await h.request("/website-chat", { headers: { cookie, "sec-fetch-dest": "empty" } });
+  assert.doesNotMatch(probe.text, /website-tab\.js/);
+  await h.leave(cookie, first);
+  await h.leave(cookie, first);
+  await h.settle();
+  assert.equal((await h.get(cookie)).code, 200);
+  assert.equal(h.work.checks, 0);
+  await h.leave(cookie, second);
+  await h.leave(cookie, second);
+  await h.settle();
+  assert.equal((await h.get(cookie)).code, 401);
+  assert.equal(h.work.checks, 1);
+  assert.equal(h.work.unloads, 1);
+});
+
+test("tab close requires the exact route, embedded cookie, same origin and matching page", async (t) => {
+  const h = await tabHarness(t);
+  const cookie = await h.launch();
+  const marker = await h.page(cookie);
+  const standalone = (await h.login()).h["set-cookie"][0].split(";")[0];
+  assert.doesNotMatch((await h.get(standalone, "/website-chat")).text, /website-tab\.js/);
+  assert.equal((await h.request("/website-tab.js")).code, 401);
+  assert.equal((await h.get(standalone, "/website-tab.js")).code, 403);
+  const endpoint = "/website-tab/close";
+  const headers = { cookie, origin, "x-opencode-page": marker };
+  const post = (values, url = endpoint) => h.request(url, { method: "POST", headers: values });
+  assert.equal((await h.request(endpoint, { headers })).code, 405);
+  assert.equal((await post({ ...headers, cookie: "" })).code, 401);
+  assert.equal((await post({ ...headers, cookie: standalone })).code, 403);
+  assert.equal((await post({ cookie, "x-opencode-page": marker })).code, 403);
+  assert.equal((await post({ ...headers, origin: site })).code, 403);
+  assert.equal((await post({ ...headers, "sec-fetch-site": "cross-site" })).code, 403);
+  assert.equal((await post(headers, endpoint + "?page=" + marker)).code, 403);
+  assert.equal((await post({ cookie, origin })).code, 400);
+  assert.equal((await post({ ...headers, "x-opencode-page": "invalid" })).code, 400);
+  await h.leave(cookie, randomBytes(16).toString("base64url"));
+  await h.settle();
+  assert.equal((await h.get(cookie)).code, 200);
+  assert.equal(h.work.checks, 0);
+});
+
+test("tab close from an old launch cannot revoke a new login sharing its browser cookie", async (t) => {
+  const h = await tabHarness(t);
+  const old = await h.launch();
+  const previous = await h.page(old);
+  await h.leave(old, previous);
+  const current = await h.launch("admin", old);
+  const marker = await h.page(current);
+  await h.leave(current, previous);
+  assert.equal((await h.request("/website-tab/close", {
+    method: "POST", headers: { cookie: old, origin, "x-opencode-page": marker },
+  })).code, 401);
+  await h.settle();
+  assert.equal((await h.get(current)).code, 200);
+  assert.equal(h.work.checks, 0);
+  await h.leave(current, marker);
+  await h.settle();
+  assert.equal(h.work.unloads, 1);
+});
+
+test("tab close allows a delayed mobile reload and Full workspace navigation in either order", async (t) => {
+  const h = await tabHarness(t);
+  h.upstream.removeAllListeners("request");
+  h.upstream.on("request", async (_req, res) => {
+    await h.settle(); // Native HTML may take longer than the previous page's grace period.
+    res.writeHead(200, { "Content-Type": "text/html" });
+    res.end('<html><head lang="en"><script src="/app.js"></script></head></html>');
+  });
+  const cookie = await h.launch();
+  const { sessionID } = JSON.parse((await h.get(cookie)).text);
+  const mobile = await h.page(cookie);
+  await h.leave(cookie, mobile);
+  await new Promise((resolve) => setTimeout(resolve, 15));
+  const reloaded = await h.page(cookie);
+  await h.settle();
+  assert.equal(h.work.checks, 0);
+  const start = await h.page(cookie, "/website-start?sessionID=" + sessionID);
+  await h.leave(cookie, reloaded);
+  await h.settle();
+  assert.equal(h.work.checks, 0);
+  await h.leave(cookie, start);
+  const desktop = await h.page(cookie, "/server/local/session/" + sessionID);
+  await h.settle();
+  assert.equal((await h.get(cookie)).code, 200);
+  assert.equal(h.work.checks, 0);
+  await h.leave(cookie, desktop);
+  await h.settle();
+  assert.equal((await h.get(cookie)).code, 401);
+  assert.equal(h.work.unloads, 1);
+});
+
+test("tab close respects other administrators and the running and queued work checks", async (t) => {
+  const h = await tabHarness(t);
+  const cookie = await h.launch();
+  const other = await h.launch("other-admin");
+  await h.leave(cookie, await h.page(cookie));
+  await h.settle();
+  assert.equal((await h.get(cookie)).code, 401);
+  assert.equal((await h.get(other)).code, 200);
+  assert.equal(h.work.checks, 0);
+  for (const reason of ["queued", "busy"]) {
+    h.work.reason = reason;
+    const active = reason === "queued" ? other : await h.launch();
+    await h.leave(active, await h.page(active));
+    await h.settle();
+    assert.equal((await h.get(active)).code, 401);
+    assert.equal(h.work.unloads, 0);
+  }
+  assert.equal(h.work.checks, 2);
+});
+
+test("tab close and explicit logout cannot release a model twice", async (t) => {
+  const h = await tabHarness(t);
+  const cookie = await h.launch();
+  const marker = await h.page(cookie);
+  await h.leave(cookie, marker);
+  const explicit = await h.request("/opencode-embed/logout", {
+    method: "POST", headers: { cookie, origin: site },
+  });
+  assert.match(explicit.text, /data-strata="unloaded"/);
+  await h.settle();
+  assert.equal((await h.request("/website-tab/close", {
+    method: "POST", headers: { cookie, origin, "x-opencode-page": marker },
+  })).code, 401);
+  assert.equal(h.work.checks, 1);
+  assert.equal(h.work.unloads, 1);
+});
+
+test("tab close leaves a mutation entering OpenCode undisturbed", async (t) => {
+  const h = await tabHarness(t);
+  const cookie = await h.launch();
+  const marker = await h.page(cookie);
+  const admitted = once(h.upstream, "request");
+  const pending = h.request("/api/pending-mutation", {
+    method: "POST", headers: { cookie, origin }, body: "pending fixture",
+  }).catch((error) => error);
+  const [, response] = await admitted;
+  try {
+    await h.leave(cookie, marker);
+    await h.settle();
+    assert.equal(response.destroyed, false);
+    assert.equal(h.work.checks, 0);
+    assert.equal(h.work.unloads, 0);
+  } finally {
+    response.end("admitted");
+  }
+  assert.equal((await pending).text, "admitted");
 });
 
 test("a fresh admin launch replaces embedded access and a used ticket cannot create another chat", async (t) => {

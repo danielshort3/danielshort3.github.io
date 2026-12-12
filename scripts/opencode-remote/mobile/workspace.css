@@ -1,0 +1,178 @@
+.workspace-sheet {
+  --gutter: 16px;
+  --sheet-bottom: min(var(--composer-height, 76px), max(6px, calc(var(--chat-height) - 396px)));
+  container: workspace / size;
+  width: min(520px, calc(100% - 16px));
+  height: min(max(60dvh, 360px), calc(var(--chat-height) - var(--sheet-bottom) - 12px));
+  max-height: none;
+  margin: auto auto var(--sheet-bottom);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.workspace-sheet .sheet__header { gap: 8px; padding: 14px 9px 4px var(--gutter); border: 0; }
+.workspace-sheet .icon-definitions { inset: 0 auto auto 0; }
+.workspace-sheet .sheet__heading { min-width: 0; }
+.workspace-sheet h2 { line-height: 1.25; font-size: 19px; letter-spacing: -.035em; font-weight: 680; }
+.workspace-collapse { display: none; }
+.workspace-project { display: flex; align-items: center; gap: 6px; margin-top: 3px; color: var(--muted); font-size: 12px; }
+.workspace-project .icon { flex: none; width: 15px; height: 15px; }
+#workspace-path { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.workspace-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr 1fr;
+  flex: none;
+  margin: 0 var(--gutter);
+  border-bottom: 1px solid var(--line);
+}
+.workspace-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  margin-bottom: -1px;
+  padding: 4px 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 480;
+}
+.workspace-tabs .icon { display: none; }
+.workspace-tabs [aria-selected='true'] { border-bottom-color: var(--teal); color: var(--teal-dark); font-weight: 670; }
+.change-count { min-width: 19px; padding: 1px 5px; border-radius: 12px; background: var(--teal-pale); color: var(--teal-dark); font: 620 11px/17px Inter, sans-serif; }
+.workspace-panel {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  padding: 0 var(--gutter) 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #c4d3da transparent;
+  scroll-padding-top: 68px;
+}
+.workspace-panel:focus-visible, .workspace-sheet button:focus-visible { outline-offset: -2px; }
+.workspace-note { padding: 16px 2px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.workspace-note .text-button { display: block; color: var(--teal-dark); margin-top: 6px; }
+.workspace-footer { flex: none; padding: 10px var(--gutter) 14px; }
+.workspace-footer .text-button {
+  width: 100%;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--teal);
+  border-radius: 9px;
+  color: var(--teal-dark);
+  font-size: 14px;
+  font-weight: 530;
+}
+.workspace-footer .icon { width: 19px; height: 19px; }
+
+.folder-tools { position: sticky; top: 0; z-index: 1; background: #fff; }
+.folder-path { display: flex; align-items: center; gap: 4px; margin-left: -10px; padding-top: 3px; }
+#file-back-button { width: 40px; min-height: 40px; color: var(--ink); }
+#folder-crumbs { display: flex; align-items: center; gap: 6px; min-width: 0; overflow-x: auto; scrollbar-width: thin; font-size: 13px; }
+#folder-crumbs > * { flex: none; max-width: 15ch; padding: 8px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#folder-crumbs button { color: var(--teal-dark); background: transparent; }
+.crumb-divider { color: var(--muted); }
+.file-search { position: relative; display: flex; align-items: center; padding: 12px 0 8px; color: var(--muted); }
+.folder-path:not([hidden]) + .file-search { padding-top: 0; }
+.file-search .icon { position: absolute; left: 12px; pointer-events: none; width: 19px; height: 19px; color: var(--ink); }
+.file-search input {
+  width: 100%;
+  min-height: 41px;
+  padding: 7px 10px 7px 39px;
+  border: 1px solid #c7d3db;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.45;
+}
+.file-search input::placeholder { color: var(--muted); }
+.file-search input:focus { outline: 0; border-color: var(--teal); box-shadow: 0 0 0 2px var(--teal-pale); }
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px;
+  border-radius: 7px;
+  background: transparent;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.file-row .icon { width: 19px; height: 19px; }
+.file-row__name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.file-type { flex: none; width: 19px; text-align: center; font: 650 12px/1 Inter, sans-serif; color: var(--teal-dark); }
+.file-row.is-folder .icon:last-child { width: 17px; transform: rotate(-90deg); }
+.file-view h3 { margin: 4px 2px 10px; font-size: 14px; overflow-wrap: anywhere; }
+
+.change-item, .activity-item { border-bottom: 1px solid var(--line); padding: 4px 0; overflow-wrap: anywhere; }
+.workspace-panel summary { display: flex; gap: 6px; align-items: center; min-height: 44px; list-style: none; cursor: pointer; font-size: 13px; font-weight: 510; }
+.workspace-panel summary::-webkit-details-marker { display: none; }
+.workspace-panel summary:focus-visible { outline: 2px solid var(--teal); outline-offset: -2px; }
+.workspace-panel summary .icon { flex: none; width: 17px; height: 17px; transform: rotate(-90deg); }
+.workspace-panel [open] summary .icon { transform: none; }
+.workspace-panel summary span:first-of-type { flex: 1; min-width: 0; }
+.workspace-panel details p { margin: 6px 0 10px; color: var(--muted); font-size: 13px; }
+.change-added, .change-removed { white-space: nowrap; font: 600 12px ui-monospace, monospace; }
+.change-added { color: #167344; }
+.change-removed { color: var(--danger); }
+.activity-status { color: var(--muted); font-size: 12px; text-transform: capitalize; }
+[data-status='running'] .activity-status { color: var(--teal-dark); }
+[data-status='completed'] .activity-status { color: var(--success); }
+[data-status='failed'] .activity-status, [data-status='error'] .activity-status { color: var(--danger); }
+.activity-item pre { max-height: 230px; margin: 0 0 8px; border-radius: 8px; padding: 11px; overflow: auto; background: var(--canvas); white-space: pre-wrap; font: 12px/1.55 ui-monospace, monospace; }
+
+@media (hover: hover) {
+  .file-row:hover { background: var(--teal-pale); }
+  .workspace-tabs button:hover, .workspace-panel summary:hover { color: var(--teal-dark); }
+}
+@media (min-width: 900px) {
+  .workspace-sheet {
+    position: static;
+    grid-column: 1;
+    grid-row: 2;
+    width: 100%;
+    min-height: 0;
+    height: 100%;
+    margin: 0;
+    border: 0;
+    border-right: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .workspace-sheet .sheet__header { padding-block: 12px 0; }
+  .workspace-sheet h2 { font-size: 22px; }
+  .workspace-close, .workspace-project { display: none; }
+  .workspace-collapse { display: block; color: var(--ink); }
+  .workspace-tabs button { font-size: 16px; min-height: 50px; }
+  .workspace-footer { padding-bottom: clamp(14px, 3.4vh, 34px); }
+  .workspace-footer .text-button { font-size: 16px; min-height: 49px; }
+  .file-search { padding-block: 19px 14px; }
+  .file-search input { min-height: 44px; }
+  .file-row { min-height: 32px; padding: 4px 5px 4px 26px; gap: 9px; font-size: 15px; }
+  .file-row.is-folder { padding-left: 0; }
+  .file-row.is-folder .icon:last-child { order: -1; width: 16px; }
+  .file-row.is-folder[aria-expanded='true'] .icon:last-child { transform: none; }
+  .file-children { padding-left: 22px; }
+  .file-children .file-children .file-children .file-children .file-children { padding-left: 0; }
+}
+@container workspace (width < 320px) {
+  .workspace-tabs button { font-size: 13px; gap: 3px; }
+  .change-count { min-width: 16px; padding-inline: 3px; font-size: 10px; }
+}
+@container workspace (height < 400px) {
+  .workspace-sheet .sheet__header { padding-block: 0; }
+  .workspace-sheet h2 { font-size: 16px; }
+  .workspace-project { display: none; }
+  .workspace-tabs button { min-height: 34px; }
+  .file-search { padding-block: 6px; }
+  .file-search input { min-height: 35px; padding-block: 4px; }
+  .workspace-footer { padding-block: 4px 8px; }
+  .workspace-footer .text-button { font-size: 13px; min-height: 36px; }
+}

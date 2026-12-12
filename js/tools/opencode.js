@@ -29,7 +29,7 @@
     let subject = '';
     let frame = null;
     let mobileSession = false;
-    let mobileReady = false;
+    let chatReady = false;
     let viewportObserver = null;
     let closing = false;
     let expanded = false;
@@ -48,6 +48,7 @@
     }
 
     function render(message) {
+      toolbar.style.display = chatReady && !closing ? 'none' : '';
       button.hidden = !subject || Boolean(frame) || Boolean(request);
       button.disabled = button.hidden;
       close.hidden = !subject || !frame || closing;
@@ -67,6 +68,12 @@
         status.focus({ preventScroll: true });
         status.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       });
+    }
+
+    function sendPanelState() {
+      if (frame && chatReady && !closing) {
+        frame.contentWindow?.postMessage({ type: 'opencode:panel', expanded, mobile: mobileSession }, gateway);
+      }
     }
 
     function setExpanded(value, restoreFocus = true) {
@@ -92,7 +99,8 @@
       window.SiteFrame?.refresh();
       updateViewport();
       requestAnimationFrame(updateViewport);
-      if (restoreFocus) expand.focus({ preventScroll: true });
+      sendPanelState();
+      if (restoreFocus && !chatReady) expand.focus({ preventScroll: true });
     }
 
     function stopModelPolling() {
@@ -103,7 +111,7 @@
     }
 
     async function pollModelStatus() {
-      if (!frame || closing || mobileSession || !desktopLoaded || document.hidden || modelRequest) return;
+      if (!frame || closing || mobileSession || chatReady || !desktopLoaded || document.hidden || modelRequest) return;
       clearTimeout(modelPollTimer);
       const attempt = new AbortController();
       modelRequest = attempt;
@@ -186,7 +194,8 @@
       frame?.remove();
       frame = null;
       mobileSession = false;
-      mobileReady = false;
+      chatReady = false;
+      toolbar.style.display = '';
       desktopLoaded = false;
       viewportObserver?.disconnect();
       viewportObserver = null;
@@ -205,7 +214,7 @@
         frame.style.width = `${viewport?.width || window.innerWidth}px`;
         frame.style.top = `${viewport?.offsetTop || 0}px`;
         frame.style.left = `${viewport?.offsetLeft || 0}px`;
-        if (mobileReady) frame.contentWindow?.postMessage({ type: 'opencode:viewport', height }, gateway);
+        if (chatReady) frame.contentWindow?.postMessage({ type: 'opencode:viewport', height }, gateway);
         return;
       }
       if (expanded) {
@@ -292,7 +301,7 @@
         postToFrame(embedUrl, result.ticket);
         const launchedFrame = frame;
         frame.addEventListener('load', () => {
-          if (frame !== launchedFrame || mobileSession || closing) return;
+          if (frame !== launchedFrame || mobileSession || chatReady || closing) return;
           desktopLoaded = true;
           pollModelStatus();
         });
@@ -343,18 +352,24 @@
         removeFrame();
         showEndFeedback(sessionEndedMessage(event.data.strata));
       } else if (closing) {
-        // Requests from the old mobile document can fail as logout revokes its
+        // Requests from the old chat document can fail as logout revokes its
         // cookie. Keep its late events from removing the acknowledgement frame.
         return;
       } else if (mobileSession && event.data?.type === 'opencode:back') {
         window.location.assign('/tools');
-      } else if (mobileSession && event.data?.type === 'opencode:end') {
+      } else if (event.data?.type === 'opencode:end') {
         endChat();
-      } else if (mobileSession && event.data?.type === 'opencode:ready') {
-        mobileReady = true;
+      } else if (event.data?.type === 'opencode:ready') {
+        // The unified chat supplies its own controls and loading status. Keep
+        // the site's toolbar as a fallback until this frame takes ownership.
+        chatReady = true;
+        stopModelPolling();
         render('Connected to OpenCode on Daniel_PC.');
+        sendPanelState();
         updateViewport();
-      } else if (mobileSession && event.data?.type === 'opencode:error') {
+      } else if (event.data?.type === 'opencode:expand' && chatReady && !mobileSession) {
+        setExpanded(!expanded);
+      } else if (event.data?.type === 'opencode:error') {
         removeFrame();
         render('OpenCode could not connect. Please try again.');
       }

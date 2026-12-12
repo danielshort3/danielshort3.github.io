@@ -127,16 +127,20 @@ test('the inline workspace opens only for the current admin and submits into the
     name, style: {}, dataset: {}, remove() {},
     addEventListener: (key, callback) => { frameListeners[key] = callback; },
     closest: () => null,
-    getBoundingClientRect: () => ({ top: 250, bottom: 850 }),
+    getBoundingClientRect: () => ({ top: 206 + toolbar.getBoundingClientRect().height, bottom: 850 }),
     contentWindow: { postMessage: (message, target) => frameMessages.push({ message, target }) }
+  };
+  const toolbar = {
+    style: {},
+    getBoundingClientRect() { return { height: this.style.display === 'none' ? 0 : 44 }; }
   };
   const controls = {
     '[data-opencode-open]': control(), '[data-opencode-close]': control(), '[data-opencode-status]': control(),
     '[data-opencode-expand]': control(), '[data-opencode-progress]': control(),
-    '[data-opencode-toolbar]': { getBoundingClientRect: () => ({ height: 44 }) },
+    '[data-opencode-toolbar]': toolbar,
     '[data-opencode-workspace]': { content: { querySelector: () => ({ cloneNode: () => frame }) } }
   };
-  const root = { dataset: {}, querySelector: key => controls[key], append() {}, closest: () => null,
+  const root = { dataset: {}, style: {}, querySelector: key => controls[key], append() {}, closest: () => null,
     getBoundingClientRect: () => ({ bottom: 850 }) };
   const bodyChildren = [];
   const document = {
@@ -181,6 +185,13 @@ test('the inline workspace opens only for the current admin and submits into the
     await new Promise(setImmediate);
   }
   const authChanged = listeners['tools:auth-changed'];
+  const notify = (type, origin = gateway, source = frame.contentWindow) =>
+    windowListeners.message({ origin, source, data: { type } });
+  function assertPanelState(expanded, mobile) {
+    const { message, target } = frameMessages.filter(({ message }) => message.type === 'opencode:panel').at(-1);
+    assert.equal(target, gateway);
+    assert.deepEqual({ ...message }, { type: 'opencode:panel', expanded, mobile });
+  }
   assert.equal(requests, 0);
   assert.equal(controls['[data-opencode-open]'].hidden, true);
   const ticket = 'fixture.' + 'x'.repeat(43);
@@ -203,7 +214,7 @@ test('the inline workspace opens only for the current admin and submits into the
   assert.equal(form.target, name);
   assert.equal(form.method, 'POST');
   assert.equal(form.action, gateway + '/opencode-embed');
-  assert.equal(form.inputs.length, 1, 'desktop retains the native OpenCode launch');
+  assert.equal(form.inputs.length, 1, 'desktop uses the default gateway view');
   assert.equal(form.inputs[0].name, 'ticket');
   assert.equal(form.inputs[0].type, 'hidden');
   assert.equal(form.inputs[0].value, ticket);
@@ -263,6 +274,10 @@ test('the inline workspace opens only for the current admin and submits into the
   assert.equal(statusReads.length, 5, 'the mobile chat owns its own model status polling');
   assert.equal(frameMessages.length, 0, 'viewport messages wait for the gateway document');
   windowListeners.message({ origin: gateway, source: frame.contentWindow, data: { type: 'opencode:ready' } });
+  assertPanelState(false, true);
+  assert.equal(toolbar.style.display, 'none');
+  notify('opencode:expand');
+  assert.equal(root.dataset.opencodeExpanded, undefined, 'mobile is already full viewport');
 
   window.visualViewport.height = 420;
   window.visualViewport.offsetTop = 24;
@@ -279,6 +294,7 @@ test('the inline workspace opens only for the current admin and submits into the
   assert.deepEqual(navigation, ['/tools']);
   windowListeners.message({ origin: gateway, source: frame.contentWindow, data: { type: 'opencode:end' } });
   assert.equal(document.body.dataset.opencodeMobile, undefined, 'site controls return while logout completes');
+  assert.equal(toolbar.style.display, '');
   assert.equal(submissions[2].action, gateway + '/opencode-embed/logout');
   assert.equal(submissions[2].inputs.length, 0);
   windowListeners.message({ origin: gateway, source: frame.contentWindow, data: { type: 'opencode:closed' } });
@@ -286,6 +302,77 @@ test('the inline workspace opens only for the current admin and submits into the
   const messageCount = frameMessages.length;
   viewportListeners.resize();
   assert.equal(frameMessages.length, messageCount, 'an ended workspace receives no viewport messages');
+
+  await t.test('unified desktop takes over the toolbar, loading and expansion without reloading', async () => {
+    mobile = false;
+    controls['[data-opencode-open]'].events.click();
+    release(response);
+    await new Promise(setImmediate);
+    const posts = submissions.length;
+    const reads = statusReads.length;
+    statusReply = new Promise(resolve => { resolveStatus = resolve; });
+    frameListeners.load();
+    assert.equal(statusReads.length, reads + 1, 'the fallback toolbar monitors startup');
+    const pending = statusReads.at(-1).options.signal;
+    const initialHeight = parseInt(frame.style.height, 10);
+    for (const type of ['opencode:ready', 'opencode:end', 'opencode:error', 'opencode:expand']) {
+      notify(type, 'https://untrusted.example');
+      notify(type, gateway, {});
+    }
+    notify('opencode:expand');
+    assert.equal(toolbar.style.display, '');
+    assert.equal(frameMessages.length, messageCount);
+    assert.equal(pending.aborted, false);
+    assert.equal(root.dataset.opencodeExpanded, undefined);
+    notify('opencode:ready');
+    assert.equal(toolbar.style.display, 'none');
+    assert.equal(parseInt(frame.style.height, 10), initialHeight + 44, 'the frame fills the old toolbar space');
+    assertPanelState(false, false);
+    assert.equal(pending.aborted, true);
+    resolveStatus({ ok: true, json: async () => ({ state: 'loading', label: 'Obsolete result', step: 2 }) });
+    await new Promise(setImmediate);
+    frameListeners.load();
+    listeners.visibilitychange();
+    assert.equal(statusReads.length, reads + 1, 'a late load or returning focus cannot restart duplicate polling');
+    assert.equal(progress.hidden, true);
+    assert.equal([...timers.values()].some(timer => [1000, 3000].includes(timer.delay)), false);
+    notify('opencode:expand');
+    assert.equal(document.body.dataset.opencodeExpanded, 'true');
+    assert.equal(frame.style.height, '420px', 'the unified chat gets the full viewport');
+    assertPanelState(true, false);
+    notify('opencode:expand');
+    assert.equal(document.body.dataset.opencodeExpanded, undefined);
+    assertPanelState(false, false);
+    notify('opencode:expand');
+    listeners.keydown({ key: 'Escape', preventDefault() {} });
+    assertPanelState(false, false);
+    assert.equal(controls['[data-opencode-expand]'].focusCount, 0, 'the hidden parent toolbar never steals focus');
+    assert.equal(submissions.length, posts, 'expansion never resubmits the launch');
+    notify('opencode:end');
+    assert.equal(submissions.at(-1).action, gateway + '/opencode-embed/logout');
+    assert.equal(toolbar.style.display, '', 'the parent shows logout feedback');
+    assert.match(controls['[data-opencode-status]'].textContent, /Ending the session/);
+    notify('opencode:ready');
+    assert.equal(toolbar.style.display, '', 'late readiness cannot hide the feedback');
+    notify('opencode:closed');
+    assert.equal(controls['[data-opencode-open]'].hidden, false);
+  });
+
+  await t.test('desktop ready before iframe load skips polling and recovers from a chat error', async () => {
+    controls['[data-opencode-open]'].events.click();
+    release(response);
+    await new Promise(setImmediate);
+    const reads = statusReads.length;
+    notify('opencode:ready');
+    frameListeners.load();
+    assert.equal(statusReads.length, reads);
+    notify('opencode:expand');
+    notify('opencode:error');
+    assert.equal(toolbar.style.display, '');
+    assert.equal(document.body.dataset.opencodeExpanded, undefined);
+    assert.equal(controls['[data-opencode-open]'].hidden, false);
+    assert.match(controls['[data-opencode-status]'].textContent, /could not connect/);
+  });
 
   const outcomes = [
     ['unloaded', 'Session ended. Strata unloaded and its model memory was released.'],

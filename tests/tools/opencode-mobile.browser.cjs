@@ -51,7 +51,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     const asset = url.pathname.replace('/website-chat/', '') || 'index.html';
-    if (url.pathname.startsWith('/website-chat/') && ['index.html', 'app.js', 'render.js', 'styles.css', 'Inter-Latin.woff2'].includes(asset)) {
+    if (url.pathname.startsWith('/website-chat/') && ['index.html', 'app.js', 'panel.js', 'workspace.js', 'render.js', 'styles.css', 'code.css', 'workspace.css', 'Inter-Latin.woff2'].includes(asset)) {
       const file = asset === 'Inter-Latin.woff2' ? path.join(root, 'css/fonts', asset)
         : path.join(root, 'scripts/opencode-remote/mobile', asset);
       const type = asset.endsWith('.js') ? 'application/javascript' : asset.endsWith('.css') ? 'text/css'
@@ -80,6 +80,9 @@ const server = http.createServer(async (req, res) => {
       return res.end('<!doctype html><title>Full workspace fixture</title><p>Current chat workspace</p>');
     } else if (url.pathname === '/website-session') {
       result = websiteSession;
+    } else if (url.pathname === '/website-hardware') {
+      result = { ...modelStatus, hardware: { ramUsedMiB: 2048, ramTotalMiB: 16384, vramUsedMiB: 512,
+        vramTotalMiB: 8192, tokensPerSecond: 45.25 } };
     } else if (url.pathname === '/website-model-status') {
       res.writeHead(modelStatusCode, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify(modelStatus));
@@ -116,7 +119,9 @@ const server = http.createServer(async (req, res) => {
           messages.push({ id: body.id, type: 'user', text: body.text, files: body.files,
             time: { created: Date.now() } },
           { id: body.id + '-reply', type: 'assistant', model: session.model, time: { created: Date.now() + 1 },
-            content: [{ type: 'text', text: 'The website contains a tools library and a shared account system.\n\n### Starting point\nReview the navigation and page styles.\n\n```javascript\nconst page = "tools";\n```' }] });
+            content: [{ type: 'text', text: body.text === 'How do I trim a project name?'
+              ? 'Use `trim()` to remove spaces at both ends. Spaces between words stay intact.\n\n```javascript\nfunction projectName(name) {\n  return name.trim();\n}\n\nprojectName("  Home PC  "); // "Home PC"\n```'
+              : 'The website contains a tools library and a shared account system.\n\n### Starting point\nReview the navigation and page styles.\n\n```javascript\nconst page = "tools";\n```' }] });
         }
         result = { data: session };
         update(id);
@@ -186,6 +191,7 @@ async function check() {
   const errors = [];
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(8500);
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => {
       if (!['error', 'warning'].includes(message.type())) return;
@@ -214,16 +220,17 @@ async function check() {
     await page.goto(base + '/website-chat/');
     await unloaded;
     await page.locator('#connection-status:not(.is-offline)').waitFor({ state: 'attached' });
-    assert.equal(await page.locator('#connection-status').textContent(), 'Home PC · Connected');
+    await page.locator('#connection-status[data-state="unloaded"]').waitFor();
     assert.equal(page.url(), base + '/website-chat/');
     assert.equal(await page.title(), 'OpenCode chat');
     await page.waitForFunction(id => sessionStorage.getItem('opencode-mobile-session') === id, websiteSession.sessionID);
     assert.equal(await page.locator('#messages .message').count(), 0, 'a genuine new login never restores an old conversation');
     assert.equal(await page.locator('#empty-state').isVisible(), true, 'the new server-created chat starts blank');
     assert.equal(await page.locator('#history-button, #history-dialog').count(), 0, 'older chats have no mobile browser control');
-    assert.equal(await page.locator('#workspace-button #project-name').innerText(), 'website');
+    assert.equal(await page.locator('#connection-status').getAttribute('data-state'), 'unloaded');
+    assert.equal(await page.locator('#workspace-button #project-name').count(), 0);
     assert.equal(await page.locator('#workspace-button').getAttribute('aria-controls'), 'workspace-dialog');
-    assert.ok((await page.locator('.chat-header').boundingBox()).height <= 80, 'The folder fits in the compact header');
+    assert.ok((await page.locator('.chat-header').boundingBox()).height <= 58, 'Header remains one row');
     assert.equal(await page.locator('#project-button, #project-dialog, #workspace-change-project').count(), 0,
       'the current workspace label has no project selector');
     assert.equal(await page.getByText('File transcriber', { exact: true }).count(), 0);
@@ -233,8 +240,24 @@ async function check() {
     assert.equal(await page.locator('#model-button, #model-dialog, #model-usage').count(), 0);
     assert.doesNotMatch(await page.locator('body').innerText(), /Runs on your PC|Loads on your next message|Connected GPT model/i);
     assert.equal(await page.locator('#model-loading').isVisible(), false);
-    assert.equal(await page.locator('#header-end-session-button').isVisible(), true);
     await screenshot(page, 'mobile-start');
+    await page.getByRole('button', { name: 'Investigate an issue' }).click();
+    assert.match(await page.locator('#prompt-input').inputValue(), /investigate this issue/);
+    assert(!requests.some(request => request.path.endsWith('/prompt')), 'Suggestions are drafts only');
+    await page.locator('#prompt-input').fill('');
+    await page.locator('#connection-status').click();
+    await page.getByText('2.0 / 16.0 GiB').waitFor();
+    assert.equal(await page.locator('#vram-value').textContent(), '0.5 / 8.0 GiB');
+    assert.equal(await page.locator('#speed-value').textContent(), '45.3 tokens/s');
+    await screenshot(page, 'mobile-hardware');
+    await page.getByRole('button', { name: 'Close PC status' }).click();
+    await page.locator('#more-button').click();
+    assert.equal(await page.locator('#header-end-session-button').isVisible(), true);
+    await page.locator('#settings-button').click();
+    await page.locator('#show-suggestions').uncheck();
+    assert.equal(await page.locator('#suggestions').isVisible(), false);
+    await page.locator('#show-suggestions').check();
+    await page.keyboard.press('Escape');
     modelStatus = { state: 'loading', stage: 'weights', step: 2, steps: 4, elapsedSeconds: 7 };
     await page.getByText('Reading model weights · Step 2 of 4', { exact: true }).waitFor();
     assert.equal(await page.locator('#model-loading-time').textContent(), '0:07');
@@ -249,7 +272,7 @@ async function check() {
     await page.locator('#new-chat-button').click();
     assert.equal(await page.locator('#model-loading').isVisible(), true, 'A new chat retains local startup progress');
     assert.equal(await page.locator('#chat-title').textContent(), 'Strata');
-    assert.equal(await page.locator('#project-name').innerText(), 'website');
+    assert.equal(await page.locator('#connection-status').getAttribute('data-state'), 'loading');
     modelStatus = { state: 'loading', stage: 'cache', step: 4, steps: 4, elapsedSeconds: 19 };
     await page.getByText('Preparing GPU cache · Step 4 of 4', { exact: true }).waitFor();
     assert.equal(await progress.getAttribute('aria-valuetext'), 'Preparing GPU cache · Step 4 of 4');
@@ -293,8 +316,8 @@ async function check() {
     assert.equal(await copy.locator('svg use').getAttribute('href'), '#icon-copy');
     const metaBox = await page.locator('.is-assistant .message__meta').boundingBox();
     const copyBox = await copy.boundingBox();
-    assert.ok(copyBox.x > metaBox.x + metaBox.width / 2 && copyBox.y < metaBox.y + metaBox.height,
-      'The copy control sits at the right of the reply heading');
+    assert.ok(copyBox.x > metaBox.x && copyBox.x < metaBox.x + 105 && copyBox.y < metaBox.y + metaBox.height,
+      'The copy control sits next to the sender');
     assert.equal(await page.locator('.is-user .copy-button').count(), 0);
     assert.doesNotMatch(await page.locator('.is-assistant').innerText(), /^Copy$/m);
     await copy.click();
@@ -325,7 +348,16 @@ async function check() {
     assert.equal(await page.locator('body > textarea').count(), 0, 'Temporary copy field was removed');
     assert.ok(await copy.evaluate(button => document.activeElement === button), 'Copy restores focus');
 
+    await page.getByRole('button', { name: 'Copy code' }).click();
+    assert.equal(await page.evaluate(() => window.fixtureSelection), 'const page = "tools";' );
+    await page.getByRole('button', { name: 'Expand code' }).click();
+    await page.locator('.code-viewer[open]').waitFor();
+    await page.keyboard.press('Escape');
     await page.locator('#prompt-input').fill('Keep this draft while browsing the project.');
+    await page.getByRole('button', { name: 'Edit and resend' }).click();
+    assert.match(await prompt.inputValue(), /Summarize this project/);
+    await page.locator('#cancel-edit').click();
+    assert.equal(await prompt.inputValue(), 'Keep this draft while browsing the project.');
     await page.locator('#workspace-button').click();
     await page.locator('#files-list button').first().waitFor();
     assert.equal(await page.locator('#workspace-path').innerText(), 'website');
@@ -335,6 +367,9 @@ async function check() {
     const composer = await page.locator('#composer-form').boundingBox();
     assert.ok(drawer.height <= 844 * .61);
     assert.ok(drawer.y + drawer.height <= composer.y + 3, 'The project sheet must leave the composer visible');
+    await page.locator('#file-search').fill('readme');
+    assert.equal(await page.locator('#files-list button:visible').count(), 1);
+    await page.locator('#file-search').fill('');
     await page.getByRole('button', { name: 'src Folder', exact: true }).click();
     await page.getByRole('button', { name: 'app.js File', exact: true }).waitFor();
     assert.ok(requests.some(request => request.path === '/api/fs/list' && request.query.path === 'src'));
@@ -345,7 +380,10 @@ async function check() {
     await page.locator('#file-content').filter({ hasText: 'Project documentation' }).waitFor();
     assert.match(await page.locator('#file-content').textContent(), /Project documentation/);
     await page.locator('#workspace-tab-changes').click();
-    await page.getByText('README.md  +1 −0').waitFor();
+    await page.locator('#changes-list summary').first().waitFor();
+    assert.equal(await page.locator('#change-count').textContent(), '1');
+    if (!await page.locator('#changes-list details[open]').count()) await page.locator('#changes-list summary').first().click();
+    await page.locator('#changes-list .syntax-addition').first().waitFor();
     await page.locator('#workspace-tab-activity').click();
     assert.match(await page.locator('#activity-list').textContent(), /No tool activity/);
     await page.locator('[data-dialog-close="workspace-dialog"]').click();
@@ -359,6 +397,9 @@ async function check() {
     replies.set(firstChat, records.slice(0, 50));
     await page.reload();
     await page.locator('[data-message-id="page-49"]').waitFor();
+    await page.locator('#conversation').evaluate(node => { node.scrollTop = 0; });
+    await page.locator('#jump-latest').click();
+    await page.locator('#jump-latest').waitFor({ state: 'hidden' });
     assert.equal(await page.locator('#older-messages').count(), 0, 'Even a full final page has no earlier messages');
     replies.set(firstChat, records);
     await page.reload();
@@ -419,7 +460,7 @@ async function check() {
     update(currentChat);
     await page.locator('#prompt-input').fill('Keep this website request on Strata.');
     await page.locator('#send-button').click();
-    await page.waitForFunction(text => [...document.querySelectorAll('.is-user')].some(node => node.textContent === text),
+    await page.waitForFunction(text => [...document.querySelectorAll('.is-user .message__content p')].some(node => node.textContent === text),
       'Keep this website request on Strata.');
     assert.equal(sessions.get(currentChat).model.providerID, 'strata', 'a changed backing model is corrected before sending');
     assert(requests.filter(request => request.body?.model).every(request => request.body.model.providerID === 'strata'),
@@ -427,8 +468,9 @@ async function check() {
     assert(!requests.some(request => request.method === 'GET' && request.path === '/api/session'), 'the mobile UI never lists older chats');
     await page.locator('#workspace-button').click();
     await page.locator('#native-workspace-button').click();
-    await page.waitForURL('**/website-start?sessionID=' + currentChat);
-    await page.goto(base + '/website-chat/');
+    await page.frameLocator('#native-container iframe').getByText('Current chat workspace').waitFor();
+    assert.equal(await page.locator('#native-container iframe').getAttribute('src'), '/website-start?sessionID=' + currentChat);
+    await page.locator('#return-chat').click();
     await page.locator('.is-assistant').first().waitFor();
     assert.equal(await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session')), currentChat,
       'returning from Full workspace keeps the current chat');
@@ -447,7 +489,41 @@ async function check() {
     await layout(page, 390, 420);
     await layout(page, 320, 360);
     await page.setViewportSize({ width: 1200, height: 800 });
+    await page.reload();
+    await page.locator('#workspace-dialog[open] #files-list button').first().waitFor();
+    await page.getByRole('button', { name: 'src Folder', exact: true }).click();
+    await page.getByRole('button', { name: 'app.js File', exact: true }).waitFor();
+    const desktopDrawer = await page.locator('#workspace-dialog').boundingBox();
+    const desktopChat = await page.locator('#conversation').boundingBox();
+    assert.ok(desktopDrawer.x + desktopDrawer.width <= desktopChat.x + 1);
+    await prompt.fill('How do I trim a project name?');
+    await page.locator('#send-button').click();
+    await page.locator('.is-assistant').first().waitFor();
     await screenshot(page, 'desktop-conversation');
+    assert.equal(await page.locator('.is-assistant pre').getAttribute('data-lines'), '1\n2\n3\n4\n5');
+    await prompt.fill('Unsent draft');
+    await page.locator('#full-workspace-button').click();
+    await page.frameLocator('#native-container iframe').getByText('Current chat workspace').waitFor();
+    await page.locator('#return-chat').click();
+    assert.equal(await prompt.inputValue(), 'Unsent draft');
+    await page.locator('#workspace-button').click();
+    await page.locator('#workspace-dialog').waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: 'Edit and resend' }).click();
+    await prompt.fill('Show me another example.');
+    await page.locator('#send-button').click();
+    await page.getByText('Show me another example.', { exact: true }).waitFor();
+    await page.locator('#editing-prompt').waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('.is-user').count(), 2);
+    const running = await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session'));
+    sessions.get(running).time.busy = 10;
+    replies.get(running).at(-1).content.push({ type: 'tool', name: 'read', state: { status: 'running', input: { filePath: 'src/app.js' } } });
+    update(running);
+    await page.getByText('Reading app.js', { exact: true }).waitFor();
+    await page.locator('#turn-activity').click();
+    await page.locator('#activity-list summary').first().waitFor();
+    sessions.get(running).time.idle = 12;
+    update(running);
+    await page.locator('#turn-status').waitFor({ state: 'hidden' });
     const expired = statusResponse(401);
     modelStatusCode = 401;
     await expired;

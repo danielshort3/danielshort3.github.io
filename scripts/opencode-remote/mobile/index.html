@@ -6,17 +6,29 @@
   <meta name="color-scheme" content="light">
   <title>OpenCode chat</title>
   <link rel="stylesheet" href="/website-chat/styles.css">
+  <link rel="stylesheet" href="/website-chat/code.css">
+  <link rel="stylesheet" href="/website-chat/workspace.css">
   <script src="/website-chat/render.js" defer></script>
+  <script src="/website-chat/workspace.js" defer></script>
+  <script src="/website-chat/panel.js" defer></script>
   <script src="/website-chat/app.js" defer></script>
 </head>
 <body>
   <svg class="icon-definitions" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="icon-more" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="4.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19.5" cy="12" r="1.9"/></g></symbol>
+    <symbol id="icon-edit" viewBox="0 0 24 24"><path d="m4 15-1 6 6-1L21 8a2 2 0 0 0 0-3l-2-2a2 2 0 0 0-3 0zM14 5l5 5"/></symbol>
+    <symbol id="icon-code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></symbol>
+    <symbol id="icon-bug" viewBox="0 0 24 24"><rect x="6" y="7" width="12" height="14" rx="6"/><path d="M9 7V6a3 3 0 0 1 6 0v1M7 2l2 2m8-2-2 2M3 7l3 3m12 0 3-3M2 14h4m12 0h4M3 21l4-3m10 0 4 3M6 12h12"/></symbol>
+    <symbol id="icon-forward" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+    <symbol id="icon-screen" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8 21h8m-4-4v4"/></symbol>
+    <symbol id="icon-settings" viewBox="0 0 24 24"><path d="M3 7h5m5 0h8M3 17h9m5 0h4"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></symbol>
+    <symbol id="icon-window" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></symbol>
     <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="7" y="7" width="14" height="14" rx="3"/><path d="M16 7V5.5A2.5 2.5 0 0 0 13.5 3h-8A2.5 2.5 0 0 0 3 5.5v8A2.5 2.5 0 0 0 5.5 16H7"/></symbol>
     <symbol id="icon-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
     <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
     <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
-    <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="m8 10 4 4 4-4"/></symbol>
+    <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
     <symbol id="icon-arrow" viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></symbol>
     <symbol id="icon-back" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
     <symbol id="icon-files" viewBox="0 0 24 24"><path d="M8 3h8l4 4v14H8ZM16 3v5h4M4 5v14"/></symbol>
@@ -27,6 +39,12 @@
     <symbol id="icon-expand" viewBox="0 0 24 24"><path d="M14 4h6v6m0-6-8 8M10 20H4v-6m0 6 8-8"/></symbol>
   </svg>
 
+  <template id="edit-message">
+    <button class="edit-button" type="button" aria-label="Edit and resend" title="Edit and resend">
+      <svg class="icon" aria-hidden="true"><use href="#icon-edit"></use></svg>
+    </button>
+  </template>
+
   <template id="copy-reply">
     <button type="button" class="copy-button" aria-label="Copy reply" title="Copy reply">
       <svg class="icon" aria-hidden="true"><use href="#icon-copy"></use></svg>
@@ -36,33 +54,24 @@
   <main class="chat-app" id="chat-app">
     <header class="chat-header">
       <div class="chat-header__row">
-        <div class="chat-heading">
-          <div class="chat-heading__title">
-            <h1 id="chat-title">Strata</h1>
-            <span class="connection-status is-offline" id="connection-status" role="status"><span>Connecting…</span></span>
-          </div>
-          <button class="workspace-button" id="workspace-button" type="button" aria-haspopup="dialog" aria-controls="workspace-dialog" title="Open workspace">
-            <svg class="icon icon--small" aria-hidden="true"><use href="#icon-folder"></use></svg>
-            <span class="visually-hidden">Open workspace</span>
-            <span id="project-name">Current workspace</span>
-            <svg class="icon icon--small" aria-hidden="true"><use href="#icon-chevron"></use></svg>
-          </button>
-        </div>
-        <button class="text-button new-chat-button" id="new-chat-button" type="button">
-          <svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg><span>New chat</span>
-        </button>
-        <button class="icon-button" id="header-end-session-button" type="button" aria-label="End session" title="End session">
-          <svg class="icon" aria-hidden="true"><use href="#icon-exit"></use></svg>
-        </button>
-      </div>
-      <div class="model-loading" id="model-loading" hidden>
-        <div class="model-loading__caption"><span id="model-loading-label" role="status" aria-live="polite"></span><span id="model-loading-time" aria-hidden="true"></span></div>
-        <div class="model-loading__bar" id="model-loading-bar" role="progressbar" aria-label="Strata model loading">
-          <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
+        <h1><button class="workspace-button" id="workspace-button" type="button" aria-label="Open workspace" aria-haspopup="dialog" aria-controls="workspace-dialog" aria-expanded="false" title="Toggle workspace">
+          <span id="chat-title">Strata</span>
+          <svg class="icon icon--small" aria-hidden="true"><use href="#icon-chevron"></use></svg>
+        </button></h1>
+        <button type="button" id="connection-status" class="connection-status is-offline" data-state="reconnecting" aria-haspopup="dialog" aria-controls="hardware-dialog"><span class="visually-hidden">Connecting…</span></button>
+        <button class="icon-button new-chat-button" id="new-chat-button" type="button" title="New chat" aria-label="New chat"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg></button>
+        <button class="icon-button" id="full-workspace-button" type="button" title="Open full workspace" aria-label="Open full workspace" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#icon-window"></use></svg></button>
+        <button class="icon-button" id="more-button" type="button" aria-label="More options" aria-expanded="false" aria-controls="more-options" title="More options"><svg class="icon" aria-hidden="true"><use href="#icon-more"></use></svg></button>
+        <div id="more-options" class="more-options" hidden>
+          <button type="button" id="panel-expand" hidden><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg><span>Expand chat</span></button>
+          <button type="button" id="hardware-button"><svg class="icon" aria-hidden="true"><use href="#icon-screen"></use></svg>PC status</button>
+          <button type="button" id="settings-button"><svg class="icon" aria-hidden="true"><use href="#icon-settings"></use></svg>Chat settings</button>
+          <button id="header-end-session-button" type="button"><svg class="icon" aria-hidden="true"><use href="#icon-exit"></use></svg>End session</button>
         </div>
       </div>
     </header>
 
+    <div class="chat-body">
     <div class="error-banner" id="error-banner" role="alert" hidden>
       <p id="error-message"></p>
       <button class="text-button" id="retry-button" type="button">Try again</button>
@@ -70,16 +79,31 @@
 
     <div class="conversation" id="conversation">
       <section class="empty-state" id="empty-state" aria-labelledby="empty-title">
+        <svg class="strata-mark" aria-hidden="true" viewBox="0 0 52 48" fill="currentColor"><path d="M25 2a3 3 0 0 1 2 0l23 9q2 1 0 2l-23 9a3 3 0 0 1-2 0L2 13q-2-1 0-2zM9 19l16 6a3 3 0 0 0 2 0l16-6 7 3q2 1 0 2l-23 9a3 3 0 0 1-2 0L2 24q-2-1 0-2zM9 30l16 6a3 3 0 0 0 2 0l16-6 7 3q2 1 0 2l-23 9a3 3 0 0 1-2 0L2 35q-2-1 0-2z"/></svg>
         <h2 id="empty-title">What are we working on?</h2>
-        <p>Ask a question or attach a file to get started.</p>
+        <div class="suggestions" id="suggestions">
+          <button type="button" data-prompt="Review this project for bugs and suggest the most important fixes."><svg class="icon" aria-hidden="true"><use href="#icon-code"></use></svg>Review my project<svg class="icon" aria-hidden="true"><use href="#icon-forward"></use></svg></button>
+          <button type="button" data-prompt="Help me investigate this issue: "><svg class="icon" aria-hidden="true"><use href="#icon-bug"></use></svg>Investigate an issue<svg class="icon" aria-hidden="true"><use href="#icon-forward"></use></svg></button>
+          <button type="button" data-prompt="Explain what this file does and how it fits into the project: "><svg class="icon" aria-hidden="true"><use href="#icon-files"></use></svg>Explain a file<svg class="icon" aria-hidden="true"><use href="#icon-forward"></use></svg></button>
+        </div>
       </section>
       <div class="messages" id="messages" role="log" aria-label="Conversation" aria-live="polite" aria-relevant="additions text"></div>
+      <div class="turn-status" id="turn-status" hidden>
+        <button class="turn-activity" type="button" id="turn-activity" aria-label="Show activity details"><span aria-hidden="true"></span><span id="chat-status" role="status"></span><svg class="icon icon--small" aria-hidden="true"><use href="#icon-chevron"></use></svg></button>
+      <div class="model-loading" id="model-loading" hidden>
+        <div class="model-loading__caption"><span id="model-loading-label" role="status" aria-live="polite"></span><span id="model-loading-time" aria-hidden="true"></span></div>
+        <div class="model-loading__bar" id="model-loading-bar" role="progressbar" aria-label="Strata model loading">
+          <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
+        </div>
+      </div>
+      </div>
     </div>
 
     <div class="composer-dock" id="composer-dock">
       <div class="composer-dock__inner">
         <section class="permissions" id="permissions" aria-label="Approval requests" aria-live="polite" hidden></section>
-        <p class="chat-status" id="chat-status" role="status" aria-live="polite"></p>
+        <button id="jump-latest" type="button" title="Jump to latest" aria-label="Jump to latest" hidden><svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg></button>
+        <div class="editing-prompt" id="editing-prompt" hidden><span>Edit and send as a new message</span><button type="button" id="cancel-edit">Cancel</button></div>
         <form class="composer" id="composer-form">
           <div class="attachments" id="attachments" aria-label="Attached files" hidden></div>
           <input id="attachment-input" type="file" multiple accept="image/*,.txt,.md,.json,.csv,.js,.py,.html,.css" hidden>
@@ -95,28 +119,79 @@
         </form>
       </div>
     </div>
+    </div>
   </main>
 
+  <dialog class="sheet info-sheet" id="hardware-dialog" aria-labelledby="hardware-title">
+    <header class="sheet__header"><h2 id="hardware-title">Home PC</h2><button type="button" class="icon-button" data-dialog-close="hardware-dialog" aria-label="Close PC status"><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button></header>
+    <div class="sheet-content">
+      <div class="metric"><strong>Strata</strong><span id="hardware-state"></span></div>
+      <div class="metric"><span>System RAM</span><span id="ram-value"></span></div>
+      <meter id="ram-bar" min="0" max="1" aria-label="System RAM usage" hidden></meter>
+      <div class="metric"><span>GPU memory</span><span id="vram-value"></span></div>
+      <meter id="vram-bar" min="0" max="1" aria-label="GPU memory usage" hidden></meter>
+      <div class="metric"><span>Last generation</span><span id="speed-value"></span></div>
+      <p>Memory includes all apps on your PC.</p>
+    </div>
+  </dialog>
+
+  <dialog class="sheet info-sheet" id="settings-dialog" aria-labelledby="settings-title">
+    <header class="sheet__header"><h2 id="settings-title">Chat settings</h2><button class="icon-button" type="button" data-dialog-close="settings-dialog" aria-label="Close settings"><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button></header>
+    <div class="sheet-content">
+      <label><input type="checkbox" id="show-suggestions" checked> Show starter prompts</label>
+      <label><input type="checkbox" id="enter-sends"> Send with Enter</label>
+      <p>Shift + Enter starts a new line. Ctrl or ⌘ + Enter always sends.</p>
+    </div>
+  </dialog>
+
+  <dialog id="full-dialog" aria-label="Full OpenCode workspace">
+    <header><button id="return-chat" type="button" class="text-button"><svg class="icon" aria-hidden="true"><use href="#icon-back"></use></svg>Back to chat</button><span>Full workspace</span></header>
+    <div id="native-container"></div>
+  </dialog>
+
   <dialog class="sheet workspace-sheet" id="workspace-dialog" aria-labelledby="workspace-title">
+    <svg class="icon-definitions" aria-hidden="true">
+      <symbol id="icon-workspace-file" viewBox="0 0 24 24"><path d="M5 2.5h9l5 5v14H5zM14 3v5h5"/></symbol>
+      <symbol id="icon-workspace-chevron" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+    </svg>
     <header class="sheet__header">
-      <div class="sheet__heading"><h2 id="workspace-title">Workspace</h2><p class="workspace-path" id="workspace-path"></p></div>
-      <div class="sheet__header-actions">
-        <button class="icon-button" type="button" id="native-workspace-button" aria-label="Full workspace" title="Full workspace"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg></button>
-        <button class="icon-button" type="button" data-dialog-close="workspace-dialog" aria-label="Close workspace"><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button>
+      <div class="sheet__heading">
+        <h2 id="workspace-title">Workspace</h2>
+        <div class="workspace-project"><svg class="icon" aria-hidden="true"><use href="#icon-folder"></use></svg><span id="workspace-path"></span></div>
       </div>
+      <button class="icon-button" type="button" data-dialog-close="workspace-dialog" aria-label="Close workspace" title="Close workspace">
+        <svg class="icon workspace-close" aria-hidden="true"><use href="#icon-close"></use></svg>
+        <svg class="icon workspace-collapse" aria-hidden="true"><use href="#icon-workspace-chevron"></use></svg>
+      </button>
     </header>
     <div class="workspace-tabs" role="tablist" aria-label="Workspace views">
       <button type="button" id="workspace-tab-files" role="tab" aria-selected="true" aria-controls="workspace-panel-files"><svg class="icon" aria-hidden="true"><use href="#icon-files"></use></svg>Files</button>
-      <button type="button" id="workspace-tab-changes" role="tab" aria-selected="false" aria-controls="workspace-panel-changes" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#icon-change"></use></svg>Changes</button>
+      <button type="button" id="workspace-tab-changes" role="tab" aria-selected="false" aria-controls="workspace-panel-changes" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#icon-change"></use></svg>Changes<span class="change-count" id="change-count" hidden></span></button>
       <button type="button" id="workspace-tab-activity" role="tab" aria-selected="false" aria-controls="workspace-panel-activity" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#icon-activity"></use></svg>Activity</button>
     </div>
     <section class="workspace-panel" id="workspace-panel-files" role="tabpanel" aria-labelledby="workspace-tab-files" tabindex="0">
-      <button class="text-button file-back" type="button" id="file-back-button" hidden><svg class="icon" aria-hidden="true"><use href="#icon-back"></use></svg>Back to files</button>
+      <div class="folder-tools">
+        <nav class="folder-path" id="folder-path" aria-label="Current folder" hidden>
+          <button class="icon-button" type="button" id="file-back-button" aria-label="Go up one folder"><svg class="icon" aria-hidden="true"><use href="#icon-back"></use></svg></button>
+          <div id="folder-crumbs"></div>
+        </nav>
+        <label class="file-search" id="file-search-label">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.75"/><path d="m16 16 5 5"/></svg>
+          <input id="file-search" type="search" aria-label="Search files in this folder" placeholder="Search files…" autocomplete="off" autocapitalize="off" spellcheck="false">
+        </label>
+      </div>
       <div class="file-list" id="files-list"></div>
-      <div class="file-view" id="file-view"><h3 id="file-name"></h3><pre class="file-content" id="file-content" tabindex="0" hidden></pre></div>
+      <div class="workspace-note" id="file-no-results" role="status" hidden>No matching files in this folder.</div>
+      <div class="file-view" id="file-view" hidden><h3 id="file-name"></h3><div id="file-content" hidden></div></div>
     </section>
     <section class="workspace-panel" id="workspace-panel-changes" role="tabpanel" aria-labelledby="workspace-tab-changes" tabindex="0" hidden><div id="changes-list"></div></section>
     <section class="workspace-panel" id="workspace-panel-activity" role="tabpanel" aria-labelledby="workspace-tab-activity" tabindex="0" hidden><div id="activity-list"></div></section>
+    <footer class="workspace-footer">
+      <button class="text-button" type="button" id="native-workspace-button">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5M14 3h7v7m0-7L10 14"/></svg>
+        Open full workspace
+      </button>
+    </footer>
   </dialog>
 </body>
 </html>

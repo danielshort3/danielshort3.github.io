@@ -11,7 +11,6 @@
   };
   let stream;
   let refreshTimer;
-  let drawerGeneration = 0;
   let lastFocused;
   let modelStatus;
   let modelStatusTimer;
@@ -41,11 +40,6 @@
   function clearError() { $('error-banner').hidden = true; }
   function connected(value) {
     state.connected = value;
-    const status = $('connection-status');
-    const label = value ? 'Home PC · Connected' : 'Reconnecting…';
-    if (status.textContent !== label) status.firstElementChild.textContent = label;
-    status.title = label;
-    status.classList.toggle('is-offline', !value);
     updateControls();
   }
   async function api(path, options = {}) {
@@ -95,6 +89,7 @@
     return directory.replace(/[/\\]+$/, '').split(/[/\\]/).pop() || 'Current workspace';
   }
   function renderModelStatus() {
+    panel.update(modelStatus);
     const local = state.model?.providerID === 'strata';
     const loading = local && modelStatus?.state === 'loading';
     $('model-loading').hidden = !loading;
@@ -130,7 +125,8 @@
     modelStatusRequest = controller;
     const timeout = setTimeout(() => controller.abort(), 4000);
     try {
-      const response = await fetch('/website-model-status', { credentials: 'same-origin', cache: 'no-store', signal: controller.signal });
+      const endpoint = $('hardware-dialog').open ? '/website-hardware' : '/website-model-status';
+      const response = await fetch(endpoint, { credentials: 'same-origin', cache: 'no-store', signal: controller.signal });
       if (response.status === 401) {
         modelStatusExpired = true;
         notify('opencode:error');
@@ -151,17 +147,16 @@
   }
   function updateControls() {
     const local = state.model?.providerID === 'strata';
-    $('project-name').textContent = projectName(state.directory);
     $('send-button').disabled = !state.connected || state.sending || state.busy ||
       !local || (!$('prompt-input').value.trim() && !state.attachments.length);
     $('send-button').hidden = state.busy;
     $('stop-button').hidden = !state.busy;
     $('new-chat-button').disabled = state.sending;
     $('native-workspace-button').disabled = state.sending || !state.connected || !local;
+    $('full-workspace-button').disabled = $('native-workspace-button').disabled;
+    $('cancel-edit').disabled = state.sending;
     $('prompt-input').disabled = state.sending;
     $('attach-button').disabled = state.sending;
-    $('chat-status').textContent = state.busy ? 'Working…' : '';
-    $('empty-state').hidden = state.messages.length > 0 || state.busy || state.sending;
     renderModelStatus();
     if (!local) pauseModelStatus();
     else if (!modelStatusRequest && !modelStatusTimer) scheduleModelStatus();
@@ -182,6 +177,9 @@
     button.addEventListener('click', () => Promise.resolve(action()).catch(showError));
     return button;
   }
+  const workspace = window.createWorkspace({ state, api, $, element, openDialog, notify, sessionPath, projectName });
+  const panel = window.createChatPanel({ $, state, workspace, notify, openDialog, resizePrompt, renderAttachments, scheduleModelStatus });
+
   function newChat() {
     if (state.sending) return;
     state.generation++;
@@ -195,6 +193,8 @@
     state.permissionSignature = '';
     state.attachments = [];
     stored('session', 'new');
+    panel.finishEdit(false);
+    workspace.reset();
     $('messages').replaceChildren();
     $('permissions').replaceChildren();
     $('permissions').hidden = true;
@@ -218,6 +218,8 @@
     state.permissionSignature = '';
     state.attachments = [];
     $('prompt-input').value = '';
+    panel.finishEdit(false);
+    workspace.reset();
     $('messages').replaceChildren();
     $('permissions').replaceChildren();
     $('permissions').hidden = true;
@@ -225,28 +227,6 @@
     stored('session', id);
     clearError();
     await refreshSession();
-  }
-  async function copyReply(text, button) {
-    // The website's cross-origin frame may only permit a user-initiated copy.
-    if (navigator.clipboard?.writeText && document.featurePolicy?.allowsFeature('clipboard-write') !== false) {
-      try {
-        await navigator.clipboard.writeText(text);
-        return true;
-      } catch { /* Try selection-based copy in restricted browsers. */ }
-    }
-    const selection = element('textarea', undefined, 'visually-hidden');
-    selection.readOnly = true;
-    selection.value = text;
-    document.body.append(selection);
-    try {
-      selection.select();
-      selection.setSelectionRange(0, text.length);
-      return document.execCommand('copy');
-    } catch { return false; }
-    finally {
-      selection.remove();
-      button.focus({ preventScroll: true });
-    }
   }
   function copyButton(text) {
     const button = $('copy-reply').content.firstElementChild.cloneNode(true);
@@ -258,7 +238,7 @@
       button.querySelector('use').setAttribute('href', copied ? '#icon-check' : '#icon-copy');
     }
     button.addEventListener('click', async () => {
-      const copied = await copyReply(text, button);
+      const copied = await MobileRender.copyText(text, button);
       if (!button.isConnected) return;
       clearTimeout(reset);
       feedback(copied);
@@ -299,6 +279,11 @@
         article.append(meta);
       }
       article.append(content);
+      if (message.type === 'user' && text) {
+        const edit = $('edit-message').content.firstElementChild.cloneNode(true);
+        edit.addEventListener('click', () => panel.edit(text, attachments.length > 0));
+        article.append(edit);
+      }
     }
     let previous = $('older-messages');
     if (state.cursor && !previous) {
@@ -388,7 +373,7 @@
         showError(new Error(lastError.error?.message || 'The model could not finish this response.'));
       }
       connected(true);
-      renderActivity();
+      workspace.update();
     } catch (error) {
       if (generation === state.generation) { connected(false); showError(error); }
     } finally {
@@ -416,6 +401,7 @@
     const text = $('prompt-input').value.trim();
     if (state.sending || state.busy || !state.connected || state.model?.providerID !== 'strata' || (!text && !state.attachments.length)) return;
     state.sending = true;
+    panel.bottom();
     clearError();
     updateControls();
     scheduleModelStatus();
@@ -446,6 +432,7 @@
       state.attachments = [];
       renderAttachments();
       $('prompt-input').value = '';
+      panel.finishEdit(true);
       resizePrompt();
       state.busy = true;
       await refreshSession();
@@ -494,97 +481,6 @@
       updateControls();
     } catch (error) { showError(error); }
   }
-  function locationQuery(path = '') {
-    const query = new URLSearchParams({ 'location[directory]': state.directory });
-    if (path) query.set('path', path);
-    return query;
-  }
-  async function browseFiles(path = '') {
-    path = path.replace(/[/\\]+$/, '');
-    const generation = ++drawerGeneration;
-    state.filePath = path;
-    $('file-name').textContent = '';
-    $('file-content').hidden = true;
-    $('files-list').hidden = false;
-    $('file-back-button').hidden = !path;
-    $('workspace-path').textContent = path || projectName(state.directory);
-    $('files-list').textContent = 'Loading files…';
-    const result = await api('/api/fs/list?' + locationQuery(path));
-    if (generation !== drawerGeneration) return;
-    const entries = result.data.sort((a, b) => (a.type === 'directory' ? 0 : 1) - (b.type === 'directory' ? 0 : 1) || a.path.localeCompare(b.path));
-    $('files-list').replaceChildren(...entries.map(item => row(
-      item.path.replace(/[/\\]+$/, '').split(/[/\\]/).pop(), item.type === 'directory' ? 'Folder' : 'File',
-      () => item.type === 'directory' ? browseFiles(item.path) : readFile(item.path)
-    )));
-    if (!entries.length) $('files-list').textContent = 'This folder is empty.';
-  }
-  async function readFile(path) {
-    const generation = ++drawerGeneration;
-    $('workspace-path').textContent = path;
-    $('file-name').textContent = path.split(/[/\\]/).pop();
-    $('file-back-button').hidden = false;
-    $('files-list').hidden = true;
-    $('file-content').hidden = false;
-    $('file-content').textContent = 'Loading file…';
-    const response = await fetch('/api/fs/read/' + path.split(/[/\\]/).map(encodeURIComponent).join('/') + '?' + locationQuery(), { cache: 'no-store' });
-    if (response.status === 401) notify('opencode:error');
-    if (!response.ok) throw new Error('Could not open this file.');
-    const reader = response.body.getReader();
-    const chunks = [];
-    let size = 0;
-    while (size <= 200000) {
-      const part = await reader.read();
-      if (part.done) break;
-      chunks.push(part.value);
-      size += part.value.length;
-    }
-    await reader.cancel();
-    if (generation !== drawerGeneration) return;
-    const bytes = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-    const text = new TextDecoder().decode(bytes.slice(0, 200000));
-    $('file-content').textContent = text.includes('\u0000') ? 'Preview is available for text files.' :
-      text + (size > 200000 ? '\n\nPreview limited to 200 KB.' : '');
-  }
-  async function showChanges() {
-    const generation = ++drawerGeneration;
-    $('changes-list').textContent = state.session ? 'Loading changes…' : 'Changes appear after you start a chat.';
-    if (!state.session) return;
-    const result = await api(sessionPath(state.session.id, '/diff?context=3'));
-    if (generation !== drawerGeneration) return;
-    $('changes-list').replaceChildren(...result.data.map(diff => {
-      const details = element('details', undefined, 'change-item');
-      details.append(element('summary', diff.file + '  +' + diff.additions + ' −' + diff.deletions));
-      details.append(element('pre', diff.patch));
-      if (diff.more) details.append(element('p', 'More changes are available in the full workspace.'));
-      return details;
-    }));
-    if (!result.data.length) $('changes-list').textContent = 'No file changes in the latest turn.';
-  }
-  function renderActivity() {
-    const tools = state.messages.flatMap(message => message.type === 'assistant' ?
-      message.content.filter(part => part.type === 'tool') : []);
-    $('activity-list').replaceChildren(...tools.map(tool => {
-      const details = element('details', undefined, 'activity-item');
-      details.append(element('summary', tool.name + ' · ' + tool.state.status));
-      details.append(element('pre', JSON.stringify(tool.state.input || {}, null, 2)));
-      if (tool.state.error) details.append(element('p', tool.state.error.message));
-      return details;
-    }));
-    if (!tools.length) $('activity-list').textContent = state.busy ? 'The model is working.' : 'No tool activity in this conversation.';
-  }
-  async function workspace(tab = 'files') {
-    if (!$('workspace-dialog').open) openDialog('workspace-dialog');
-    for (const name of ['files', 'changes', 'activity']) {
-      $('workspace-tab-' + name).setAttribute('aria-selected', String(name === tab));
-      $('workspace-tab-' + name).tabIndex = name === tab ? 0 : -1;
-      $('workspace-panel-' + name).hidden = name !== tab;
-    }
-    if (tab === 'files') await browseFiles(state.filePath);
-    if (tab === 'changes') await showChanges();
-    if (tab === 'activity') renderActivity();
-  }
   async function boot() {
     clearError();
     try {
@@ -613,18 +509,24 @@
         catch { stored('session', ''); newChat(); }
       }
       updateControls();
-    } catch (error) { connected(false); showError(error); }
+      if (matchMedia('(min-width: 900px) and (min-height: 460px)').matches) workspace.open();
+    } catch (error) {
+      modelStatus = { state: 'unavailable' };
+      connected(false);
+      showError(error);
+    }
   }
 
   $('composer-form').addEventListener('submit', send);
   $('prompt-input').addEventListener('input', resizePrompt);
   window.addEventListener('resize', resizePrompt);
   $('prompt-input').addEventListener('keydown', event => {
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) send(event);
+    if (event.key === 'Enter' && !event.isComposing && !event.shiftKey &&
+      (event.ctrlKey || event.metaKey || $('enter-sends').checked)) send(event);
   });
   $('stop-button').addEventListener('click', stop);
   $('new-chat-button').addEventListener('click', newChat);
-  $('workspace-button').addEventListener('click', () => workspace().catch(showError));
+  $('workspace-button').addEventListener('click', () => workspace.toggle());
   $('attach-button').addEventListener('click', () => $('attachment-input').click());
   $('attachment-input').addEventListener('change', attachFiles);
   $('retry-button').addEventListener('click', async () => {
@@ -636,11 +538,11 @@
       else await refreshSession();
     } catch (error) { showError(error); }
   });
-  $('header-end-session-button').addEventListener('click', () => notify('opencode:end'));
-  $('native-workspace-button').addEventListener('click', async () => {
+  async function fullWorkspace() {
     if (state.sending || !state.connected || state.model?.providerID !== 'strata') return;
     const generation = state.generation;
     $('native-workspace-button').disabled = true;
+    $('full-workspace-button').disabled = true;
     try {
       if (!state.session) {
         const result = await post('/api/session', {
@@ -651,35 +553,38 @@
         state.session = result.data;
         stored('session', result.data.id);
       }
-      location.assign('/website-start?sessionID=' + encodeURIComponent(state.session.id));
+      if ($('workspace-dialog').matches(':modal')) $('workspace-dialog').close();
+      // Leave chat and its unsent draft mounted while the full OpenCode UI is open.
+      const native = document.createElement('iframe');
+      native.title = 'OpenCode workspace';
+      native.src = '/website-start?sessionID=' + encodeURIComponent(state.session.id);
+      $('native-container').replaceChildren(native);
+      $('full-dialog').showModal();
+      panel.workspaceMode(true);
     } catch (error) { showError(error); }
     finally { updateControls(); }
-  });
-  $('file-back-button').addEventListener('click', () => {
-    const parentPath = $('file-content').hidden ? state.filePath.split(/[/\\]/).slice(0, -1).join('/') : state.filePath;
-    browseFiles(parentPath).catch(showError);
-  });
-  for (const tab of ['files', 'changes', 'activity']) {
-    $('workspace-tab-' + tab).addEventListener('click', () => workspace(tab).catch(showError));
-    $('workspace-tab-' + tab).addEventListener('keydown', event => {
-      const tabs = ['files', 'changes', 'activity'];
-      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-      event.preventDefault();
-      const next = event.key === 'Home' ? 'files' : event.key === 'End' ? 'activity' :
-        tabs[(tabs.indexOf(tab) + (event.key === 'ArrowRight' ? 1 : 2)) % 3];
-      workspace(next).catch(showError);
-      $('workspace-tab-' + next).focus();
-    });
   }
+  $('native-workspace-button').addEventListener('click', fullWorkspace);
+  $('full-workspace-button').addEventListener('click', fullWorkspace);
+  $('return-chat').addEventListener('click', () => $('full-dialog').close());
+  $('full-dialog').addEventListener('close', () => {
+    panel.workspaceMode(false);
+    $('native-container').replaceChildren();
+    $('full-workspace-button').focus({ preventScroll: true });
+    scheduleRefresh();
+  });
   for (const button of document.querySelectorAll('[data-dialog-close]')) {
     button.addEventListener('click', () => closeDialog(button.dataset.dialogClose));
   }
   window.addEventListener('message', event => {
     if (event.origin !== site || event.source !== parent) return;
+    if (event.data?.type === 'opencode:panel') panel.panelState(event.data);
     if (event.data?.type === 'opencode:viewport' && Number.isFinite(event.data.height)) {
       document.documentElement.style.setProperty('--app-height', Math.max(160, event.data.height) + 'px');
     }
   });
+  window.addEventListener('offline', () => connected(false));
+  window.addEventListener('online', () => { scheduleModelStatus(); scheduleRefresh(); });
   window.addEventListener('pagehide', () => { modelStatusActive = false; pauseModelStatus(); stream?.close(); clearTimeout(refreshTimer); });
   window.addEventListener('pageshow', async event => {
     if (!event.persisted) return;

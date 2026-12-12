@@ -19,6 +19,26 @@ function result(state, stage = null, elapsedSeconds = null) {
   return { state, stage, label, step, steps: 4, elapsedSeconds };
 }
 
+// Strata already samples host-wide memory. Only project these readings and the
+// last completed generation's speed, never its model, logs or request details.
+function hardwareReadings(status) {
+  const ram = status?.machine?.ram;
+  const gpu = status?.machine?.gpu;
+  const speed = status?.last_timings?.predicted_per_second;
+  function memory(used, total, scale) {
+    const totalMiB = Number.isFinite(total) ? Math.round(total * scale) : 0;
+    if (!Number.isSafeInteger(totalMiB) || totalMiB <= 0) return [null, null];
+    const valid = Number.isFinite(used) && used >= 0 && used <= total;
+    return [valid ? Math.round(used * scale) : null, totalMiB];
+  }
+  const [ramUsedMiB, ramTotalMiB] = memory(ram?.used_gib, ram?.total_gib, 1024);
+  const [vramUsedMiB, vramTotalMiB] = memory(gpu?.used_mib, gpu?.total_mib, 1);
+  return {
+    ramUsedMiB, ramTotalMiB, vramUsedMiB, vramTotalMiB,
+    tokensPerSecond: Number.isFinite(speed) && speed > 0 ? speed : null,
+  };
+}
+
 function readStatus(port, timeoutMs) {
   return new Promise((resolve, reject) => {
     let finished = false;
@@ -51,7 +71,7 @@ function readStatus(port, timeoutMs) {
           const status = JSON.parse(Buffer.concat(chunks).toString("utf8"));
           if (status.service !== "strata" || typeof status.loaded !== "boolean")
             throw new Error("Invalid status");
-          finish(null, status.loaded);
+          finish(null, { loaded: status.loaded, hardware: hardwareReadings(status) });
         } catch (error) {
           finish(error);
         }
@@ -96,13 +116,7 @@ function createStrataStatus({
   let pending;
   let completedAttempt;
 
-  async function sample() {
-    let loaded;
-    try {
-      loaded = await readStatus(statusPort, timeoutMs);
-    } catch {
-      return result("unavailable");
-    }
+  async function stageFor(loaded) {
     let tail;
     try {
       tail = logPath ? await readTail(logPath, maxLogBytes) : null;
@@ -112,7 +126,7 @@ function createStrataStatus({
     const matches = tail ? [...tail.text.matchAll(/^\[strata\] (\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) engine started: .+$/gm)] : [];
     const marker = matches.at(-1);
     // Freshly read on every sample: file replacement or truncation cannot preserve
-    // a previous active stage. No raw log text or machine details leave this module.
+    // a previous active stage. No raw log text leaves this module.
     const attempt = marker ? [tail.stat.dev, tail.stat.ino, tail.stat.birthtimeMs,
       tail.start + marker.index, marker[0]].join(":") : null;
     if (loaded) {
@@ -141,11 +155,21 @@ function createStrataStatus({
     return result("loading", stage, Math.max(0, Math.floor((current - startedAt) / 1000)));
   }
 
-  return function getStrataStatus() {
+  async function sample() {
+    try {
+      const { loaded, hardware } = await readStatus(statusPort, timeoutMs);
+      return { status: await stageFor(loaded), hardware };
+    } catch {
+      return { status: result("unavailable"), hardware: hardwareReadings(null) };
+    }
+  }
+
+  return async function getStrataStatus({ hardware = false } = {}) {
     // Concurrent administrators share the same bounded read; polling never loads
     // or unloads the model. A failed sample is retried on the next request.
     if (!pending) pending = sample().finally(() => { pending = null; });
-    return pending;
+    const sampleResult = await pending;
+    return hardware === true ? { ...sampleResult.status, hardware: sampleResult.hardware } : sampleResult.status;
   };
 }
 

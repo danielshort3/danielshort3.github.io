@@ -23,8 +23,11 @@ const EMBED = "/opencode-embed";
 const EMBED_LOGOUT = EMBED + "/logout";
 const MOBILE = "/website-chat";
 const MODEL_STATUS = "/website-model-status";
+const HARDWARE = "/website-hardware";
 const WEBSITE_SESSION = "/website-session";
 const WEBSITE_START = "/website-start";
+const TAB_CLOSE = "/website-tab/close";
+const TAB_SCRIPT = "/website-tab.js";
 const LIST_FILTERS = new Map([
   ["/api/session", "filterList"],
   ["/api/session/active", "filterActive"],
@@ -38,6 +41,10 @@ const LIST_FILTERS = new Map([
 const MOBILE_FILES = new Map([
   [MOBILE, ["index.html", "text/html; charset=utf-8"]],
   [MOBILE + "/app.js", ["app.js", "application/javascript; charset=utf-8"]],
+  [MOBILE + "/workspace.js", ["workspace.js", "application/javascript; charset=utf-8"]],
+  [MOBILE + "/panel.js", ["panel.js", "application/javascript; charset=utf-8"]],
+  [MOBILE + "/workspace.css", ["workspace.css", "text/css; charset=utf-8"]],
+  [MOBILE + "/code.css", ["code.css", "text/css; charset=utf-8"]],
   [
     MOBILE + "/render.js",
     ["render.js", "application/javascript; charset=utf-8"],
@@ -74,6 +81,12 @@ embedHeaders["Content-Security-Policy"] = CSP.replace(
   "frame-ancestors 'none'",
   "frame-ancestors " + SITE,
 );
+// Native workspace documents can also be shown inside the authenticated chat.
+// The public site remains the only permitted external ancestor.
+const workspaceHeaders = {
+  "Content-Security-Policy": embedHeaders["Content-Security-Policy"].replace(
+    "frame-ancestors " + SITE + ";", "frame-ancestors " + SITE + " 'self';"),
+};
 const closedScript = `window.parent.postMessage({type:"opencode:closed",strata:document.documentElement.dataset.strata},${JSON.stringify(SITE)});`;
 const closedHash = crypto
   .createHash("sha256")
@@ -258,6 +271,7 @@ function revoke(session, sessions) {
   if (!session) return;
   sessions.delete(session.id);
   clearTimeout(session.timer);
+  clearTimeout(session.closeTimer);
   for (const close of [...session.pending]) close();
 }
 
@@ -302,6 +316,7 @@ function createGateway({
   mobileDir = path.join(__dirname, "mobile"),
   upstreamPort = 4097,
   sessionSeconds = MAX_AGE,
+  tabCloseDelayMs = 1500,
   strataStatusOptions,
   checkOpenCodeIdle,
   unloadStrata,
@@ -347,7 +362,7 @@ function createGateway({
       const work = await checkIdle();
       if (work?.idle !== true || work.reason !== "idle")
         return ["busy", "queued"].includes(work?.reason) ? "kept-busy" : "unavailable";
-      // All launches and explicit closes share this gate. No new website session
+      // All launches and closes share this gate. No new website session
       // can appear between this check and the atomic Strata control operation.
       if (anotherSession()) return "kept-in-use";
       if (uncertainMutation) return "unavailable";
@@ -357,6 +372,36 @@ function createGateway({
       return "unavailable";
     }
   }
+  // Cookies are shared across tabs and can already belong to a newer launch
+  // when the previous document sends its pagehide notice.
+  function tabScript(req, session) {
+    if (session.cookie !== EMBED_COOKIE || req.method !== "GET") return "";
+    const dest = req.headers["sec-fetch-dest"];
+    if (dest && dest !== "iframe" && dest !== "document") return "";
+    clearTimeout(session.closeTimer);
+    session.closeTimer = null;
+    // Bound lost notices. If tracking is incomplete, rely on Strata's idle timer.
+    if (session.pages?.size >= 128) session.pages = null;
+    if (!session.pages) return "";
+    const page = crypto.randomBytes(16).toString("base64url");
+    session.pages.add(page);
+    return '<script src="' + TAB_SCRIPT + '" data-website-page="' + page + '" defer></script>';
+  }
+
+  function closePage(session, page) {
+    if (!session.pages?.delete(page) || session.pages.size) return;
+    // A replacement document may arrive in either order during navigation.
+    // Wait outside the lifecycle gate so a reload or new launch can win.
+    const timer = setTimeout(() => {
+      void lifecycle(async () => {
+        if (session.closeTimer !== timer || session.pages.size || session.mutations) return;
+        await endSession(session);
+      }).catch(() => { /* Leave release to the idle timer if a check fails. */ });
+    }, tabCloseDelayMs);
+    session.closeTimer = timer;
+    timer.unref();
+  }
+
   const recentNonces = () => {
     const threshold = Date.now() - 120000;
     for (const name of fs.readdirSync(nonceDir)) {
@@ -397,6 +442,7 @@ function createGateway({
       cookie,
       subject: claims.sub,
       pending: new Set(),
+      pages: new Set(),
       mutations: 0,
     };
     s.timer = setTimeout(() => revoke(s, sessions), sessionSeconds * 1000);
@@ -419,6 +465,9 @@ function createGateway({
     const filterList = req.method === "GET" && session.scope[LIST_FILTERS.get(listRoute)];
     const scopedEvents = req.method === "GET" && listRoute === "/api/event";
     const nativeDocument = req.method === "GET" && (target.pathname === "/" || target.pathname.startsWith("/server/"));
+    // Reserve the incoming page before waiting for a potentially slow native
+    // HTML response. A failed navigation conservatively leaves the idle timer.
+    const nativeTab = nativeDocument ? tabScript(req, session) : "";
     const proxyHeaders = upstreamHeaders(req, basic, upstreamOrigin);
     if (filterList || scopedEvents || nativeDocument) proxyHeaders["accept-encoding"] = "identity";
     if (filterList) {
@@ -484,8 +533,11 @@ function createGateway({
             if (reply.headers["content-encoding"] || !/<head(?:\s[^>]*)?>/i.test(html))
               return response(res, 502, "Workspace unavailable.");
             if (sessionFrom(req, sessions) !== session) return response(res, 401, "Website session ended.");
-            const guarded = html.replace(/<head(?:\s[^>]*)?>/i, '$&<script src="/website-native.js"></script>');
-            return response(res, 200, guarded, { "Content-Type": "text/html; charset=utf-8" });
+            const guarded = html.replace(/<head(?:\s[^>]*)?>/i, (head) =>
+              head + '<script src="/website-native.js"></script>' + nativeTab);
+            return response(res, 200, guarded, {
+              ...(res.embedded ? workspaceHeaders : {}), "Content-Type": "text/html; charset=utf-8",
+            });
           });
           return;
         }
@@ -623,7 +675,7 @@ function createGateway({
             return session;
           });
           return response(res, 303, "", {
-            Location: form.mobile ? MOBILE : WEBSITE_START,
+            Location: embedded ? MOBILE : WEBSITE_START,
             "Set-Cookie": sessionCookie(
               cookie,
               s.id,
@@ -698,6 +750,28 @@ function createGateway({
             target.pathname === WEBSITE_START ||
             target.pathname === LOGOUT,
         );
+        if (target.pathname === HARDWARE || target.pathname.startsWith(HARDWARE + "/")) {
+          if (req.url !== HARDWARE) fail(400, "Invalid hardware status path.");
+          if (req.method !== "GET") fail(405, "Use GET for hardware status.");
+          const status = await getStrataStatus({ hardware: true });
+          if (sessionFrom(req, sessions) !== session) fail(401, "Website session ended.");
+          return response(res, 200, JSON.stringify(status), { "Content-Type": "application/json; charset=utf-8" });
+        }
+        if (target.pathname === TAB_CLOSE || target.pathname === TAB_SCRIPT) {
+          if (!res.embedded || req.url !== target.pathname) fail(403, "Embedded website page required.");
+          if (target.pathname === TAB_SCRIPT) {
+            if (req.method !== "GET") fail(405, "Use GET for the tab script.");
+            return response(res, 200, fs.readFileSync(path.join(__dirname, "website-tab.js")), {
+              "Content-Type": "application/javascript; charset=utf-8",
+            });
+          }
+          if (req.method !== "POST") fail(405, "Use POST to close a tab.");
+          const page = req.headers["x-opencode-page"];
+          if (!/^[A-Za-z0-9_-]{22}$/.test(page || "")) fail(400, "Invalid page identifier.");
+          closePage(session, page);
+          // A late Set-Cookie response could clear a new login.
+          return response(res, 204, "");
+        }
         if (target.pathname === WEBSITE_SESSION) {
           if (req.method !== "GET" || target.url.search) fail(400, "Invalid website session request.");
           return response(res, 200, JSON.stringify({
@@ -714,8 +788,10 @@ function createGateway({
             fail(403, "Open a chat from this website session.");
           const content = script ? fs.readFileSync(path.join(__dirname,
             target.pathname === "/website-native.js" ? "fresh-workspace-guard.js" : "fresh-workspace.js")) :
-            '<!doctype html><meta name="viewport" content="width=device-width"><title>OpenCode</title><p data-website-start-status role="status">Starting a fresh Strata chatâ€¦</p><script defer src="/website-start.js"></script>';
+            '<!doctype html><meta name="viewport" content="width=device-width"><title>OpenCode</title>' +
+            tabScript(req, session) + '<p data-website-start-status role="status">Starting a fresh Strata chat…</p><script defer src="/website-start.js"></script>';
           return response(res, 200, req.method === "HEAD" ? undefined : content, {
+            ...(!script && res.embedded ? workspaceHeaders : {}),
             "Content-Type": script ? "application/javascript; charset=utf-8" : "text/html; charset=utf-8",
           });
         }
@@ -770,6 +846,9 @@ function createGateway({
             content = fs.readFileSync(path.join(mobileDir, asset[0]));
           } catch {
             fail(503, "The mobile chat is unavailable.");
+          }
+          if (target.pathname === MOBILE && res.embedded && req.method === "GET") {
+            content = Buffer.from(content.toString("utf8").replace("<head>", () => "<head>" + tabScript(req, session)));
           }
           return response(
             res,
