@@ -1804,7 +1804,9 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
     js.includes("updateLocation(initialPanel, 'replace', false)") &&
     js.includes('revealPanelTrigger(initialHashPanel);'),
   'initial deep links should restore canonical library or overview state without animating first paint');
-  assert(!html.includes('data-home-accordion-scroller tabindex="0"') &&
+  assert((html.match(/data-home-accordion-scroller role="group" aria-label="[^"]+ content"/g) || []).length === 5,
+    'every scrollable panel should have a role that supports its accessible name');
+  assert(!/<div[^>]*data-home-accordion-scroller[^>]*tabindex="0"/.test(html) &&
     html.includes('<h2>Hi, I’m Daniel.</h2>'),
   'authored panels should avoid generic scroller tab stops and keep panel titles beneath accordion headings');
 

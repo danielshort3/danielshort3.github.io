@@ -963,7 +963,7 @@ function renderHomeAccordion(section) {
       '        </button>',
       '      </h2>',
       `      <section class="home-accordion__panel" id="${escapeHtml(panelId)}" role="region" aria-labelledby="${escapeHtml(triggerId)}" data-home-accordion-panel="${escapeHtml(id)}"${isActive ? '' : ' hidden inert'}>`,
-      `        <div class="home-accordion__scroller" data-home-accordion-scroller aria-label="${escapeHtml(label)} content">`,
+      `        <div class="home-accordion__scroller" data-home-accordion-scroller role="group" aria-label="${escapeHtml(label)} content">`,
       panelContent,
       '        </div>',
       '      </section>',
