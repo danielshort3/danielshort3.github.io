@@ -175,7 +175,7 @@ async function layout(page, width, height) {
   const measured = await page.evaluate(() => {
     const composer = document.getElementById('composer-form').getBoundingClientRect();
     const conversation = document.getElementById('conversation').getBoundingClientRect();
-    const header = ['workspace-button', 'chats-button', 'new-chat-button', 'full-workspace-button', 'more-button']
+    const header = ['workspace-button', 'chats-button', 'new-chat-button', 'more-button']
       .map(id => document.getElementById(id).getBoundingClientRect());
     const controls = ['attach-button', 'prompt-input', 'send-button'].map(id => document.getElementById(id).getBoundingClientRect());
     const centers = controls.map(rect => rect.top + rect.height / 2);
@@ -188,7 +188,8 @@ async function layout(page, width, height) {
   });
   assert.equal(measured.overflow, 0, 'The mobile page must not scroll horizontally');
   assert.equal(measured.vertical, 0, 'Only the message list should scroll vertically');
-  assert.ok(measured.headerFits, 'Workspace, Chats, New chat, Full workspace and More fit on one row without overlaps');
+  assert.ok(measured.headerFits, 'Workspace, Chats, New chat and More fit on one row without overlaps');
+  assert.equal(await page.locator('.chat-header [aria-label="Open full workspace"]').count(), 0);
   assert.equal(measured.singleRow, true, 'Attach, the empty message input and Send share one line');
   assert.ok(measured.bottom <= height, 'The composer must remain in the viewport');
   assert.ok(measured.conversationHeight >= 50, 'Messages need usable space above the composer');
@@ -559,6 +560,7 @@ async function check() {
     await page.frameLocator('#native-container iframe').getByText('Current chat workspace').waitFor();
     assert.equal(await page.locator('#native-container iframe').getAttribute('src'), '/website-start?sessionID=' + currentChat);
     await page.locator('#return-chat').click();
+    await page.locator('#workspace-button:focus').waitFor();
     await page.locator('.is-assistant').first().waitFor();
     assert.equal(await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session')), currentChat,
       'returning from Full workspace keeps the current chat');
@@ -603,9 +605,10 @@ async function check() {
     await page.locator('.is-assistant pre').waitFor();
     assert.equal(await page.locator('.is-assistant pre').getAttribute('data-lines'), '1\n2\n3\n4\n5');
     await prompt.fill('Unsent draft');
-    await page.locator('#full-workspace-button').click();
+    await page.locator('#native-workspace-button').click();
     await page.frameLocator('#native-container iframe').getByText('Current chat workspace').waitFor();
     await page.locator('#return-chat').click();
+    await page.locator('#native-workspace-button:focus').waitFor();
     assert.equal(await prompt.inputValue(), 'Unsent draft');
     await page.locator('#workspace-button').click();
     await page.locator('#workspace-dialog').waitFor({ state: 'hidden' });

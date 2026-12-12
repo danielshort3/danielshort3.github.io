@@ -155,7 +155,6 @@
     $('new-chat-button').disabled = locked;
     $('chats-button').disabled = locked || !state.launchID || !local;
     $('native-workspace-button').disabled = locked || !state.connected || !local;
-    $('full-workspace-button').disabled = $('native-workspace-button').disabled;
     $('cancel-edit').disabled = locked;
     $('prompt-input').disabled = locked;
     $('attach-button').disabled = locked;
@@ -555,7 +554,6 @@
     if (state.sending || state.switching || !state.connected || state.model?.providerID !== 'strata') return;
     const generation = state.generation;
     $('native-workspace-button').disabled = true;
-    $('full-workspace-button').disabled = true;
     try {
       if (!state.session) {
         const result = await post('/api/session', {
@@ -578,12 +576,12 @@
     finally { updateControls(); }
   }
   $('native-workspace-button').addEventListener('click', fullWorkspace);
-  $('full-workspace-button').addEventListener('click', fullWorkspace);
   $('return-chat').addEventListener('click', () => $('full-dialog').close());
   $('full-dialog').addEventListener('close', () => {
     panel.workspaceMode(false);
     $('native-container').replaceChildren();
-    $('full-workspace-button').focus({ preventScroll: true });
+    const trigger = $('workspace-dialog').open ? $('native-workspace-button') : $('workspace-button');
+    trigger.focus({ preventScroll: true });
     scheduleRefresh();
   });
   for (const button of document.querySelectorAll('[data-dialog-close]')) {
