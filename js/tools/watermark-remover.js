@@ -48,6 +48,32 @@
     const status = root.querySelector('[data-watermark-status]');
     let owner = '';
     let session = null;
+    let viewportUpdate = 0;
+
+    // The frame grows to its full content height. Its sticky column needs the
+    // scrollport of the surrounding tool, which can be a panel or the page.
+    function reportViewport() {
+      if (!session?.frame || session.frame.hidden || viewportUpdate) return;
+      viewportUpdate = window.requestAnimationFrame(() => {
+        viewportUpdate = 0;
+        const frame = session?.frame;
+        if (!frame || frame.hidden) return;
+        let top = 0;
+        let bottom = window.innerHeight;
+        for (let node = frame.parentElement; node && node !== document.body; node = node.parentElement) {
+          if (!/^(auto|scroll)$/.test(window.getComputedStyle(node).overflowY)) continue;
+          const start = node.getBoundingClientRect().top + node.clientTop;
+          top = Math.max(top, start);
+          bottom = Math.min(bottom, start + node.clientHeight);
+        }
+        if (bottom <= top) return;
+        frame.contentWindow.postMessage({
+          type: 'watermark:viewport',
+          top: Math.max(0, Math.round(top - frame.getBoundingClientRect().top)),
+          height: Math.floor(bottom - top)
+        }, session.origin);
+      });
+    }
 
     function access() {
       const api = window.ToolsAuth;
@@ -156,10 +182,12 @@
           clearTimeout(session.timer);
           frame.hidden = false;
           panel.hidden = true;
+          reportViewport();
           break;
         case 'watermark:resize':
           if (Number.isFinite(data.height) && data.height > 0) {
             frame.height = String(Math.min(32000, Math.ceil(data.height)));
+            reportViewport();
           }
           break;
         case 'watermark:closed':
@@ -177,6 +205,8 @@
     open.addEventListener('click', () => launch(true));
     standalone.addEventListener('click', () => launch(false));
     document.addEventListener('tools:auth-changed', updateAccess);
+    window.addEventListener('scroll', reportViewport, { capture: true, passive: true });
+    window.addEventListener('resize', reportViewport);
     window.addEventListener('pagehide', () => {
       reset();
       owner = '';

@@ -181,7 +181,8 @@ function browserFixture() {
       fields: Object.fromEntries(node.children.map(input => [input.name, input.value]))
     });
     if (tag === 'iframe') {
-      node.contentWindow = { postMessage(data, origin) { node.lastMessage = { type: data.type, origin }; } };
+      node.getBoundingClientRect = () => ({ top: node.top ?? 260 });
+      node.contentWindow = { postMessage(data, origin) { node.lastMessage = { ...data, origin }; } };
       frames.push(node);
     }
     return node;
@@ -192,7 +193,11 @@ function browserFixture() {
   root.querySelector = selector => controls[selector.match(/^\[data-watermark-([\w-]+)\]$/)?.[1]];
   root.append(...Object.values(controls));
   const document = Object.assign(element(), { readyState: 'complete', querySelector: () => root, createElement: element });
-  const window = Object.assign(element(), { location: new URL(SITE_ORIGIN) });
+  const window = Object.assign(element(), {
+    location: new URL(SITE_ORIGIN), innerHeight: 900,
+    getComputedStyle: node => node.style,
+    requestAnimationFrame: callback => setImmediate(callback)
+  });
   let user = null;
   let issued = 0;
   let launchUrl = GPU_ORIGIN + LAUNCH_PATH;
@@ -209,7 +214,7 @@ function browserFixture() {
   const timer = (fn, delay) => setTimeout(fn, delay).unref();
   vm.runInNewContext(controller, { document, window, URL, AbortController, setTimeout: timer, clearTimeout });
   const settled = () => new Promise(resolve => setImmediate(resolve));
-  return { ...controls, frames, submissions,
+  return { ...controls, frames, submissions, window,
     issued: () => issued,
     setDestination: url => { launchUrl = url; },
     async auth(value) { user = value; document.emit('tools:auth-changed'); await settled(); },
@@ -261,6 +266,30 @@ test('only administrators auto-launch an inline workspace and signed-in frames c
   await ui.auth(null);
   assert.equal(active.hidden, true);
   assert.deepEqual(active.lastMessage, { type: 'watermark:disconnect', origin: GPU_ORIGIN });
+});
+
+test('the inline worker receives only viewport geometry for the active tool scrollport', async () => {
+  const ui = browserFixture();
+  await ui.auth({ sub: 'admin', admin: true });
+  const [frame] = ui.frames;
+  frame.parentElement = {
+    style: { overflowY: 'auto' }, clientTop: 2, clientHeight: 575,
+    getBoundingClientRect: () => ({ top: 190 })
+  };
+  ui.message(frame, { type: 'watermark:ready' });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(frame.lastMessage, { type: 'watermark:viewport', origin: GPU_ORIGIN, top: 0, height: 575 });
+  frame.top = -124;
+  ui.window.emit('scroll');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(frame.lastMessage.top, 316);
+  frame.parentElement.style.overflowY = 'visible';
+  ui.window.emit('resize');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(frame.lastMessage, { type: 'watermark:viewport', origin: GPU_ORIGIN, top: 124, height: 900 });
+  ui.window.emit('scroll');
+  await ui.auth(null);
+  assert.equal(frame.lastMessage.type, 'watermark:disconnect');
 });
 
 test('a failed workspace offers explicit standalone launch with a fresh ticket', async () => {
