@@ -361,7 +361,8 @@ async function runViewport(browser, engine, size) {
     if (groups.has("routes")) {
       await targetClick(page, '[data-site-tab="projects"]', touch);
       await settle(page);
-      await action(page, prefix, "featured-direct", () => targetClick(page, '.home-accordion__card[href="/portfolio/babynames"]', touch), { screenshot: size.width === 2304 });
+      const [featuredId] = require("../../content/audiences/personal.json").featuredProjectIds;
+      await action(page, prefix, "featured-direct", () => targetClick(page, `.home-accordion__card[href="/portfolio/${featuredId}"]`, touch), { screenshot: size.width === 2304 });
       await action(page, prefix, "featured-back", () => page.goBack(), { screenshot: size.width === 2304 });
       await action(page, prefix, "view-all-library", () => targetClick(page, '[data-home-library-open="projects"]', touch), { screenshot: size.width === 2304 });
       await action(page, prefix, "library-detail", () => targetClick(page, '[data-home-library-list] a[href="/portfolio/babynames"]', touch));
