@@ -341,6 +341,12 @@
     button.addEventListener('click', openChat);
     close.addEventListener('click', endChat);
     expand.addEventListener('click', () => setExpanded(!expanded));
+    // Clicks on the surrounding website never reach the cross-origin chat.
+    document.addEventListener('click', () => {
+      if (frame && chatReady && !closing) {
+        frame.contentWindow?.postMessage({ type: 'opencode:dismiss' }, gateway);
+      }
+    }, true);
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || !expanded) return;
       event.preventDefault();

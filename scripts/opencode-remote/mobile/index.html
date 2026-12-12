@@ -94,12 +94,19 @@
         <svg class="strata-mark" aria-hidden="true" viewBox="0 0 52 48" fill="currentColor"><path d="M25 2a3 3 0 0 1 2 0l23 9q2 1 0 2l-23 9a3 3 0 0 1-2 0L2 13q-2-1 0-2zM9 19l16 6a3 3 0 0 0 2 0l16-6 7 3q2 1 0 2l-23 9a3 3 0 0 1-2 0L2 24q-2-1 0-2zM9 30l16 6a3 3 0 0 0 2 0l16-6 7 3q2 1 0 2l-23 9a3 3 0 0 1-2 0L2 35q-2-1 0-2z"/></svg>
         <h2 id="empty-title">What are we working on?</h2>
         <div class="suggestions" id="suggestions">
-          <button type="button" data-prompt="Review this project for bugs and suggest the most important fixes."><svg class="icon" aria-hidden="true"><use href="#icon-code"></use></svg>Review my project<svg class="icon" aria-hidden="true"><use href="#icon-forward"></use></svg></button>
-          <button type="button" data-prompt="Help me investigate this issue: "><svg class="icon" aria-hidden="true"><use href="#icon-bug"></use></svg>Investigate an issue<svg class="icon" aria-hidden="true"><use href="#icon-forward"></use></svg></button>
-          <button type="button" data-prompt="Explain what this file does and how it fits into the project: "><svg class="icon" aria-hidden="true"><use href="#icon-files"></use></svg>Explain a file<svg class="icon" aria-hidden="true"><use href="#icon-forward"></use></svg></button>
+          <button type="button" disabled data-prompt="Review this project for bugs and suggest the most important fixes. Leave the files unchanged."><svg class="icon" aria-hidden="true"><use href="#icon-code"></use></svg>Review my project<svg class="icon" aria-hidden="true"><use href="#icon-forward"></use></svg></button>
+          <button type="button" disabled data-prompt="Help me investigate an issue. Ask me what happened, what I expected and how to reproduce it."><svg class="icon" aria-hidden="true"><use href="#icon-bug"></use></svg>Investigate an issue<svg class="icon" aria-hidden="true"><use href="#icon-forward"></use></svg></button>
+          <button type="button" disabled data-prompt="Ask me which file I want to understand, then explain what it does and how it fits into this project."><svg class="icon" aria-hidden="true"><use href="#icon-files"></use></svg>Explain a file<svg class="icon" aria-hidden="true"><use href="#icon-forward"></use></svg></button>
         </div>
       </section>
       <div class="messages" id="messages" role="log" aria-label="Conversation" aria-live="polite" aria-relevant="additions text"></div>
+      <div class="follow-up" id="follow-up" hidden>
+        <button type="button" id="follow-up-button" title="Send in this chat">
+          <span class="visually-hidden">Follow up in this chat. </span>
+          <span id="follow-up-text"></span>
+          <svg class="icon" aria-hidden="true"><use href="#icon-forward"></use></svg>
+        </button>
+      </div>
     </div>
 
     <div class="composer-dock" id="composer-dock">
@@ -152,15 +159,10 @@
   <dialog class="sheet info-sheet" id="settings-dialog" aria-labelledby="settings-title">
     <header class="sheet__header"><h2 id="settings-title">Chat settings</h2><button class="icon-button" type="button" data-dialog-close="settings-dialog" aria-label="Close settings"><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button></header>
     <div class="sheet-content">
-      <label><input type="checkbox" id="show-suggestions" checked> Show starter prompts</label>
+      <label><input type="checkbox" id="show-suggestions" checked> Show prompt suggestions</label>
       <label><input type="checkbox" id="enter-sends"> Send with Enter</label>
       <p>Shift + Enter starts a new line. Ctrl or ⌘ + Enter always sends.</p>
     </div>
-  </dialog>
-
-  <dialog id="full-dialog" aria-label="Full OpenCode workspace">
-    <header><button id="return-chat" type="button" class="text-button"><svg class="icon" aria-hidden="true"><use href="#icon-back"></use></svg>Back to chat</button><span>Full workspace</span></header>
-    <div id="native-container"></div>
   </dialog>
 
   <dialog class="sheet workspace-sheet" id="workspace-dialog" aria-labelledby="workspace-title">
@@ -200,12 +202,6 @@
     </section>
     <section class="workspace-panel" id="workspace-panel-changes" role="tabpanel" aria-labelledby="workspace-tab-changes" tabindex="0" hidden><div id="changes-list"></div></section>
     <section class="workspace-panel" id="workspace-panel-activity" role="tabpanel" aria-labelledby="workspace-tab-activity" tabindex="0" hidden><div id="activity-list"></div></section>
-    <footer class="workspace-footer">
-      <button class="text-button" type="button" id="native-workspace-button">
-        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-5M14 3h7v7m0-7L10 14"/></svg>
-        Open full workspace
-      </button>
-    </footer>
   </dialog>
 </body>
 </html>

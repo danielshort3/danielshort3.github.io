@@ -89,10 +89,10 @@
     return directory.replace(/[/\\]+$/, '').split(/[/\\]/).pop() || 'Current workspace';
   }
   function renderModelStatus() {
-    panel.update(modelStatus);
     const local = state.model?.providerID === 'strata';
     const loading = local && modelStatus?.state === 'loading';
     $('model-loading').hidden = !loading;
+    panel.update(modelStatus);
     if (loading) {
       const step = Math.max(1, Math.min(4, Math.floor(Number(modelStatus.step) || 1)));
       const labels = { starting: 'Starting Strata', weights: 'Reading model weights', experts: 'Loading model experts', cache: 'Preparing GPU cache' };
@@ -154,7 +154,6 @@
     $('stop-button').hidden = !state.busy;
     $('new-chat-button').disabled = locked;
     $('chats-button').disabled = locked || !state.launchID || !local;
-    $('native-workspace-button').disabled = locked || !state.connected || !local;
     $('cancel-edit').disabled = locked;
     $('prompt-input').disabled = locked;
     $('attach-button').disabled = locked;
@@ -538,6 +537,20 @@
   });
   $('stop-button').addEventListener('click', stop);
   $('new-chat-button').addEventListener('click', newChat);
+  function sendSuggestion(text, startNew) {
+    if (!text || state.sending || state.switching || state.busy || !state.connected || state.model?.providerID !== 'strata') return;
+    if (startNew) newChat();
+    else if (!state.session || $('follow-up').hidden || $('prompt-input').value || state.attachments.length) return;
+    // Reuse the normal send and retry path. A starter leaves any existing
+    // draft and its attachments with the previous chat.
+    $('prompt-input').value = text;
+    resizePrompt();
+    send();
+  }
+  for (const starter of $('suggestions').querySelectorAll('[data-prompt]')) {
+    starter.addEventListener('click', () => sendSuggestion(starter.dataset.prompt, true));
+  }
+  $('follow-up-button').addEventListener('click', () => sendSuggestion($('follow-up-text').textContent, false));
   $('workspace-button').addEventListener('click', () => workspace.toggle());
   $('attach-button').addEventListener('click', () => $('attachment-input').click());
   $('attachment-input').addEventListener('change', attachFiles);
@@ -550,46 +563,13 @@
       else await refreshSession();
     } catch (error) { showError(error); }
   });
-  async function fullWorkspace() {
-    if (state.sending || state.switching || !state.connected || state.model?.providerID !== 'strata') return;
-    const generation = state.generation;
-    $('native-workspace-button').disabled = true;
-    try {
-      if (!state.session) {
-        const result = await post('/api/session', {
-          id: 'ses_' + crypto.randomUUID().replaceAll('-', ''), model: ref(state.model),
-          location: { directory: state.directory }
-        });
-        if (generation !== state.generation) return;
-        state.session = result.data;
-        stored('session', result.data.id);
-      }
-      if ($('workspace-dialog').matches(':modal')) $('workspace-dialog').close();
-      // Leave chat and its unsent draft mounted while the full OpenCode UI is open.
-      const native = document.createElement('iframe');
-      native.title = 'OpenCode workspace';
-      native.src = '/website-start?sessionID=' + encodeURIComponent(state.session.id);
-      $('native-container').replaceChildren(native);
-      $('full-dialog').showModal();
-      panel.workspaceMode(true);
-    } catch (error) { showError(error); }
-    finally { updateControls(); }
-  }
-  $('native-workspace-button').addEventListener('click', fullWorkspace);
-  $('return-chat').addEventListener('click', () => $('full-dialog').close());
-  $('full-dialog').addEventListener('close', () => {
-    panel.workspaceMode(false);
-    $('native-container').replaceChildren();
-    const trigger = $('workspace-dialog').open ? $('native-workspace-button') : $('workspace-button');
-    trigger.focus({ preventScroll: true });
-    scheduleRefresh();
-  });
   for (const button of document.querySelectorAll('[data-dialog-close]')) {
     button.addEventListener('click', () => closeDialog(button.dataset.dialogClose));
   }
   window.addEventListener('message', event => {
     if (event.origin !== site || event.source !== parent) return;
     if (event.data?.type === 'opencode:panel') panel.panelState(event.data);
+    if (event.data?.type === 'opencode:dismiss') panel.dismiss();
     if (event.data?.type === 'opencode:viewport' && Number.isFinite(event.data.height)) {
       document.documentElement.style.setProperty('--app-height', Math.max(160, event.data.height) + 'px');
     }
