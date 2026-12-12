@@ -43,6 +43,8 @@ const MOBILE_FILES = new Map([
   [MOBILE + "/app.js", ["app.js", "application/javascript; charset=utf-8"]],
   [MOBILE + "/workspace.js", ["workspace.js", "application/javascript; charset=utf-8"]],
   [MOBILE + "/panel.js", ["panel.js", "application/javascript; charset=utf-8"]],
+  [MOBILE + "/chats.js", ["chats.js", "application/javascript; charset=utf-8"]],
+  [MOBILE + "/chats.css", ["chats.css", "text/css; charset=utf-8"]],
   [MOBILE + "/workspace.css", ["workspace.css", "text/css; charset=utf-8"]],
   [MOBILE + "/code.css", ["code.css", "text/css; charset=utf-8"]],
   [
@@ -776,6 +778,7 @@ function createGateway({
           if (req.method !== "GET" || target.url.search) fail(400, "Invalid website session request.");
           return response(res, 200, JSON.stringify({
             launchID: session.launchID, sessionID: session.chatID, projectID: session.scope.projectID,
+            chatIDs: session.scope.chatIDs(),
           }), {
             "Content-Type": "application/json; charset=utf-8",
           });

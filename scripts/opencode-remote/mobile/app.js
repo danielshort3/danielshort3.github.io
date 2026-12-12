@@ -6,8 +6,8 @@
   const state = {
     session: null, models: [], model: null, defaultModel: null,
     directory: '', messages: [], cursor: null, attachments: [], pending: null,
-    busy: false, sending: false, connected: false, generation: 0, filePath: '',
-    permissionSignature: '', refreshing: false, refreshAgain: false, launchID: ''
+    busy: false, sending: false, switching: false, connected: false, generation: 0, filePath: '',
+    permissionSignature: '', refreshing: null, refreshAgain: false, launchID: ''
   };
   let stream;
   let refreshTimer;
@@ -147,16 +147,18 @@
   }
   function updateControls() {
     const local = state.model?.providerID === 'strata';
-    $('send-button').disabled = !state.connected || state.sending || state.busy ||
+    const locked = state.sending || state.switching;
+    $('send-button').disabled = !state.connected || locked || state.busy ||
       !local || (!$('prompt-input').value.trim() && !state.attachments.length);
     $('send-button').hidden = state.busy;
     $('stop-button').hidden = !state.busy;
-    $('new-chat-button').disabled = state.sending;
-    $('native-workspace-button').disabled = state.sending || !state.connected || !local;
+    $('new-chat-button').disabled = locked;
+    $('chats-button').disabled = locked || !state.launchID || !local;
+    $('native-workspace-button').disabled = locked || !state.connected || !local;
     $('full-workspace-button').disabled = $('native-workspace-button').disabled;
-    $('cancel-edit').disabled = state.sending;
-    $('prompt-input').disabled = state.sending;
-    $('attach-button').disabled = state.sending;
+    $('cancel-edit').disabled = locked;
+    $('prompt-input').disabled = locked;
+    $('attach-button').disabled = locked;
     renderModelStatus();
     if (!local) pauseModelStatus();
     else if (!modelStatusRequest && !modelStatusTimer) scheduleModelStatus();
@@ -180,53 +182,51 @@
   const workspace = window.createWorkspace({ state, api, $, element, openDialog, notify, sessionPath, projectName });
   const panel = window.createChatPanel({ $, state, workspace, notify, openDialog, resizePrompt, renderAttachments, scheduleModelStatus });
 
-  function newChat() {
-    if (state.sending) return;
+  const chats = window.createSessionChats({ $, state, api, sessionPath, launchID, element, panel, openDialog, selectChat });
+
+  function changeChat(info, draftID) {
+    chats.leave();
     state.generation++;
-    state.session = null;
+    state.session = info;
+    if (info) state.directory = info.location.directory;
+    state.model = localModel(info?.model);
     state.messages = [];
     state.cursor = null;
-    state.pending = null;
     state.busy = false;
-    state.model = localModel();
-    state.filePath = '';
     state.permissionSignature = '';
-    state.attachments = [];
-    stored('session', 'new');
-    panel.finishEdit(false);
+    stored('session', info?.id || 'new');
     workspace.reset();
     $('messages').replaceChildren();
     $('permissions').replaceChildren();
     $('permissions').hidden = true;
-    $('prompt-input').value = '';
-    renderAttachments();
     clearError();
-    updateControls();
-    resizePrompt();
+    chats.enter(draftID);
+  }
+  function newChat() {
+    if (state.sending || state.switching) return;
+    changeChat(null);
   }
   async function openSession(id) {
-    if (state.sending) return;
-    const generation = ++state.generation;
-    const result = await api(sessionPath(id));
-    if (generation !== state.generation) return;
-    state.session = result.data;
-    state.directory = result.data.location.directory;
-    state.model = localModel(result.data.model);
-    state.messages = [];
-    state.pending = null;
-    state.cursor = null;
-    state.permissionSignature = '';
-    state.attachments = [];
-    $('prompt-input').value = '';
-    panel.finishEdit(false);
-    workspace.reset();
-    $('messages').replaceChildren();
-    $('permissions').replaceChildren();
-    $('permissions').hidden = true;
-    renderAttachments();
-    stored('session', id);
-    clearError();
-    await refreshSession();
+    if (state.sending || state.switching) return;
+    const generation = state.generation;
+    state.switching = true;
+    updateControls();
+    try {
+      const result = await api(sessionPath(id));
+      if (generation !== state.generation) return;
+      if (result.data?.id !== id || result.data.parentID || result.data.time?.archived) throw new Error('Chat unavailable.');
+      changeChat(result.data);
+      await refreshSession();
+    } finally {
+      state.switching = false;
+      updateControls();
+    }
+  }
+  async function selectChat(id) {
+    if (state.sending || state.switching) return;
+    if (!id || id.startsWith('draft-')) return changeChat(null, id);
+    try { await openSession(id); }
+    catch (error) { showError(error); }
   }
   function copyButton(text) {
     const button = $('copy-reply').content.firstElementChild.cloneNode(true);
@@ -325,14 +325,15 @@
       $('messages').replaceChildren();
       renderMessages();
       $('conversation').scrollTop = oldTop + $('conversation').scrollHeight - oldHeight;
-    } catch (error) { showError(error); }
+    } catch (error) { if (generation === state.generation) showError(error); }
     finally { if (button.isConnected) button.disabled = false; }
   }
   async function refreshSession() {
     if (!state.session) return;
-    if (state.refreshing) { state.refreshAgain = true; return; }
-    state.refreshing = true;
     const generation = state.generation;
+    if (state.refreshing === generation) { state.refreshAgain = true; return; }
+    state.refreshing = generation;
+    state.refreshAgain = false;
     const id = state.session.id;
     try {
       const [info, page, permission, forms] = await Promise.all([
@@ -347,6 +348,7 @@
       const latestIDs = new Set(latest.map(message => message.id));
       const older = state.messages.filter(message => !latestIDs.has(message.id) && message.time.created < (latest[0]?.time.created || Infinity));
       state.messages = [...older, ...latest];
+      chats.remember();
       if (!older.length) state.cursor = page.next;
       renderMessages();
       const signature = JSON.stringify([permission.data, forms.data]);
@@ -377,8 +379,10 @@
     } catch (error) {
       if (generation === state.generation) { connected(false); showError(error); }
     } finally {
-      state.refreshing = false;
-      if (state.refreshAgain) { state.refreshAgain = false; scheduleRefresh(); }
+      if (state.refreshing === generation) {
+        state.refreshing = null;
+        if (state.refreshAgain) { state.refreshAgain = false; scheduleRefresh(); }
+      }
     }
   }
   function scheduleRefresh() {
@@ -399,7 +403,7 @@
   async function send(event) {
     event?.preventDefault();
     const text = $('prompt-input').value.trim();
-    if (state.sending || state.busy || !state.connected || state.model?.providerID !== 'strata' || (!text && !state.attachments.length)) return;
+    if (state.sending || state.switching || state.busy || !state.connected || state.model?.providerID !== 'strata' || (!text && !state.attachments.length)) return;
     state.sending = true;
     panel.bottom();
     clearError();
@@ -413,21 +417,25 @@
       };
     }
     const pending = state.pending;
+    const generation = state.generation;
     try {
       if (!state.session) {
         const result = await post('/api/session', {
           id: pending.sessionID, model: ref(state.model),
           location: { directory: state.directory }
         });
+        if (generation !== state.generation) return;
         state.session = result.data;
         stored('session', result.data.id);
       }
       // Keep this website chat on Strata if its backing model changed elsewhere.
       await post(sessionPath(state.session.id, '/model'), { model: ref(state.model) });
+      if (generation !== state.generation) return;
       state.session.model = ref(state.model);
       await post(sessionPath(state.session.id, '/prompt'), {
         id: pending.id, text: pending.text, files: pending.files
       });
+      if (generation !== state.generation) return;
       state.pending = null;
       state.attachments = [];
       renderAttachments();
@@ -436,8 +444,10 @@
       resizePrompt();
       state.busy = true;
       await refreshSession();
-    } catch (error) { showError(error); }
-    finally { state.sending = false; updateControls(); }
+    } catch (error) { if (generation === state.generation) showError(error); }
+    finally {
+      if (generation === state.generation) { state.sending = false; updateControls(); }
+    }
   }
   async function stop() {
     if (!state.session) return;
@@ -462,6 +472,7 @@
     $('attachments').hidden = !state.attachments.length;
   }
   async function attachFiles() {
+    const generation = state.generation;
     const files = [...$('attachment-input').files];
     $('attachment-input').value = '';
     try {
@@ -475,6 +486,7 @@
         reader.onerror = () => reject(new Error('Could not read ' + file.name));
         reader.readAsDataURL(file);
       })));
+      if (generation !== state.generation) return;
       state.attachments.push(...added);
       state.pending = null;
       renderAttachments();
@@ -486,7 +498,8 @@
     try {
       const [models, websiteSession] = await Promise.all([api('/api/model'), api('/website-session')]);
       state.launchID = launchID(websiteSession);
-      const previous = stored('launch') === state.launchID ? stored('session') : null;
+      const saved = stored('launch') === state.launchID ? stored('session') : null;
+      const previous = saved === 'new' || websiteSession.chatIDs?.includes(saved) ? saved : null;
       stored('launch', state.launchID);
       if (!previous) stored('session', '');
       state.models = models.data.filter(model => model.providerID === 'strata' && model.enabled && model.status !== 'deprecated');
@@ -539,7 +552,7 @@
     } catch (error) { showError(error); }
   });
   async function fullWorkspace() {
-    if (state.sending || !state.connected || state.model?.providerID !== 'strata') return;
+    if (state.sending || state.switching || !state.connected || state.model?.providerID !== 'strata') return;
     const generation = state.generation;
     $('native-workspace-button').disabled = true;
     $('full-workspace-button').disabled = true;
@@ -595,7 +608,11 @@
       if (current !== state.launchID) {
         state.launchID = current;
         stored('launch', current);
-        newChat();
+        chats.reset();
+        state.session = null;
+        state.switching = false;
+        state.sending = false;
+        changeChat(null);
         await openSession(websiteSession.sessionID);
       }
       refreshTimer = null;

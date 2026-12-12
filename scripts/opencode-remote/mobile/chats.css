@@ -1,0 +1,22 @@
+#chats-dialog { width: min(100%, 460px); }
+#chats-dialog .sheet__header { padding-block: 8px; }
+#chats-dialog footer {
+  flex: none;
+  padding: 6px 12px max(7px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+}
+#start-chat { width: 100%; color: var(--teal-dark); font-size: 15px; }
+.chat-list { min-height: 0; padding: 10px; overflow-y: auto; overscroll-behavior: contain; }
+.chat-list p { margin: 8px 12px; font-size: 14px; color: var(--muted); }
+.chat-list .choice-row { padding: 11px 12px; }
+.chat-list .choice-row:focus-visible { outline-offset: -2px; }
+.chat-list__line { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.chat-list__current { flex: none; color: var(--teal-dark); font-size: 12px; font-weight: 600; }
+.chat-list .choice-row__title { font-size: 15px; }
+.chat-list .choice-row__title, .chat-list .choice-row__detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 600px) {
+  #chats-dialog { width: 100%; }
+}
+@media (max-width: 340px) {
+  .chat-header__row { padding-inline: 10px 3px; }
+}

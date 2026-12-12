@@ -123,7 +123,7 @@
     $('suggestions').hidden = !$('show-suggestions').checked;
     for (const suggestion of document.querySelectorAll('[data-prompt]')) {
       suggestion.addEventListener('click', () => {
-        if (state.sending) return;
+        if (state.sending || state.switching) return;
         const text = suggestion.dataset.prompt;
         if (input.value && ![...$('suggestions').children].some(button => button.dataset.prompt === input.value)) {
           input.value = text.trimEnd() + '\n' + input.value;
@@ -134,7 +134,7 @@
       });
     }
     function edit(text, hasFiles) {
-      if (state.sending) return;
+      if (state.sending || state.switching) return;
       if (!draft) draft = { text: input.value, files: state.attachments, pending: state.pending };
       input.value = text;
       state.pending = null;
@@ -156,6 +156,20 @@
       }
       draft = null;
       editing.hidden = true;
+    }
+    function captureDraft() {
+      return { text: input.value, files: state.attachments, pending: state.pending, edit: draft,
+        editingLabel: draft && editing.querySelector('span').textContent };
+    }
+    function restoreDraft(saved) {
+      input.value = saved?.text || '';
+      state.attachments = saved?.files || [];
+      state.pending = saved?.pending || null;
+      draft = saved?.edit;
+      editing.hidden = !draft;
+      if (draft) editing.querySelector('span').textContent = saved.editingLabel;
+      renderAttachments();
+      resizePrompt();
     }
     $('cancel-edit').addEventListener('click', () => {
       finishEdit(true);
@@ -187,16 +201,12 @@
       if (hardware.open) renderHardware(model?.hardware);
       const loading = next === 'loading';
       const active = state.busy || state.sending;
-      const wasHidden = $('turn-status').hidden;
-      const follow = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
-      $('turn-status').hidden = !loading && !active;
-      $('turn-activity').hidden = loading || !active;
+      $('turn-status').hidden = loading || !active;
       $('empty-state').hidden = Boolean(state.messages.length) || active || loading;
       const text = active && !loading ? activity() : '';
       if ($('chat-status').textContent !== text) $('chat-status').textContent = text;
-      if (follow && (wasHidden !== $('turn-status').hidden || loading)) bottom();
       updateScroll();
     }
-    return { update, panelState, workspaceMode, bottom, edit, finishEdit };
+    return { update, panelState, workspaceMode, bottom, edit, finishEdit, captureDraft, restoreDraft };
   };
 })();

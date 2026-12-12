@@ -25,10 +25,11 @@ let modelStatusCode = 200;
 let strataAvailable = true;
 let launchNumber = 1;
 let websiteSession = { launchID: 'fixture_website_launch_1', sessionID: 'ses_website_launch_1' };
+let chatIDs = [websiteSession.sessionID];
 
 function makeSession(id, model = localModel) {
-  const session = { id, title: 'Review the website', location: { directory }, model,
-    time: { created: 1, idle: 2 } };
+  const session = { id, title: 'Session', location: { directory }, model,
+    time: { created: Date.now(), idle: 2 } };
   sessions.set(id, session);
   replies.set(id, []);
   return session;
@@ -44,6 +45,7 @@ function update(id) {
 function nextLaunch() {
   launchNumber++;
   websiteSession = { launchID: 'fixture_website_launch_' + launchNumber, sessionID: 'ses_website_launch_' + launchNumber };
+  chatIDs = [websiteSession.sessionID];
   makeSession(websiteSession.sessionID);
 }
 
@@ -51,7 +53,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://localhost');
     const asset = url.pathname.replace('/website-chat/', '') || 'index.html';
-    if (url.pathname.startsWith('/website-chat/') && ['index.html', 'app.js', 'panel.js', 'workspace.js', 'render.js', 'styles.css', 'code.css', 'workspace.css', 'Inter-Latin.woff2'].includes(asset)) {
+    if (url.pathname.startsWith('/website-chat/') && ['index.html', 'app.js', 'chats.js', 'chats.css', 'panel.js', 'workspace.js', 'render.js', 'styles.css', 'code.css', 'workspace.css', 'Inter-Latin.woff2'].includes(asset)) {
       const file = asset === 'Inter-Latin.woff2' ? path.join(root, 'css/fonts', asset)
         : path.join(root, 'scripts/opencode-remote/mobile', asset);
       const type = asset.endsWith('.js') ? 'application/javascript' : asset.endsWith('.css') ? 'text/css'
@@ -79,7 +81,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html' });
       return res.end('<!doctype html><title>Full workspace fixture</title><p>Current chat workspace</p>');
     } else if (url.pathname === '/website-session') {
-      result = websiteSession;
+      result = { ...websiteSession, chatIDs };
     } else if (url.pathname === '/website-hardware') {
       result = { ...modelStatus, hardware: { ramUsedMiB: 2048, ramTotalMiB: 16384, vramUsedMiB: 512,
         vramTotalMiB: 8192, tokensPerSecond: 45.25 } };
@@ -93,6 +95,7 @@ const server = http.createServer(async (req, res) => {
       result = [{ canonical: directory, name: 'Personal website' },
         { canonical: 'C:/Projects/transcriber', name: 'File transcriber' }];
     } else if (url.pathname === '/api/session') {
+      if (req.method === 'POST') chatIDs.push(body.id);
       result = req.method === 'POST' ? { data: makeSession(body.id, body.model) } : { data: [...sessions.values()] };
     } else if (url.pathname === '/api/fs/list') {
       result = url.searchParams.get('path') === 'src'
@@ -115,6 +118,7 @@ const server = http.createServer(async (req, res) => {
           return res.end(JSON.stringify({ error: 'Fixture connection interrupted. Try again.' }));
         }
         const messages = replies.get(id);
+        if (!messages.length) session.title = body.text.split('\n')[0];
         if (!messages.some(message => message.id === body.id)) {
           messages.push({ id: body.id, type: 'user', text: body.text, files: body.files,
             time: { created: Date.now() } },
@@ -129,7 +133,9 @@ const server = http.createServer(async (req, res) => {
         assert.ok(!url.searchParams.has('cursor') || !url.searchParams.has('order'), 'Cursor and order cannot be combined');
         const start = Number(url.searchParams.get('cursor')) || 0;
         const limit = Number(url.searchParams.get('limit')) || 50;
-        const data = [...replies.get(id)].reverse().slice(start, start + limit);
+        const ordered = [...replies.get(id)];
+        if (url.searchParams.get('order') !== 'asc') ordered.reverse();
+        const data = ordered.slice(start, start + limit);
         result = { data, cursor: { next: data.length ? String(start + data.length) : null } };
       } else if (action === 'permission') {
         if (req.method === 'POST') { permissions = []; update(id); }
@@ -169,19 +175,45 @@ async function layout(page, width, height) {
   const measured = await page.evaluate(() => {
     const composer = document.getElementById('composer-form').getBoundingClientRect();
     const conversation = document.getElementById('conversation').getBoundingClientRect();
+    const header = ['workspace-button', 'chats-button', 'new-chat-button', 'full-workspace-button', 'more-button']
+      .map(id => document.getElementById(id).getBoundingClientRect());
     const controls = ['attach-button', 'prompt-input', 'send-button'].map(id => document.getElementById(id).getBoundingClientRect());
     const centers = controls.map(rect => rect.top + rect.height / 2);
     return { overflow: document.documentElement.scrollWidth - innerWidth, vertical: document.documentElement.scrollHeight - innerHeight,
+      headerFits: header.every((box, i) => box.width >= 40 && box.height >= 40 && box.right <= innerWidth &&
+        box.left >= (i ? header[i - 1].right : 0) && Math.abs(box.top - header[0].top) < 2),
       singleRow: Math.max(...centers) - Math.min(...centers) < 4 && controls[0].right <= controls[1].left &&
         controls[1].right <= controls[2].left && controls[2].right <= innerWidth,
       bottom: composer.bottom, conversationHeight: conversation.height };
   });
   assert.equal(measured.overflow, 0, 'The mobile page must not scroll horizontally');
   assert.equal(measured.vertical, 0, 'Only the message list should scroll vertically');
+  assert.ok(measured.headerFits, 'Workspace, Chats, New chat, Full workspace and More fit on one row without overlaps');
   assert.equal(measured.singleRow, true, 'Attach, the empty message input and Send share one line');
   assert.ok(measured.bottom <= height, 'The composer must remain in the viewport');
   assert.ok(measured.conversationHeight >= 50, 'Messages need usable space above the composer');
   await screenshot(page, 'mobile-' + width + 'x' + height);
+}
+
+async function checkPinnedLoading(page) {
+  await page.locator('#model-loading').waitFor();
+  const layout = await page.evaluate(() => {
+    const conversation = document.getElementById('conversation');
+    const progress = document.getElementById('model-loading');
+    const header = document.querySelector('.chat-header').getBoundingClientRect();
+    conversation.scrollTop = 0;
+    const start = progress.getBoundingClientRect();
+    const chat = conversation.getBoundingClientRect();
+    conversation.scrollTop = conversation.scrollHeight;
+    return {
+      scrolled: conversation.scrollTop > 0,
+      pinned: start.top === progress.getBoundingClientRect().top,
+      aligned: start.top === header.bottom && start.bottom === chat.top && start.left === chat.left && start.right === chat.right
+    };
+  });
+  assert.ok(layout.scrolled && layout.pinned, 'Loading progress stays fixed while scrolling through a long chat');
+  assert.ok(layout.aligned, 'Loading progress spans the chat directly below the header, above the messages');
+  assert.equal(await page.locator('#turn-status').isVisible(), false, 'Loading leaves no duplicate activity row below chat');
 }
 
 async function check() {
@@ -226,7 +258,13 @@ async function check() {
     await page.waitForFunction(id => sessionStorage.getItem('opencode-mobile-session') === id, websiteSession.sessionID);
     assert.equal(await page.locator('#messages .message').count(), 0, 'a genuine new login never restores an old conversation');
     assert.equal(await page.locator('#empty-state').isVisible(), true, 'the new server-created chat starts blank');
-    assert.equal(await page.locator('#history-button, #history-dialog').count(), 0, 'older chats have no mobile browser control');
+    const chatPicker = page.locator('#chats-button');
+    const chats = page.locator('#chat-list .choice-row');
+    await chatPicker.click();
+    await chats.first().waitFor();
+    assert.equal(await chats.count(), 1, 'a new login only lists the active blank chat');
+    assert.equal(await chats.first().getAttribute('aria-current'), 'true');
+    await page.getByRole('button', { name: 'Close chats' }).click();
     assert.equal(await page.locator('#connection-status').getAttribute('data-state'), 'unloaded');
     assert.equal(await page.locator('#workspace-button #project-name').count(), 0);
     assert.equal(await page.locator('#workspace-button').getAttribute('aria-controls'), 'workspace-dialog');
@@ -316,8 +354,10 @@ async function check() {
     assert.equal(await copy.locator('svg use').getAttribute('href'), '#icon-copy');
     const metaBox = await page.locator('.is-assistant .message__meta').boundingBox();
     const copyBox = await copy.boundingBox();
-    assert.ok(copyBox.x > metaBox.x && copyBox.x < metaBox.x + 105 && copyBox.y < metaBox.y + metaBox.height,
-      'The copy control sits next to the sender');
+    const replyBox = await page.locator('.is-assistant').boundingBox();
+    assert.ok(Math.abs(copyBox.x + copyBox.width - replyBox.x - replyBox.width) < 1 &&
+      copyBox.y >= metaBox.y && copyBox.y + copyBox.height <= metaBox.y + metaBox.height,
+      'The copy control sits at the upper-right edge of the response');
     assert.equal(await page.locator('.is-user .copy-button').count(), 0);
     assert.doesNotMatch(await page.locator('.is-assistant').innerText(), /^Copy$/m);
     await copy.click();
@@ -391,16 +431,59 @@ async function check() {
     assert.equal(await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session')), firstChat,
       'project drawer navigation does not replace the current chat');
 
+    await page.locator('#new-chat-button').click();
+    assert.equal(await prompt.inputValue(), '');
+    await prompt.fill('How do I trim a project name?');
+    await page.locator('#send-button').click();
+    await page.locator('.is-assistant').waitFor();
+    const secondChat = await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session'));
+    assert.notEqual(secondChat, firstChat);
+    await chatPicker.click();
+    const firstRow = chats.filter({ hasText: 'Summarize this project.' });
+    const secondRow = chats.filter({ hasText: 'How do I trim a project name?' });
+    await firstRow.waitFor();
+    assert.equal(await chats.count(), 2, 'unused launch chat and prior website sessions stay hidden');
+    assert.match(await firstRow.textContent(), /Draft/);
+    assert.equal(await secondRow.getAttribute('aria-current'), 'true');
+    await screenshot(page, 'mobile-session-chats');
+    await firstRow.click();
+    await page.locator('.attachment-label').waitFor();
+    assert.equal(await prompt.inputValue(), 'Keep this draft while browsing the project.');
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session')), firstChat);
+    await chatPicker.click();
+    await secondRow.click();
+    await page.waitForFunction(id => sessionStorage.getItem('opencode-mobile-session') === id, secondChat);
+    await page.locator('.is-assistant pre').waitFor();
+    assert.equal(await prompt.inputValue(), '');
+    assert.equal(await page.locator('.attachment-label').count(), 0);
+    await page.reload();
+    await page.locator('.is-assistant pre').waitFor();
+    await chatPicker.click();
+    await firstRow.click();
+    await page.locator('.attachment-label').waitFor();
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session')), firstChat);
+    assert.equal(await page.evaluate(() => JSON.stringify(sessionStorage).includes('Summarize this project')), false);
+    assert.equal(requests.filter(request => request.path.endsWith('/prompt')).length, 2, 'switching never resends prompts');
+
     const records = Array.from({ length: 51 }, (_, i) => ({
       id: 'page-' + i, type: 'user', text: 'Page item ' + i, time: { created: i + 1 }
     }));
     replies.set(firstChat, records.slice(0, 50));
+    modelStatus = { state: 'loading', stage: 'weights', step: 2, steps: 4, elapsedSeconds: 9 };
     await page.reload();
     await page.locator('[data-message-id="page-49"]').waitFor();
     await page.locator('#conversation').evaluate(node => { node.scrollTop = 0; });
     await page.locator('#jump-latest').click();
     await page.locator('#jump-latest').waitFor({ state: 'hidden' });
     assert.equal(await page.locator('#older-messages').count(), 0, 'Even a full final page has no earlier messages');
+    await checkPinnedLoading(page);
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await page.reload();
+    await page.locator('#workspace-dialog[open]').waitFor();
+    await page.locator('[data-message-id="page-49"]').waitFor();
+    await checkPinnedLoading(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    modelStatus = { state: 'ready', stage: 'ready', step: 4, steps: 4, elapsedSeconds: null };
     replies.set(firstChat, records);
     await page.reload();
     await page.locator('#older-messages').click();
@@ -414,6 +497,11 @@ async function check() {
     assert.equal(await page.locator('#prompt-input').inputValue(), '');
     assert.equal(await page.locator('#chat-title').textContent(), 'Strata');
     assert(sessions.has(firstChat) && sessions.has('ses_history'), 'older backend records are preserved');
+    await chatPicker.click();
+    await chats.first().waitFor();
+    assert.equal(await chats.count(), 1);
+    assert.equal(await secondRow.count(), 0);
+    await page.keyboard.press('Escape');
     await page.locator('#prompt-input').fill('First prompt in this new login.');
     await page.locator('#send-button').click();
     await page.locator('.is-assistant').waitFor();
@@ -500,6 +588,19 @@ async function check() {
     await page.locator('#send-button').click();
     await page.locator('.is-assistant').first().waitFor();
     await screenshot(page, 'desktop-conversation');
+    await chatPicker.click();
+    await secondRow.waitFor();
+    await page.locator('#start-chat').click();
+    await prompt.fill('Unsent local draft');
+    await chatPicker.click();
+    await secondRow.click();
+    await page.locator('.is-assistant pre').waitFor();
+    await chatPicker.click();
+    await chats.filter({ hasText: 'Unsent local draft' }).click();
+    await page.waitForFunction(() => document.getElementById('prompt-input').value === 'Unsent local draft');
+    await chatPicker.click();
+    await secondRow.click();
+    await page.locator('.is-assistant pre').waitFor();
     assert.equal(await page.locator('.is-assistant pre').getAttribute('data-lines'), '1\n2\n3\n4\n5');
     await prompt.fill('Unsent draft');
     await page.locator('#full-workspace-button').click();
@@ -519,6 +620,9 @@ async function check() {
     replies.get(running).at(-1).content.push({ type: 'tool', name: 'read', state: { status: 'running', input: { filePath: 'src/app.js' } } });
     update(running);
     await page.getByText('Reading app.js', { exact: true }).waitFor();
+    const activityBox = await page.locator('#turn-status').boundingBox();
+    const scrollBox = await page.locator('#conversation').boundingBox();
+    assert.equal(activityBox.y + activityBox.height, scrollBox.y, 'Response activity stays above the scrollable messages');
     await page.locator('#turn-activity').click();
     await page.locator('#activity-list summary').first().waitFor();
     sessions.get(running).time.idle = 12;

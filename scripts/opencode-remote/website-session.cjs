@@ -89,6 +89,9 @@ function createWebsiteSessionScope(root) {
   const directory = directoryKey(root?.location?.directory);
   if (!validID(rootID) || typeof projectID !== "string" || !projectID.trim() || !directory) throw failure();
   const owned = new Set([rootID]);
+  // Only top-level chats belong in the switcher. Agent sub-sessions can be
+  // reachable for tool activity without ever appearing as a user's chat.
+  const chats = new Set([rootID]);
   const has = (id) => validID(id) && owned.has(id);
 
   // Only the private server's launch response identifies this website's project.
@@ -123,6 +126,7 @@ function createWebsiteSessionScope(root) {
       if (!has(parent) || session.parentID !== parent) throw failure();
     } else if (session.parentID != null) throw failure();
     add(session.id);
+    if (parent == null) chats.add(session.id);
     return session;
   }
 
@@ -242,7 +246,7 @@ function createWebsiteSessionScope(root) {
     return global.has(value.type) ? value : null;
   }
 
-  return Object.freeze({ has, trackCreated, adoptChild, filterList, filterActive, filterRelated,
+  return Object.freeze({ has, chatIDs: () => [...chats], trackCreated, adoptChild, filterList, filterActive, filterRelated,
     projectID, filterProjects, filterDirectories, allowsPath, filterEvent });
 }
 
