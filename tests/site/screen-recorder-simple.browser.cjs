@@ -167,6 +167,9 @@ async function checkViewport({ browser, base, artifactDir }, viewport) {
     assert(await control('preview-panel').isVisible(), 'Applying settings retains an existing clip preview.');
     assert(await control('download-all').isEnabled(), 'Applying settings retains the existing download.');
     await checkStage(page, viewport, 'export');
+    assert(await control('sharing-status').isVisible(), 'The live source is disclosed beside the completed clip.');
+    assert.match(await control('sharing-status').innerText(), /sharing active/i);
+    assert(await control('stop-capture').isVisible(), 'Stopping sharing does not require opening a disclosure.');
     const downloadEvent = page.waitForEvent('download');
     await control('download-all').click();
     const download = await downloadEvent;
@@ -180,9 +183,16 @@ async function checkViewport({ browser, base, artifactDir }, viewport) {
     await checkStage(page, viewport, 'sharing');
     await control('preview-clip').click();
     await checkStage(page, viewport, 'export');
-    await page.locator('.screenrec-source-bar').click();
     await control('stop-capture').click();
     await page.waitForFunction(() => window.__screenRecorderTest.streams.every(stream => stream.getTracks().every(track => track.readyState === 'ended')));
+    assert(await control('sharing').isHidden());
+    assert(await control('download-all').isEnabled(), 'Ending capture retains the download.');
+    await control('video').evaluate(async video => {
+      video.muted = true;
+      await video.play();
+    });
+    await page.waitForFunction(() => document.querySelector('[data-screenrec="video"]').currentTime > 0);
+    await checkStage(page, viewport, 'export');
     const capture = await page.evaluate(() => ({ microphoneCalls: window.__screenRecorderTest.microphoneCalls, calls: window.__screenRecorderTest.calls }));
     assert.equal(capture.microphoneCalls, 0, 'No microphone was requested');
     for (const method of ['start', 'pause', 'resume', 'stop']) assert(capture.calls[method] >= 1, `The real MediaRecorder.${method} path was exercised`);

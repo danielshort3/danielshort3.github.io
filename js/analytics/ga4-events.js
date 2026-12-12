@@ -508,9 +508,15 @@
     } catch (err) {}
   }
 
+  function canMeasure() {
+    // The storage event can arrive after a click or a pagehide in a peer tab.
+    return analyticsConsentGranted && window.SiteAnalyticsEnvironment?.enabled !== false &&
+      readConsentState()?.analytics === true;
+  }
+
   function send(name, params = {}) {
     const eventName = String(name || '').trim();
-    if (!analyticsConsentGranted || window.SiteAnalyticsEnvironment?.enabled === false || !/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(eventName)) return false;
+    if (!canMeasure() || !/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(eventName)) return false;
     if (AUTO_COLLECTED_EVENTS.has(eventName)) return false;
 
     const eventData = {
@@ -549,7 +555,7 @@
     if (!next) return;
     const previous = lastCompletedRoute;
     lastCompletedRoute = next;
-    if (analyticsConsentGranted && window.SiteAnalyticsEnvironment?.enabled !== false) window.dataLayer.push(getCommonContext());
+    if (canMeasure()) window.dataLayer.push(getCommonContext());
     if (!previous || previous.key === next.key) return;
     sent50 = false;
     send('virtual_page_view', {

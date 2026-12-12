@@ -43,7 +43,7 @@
           <section class="handwriting-input drawing-input" aria-labelledby="drawing-title">
             <div class="handwriting-input-header drawing-input-header">
               <h2 id="drawing-title">Your digit</h2>
-              <button id="erase" class="handwriting-clear drawing-clear" type="button" aria-keyshortcuts="C" aria-label="Clear drawing (C)">Clear</button>
+              <button id="erase" class="handwriting-clear drawing-clear" type="button" aria-label="Clear drawing">Clear</button>
             </div>
             <div class="handwriting-pad-frame drawing-canvas-frame">
               <canvas id="pad" width="256" height="256" aria-label="Draw one digit from 0 to 9, or use the sample buttons below."></canvas>
@@ -286,11 +286,6 @@
         activePointer = null;
       });
     });
-    document.addEventListener('keydown', event => {
-      if (event.ctrlKey || event.metaKey || event.altKey || event.target?.isContentEditable || /input|textarea|select/i.test(event.target?.tagName || '')) return;
-      if (event.key.toLowerCase() === 'c') clearDrawing();
-    });
-
     async function loadSampleDigit(digit) {
       if (scoring) return;
       const requestId = ++sampleRequestId;
@@ -512,6 +507,6 @@
     updateRateState();
     warmUpServer();
   </script>
-  <script defer src="dist/site-consent.08696cbf.js"></script>
+  <script defer src="dist/site-consent.bb6cc571.js"></script>
 </body>
 </html>

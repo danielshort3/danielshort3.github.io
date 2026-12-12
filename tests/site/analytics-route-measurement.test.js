@@ -32,6 +32,9 @@ function harness({ url = '/', page = 'home', audience = 'personal', consent = tr
   window.dataLayer = [];
   window.SiteAnalyticsEnvironment = { enabled };
   window.consentAPI = { get: () => ({ categories: { analytics: consent } }) };
+  window.addEventListener('consent-changed', event => {
+    consent = (event.detail.categories || event.detail).analytics;
+  });
   window.innerHeight = 600;
   window.scrollY = 0;
   window.getComputedStyle = element => ({ overflowY: element.overflowY || 'visible' });

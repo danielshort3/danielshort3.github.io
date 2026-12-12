@@ -170,7 +170,8 @@ async function checkQr(page, artifactDir, width) {
   await page.getByRole('tab', { name: 'Style', exact: true }).click();
   assert(await download.isVisible(), 'Download remains available in Style');
   await page.getByRole('tab', { name: 'Content', exact: true }).click();
-  await page.locator('#qrtool-data').fill('x'.repeat(5000));
+  // A valid URL can still exceed encoder capacity after URL validation.
+  await page.locator('#qrtool-data').fill('https://example.com/' + 'x'.repeat(5000));
   await page.waitForFunction(() => document.querySelector('#qrtool-stage')?.dataset.previewState === 'error');
   assert(await meta.isVisible(), 'An encoder error is never hidden with the empty-state instructions');
   assert.match(await meta.innerText(), /too long/i);

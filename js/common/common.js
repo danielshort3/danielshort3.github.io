@@ -1987,6 +1987,18 @@
     scheduleResize();
   };
 
+  // Keep work only for the lifetime of the current same-origin demo document.
+  const activeDemoDocuments = new WeakSet();
+  const rememberDemoInteraction = (event) => activeDemoDocuments.add(event.currentTarget);
+  const watchDemoInteraction = (ifr) => {
+    if (!shouldAutoResizeProjectEmbed(ifr)) return;
+    const doc = ifr.contentDocument;
+    if (!doc || !ifr.getAttribute('src')) return;
+    for (const type of ['pointerdown', 'keydown', 'input', 'click']) {
+      doc.addEventListener(type, rememberDemoInteraction, { capture: true, once: true });
+    }
+  };
+
   const bindProjectEmbedResize = (root = document) => {
     root.querySelectorAll('.project-embed-frame').forEach((ifr) => {
       if (ifr._resizeBound) return;
@@ -1999,6 +2011,7 @@
       ifr.setAttribute('scrolling', shouldAutoResizeProjectEmbed(ifr) ? 'no' : 'auto');
       ifr.style.overflow = shouldAutoResizeProjectEmbed(ifr) ? 'hidden' : 'auto';
       const handleLoad = () => {
+        watchDemoInteraction(ifr);
         (ifr._projectEmbedResizeTimers || []).forEach((timer) => clearTimeout(timer));
         resizeProjectEmbedIframe(ifr);
         ifr._projectEmbedResizeTimers = [50, 350, 1000].map((delay) => (
@@ -2008,6 +2021,7 @@
       };
       ifr._projectEmbedLoadHandler = handleLoad;
       ifr.addEventListener('load', handleLoad);
+      watchDemoInteraction(ifr);
       resizeProjectEmbedIframe(ifr);
       observeProjectEmbedIframe(ifr);
     });
@@ -2023,13 +2037,18 @@
       const deferredSrc = ifr.getAttribute('data-src');
       const embed = projectEmbedForFrame(ifr);
       const embedStyle = embed ? window.getComputedStyle(embed) : null;
-      const useLaunchCard = projectEmbedFit(ifr) === 'dashboard'
-        ? !embed || embedStyle.display === 'none' || embed.getBoundingClientRect().width <= 0
-        : projectEmbedMobileMedia?.matches === true;
+      const contentDemo = shouldAutoResizeProjectEmbed(ifr);
+      const useLaunchCard = contentDemo
+        ? projectEmbedMobileMedia?.matches === true
+        : !embed || embedStyle.display === 'none' || embed.getBoundingClientRect().width <= 0;
 
       if (useLaunchCard) {
-        if (currentSrc) ifr.setAttribute('data-src', currentSrc);
-        ifr.removeAttribute('src');
+        // Untouched embeds stay deferred. Removing an active iframe's src
+        // would discard its live canvas, form entries and results on resize.
+        if (currentSrc && !(contentDemo && activeDemoDocuments.has(ifr.contentDocument))) {
+          ifr.setAttribute('data-src', currentSrc);
+          ifr.removeAttribute('src');
+        }
         ifr.style.removeProperty('height');
         embed?.style?.removeProperty('--project-demo-height');
         try { ifr._projectEmbedResizeObserver?.disconnect(); } catch {}
@@ -2077,6 +2096,8 @@
       if (!currentSrc && deferredSrc) {
         ifr.setAttribute('src', deferredSrc);
         ifr.removeAttribute('data-src');
+      }
+      if (contentDemo && !ifr._projectEmbedResizeObserver) {
         resizeProjectEmbedIframe(ifr);
         observeProjectEmbedIframe(ifr);
       }

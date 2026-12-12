@@ -893,13 +893,16 @@
     if (!refs) return;
     const auth = window.ToolsAuth.getAuth();
     const authed = window.ToolsAuth.authIsValid(auth);
+    const expiredEditor = !authed && currentDraftOwner !== 'guest'
+      && document.getElementById('main')?.dataset.toolsDraftOwner === currentDraftOwner;
     const activeElement = document.activeElement;
     const accountHadFocus = Boolean(refs.signedInActionsEl?.contains(activeElement));
     const signInHadFocus = activeElement === refs.signInButton;
 
     refs.contextEl?.toggleAttribute('hidden', !capabilities.showToolsLink);
     refs.signInButton?.toggleAttribute('hidden', authed);
-    refs.signedInActionsEl?.toggleAttribute('hidden', !authed);
+    refs.signedInActionsEl?.toggleAttribute('hidden', !authed && !expiredEditor);
+    refs.accountTrigger?.toggleAttribute('hidden', expiredEditor);
     const retryable = saveState === 'error';
 
     const hasExtensions = Boolean(refs.toolControlsEl);
@@ -912,7 +915,7 @@
     refs.barEl.dataset.authState = authed ? 'signed-in' : 'signed-out';
     refs.barEl.dataset.persistence = capabilities.persistence;
 
-    if (!authed && accountHadFocus && refs.signInButton && !refs.signInButton.hidden) {
+    if (!authed && !expiredEditor && accountHadFocus && refs.signInButton && !refs.signInButton.hidden) {
       refs.signInButton.focus({ preventScroll: true });
     } else if (authed && signInHadFocus) {
       refs.accountTrigger?.focus({ preventScroll: true });
@@ -2316,9 +2319,9 @@
     return () => {
       if (!isActive()) return Promise.resolve(false);
       if (pending) return pending;
-      const owner = draftOwner();
+      const owner = currentDraftOwner;
       pending = (async () => {
-        if (await beforeSignOut?.() === false || !isActive() || owner !== draftOwner()) return false;
+        if (!canSignOut(owner) || await beforeSignOut?.() === false || !isActive() || !canSignOut(owner)) return false;
         setStatus('Signing out…');
         const logout = window.ToolsAuth.signOut();
         document.dispatchEvent(new CustomEvent('tools:auth-changed', { detail: { source: 'tools-account-ui' } }));
@@ -2481,6 +2484,12 @@
   const routeDrafts = new Map();
   const draftOwner = () => String(window.ToolsAuth.getUser?.(window.ToolsAuth.getAuth())?.sub || 'guest');
   let currentDraftOwner = draftOwner();
+  // An expired credential is no longer valid for writes, but its editor can
+  // still finish signing out. Never carry that intent over to a new identity.
+  const canSignOut = (owner) => {
+    const liveOwner = draftOwner();
+    return owner !== 'guest' && owner === currentDraftOwner && (liveOwner === owner || liveOwner === 'guest');
+  };
 
   const initToolAutoSave = ({ toolId, root, setStatus, setPersistenceState, persistenceMode = 'autosave' }) => {
     if (!toolId || !root) return;
@@ -2524,12 +2533,13 @@
       return String(field.value || '') !== String(field.defaultValue || '');
     });
     const sessionIdFromUrl = getSessionParam() || '';
-    const explicitContent = sessionIdFromUrl || /(?:^|[?&])(?:share|shared|state|data|input|text|session)=/i.test(window.location.search);
+    const sharedInput = root.dataset?.toolsSharedInput === 'true' || /(?:^|[?&])s=/i.test(window.location.search);
+    const explicitContent = sharedInput || sessionIdFromUrl || /(?:^|[?&])(?:share|shared|state|data|input|text|session)=/i.test(window.location.search);
     const authed = window.ToolsAuth.authIsValid(window.ToolsAuth.getAuth());
     const autosaveEnabled = persistenceMode === 'autosave';
     const pendingDraftKey = `toolsPendingDraft:${encodeURIComponent(owner)}:${toolId}`;
     const pendingDraft = (() => {
-      if (!autosaveEnabled || !authed || owner === 'guest' || hasExistingInput) return null;
+      if (!autosaveEnabled || !authed || owner === 'guest' || hasExistingInput || sharedInput) return null;
       try {
         const draft = JSON.parse(localStorage.getItem(pendingDraftKey) || 'null');
         if (draft?.owner !== owner || !draft?.dirty || !draft?.snapshot || typeof draft.snapshot !== 'object') return null;
@@ -2537,7 +2547,7 @@
         return draft;
       } catch { return null; }
     })();
-    let sessionId = sessionIdFromUrl || (authed ? (pendingDraft?.sessionId || getActiveSessionId(toolId)) : '') || '';
+    let sessionId = sessionIdFromUrl || (authed && !sharedInput ? (pendingDraft?.sessionId || getActiveSessionId(toolId)) : '') || '';
     let sessionVersion = sessionId ? null : 0;
     let dirty = hasExistingInput;
     if (owner === 'guest' && hasExistingInput && root.dataset) root.dataset.toolsGuestInput = 'true';
@@ -2583,7 +2593,7 @@
       return { snapshot, outputSummary: String(captured?.outputSummary || '').trim() };
     };
     const persistPendingDraft = (captured) => {
-      if (!autosaveEnabled || !dirty || owner === 'guest' || owner !== draftOwner()) return '';
+      if (!autosaveEnabled || !dirty || disposed || owner === 'guest') return '';
       try {
         const serialized = JSON.stringify({ ...captured, dirty, sessionId, sessionVersion, owner });
         localStorage.setItem(pendingDraftKey, serialized);
@@ -2596,9 +2606,14 @@
       } catch {}
     };
     const rememberDraft = () => {
-      if (owner !== draftOwner()) return;
       if (owner === 'guest') {
         persistGuest();
+        return;
+      }
+      // Expiry and peer logout can invalidate auth before the editor unmounts.
+      // Only checkpoint the original editor, and only under its original key.
+      if (owner !== draftOwner()) {
+        if (dirty && root.dataset?.toolsDraftOwner === owner) persistPendingDraft(captureSnapshot());
         return;
       }
       const captured = captureSnapshot();
@@ -2627,12 +2642,11 @@
     };
 
     const scheduleAutoSave = (delay = AUTO_SAVE_DEBOUNCE_MS) => {
-      if (!autosaveEnabled || disposed || owner !== draftOwner() || !dirty ||
-        !window.ToolsAuth.authIsValid(window.ToolsAuth.getAuth())) return;
+      if (!autosaveEnabled || disposed || owner === 'guest' || !dirty) return;
       if (autosaveTimer) window.clearTimeout(autosaveTimer);
       autosaveTimer = window.setTimeout(() => {
         autosaveTimer = 0;
-        if (disposed || owner !== draftOwner() || !dirty || isFindingLatest) return;
+        if (disposed || !dirty || isFindingLatest) return;
         saveSession({ source: 'autosave' }).catch((err) => logAsyncError('tool-autosave:scheduled-save', err));
       }, delay);
     };
@@ -2726,8 +2740,26 @@
     };
 
     const performSessionSave = async ({ keepalive, source = 'autosave' } = {}) => {
-      const auth = window.ToolsAuth.getAuth();
-      if (disposed || owner !== draftOwner() || !window.ToolsAuth.authIsValid(auth)) return false;
+      if (disposed || owner === 'guest') return false;
+      if (!window.ToolsAuth.authIsValid(window.ToolsAuth.getAuth())) {
+        const generation = dataGeneration;
+        rememberDraft();
+        retryDelay = AUTO_SAVE_MS;
+        updateStatus('Reconnecting to your account…');
+        await window.ToolsAuth.ensureFreshAuth();
+        if (disposed || generation !== dataGeneration) return false;
+        if (!window.ToolsAuth.authIsValid(window.ToolsAuth.getAuth())) {
+          rememberDraft();
+          updatePersistence('error');
+          updateStatus('Changes are not synced. Sign in to the same account to resume.');
+          return false;
+        }
+        if (owner !== draftOwner()) {
+          document.dispatchEvent(new CustomEvent('tools:auth-changed', { detail: { source: 'tools-auth-renewal' } }));
+          return false;
+        }
+      }
+      if (owner !== draftOwner()) return false;
       if (isFindingLatest) {
         updateStatus('Checking for saved work…');
         return false;
@@ -2918,7 +2950,7 @@
 
     const guestFields = owner === 'guest' && !authed && !hasExistingInput && !explicitContent ? window.SiteSessionDrafts?.read(guestKey) : null;
     const guestDraft = guestFields ? { owner, dirty: true, sessionVersion: 0, snapshot: { fields: guestFields } } : null;
-    const localDraft = guestDraft || (!hasExistingInput && (authed || !explicitContent) ? routeDrafts.get(draftKey()) : null) || pendingDraft;
+    const localDraft = guestDraft || (!sharedInput && !hasExistingInput && (authed || !explicitContent) ? routeDrafts.get(draftKey()) : null) || pendingDraft;
     if (localDraft?.owner === owner) {
       isApplying = true;
       try {
@@ -2953,7 +2985,7 @@
     } else if (authed) {
       updateStatus('');
       if (sessionId) applySession({ keepLocal: dirty }).catch((err) => logAsyncError('tool-autosave:apply', err));
-      else resumeLatestSession().catch((err) => logAsyncError('tool-autosave:resume-latest', err));
+      else if (!sharedInput) resumeLatestSession().catch((err) => logAsyncError('tool-autosave:resume-latest', err));
     } else if (sessionIdFromUrl) {
       updateStatus('Sign in to load this saved session.');
     }
@@ -2969,6 +3001,9 @@
       // Capture synchronously: a page can close before an in-flight request or
       // its follow-up finishes. The owning account retries this draft on return.
       rememberDraft();
+      // A renewal started during unload can race the next document's restore
+      // and submit the same version twice. Leave expired work in its retry cache.
+      if (owner !== draftOwner()) return;
       saveSession({ keepalive: true, source: 'page_exit' }).catch((err) => logAsyncError('tool-autosave:flush-save', err));
     };
 
@@ -3012,24 +3047,27 @@
       root.removeEventListener('click', handleClear);
       document.removeEventListener('tools:session-cleared', clearGuest);
     };
+    const retainExpiredDraft = () => autosaveEnabled && dirty && !disposed &&
+      owner !== 'guest' && currentDraftOwner === owner && draftOwner() === 'guest' &&
+      Boolean(persistPendingDraft(captureSnapshot()));
     cleanup.beforeLeave = async () => {
       rememberDraft();
       if (savePromise) {
         const saved = await savePromise;
-        if (saved === false) return false;
+        if (saved === false) return retainExpiredDraft();
       }
       // Editing may continue while a request is in flight. Flush every newer
       // generation before a route change or sign-out can discard this page.
-      while (autosaveEnabled && dirty && !disposed && owner === draftOwner() && window.ToolsAuth.authIsValid(window.ToolsAuth.getAuth())) {
-        if (await saveSession({ source: 'page_exit' }) === false) return false;
+      while (autosaveEnabled && owner !== 'guest' && dirty && !disposed) {
+        if (await saveSession({ source: 'page_exit' }) === false) return retainExpiredDraft();
       }
       rememberDraft();
       return true;
     };
     cleanup.beforeSignOut = async () => {
-      if (disposed || owner !== draftOwner()) return false;
+      if (disposed || !canSignOut(owner)) return false;
       // Reuse the pending-save guard and existing opt-in autosave policy.
-      if (await cleanup.beforeLeave() === false || disposed || owner !== draftOwner()) return false;
+      if (await cleanup.beforeLeave() === false || disposed || !canSignOut(owner)) return false;
       if (!autosaveEnabled && dirty) {
         return typeof window.confirm === 'function' && window.confirm('Sign out and discard your unsaved changes?');
       }
@@ -3248,13 +3286,24 @@
     document.addEventListener('site:route-mounted', handleRouteMounted);
     document.addEventListener('site:route-before-leave', handleRouteBeforeLeave);
     document.addEventListener('site:route-unmounted', handleRouteUnmounted);
-    document.addEventListener('tools:auth-changed', () => {
+    document.addEventListener('tools:auth-changed', (event) => {
       const nextOwner = draftOwner();
       if (nextOwner === currentDraftOwner) return;
+      const previousOwner = currentDraftOwner;
       routeDrafts.clear();
       window.SiteSessionDrafts?.removePrefix('tools:');
       currentDraftOwner = nextOwner;
       activeRouteMount?.cleanup();
+      const editor = document.getElementById('main');
+      if (previousOwner !== 'guest' && editor?.dataset.toolsDraftOwner === previousOwner &&
+        event.detail?.source !== 'tools-account-ui') {
+        // Hosted logout navigates only its initiating tab. Peers must drop
+        // private fields and the tool's in-memory output themselves.
+        setSessionParam('');
+        editor.replaceChildren();
+        window.location.reload();
+        return;
+      }
       syncToolsAccountRoute();
     });
     syncToolsAccountRoute();

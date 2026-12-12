@@ -29,7 +29,7 @@
 
   const STYLE_ID = 'pcz-consent-styles';
   const CRITICAL_STYLE_ID = 'pcz-consent-critical-styles';
-  const CSS_VERSION = 'v15';
+  const CSS_VERSION = 'v16';
 
   function loadStyles() {
     if (!document.getElementById(CRITICAL_STYLE_ID)) {
@@ -105,6 +105,7 @@
         savePrefs: 'Save preferences',
         cancel: 'Cancel',
         closePrefs: 'Close',
+        storageUnavailable: 'This browser could not save your choice. Optional services are off in this tab. Check your preferences when you return.',
         stateOn: 'On',
         stateOff: 'Off',
         stateAlwaysOn: 'Always on',
@@ -143,6 +144,7 @@
         savePrefs: 'Guardar preferencias',
         cancel: 'Cancelar',
         closePrefs: 'Cerrar',
+        storageUnavailable: 'El navegador no pudo guardar tu elección. Los servicios opcionales están desactivados en esta pestaña. Revisa tus preferencias cuando vuelvas.',
         stateOn: 'Sí',
         stateOff: 'No',
         stateAlwaysOn: 'Siempre activas',
@@ -180,6 +182,9 @@
     });
   }
   const STORAGE_KEY = GLOBAL_CONF.storageKey || 'consent';
+  let useEssentialFallback = false;
+  let appliedState = null;
+  let dismissActiveBanner = null;
 
   /**
    * Retrieve the user’s locale. We fall back to English if no
@@ -346,11 +351,23 @@
     return { cmpId, cmpVersion };
   }
 
-  /**
-   * Persist the consent record in localStorage. The record includes
-   * timestamp, region, version, user categories, privacy signals and an
-   * optional TCF string when explicitly configured.
-   */
+  function showStorageNotice() {
+    const strings = CONFIG.languages[getLocale()];
+    const notice = document.createElement('div');
+    notice.id = 'pcz-storage-notice';
+    const message = document.createElement('span');
+    message.setAttribute('role', 'status');
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = strings.closePrefs;
+    close.addEventListener('click', () => notice.remove());
+    notice.append(message, close);
+    document.body.appendChild(notice);
+    message.textContent = strings.storageUnavailable;
+  }
+
+  // Store the choice before starting optional services. A delayed TCF result
+  // must never replace a newer choice made in this document or another tab.
   function saveConsent(state) {
     const effectiveState = enforcePrivacySignals(state);
     const record = {
@@ -362,24 +379,41 @@
       categories: effectiveState,
       tcString: ''
     };
+    const serialized = JSON.stringify(record);
+    document.getElementById('pcz-storage-notice')?.remove();
+    try {
+      localStorage.setItem(STORAGE_KEY, serialized);
+      useEssentialFallback = false;
+    } catch (err) {
+      // Quota exhaustion can leave a previous grant readable. Clear it when
+      // possible and never fall back to that grant while this tab is open.
+      useEssentialFallback = true;
+      try { localStorage.removeItem(STORAGE_KEY); } catch {}
+      applyConsent(getDefaultState());
+      showStorageNotice();
+      return false;
+    }
+    applyConsent(effectiveState);
     if (record.region === 'EU' && getEnabledTcfConfig() && window.__iabtcf) {
       getTcString(effectiveState).then(tc => {
-        record.tcString = tc;
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(record));
-      });
-      return;
+        if (localStorage.getItem(STORAGE_KEY) === serialized) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...record, tcString: tc }));
+        }
+      }).catch(() => {}); // The categories were already saved.
     }
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(record));
+    return true;
   }
 
   /**
    * Load a previously saved consent record from localStorage.
    */
   function loadConsent() {
+    if (useEssentialFallback) return { categories: getDefaultState() };
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       const record = raw ? JSON.parse(raw) : null;
-      if (record && record.categories) record.categories = enforcePrivacySignals(record.categories);
+      if (!record?.categories || typeof record.categories !== 'object') return null;
+      record.categories = enforcePrivacySignals(record.categories);
       return record;
     } catch (err) {
       return null;
@@ -392,6 +426,7 @@
    */
   function applyConsent(state) {
     state = enforcePrivacySignals(state);
+    appliedState = state;
     const update = {
       analytics_storage: state.analytics ? 'granted' : 'denied',
       ad_storage: state.advertising ? 'granted' : 'denied',
@@ -410,6 +445,35 @@
     window.dispatchEvent(new CustomEvent('consent-changed', { detail: state }));
     enableVendor('gtm', state.analytics);
   }
+
+  // Read the current record rather than replaying potentially stale events.
+  // Synchronizing never writes back or enables analytics inside a demo frame.
+  function syncConsent() {
+    if (!appliedState || isEmbeddedSameOrigin()) return;
+    const saved = loadConsent();
+    const state = saved?.categories || getDefaultState();
+    if (saved) dismissActiveBanner?.();
+    if (['analytics', 'functional', 'advertising'].every(key => state[key] === appliedState[key])) return;
+    applyConsent(state);
+    const strings = CONFIG.languages[getLocale()];
+    const modal = document.getElementById('pcz-modal');
+    modal?.querySelectorAll('.pref-toggle[data-pref]').forEach(button => {
+      const on = state[button.dataset.pref] === true;
+      button.setAttribute('aria-pressed', String(on));
+      button.querySelector('.pref-state').textContent = on ? strings.stateOn : strings.stateOff;
+    });
+    if (!saved && !modal) showBanner(strings);
+  }
+
+  window.addEventListener('storage', event => {
+    if (event.key === STORAGE_KEY || event.key === null) syncConsent();
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) syncConsent();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') syncConsent();
+  });
 
   /**
    * Google connection hints share the vendor's consent and environment gate.
@@ -474,7 +538,7 @@
             window.addEventListener('online', function handleOnline(){
               vendor._pendingOnline = false;
               window.removeEventListener('online', handleOnline);
-              if (vendor._consentGranted) enableVendor(vendorKey, true);
+              if (vendor._consentGranted && loadConsent()?.categories.analytics) enableVendor(vendorKey, true);
             });
           }
           return;
@@ -654,6 +718,7 @@
 
     const dismissBanner = () => {
       if (!banner || banner.dataset.state === 'closing') return;
+      dismissActiveBanner = null;
       banner.dataset.state = 'closing';
       footerObserver?.disconnect();
       setBannerUiState(false);
@@ -666,6 +731,8 @@
       try { document.body.classList.remove('consent-blocked'); } catch (err) {}
     };
 
+    dismissActiveBanner = dismissBanner;
+
     function acceptAll() {
       const newState = {
         necessary: true,
@@ -674,14 +741,12 @@
         advertising: hasGPC() ? false : true
       };
       saveConsent(newState);
-      applyConsent(newState);
       dismissBanner();
     }
 
     function useEssentialOnly() {
       const newState = { necessary: true, analytics: false, functional: false, advertising: false };
       saveConsent(newState);
-      applyConsent(newState);
       dismissBanner();
     }
 
@@ -732,7 +797,7 @@
     modal.addEventListener('click', function (event) {
       if (event.target !== modal) return;
       closePreferences(modal);
-      if (blocking) {
+      if (blocking && !loadConsent()) {
         showBanner(localeStrings);
       }
     });
@@ -751,14 +816,14 @@
         }
       } else if (e.key === 'Escape') {
         closePreferences(modal);
-        if (blocking) {
+        if (blocking && !loadConsent()) {
           showBanner(localeStrings);
         }
       }
     });
     modal.querySelector('#pcz-close-modal').addEventListener('click', function () {
       closePreferences(modal);
-      if (blocking) {
+      if (blocking && !loadConsent()) {
         showBanner(localeStrings);
       }
     });
@@ -786,7 +851,6 @@
       });
       if (hasGPC()) newState.advertising = false;
       saveConsent(newState);
-      applyConsent(newState);
       closePreferences(modal);
       document.body.classList.remove('consent-blocked');
     });
@@ -864,10 +928,6 @@
     if (saved) {
       releaseReservedBannerSpace();
       setBannerUiState(false);
-      if (hasGPC() && saved.categories && saved.categories.advertising) {
-        saved.categories.advertising = false;
-        saveConsent(saved.categories);
-      }
       applyConsent(saved.categories);
     } else {
       setBannerUiState(false);
@@ -893,11 +953,16 @@
     },
     set: function (prefs) {
       const state = Object.assign({ necessary: true, analytics: false, functional: false, advertising: false }, prefs);
-      saveConsent(state);
-      applyConsent(state);
+      return saveConsent(state);
     },
     reset: function () {
-      localStorage.removeItem(STORAGE_KEY);
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+        useEssentialFallback = false;
+      } catch {
+        useEssentialFallback = true;
+        showStorageNotice();
+      }
       init();
     }
   };

@@ -65,6 +65,34 @@ async function runSearchChecks({ browser, base, artifactDir }) {
       await page.locator('#search-page-q').fill('');
       await page.waitForFunction(() => document.querySelector('#search-status').textContent.startsWith('Try a tool name'));
       assert.equal(await page.locator('#search-results a').count(), 0);
+      for (const [phrase, expected] of [
+        ['tag campaign links', '/tools/utm-batch-builder'],
+        ['I need to tag campaign links', '/tools/utm-batch-builder'],
+        ['campaign links', '/tools/utm-batch-builder'],
+        ['UTM Batch Builder', '/tools/utm-batch-builder'],
+        ['compare documents', '/tools/text-compare'],
+        ['text compare', '/tools/text-compare']
+      ]) {
+        await page.locator('#search-page-q').fill(phrase);
+        await page.locator('#search-page-q').press('Enter');
+        await page.waitForFunction(value => document.querySelector('#search-status').textContent.includes(value), phrase);
+        assert.equal(await page.locator('#search-results a').first().getAttribute('href'), expected, phrase);
+        assert(!new URL(page.url()).searchParams.has('q'));
+      }
+      await page.goto(`${base}/solutions`);
+      const cards = await page.locator('.solution-card').evaluateAll(links =>
+        links.map(link => [new URL(link.href).pathname, link.querySelector('h3').innerText]));
+      const promises = new Map(cards);
+      assert.equal(promises.size, 8);
+      assert.match(promises.get('/portfolio/retailStore'), /store.*loss/i);
+      assert.match(promises.get('/portfolio/digitGenerator'), /handwritten digit/i);
+      assert.match(promises.get('/tools/qr-code-generator'), /QR code/i);
+      for (const [url] of cards) {
+        if (!url.startsWith('/tools/')) continue;
+        const slug = url.split('/').pop();
+        const tool = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../content/tools', slug + '.json'), 'utf8'));
+        assert(tool.visibility === 'public' && !tool.hidden, `${slug} should be available to guests`);
+      }
       assert.deepEqual(errors, []);
       console.log(`Search responsive flow passed: ${width}px`);
     } finally { await context.close(); }

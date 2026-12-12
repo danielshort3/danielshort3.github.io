@@ -595,7 +595,7 @@
             <section class="shape-input drawing-input" aria-labelledby="drawing-title">
                 <div class="drawing-input-header">
                     <h2 id="drawing-title">Your shape</h2>
-                    <button id="erase" class="drawing-clear" type="button" aria-keyshortcuts="C" aria-label="Clear drawing (C)">Clear</button>
+                    <button id="erase" class="drawing-clear" type="button" aria-label="Clear drawing">Clear</button>
                 </div>
                 <div id="pad-wrapper" class="canvas-frame drawing-canvas-frame">
                     <!-- Note: width/height attributes are resized for DPR in JS -->
@@ -699,6 +699,7 @@
 
         function fitCanvasToDisplaySize() {
             const r = canvas.getBoundingClientRect();
+            if (!r.width || !r.height) return;
             // Cap DPR to avoid huge buffers on extreme devices
             const dpr = Math.min(window.devicePixelRatio || 1, 3);
             currentDPR = dpr;
@@ -804,12 +805,6 @@
         ['pointerup', 'pointerleave', 'pointercancel'].forEach(evt =>
             canvas.addEventListener(evt, () => { drawing = false; })
         );
-
-        // Keyboard shortcut: only 'C' to clear
-        document.addEventListener('keydown', e => {
-            if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
-            if (e.key === 'c' || e.key === 'C') eraseBtn.click();
-        });
 
         /* ---------- Shape icon rendering ---------- */
         const NS = 'http://www.w3.org/2000/svg';
@@ -1217,6 +1212,6 @@
         // (No ResizeObserver-driven notifyResize() to prevent iframe jitter)
     </script>
     <footer></footer>
-    <script defer src="dist/site-consent.08696cbf.js"></script>
+    <script defer src="dist/site-consent.bb6cc571.js"></script>
 </body>
 </html>

@@ -107,3 +107,83 @@ test('keyboard targets, forced colors, enlarged text and reduced motion', async 
 test('contact request and response-body recovery across modal lifecycles', async ({ browser, baseURL }, info) => {
   await runContactRecoveryChecks({ browser, base: baseURL, artifactDir: info.outputPath('contact-recovery') });
 });
+
+test('analytics withdrawal reaches active and restored tabs without a reload', async ({ context, page }) => {
+  await context.route('https://www.googletagmanager.com/gtm.js**', route => route.fulfill({
+    contentType: 'application/javascript', body: '/* no external transport */'
+  }));
+  await page.goto('/privacy?analytics_debug=1');
+  await page.locator('#pcz-accept').click();
+  const peer = await context.newPage();
+  await peer.goto('/contact?analytics_debug=1');
+  const mode = () => peer.evaluate(() => window.dataLayer.filter(item => item[0] === 'consent').at(-1)[2].analytics_storage);
+  await expect.poll(mode).toBe('granted');
+  expect(await peer.evaluate(() => window.trackProjectView('website'))).toBe(true);
+  await peer.locator('#privacy-settings-link-footer').click();
+  const analytics = '#pcz-modal .pref-toggle[data-pref="analytics"]';
+  await expect(peer.locator(analytics)).toHaveAttribute('aria-pressed', 'true');
+  await page.bringToFront();
+  await page.locator('#privacy-settings-link-footer').click();
+  await page.locator(analytics).click();
+  await page.locator('#pcz-save').click();
+  await expect(page.locator('#privacy-preferences-form button[data-pref="analytics"]')).toHaveAttribute('aria-pressed', 'false');
+  await peer.bringToFront();
+  await expect.poll(mode).toBe('denied');
+  await expect(peer.locator(analytics)).toHaveAttribute('aria-pressed', 'false');
+  await expect(peer.locator('link[id^="pcz-analytics-"]')).toHaveCount(0);
+  expect(await peer.evaluate(() => window.trackProjectView('website'))).toBe(false);
+  expect(await peer.evaluate(() => sessionStorage.getItem('ds_analytics_project_views_v1'))).toBeNull();
+
+  // Simulate a suspended document missing the storage event. No data may
+  // leave the queue gate in the interval before the persisted pageshow.
+  await peer.evaluate(() => {
+    window.consentAPI.set({ analytics: true });
+    localStorage.removeItem('pcz_consent_v1');
+  });
+  expect(await peer.evaluate(() => window.sendWebVital({ name: 'LCP', value: 1234, rating: 'good' }))).toBe(false);
+  await peer.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await expect.poll(mode).toBe('denied');
+});
+
+for (const failure of ['SecurityError', 'QuotaExceededError']) {
+  test(`consent remains dismissible and private on ${failure}`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.addInitScript(reason => {
+      if (reason === 'SecurityError') {
+        Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('Denied', reason); } });
+      } else {
+        const write = Storage.prototype.setItem;
+        Storage.prototype.setItem = function (key, value) {
+          if (this === window.localStorage) throw new DOMException('Full', reason);
+          return write.call(this, key, value);
+        };
+      }
+    }, failure);
+    await page.goto('/contact?analytics_debug=1');
+    await page.locator('#pcz-reject').click();
+    await expect(page.locator('#pcz-banner')).toHaveCount(0);
+    const notice = page.locator('#pcz-storage-notice');
+    await expect(notice.getByRole('status')).toContainText('Optional services are off');
+    await reflow(page);
+    await page.screenshot({ path: info.outputPath('storage-notice.png') });
+    await notice.getByRole('button').click();
+    await page.locator('#privacy-settings-link-footer').click();
+    await page.locator('.pref-toggle[data-pref="analytics"]').click();
+    await page.locator('#pcz-save').click();
+    await expect(page.locator('#pcz-modal')).toHaveCount(0);
+    await expect(notice).toBeVisible();
+    expect(await page.evaluate(() => window.consentAPI.get().analytics)).toBe(false);
+    await expect(page.locator('#gtm-src, link[id^="pcz-analytics-"]')).toHaveCount(0);
+    await notice.getByRole('button').click();
+    await page.locator('#contact-name').fill('Local fixture');
+    await page.goto('/privacy');
+    await page.locator('#pcz-reject').click();
+    await notice.getByRole('button').click();
+    const inlineAnalytics = page.locator('#privacy-preferences-form button[data-pref="analytics"]');
+    await inlineAnalytics.click();
+    await expect(inlineAnalytics).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#save-privacy-preferences').click();
+    await expect(inlineAnalytics).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('#privacy-preferences-status')).toContainText('could not be saved');
+  });
+}

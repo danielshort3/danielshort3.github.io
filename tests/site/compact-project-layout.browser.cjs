@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const { createLocalServer } = require('../../build/dev');
+const { isolateRequests } = require('../release/fixtures.cjs');
 
 const demos = [
   { name: 'shape', route: '/shape-demo', project: 'shapeClassifier', action: '#classify', badge: '#health-pill', endpoint: 'shape', operation: 'predict', result: '#prediction-output', success: { class: 'circle', confidence: .94, shape_confidences: { circle: .94, triangle: .01, square: .03, hexagon: .005, octagon: .015 } } },
@@ -120,6 +121,27 @@ async function assertShapeResult(frame, label) {
   assert(meterHeight <= 8, `${label}: primary confidence stays a thin bar.`);
 }
 
+async function checkActiveEmbed(page, iframe, frame, demo, label) {
+  const original = page.viewportSize();
+  const result = await frame.locator(demo.result).innerText();
+  const originalSrc = await iframe.getAttribute('src');
+  const query = frame.locator('#query');
+  if (demo.name === 'sentence') await query.fill('An unsent follow-up idea');
+  for (const [dimension, limit] of [['width', 960], ['height', 620]]) {
+    await page.setViewportSize({ ...original, [dimension]: limit });
+    await iframe.waitFor({ state: 'visible' });
+    await page.setViewportSize({ ...original, [dimension]: limit - 1 });
+    await iframe.waitFor({ state: 'hidden' });
+    assert.equal(await iframe.getAttribute('src'), originalSrc, `${label}: compact layout preserves the active workspace.`);
+    await page.setViewportSize(original);
+    await iframe.waitFor({ state: 'visible' });
+    await iframe.scrollIntoViewIfNeeded();
+    assert.equal(await frame.locator(demo.result).innerText(), result, `${label}: results survive a ${dimension} change.`);
+    if (demo.name === 'sentence') assert.equal(await query.inputValue(), 'An unsent follow-up idea');
+    else await assertCanvasPixels(frame, label, true);
+  }
+}
+
 async function runCase({ browser, base, artifactDir, demo, width, project }) {
   const label = `${demo.name}-${project ? 'project' : 'standalone'}-${width}`;
   const context = await browser.newContext({ viewport: { width, height: 1100 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
@@ -132,6 +154,7 @@ async function runCase({ browser, base, artifactDir, demo, width, project }) {
   let fail = false;
   let release;
   page.on('pageerror', error => errors.push(error.message));
+  await isolateRequests(context, base);
   await context.route(`${base}/api/demos/${demo.endpoint}/**`, async route => {
     const operation = new URL(route.request().url()).pathname.split('/').filter(Boolean).at(-1);
     if (operation === 'health' || operation === 'warmup') {
@@ -195,6 +218,19 @@ async function runCase({ browser, base, artifactDir, demo, width, project }) {
     if (demo.name === 'sentence') {
       assert.equal(requests[0].top, 5);
       assert.equal(await frame.locator('#results .item').count(), 2);
+    } else if (width === 1440) {
+      const prediction = frame.locator(demo.name === 'shape' ? '#result-shape' : '#result-digit');
+      await prediction.click();
+      await prediction.selectText();
+      for (const key of ['Control+c', 'Meta+c', 'c']) {
+        await page.keyboard.press(key);
+        await assertCanvasPixels(frame, `${label} after ${key}`, true);
+        assert(await prediction.isVisible(), `${label}: ${key} preserves the prediction.`);
+      }
+    }
+    if (project) {
+      await checkActiveEmbed(page, iframe, frame, demo, label);
+      assert.equal(requests.length, 1, `${label}: no duplicate submission during a resize.`);
     }
     const previousResult = await frame.locator(demo.result).innerText();
     const healthCallsBeforeFailure = healthCalls;

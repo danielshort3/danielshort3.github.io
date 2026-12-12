@@ -706,7 +706,7 @@
   body[data-page="qr-code-generator"] .qrtool-input[readonly] { background: #f5f7fa; color: #526174; }
   body[data-page="qr-code-generator"] .qrtool-design-save { padding-top: 14px; border-top: 1px solid #dce3ec; }
   body[data-page="qr-code-generator"] .qrtool-design-save .btn-secondary { justify-self: start; }
-  body[data-page="qr-code-generator"] :is([data-qrtool-design-status], [data-qrtool-link-status])[data-tone="error"] { color: #a52828; }
+  body[data-page="qr-code-generator"] :is([data-qrtool-design-status], [data-qrtool-link-status], #qrtool-url-error)[data-tone="error"] { color: #a52828; }
   body[data-page="qr-code-generator"] :is([data-qrtool-design-status], [data-qrtool-link-status])[data-tone="success"] { color: #206b4b; }
   body[data-page="qr-code-generator"] [data-qrtool-link-status]:empty { display: none; }
   body.qrtool-page[data-page="qr-code-generator"] .qrtool-workspace,

@@ -5,6 +5,7 @@
 
   const form = $('#qrtool-form');
   const dataInput = $('#qrtool-data');
+  const urlError = $('#qrtool-url-error');
   const exampleBtn = $('#qrtool-example');
   const clearBtn = $('#qrtool-clear');
   const linkModeSelect = $('#qrtool-link-mode');
@@ -2881,21 +2882,43 @@
     }
   };
 
+  const websiteDestination = (value) => {
+    const address = String(value || '').trim();
+    if (!/^https?:\/\/[^/\\?#\s]/i.test(address) || /[\s\\]/.test(address)) return null;
+    try { return new URL(address); } catch { return null; }
+  };
+
+  const invalidDirectUrl = (data) => (
+    state.payloadMode === 'url' && !managedMode && !!data && !websiteDestination(data)
+  );
+
   const render = () => {
+    ++verifyRunSeq;
     const data = (state.data || '').trim();
-    if (!data) {
+    const invalid = invalidDirectUrl(data);
+    const error = invalid ? 'Enter a full address starting with https:// or http://. For plain text, choose Text.' : '';
+    if (invalid) dataInput.setAttribute('aria-invalid', 'true');
+    else dataInput.removeAttribute('aria-invalid');
+    if (urlError?.textContent !== error) setInlineStatus(urlError, error, 'error');
+    if (!data || invalid) {
       state.qr = null;
       state.darkModules = null;
       state.moduleCount = 0;
       try {
         stage?.style?.setProperty('--qrtool-stage-ratio', '1');
       } catch {}
-      setPreviewState('empty');
+      setPreviewState(invalid ? 'error' : 'empty');
+      if (invalid) {
+        if (emptyTitle) emptyTitle.textContent = 'Check the destination URL';
+        if (emptyDescription) emptyDescription.textContent = error;
+      }
       metaEl.textContent = '';
       setQuality('');
       setWarnings([]);
       setVerification('');
       setInlineStatus(fixStatusEl, '');
+      setInlineStatus($('#qrtool-quick-status'), '');
+      setInlineStatus(exportStatusEl, '');
 
       if (autofixBtn) autofixBtn.disabled = true;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -2956,7 +2979,13 @@
     scheduleSyncShareUrl();
   };
 
-  const scheduleRender = debounce(render, 140);
+  const renderAfterEdit = debounce(render, 140);
+  const scheduleRender = () => {
+    // Clear an old code immediately when its replacement cannot be exported.
+    const data = (state.data || '').trim();
+    if (!data || invalidDirectUrl(data)) render();
+    else renderAfterEdit();
+  };
 
   const applyTemplate = (name) => {
     const preset = TEMPLATES[name];
@@ -3665,11 +3694,8 @@
     markSessionDirty();
   });
   createManagedLinkButton?.addEventListener('click', async () => {
-    let destination;
-    try {
-      destination = new URL(String(dataInput.value || '').trim());
-      if (!['http:', 'https:'].includes(destination.protocol)) throw new Error();
-    } catch {
+    const destination = websiteDestination(dataInput.value);
+    if (!destination) {
       setInlineStatus(linkStatus, 'Enter a complete website URL, starting with https://.', 'error');
       dataInput.focus();
       return;
@@ -4223,6 +4249,7 @@
   };
 
   const buildPreviewDataUrl = (maxDim = 420) => {
+    if (!state.darkModules) return null;
     try {
       const srcW = canvas.width || 0;
       const srcH = canvas.height || 0;

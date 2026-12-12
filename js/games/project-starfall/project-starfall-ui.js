@@ -5859,7 +5859,12 @@
         window.addEventListener('keydown', this.keyHandlers.keydown);
         window.addEventListener('keyup', this.keyHandlers.keyup);
         window.addEventListener('blur', this.keyHandlers.blur);
-        window.addEventListener('beforeunload', () => this.saveActiveCharacter({ silent: true, force: true }));
+        window.addEventListener('beforeunload', () => {
+          // The route runtime treats false as a request to stay on this page.
+          // Neither menu has a running character to save.
+          if (this.isStartScreenOpen || this.isCharacterSelectOpen) return;
+          return this.saveActiveCharacter({ silent: true, force: true });
+        });
         this.characterAutoSaveInterval = window.setInterval(() => this.saveActiveCharacter({ silent: true }), 5000);
       }
       if (typeof document !== 'undefined' && document.addEventListener) {

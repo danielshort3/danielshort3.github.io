@@ -26,6 +26,8 @@ class Element {
   }
 
   setAttribute(name, value) { this[name] = value; }
+  after(element) { this.notice = element; }
+  closest() { return this.exclude ? this : null; }
 }
 
 function input(id, type, value, properties = {}) {
@@ -42,16 +44,16 @@ function harness({ url = 'https://example.test/tools/screen-recorder', explicit 
   const scope = new Element({ parentNode: {} });
   const primary = new Element({ parentNode: scope });
   primary.insertAdjacentElement = (position, element) => inserted.push({ position, element });
-  scope.querySelectorAll = (selector) => selector.includes(':not(')
-    ? controls.filter((control) => !['file', 'password', 'hidden', 'submit', 'button'].includes(control.type))
-    : controls;
+  scope.querySelectorAll = () => controls;
   scope.querySelector = (selector) => {
     if (selector.includes('data-tool-share-link')) return button || inserted[0]?.element || null;
     if (selector.startsWith('button[')) return primary;
     return scope.querySelectorAll(selector)[0] || null;
   };
   const document = new Element({ readyState, currentScript: softRoute ? { dataset: { siteRouteOwnedScript: 'tools:screen-recorder' } } : null });
-  document.querySelector = (selector) => selector === 'main' ? scope : selector.includes('data-tools-account') ? {} : null;
+  const welcome = { querySelector: () => null, querySelectorAll: () => [] };
+  document.querySelector = (selector) => selector === '#main' ? scope
+    : selector === 'main' ? welcome : selector.includes('data-tools-account') ? {} : null;
   document.createElement = () => new Element();
   const window = new Element({ location: new URL(url), SiteRoutes: { addCleanup: (callback) => cleanup.push(callback) } });
   const context = vm.createContext({
@@ -59,11 +61,12 @@ function harness({ url = 'https://example.test/tools/screen-recorder', explicit 
     btoa: (value) => Buffer.from(value, 'binary').toString('base64'),
     atob: (value) => Buffer.from(value, 'base64').toString('binary'),
     setTimeout: (callback) => { timers.push(callback); return timers.length; },
+    clearTimeout: () => {},
     navigator: { clipboard: { writeText: async (value) => { clipboard.push(value); } } },
     history: { replaceState: (state, title, value) => { window.location = new URL(value, window.location); } }
   });
   return {
-    controls, inserted, clipboard, button, timers, document, window,
+    controls, inserted, clipboard, button, timers, document, window, scope,
     run: () => vm.runInContext(source, context),
     emit: (type) => {
       document.dispatchEvent(new Event(type));
@@ -80,9 +83,13 @@ function harness({ url = 'https://example.test/tools/screen-recorder', explicit 
 function addSettings(env, selected) {
   const controls = {
     audio: input('screenrec-audio', 'checkbox', 'on', { checked: selected }),
-    mic: input('screenrec-mic', 'checkbox', 'on', { checked: !selected }),
+    mic: input('screenrec-mic', 'checkbox', 'on', { checked: false, exclude: true }),
+    micDevice: input('screenrec-mic-select', 'select-one', 'device-id', { exclude: true }),
     fps: input('screenrec-fps', 'select-one', selected ? '30' : '15'),
     secret: input('private-token', 'password', 'do-not-share'),
+    file: input('local-file', 'file', 'private.pdf'),
+    hidden: input('form-token', 'hidden', 'do-not-share'),
+    result: input('result', 'textarea', 'output', { readOnly: true }),
     radioA: input('mode-a', 'radio', 'a', { name: 'mode', checked: selected }),
     radioB: input('mode-b', 'radio', 'b', { name: 'mode', checked: !selected })
   };
@@ -115,8 +122,9 @@ async function run() {
   const payload = JSON.parse(Buffer.from(new URL(sharedUrl).searchParams.get('s'), 'base64url').toString('utf8'));
   assert.strictEqual(original.clipboard.length, 1);
   assert.deepStrictEqual(payload['screenrec-format'], ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/webm;codecs=vp9']);
-  assert.deepStrictEqual(payload['screenrec-mic'], []);
-  assert.strictEqual(payload['private-token'], undefined, 'password values must remain excluded');
+  for (const key of ['screenrec-mic', 'screenrec-mic-select', 'private-token', 'local-file', 'form-token', 'result']) {
+    assert.strictEqual(payload[key], undefined, key + ' must remain excluded');
+  }
   original.timers.forEach((callback) => callback());
   assert.strictEqual(original.button.textContent, 'Share settings', 'copy feedback must restore an explicit button label');
 
@@ -138,6 +146,7 @@ async function run() {
   assert.strictEqual(restoredFormats.png.checked, true);
   assert.strictEqual(changed, 1, 'restored dynamic controls must notify their tool listeners');
   assert.strictEqual(restored.window.location.search, '');
+  assert.strictEqual(restored.scope.dataset.toolsSharedInput, 'true');
 
   const soft = harness({ url: sharedUrl, readyState: 'complete', softRoute: true });
   addSettings(soft, false);
@@ -155,10 +164,30 @@ async function run() {
   generic.controls.push(input('message', 'text', 'Example'));
   generic.run();
   generic.run();
-  assert.strictEqual(generic.inserted.length, 1, 'other tools should keep one automatically inserted button');
-  assert.strictEqual(generic.inserted[0].position, 'afterend');
-  assert.strictEqual(generic.inserted[0].element.textContent, 'Copy link to my inputs');
-  assert((await generic.copy()).includes('?s='));
+  assert.strictEqual(generic.inserted.length, 0, 'tools without an authored share control must not expose arbitrary form values');
+
+  const rejected = Buffer.from(JSON.stringify({
+    v: 1, 'screenrec-mic': ['on'], 'screenrec-mic-select': 'untrusted', 'private-token': 'untrusted',
+    'form-token': 'untrusted', 'local-file': 'untrusted', result: 'untrusted'
+  })).toString('base64url');
+  const unrelated = harness({ url: 'https://example.test/tools/screen-recorder?s=' + rejected });
+  const untouched = addSettings(unrelated, false);
+  unrelated.run();
+  unrelated.emit('DOMContentLoaded');
+  assert.strictEqual(untouched.mic.checked, false);
+  assert.strictEqual(untouched.secret.value, 'do-not-share');
+  assert.strictEqual(untouched.file.value, 'private.pdf');
+  assert.strictEqual(untouched.result.value, 'output');
+  assert(unrelated.window.location.search.includes('s='), 'do not consume a link that restored no controls');
+
+  const long = harness({ readyState: 'complete' });
+  long.controls.push(input('text', 'textarea', '冬'.repeat(3000)));
+  long.run();
+  await long.copy();
+  assert.strictEqual(long.clipboard.length, 0, 'measure the encoded URL before copying it');
+  assert.match(long.button.notice.textContent, /Shorten/);
+  long.controls[0].value = 'short';
+  assert((await long.copy()).includes('?s='), 'the button remains usable after reducing input');
 
   const legacyPayload = Buffer.from(JSON.stringify({ v: 1, 'screenrec-audio': 'on', 'screenrec-mic': '', 'screenrec-format': 'video/webm;codecs=vp9' })).toString('base64url');
   const legacy = harness({ url: `https://example.test/tools/screen-recorder?s=${legacyPayload}` });

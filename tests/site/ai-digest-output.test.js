@@ -195,7 +195,7 @@ assert.equal((privacyDigest.match(/With your permission, Google Analytics 4/g) |
 assert(!/(?:How Google uses this data|Cookie settings)\s+\./i.test(privacyDigest),
   'Privacy digest should not leave punctuation detached from inline links');
 const solutionsDigest = digest('/solutions');
-for (const route of ['/tools/utm-batch-builder', '/tools/text-compare', '/tools/word-frequency',
+for (const route of ['/tools/utm-batch-builder', '/tools/qr-code-generator', '/tools/text-compare', '/tools/word-frequency',
   '/portfolio/retailStore', '/portfolio/pizzaDashboard', '/portfolio/digitGenerator',
   '/tools', '/contact']) {
   assertLink(solutionsDigest, route, 'Solutions digest');

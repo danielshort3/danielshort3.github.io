@@ -180,7 +180,8 @@ function loadToolKeywords() {
       const pills = (Array.isArray(tool.pills) ? tool.pills : [])
         .map((pill) => String(pill && pill.label ? pill.label : '').trim())
         .filter(Boolean);
-      map.set(slug, [...new Set(pills)]);
+      const phrases = Array.isArray(tool.searchPhrases) ? tool.searchPhrases : [];
+      map.set(slug, [...new Set([...pills, ...phrases])]);
     });
 
   if (map.size || !exists('pages/tools.html')) return map;

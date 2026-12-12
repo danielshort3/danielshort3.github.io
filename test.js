@@ -1715,10 +1715,11 @@ try {
     assert(catalogJs.includes('await window.ToolsAuth.ensureFreshAuth();') &&
       catalogJs.includes("source: 'tools-account-bootstrap'") &&
       accountSyncCode.includes("refs.signInButton?.toggleAttribute('hidden', authed)") &&
-      accountSyncCode.includes("refs.signedInActionsEl?.toggleAttribute('hidden', !authed)") &&
+      accountSyncCode.includes("refs.signedInActionsEl?.toggleAttribute('hidden', !authed && !expiredEditor)") &&
+      accountSyncCode.includes("refs.accountTrigger?.toggleAttribute('hidden', expiredEditor)") &&
       accountSyncCode.includes('refs.signInButton.focus({ preventScroll: true })') &&
       accountSyncCode.includes('refs.accountTrigger?.focus({ preventScroll: true })'),
-      'account bootstrap and auth transitions should restore sessions, swap signed-in controls, and preserve keyboard focus');
+      'account transitions should restore sessions, allow an expired editor to sign out, hide private actions, and preserve keyboard focus');
     assert(catalogJs.includes('const initToolsAccountServices = () =>') &&
       catalogJs.includes("document.addEventListener('site:route-mounted', handleRouteMounted)") &&
       catalogJs.includes("document.addEventListener('site:route-unmounted', handleRouteUnmounted)") &&
@@ -41062,14 +41063,14 @@ try {
       'Cookie Settings should keep a 44px close target without stacking the first-run consent backdrop',
     );
     assert(
-      consentManagerJs.includes("const CSS_VERSION = 'v15';") &&
+      consentManagerJs.includes("const CSS_VERSION = 'v16';") &&
         consentManagerJs.includes('#pcz-modal{background:var(--modal-backdrop,rgba(9,31,59,.58))') &&
         consentManagerJs.includes('body.consent-blocked:has(#pcz-modal.pcz-visible):before{opacity:0!important;pointer-events:none!important;') &&
         consentManagerJs.includes('#pcz-modal .pcz-panel{--pcz-panel-radius:var(--modal-radius,12px);position:relative;background:var(--modal-surface,#fff)') &&
         consentManagerJs.includes('border-radius:var(--pcz-panel-radius);') &&
         consentManagerJs.includes('@media(max-width:640px){#pcz-modal .pcz-panel{--pcz-panel-radius:var(--modal-radius-mobile,12px);}}') &&
         consentManagerJs.includes('#pcz-modal .pcz-panel-close{width:44px;height:44px;border-radius:12px;'),
-      'consent critical CSS v15 should mirror the shared shell before privacy.css finishes loading',
+      'consent critical CSS v16 should mirror the shared shell before privacy.css finishes loading',
     );
     assert(toolThemeCss.includes('body[data-page="text-compare"]') && toolThemeCss.includes('padding:var(--mobile-card-pad);'), 'tool pages should compact mobile cards');
     assert(contactCardCss.includes('.contact-card') && contactCardCss.includes('padding:22px 16px;'), 'contact cards should use compact mobile padding');
@@ -43452,8 +43453,10 @@ try {
       'stellar dogfight unlock pacing script should load before the runtime');
     assert(demoHtml.indexOf('/js/games/stellar-dogfight/art.js') < demoHtml.indexOf('/js/games/stellar-dogfight/app.js'),
       'stellar dogfight art manifest should load before the runtime');
-    assert(demoHtml.includes('Space+Grotesk') && demoHtml.includes('Inter:wght'),
-      'stellar dogfight demo should load professional cockpit UI fonts');
+    const cockpitCss = fs.readFileSync('css/games/stellar-dogfight.css', 'utf8');
+    assert(!/fonts\.(?:googleapis|gstatic)\.com/.test(demoHtml + cockpitCss) &&
+      /--font-body:[^;]*system-ui/.test(cockpitCss) && /--font-display:[^;]*sans-serif/.test(cockpitCss),
+      'stellar dogfight should have system font fallbacks and load without an external font provider');
     assert(demoHtml.includes('data-setting="audio"'),
       'stellar dogfight demo should expose audio settings');
     assert(demoHtml.includes('data-setting="hud-layout"'),

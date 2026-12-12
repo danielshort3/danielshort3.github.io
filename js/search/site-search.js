@@ -76,7 +76,9 @@
     const tokenize = (query) => {
       const normalized = normalizeText(query);
       if (!normalized) return [];
-      return normalized.split(/\s+/g).filter(Boolean);
+      // Strip a conversational lead-in, keeping meaningful words in titles and phrases.
+      const task = normalized.replace(/^(?:i (?:need|want) to|how (?:do|can) i) /, '');
+      return task.split(' ');
     };
 
     const highlight = (text, tokens) => {
@@ -170,7 +172,8 @@
       const desc = normalizeText(entry.description);
       const content = normalizeText(entry.content);
       const url = normalizeText(entry.url);
-      const keywords = normalizeText((entry.keywords || []).join(' '));
+      const terms = (entry.keywords || []).map(normalizeText);
+      const keywords = terms.join(' ');
 
       let score = 0;
       for (const token of tokens) {
@@ -189,6 +192,7 @@
       }
       const phrase = tokens.join(' ');
       if (title === phrase) score += 12;
+      else if (terms.includes(phrase)) score += 8;
       else if (title.startsWith(`${phrase} `)) score += 4;
       return score;
     };
@@ -304,6 +308,7 @@
 
       const tokens = tokenize(trimmed);
       if (!tokens.length) {
+        if (!trimmed) selectedCategory = 'All';
         currentSearch = { entries: [], query: '', tokens: [] };
         results.setAttribute('aria-busy', 'false');
         renderResults();

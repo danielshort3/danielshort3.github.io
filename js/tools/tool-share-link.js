@@ -6,8 +6,18 @@
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'pcz_tool_s';
-  const MAX_STATE_BYTES = 18 * 1024;
+  // Keep the encoded link small enough for the request line, including Unicode.
+  const MAX_LINK_LENGTH = 8192;
+
+  function shareControls(scope) {
+    // Apply the same exclusions to incoming links. Device IDs are local to this
+    // browser and restoring the microphone switch could prompt for permission.
+    return Array.from(scope.querySelectorAll('input, select, textarea')).filter((el) => {
+      if (el.readOnly || ['file', 'password', 'hidden', 'submit', 'button', 'reset', 'image'].includes(el.type)) return false;
+      if (el.closest?.('[data-tools-account], [data-tool-share-exclude]')) return false;
+      return Boolean(el.id || el.name);
+    });
+  }
 
   function base64UrlEncode(str) {
     const bytes = new Uint8Array(new TextEncoder().encode(str));
@@ -27,11 +37,7 @@
 
   function collectState(scope) {
     const state = { v: 1, t: Date.now() };
-    const controls = scope.querySelectorAll(
-      'input:not([type="file"]):not([type="password"]):not([type="hidden"]):not([type="submit"]):not([type="button"])' +
-      ', select, textarea'
-    );
-    controls.forEach((el) => {
+    shareControls(scope).forEach((el) => {
       const id = el.id || el.name;
       if (!id) return;
       const type = String(el.type || '').toLowerCase();
@@ -47,19 +53,17 @@
         state[id] = el.value;
       }
     });
-    const keys = Object.keys(state);
-    let total = 2;
-    keys.forEach((k) => { total += k.length + String(state[k]).length; });
-    return { state, tooBig: total > MAX_STATE_BYTES };
+    return state;
   }
 
-  function buildShareUrl(scope, state) {
-    const payload = base64UrlEncode(JSON.stringify(state));
+  function buildShareUrl(scope) {
+    const json = JSON.stringify(collectState(scope));
+    if (json.length > MAX_LINK_LENGTH) return '';
     const url = new URL(window.location.href);
     url.search = '';
     url.hash = '';
-    url.searchParams.set('s', payload);
-    return url.toString();
+    url.searchParams.set('s', base64UrlEncode(json));
+    return url.href.length <= MAX_LINK_LENGTH ? url.href : '';
   }
 
   function restore(scope, params) {
@@ -74,9 +78,10 @@
       const grouped = el.type === 'checkbox' || el.type === 'radio';
       return grouped && el.name && el.name in state ? el.name : el.id || el.name;
     };
-    scope.querySelectorAll('input, select, textarea').forEach((el) => {
+    const restored = [];
+    shareControls(scope).forEach((el) => {
       const key = getStateKey(el);
-      if (!key || !(key in state)) return;
+      if (!key || !Object.hasOwn(state, key)) return;
       const val = state[key];
       if (val == null) return;
       const type = String(el.type || '').toLowerCase();
@@ -97,69 +102,63 @@
       } else {
         el.value = String(val);
       }
+      restored.push(el);
     });
 
-    scope.querySelectorAll('input, select, textarea').forEach((el) => {
-      const key = getStateKey(el);
-      if (key && state[key] != null) {
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-        el.dispatchEvent(new Event('change', { bubbles: true }));
-      }
+    if (!restored.length) return false;
+    scope.dataset.toolsSharedInput = 'true';
+    restored.forEach((el) => {
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
     });
 
-    try { history.replaceState({}, '', window.location.pathname + window.location.search.replace(/[?&]s=[^&]*/, '').replace(/[?&]$/, '') + window.location.hash); }
-    catch (e) {}
+    const url = new URL(window.location.href);
+    url.searchParams.delete('s');
+    try { history.replaceState(history.state, '', url.href); } catch {}
     return true;
   }
 
-  function showCopyButton(scope) {
-    const existing = scope.querySelector('[data-tool-share-link], [data-tools-share="copy"]');
-    if (existing?.dataset.toolsShareBound === 'true') return;
-    const hasInputs = scope.querySelector(
-      'input:not([type="file"]):not([type="password"]):not([type="hidden"]):not([type="submit"]):not([type="button"]), select, textarea'
-    );
-    if (!hasInputs) return;
-    const primaryBtn = existing ? null : scope.querySelector('button[type="submit"], .btn-primary, .btn-secondary');
-    const anchor = primaryBtn || scope;
-    if (!existing && (!anchor || !anchor.parentNode)) return;
-    const btn = existing || document.createElement('button');
-    if (!existing) {
-      btn.type = 'button';
-      btn.className = 'btn-ghost tools-share-copy';
-      btn.textContent = 'Copy link to my inputs';
-      btn.setAttribute('aria-label', 'Copy a link that restores these inputs');
-    }
+  function bindCopyButton(scope, btn) {
     btn.dataset.toolsShare = 'copy';
     btn.dataset.toolsShareBound = 'true';
     const idleLabel = btn.textContent;
-    window.SiteRoutes?.addCleanup?.(() => { delete btn.dataset.toolsShareBound; });
-    btn.addEventListener('click', () => {
-      const { state, tooBig } = collectState(scope);
-      if (tooBig) {
-        btn.textContent = 'Input too large to share';
-        btn.disabled = true;
-        return;
+    const notice = document.createElement('span');
+    notice.className = 'visually-hidden';
+    notice.setAttribute('role', 'status');
+    btn.after(notice);
+    let timer;
+    const feedback = (message) => {
+      clearTimeout(timer);
+      btn.textContent = message;
+      notice.textContent = message;
+      timer = setTimeout(() => {
+        btn.textContent = idleLabel;
+        notice.textContent = '';
+      }, 3000);
+    };
+    const copy = async () => {
+      const url = buildShareUrl(scope);
+      if (!url) return feedback('Shorten the text to share');
+      try {
+        await navigator.clipboard.writeText(url);
+      } catch {
+        if (!btn.isConnected) return;
+        if (!fallbackCopy(url)) return feedback('Copy failed. Allow clipboard access.');
       }
-      const url = buildShareUrl(scope, state);
-      const flash = () => {
-        btn.textContent = 'Link copied \u2014 ready to paste';
-        setTimeout(() => {
-          btn.textContent = idleLabel;
-          btn.disabled = false;
-        }, 2500);
-      };
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(url).then(flash).catch(() => fallbackCopy(url, flash));
-      } else {
-        fallbackCopy(url, flash);
-      }
+      feedback('Link copied');
+    };
+    btn.addEventListener('click', copy);
+    window.SiteRoutes?.addCleanup?.(() => {
+      clearTimeout(timer);
+      btn.removeEventListener('click', copy);
+      delete btn.dataset.toolsShareBound;
+      btn.textContent = idleLabel;
+      notice.remove();
     });
-    if (!existing) {
-      anchor.insertAdjacentElement ? anchor.insertAdjacentElement('afterend', btn) : anchor.insertAdjacentAfterElement(1, btn);
-    }
   }
 
-  function fallbackCopy(url, done) {
+  function fallbackCopy(url) {
+    const focused = document.activeElement;
     const ta = document.createElement('textarea');
     ta.value = url;
     ta.style.position = 'fixed';
@@ -169,20 +168,20 @@
     let ok = false;
     try { ok = document.execCommand('copy'); } catch (e) {}
     document.body.removeChild(ta);
-    if (ok) done();
-    else {
-      // last resort: open in a new tab
-      window.open(url, '_blank', 'noopener');
-    }
+    focused?.focus?.({ preventScroll: true });
+    return ok;
   }
 
   function main() {
     // Only run on tool pages (have a tools-account-dock).
     if (!document.querySelector('[data-tools-account="dock"]')) return;
-    const scope = document.querySelector('main') || document;
-    const params = new URLSearchParams(window.location.search);
-    restore(scope, params);
-    showCopyButton(scope);
+    // The frame's welcome <main> precedes the active tool. Only tools with an
+    // authored sharing action opt in, never account or admin forms.
+    const scope = document.querySelector('#main');
+    const button = scope?.querySelector('[data-tool-share-link], [data-tools-share="copy"]');
+    if (!button || button.dataset.toolsShareBound === 'true') return;
+    restore(scope, new URLSearchParams(window.location.search));
+    bindCopyButton(scope, button);
   }
 
   if (document.currentScript?.dataset?.siteRouteOwnedScript) {

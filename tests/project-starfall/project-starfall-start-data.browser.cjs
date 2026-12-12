@@ -39,6 +39,19 @@ const { createLocalServer } = require('../../build/dev');
     if (await page.locator('#pcz-reject').isVisible()) await page.locator('#pcz-reject').evaluate(button => button.click());
     const start = page.locator('[data-starfall-start-screen] [data-starfall-action="load"]');
     await expect(start).toBeVisible({ timeout: 60000 });
+    assert.equal(downloads, 0, 'Direct entry should defer gameplay data until Start');
+    // In-site navigation installs an unload guard for each mounted game.
+    await page.goto(`${base}/games`, { waitUntil: 'domcontentloaded' });
+    const card = page.locator('a.home-library__card[href$="games/project-starfall"]:visible').first();
+    await card.click();
+    await expect(start).toBeVisible({ timeout: 60000 });
+    await page.goBack();
+    await expect(card).toBeVisible();
+    assert.equal(new URL(page.url()).pathname, '/games');
+    assert.equal(downloads, 0, 'Leaving the start screen should not request gameplay data');
+    console.log('Back from the Starfall start screen returns to the games library.');
+    await card.click();
+    await expect(start).toBeVisible({ timeout: 60000 });
     const assertStartReachable = async (width, height, scroll = true) => {
       await page.setViewportSize({ width, height });
       if (scroll) await start.scrollIntoViewIfNeeded();
@@ -76,6 +89,8 @@ const { createLocalServer } = require('../../build/dev');
     assert.equal(await page.evaluate(() => document.querySelector('[data-starfall-root]').ProjectStarfall.engine.running), false);
     releaseDownload();
     await expect.poll(() => page.evaluate(() => document.querySelector('[data-starfall-root]').ProjectStarfall.ui.isCharacterSelectOpen)).toBe(true);
+    assert.equal(await page.evaluate(() => window.SiteRoutes.beforeLeave()), true,
+      'The character selection screen has no active character to save');
     assert.equal(await page.evaluate(() => Object.keys(window.ProjectStarfallEnemyHurtboxesData.sheets).length), 48);
     assert.equal(await page.evaluate(() => window.ProjectStarfallEngineModules.enemyHurtboxes.isReady()), true);
 
@@ -86,6 +101,15 @@ const { createLocalServer } = require('../../build/dev');
     await page.locator('[data-starfall-character-class="fighter"]').click();
     await page.locator('[data-starfall-character-create-confirm]').click();
     await expect.poll(() => page.evaluate(() => document.querySelector('[data-starfall-root]').ProjectStarfall.engine.running)).toBe(true);
+    assert.equal(await page.evaluate(async () => {
+      const ui = document.querySelector('[data-starfall-root]').ProjectStarfall.ui;
+      const save = ui.saveActiveCharacter;
+      ui.saveActiveCharacter = () => false;
+      try { return await window.SiteRoutes.beforeLeave(); }
+      finally { ui.saveActiveCharacter = save; }
+    }), false, 'A failed active character save must still prevent an in-site departure');
+    assert.equal(await page.evaluate(() => window.SiteRoutes.beforeLeave()), true,
+      'A successful active character save should allow departure');
     assert.equal(downloads, 2);
     await page.screenshot({ path: path.join(artifactDir, 'starfall-started.png') });
 

@@ -41,7 +41,7 @@ body.roulette00-page {
 
 .roulette00-header h1 {
   margin: 0;
-  font-family: "Cormorant Garamond", "Inter", serif;
+  font-family: "Cormorant Garamond", Georgia, serif;
   font-weight: 700;
   font-size: clamp(1.72rem, 3.2vw, 2.4rem);
   letter-spacing: 0.02em;
@@ -130,7 +130,7 @@ body.roulette00-page {
 .roulette00-card h2,
 .roulette00-card h3 {
   margin: 0;
-  font-family: "Cormorant Garamond", "Inter", serif;
+  font-family: "Cormorant Garamond", Georgia, serif;
   letter-spacing: 0.02em;
   color: #fff8e7;
 }

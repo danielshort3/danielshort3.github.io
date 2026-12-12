@@ -26,6 +26,8 @@
     micHelp: $('[data-screenrec="mic-help"]'),
     audioStatus: $('[data-screenrec="audio-status"]'),
     startCapture: $('[data-screenrec="start-capture"]'),
+    sharing: $('[data-screenrec="sharing"]'),
+    sharingStatus: $('[data-screenrec="sharing-status"]'),
     stopCapture: $('[data-screenrec="stop-capture"]'),
     cropToggle: $('[data-screenrec="crop-toggle"]'),
     cropLabel: $('[data-screenrec="crop-label"]'),
@@ -1063,7 +1065,14 @@
     show(el.cropToggle, sharing);
     show(el.cropOptions, sharing && (state.cropSelecting || state.cropRegion));
     show(el.showSettings, sharing);
-    show(el.stopCapture, state.captureActive && !state.recording);
+    const showSharing = state.captureActive && !state.recording;
+    show(el.sharing, showSharing);
+    if (el.sharingStatus) {
+      const message = showSharing
+        ? (streamHasAudio(state.micStream) ? 'Screen and microphone active' : 'Screen sharing active')
+        : '';
+      if (el.sharingStatus.textContent !== message) el.sharingStatus.textContent = message;
+    }
     show(el.stopRecord, state.recording);
     show(el.pauseRecord, state.recording && !state.recordingStopRequested);
     show(el.downloadPanel, exporting);
@@ -1982,6 +1991,8 @@
   const stopCapture = (reason) => {
     if (!state.captureActive) return;
     stopTracks(state.stream);
+    stopMicStream();
+    if (el.micToggle) el.micToggle.checked = false;
     state.stream = null;
     state.captureActive = false;
     cleanupRecordingPipeline();
@@ -2827,7 +2838,10 @@
     };
     el.returnClip?.addEventListener('click', returnToClip);
     el.previewClip?.addEventListener('click', returnToClip);
-    el.stopCapture?.addEventListener('click', () => stopCapture());
+    el.stopCapture?.addEventListener('click', () => {
+      stopCapture();
+      if (state.recordedUrl && !state.revisitingSetup) el.downloadAll?.focus({ preventScroll: true });
+    });
     el.startRecord?.addEventListener('click', async () => {
       if (state.recordPending || state.disposed) return;
       state.recordPending = true;

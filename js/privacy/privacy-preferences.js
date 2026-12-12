@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const TOGGLE_SELECTOR = '.pref-toggle[data-pref]';
+  const TOGGLE_SELECTOR = '#privacy-preferences-form .pref-toggle[data-pref]';
 
   const updateToggleUI = (button, value) => {
     if (!button) return;
@@ -23,6 +23,7 @@
   };
 
   const syncForm = () => {
+    if (!document.getElementById('privacy-preferences-form')) return;
     if (!window.consentAPI || typeof window.consentAPI.get !== 'function') {
       setTimeout(syncForm, 120);
       return;
@@ -54,9 +55,11 @@
     saveBtn.addEventListener('click', () => {
       if (!window.consentAPI || typeof window.consentAPI.set !== 'function') return;
       const newPrefs = getCurrentPrefs();
-      window.consentAPI.set(newPrefs);
+      const saved = window.consentAPI.set(newPrefs);
       const statusEl = document.getElementById('privacy-preferences-status');
-      if (statusEl) statusEl.textContent = 'Your preferences have been saved.';
+      if (statusEl) statusEl.textContent = saved
+        ? 'Your preferences have been saved.'
+        : 'Your preferences could not be saved. Optional services are off in this tab.';
     });
   };
 
@@ -64,5 +67,10 @@
     bindToggleEvents();
     bindSaveButton();
     syncForm();
+    window.addEventListener('consent-changed', () => {
+      const statusEl = document.getElementById('privacy-preferences-status');
+      if (statusEl) statusEl.textContent = '';
+      syncForm();
+    });
   });
 })();

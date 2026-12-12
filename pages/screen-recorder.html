@@ -126,7 +126,7 @@
 })();</script>
   <link rel="stylesheet" href="dist/styles.77f77e31.css">
   <link rel="stylesheet" href="dist/styles-tools.42b20630.css">
-  <link rel="stylesheet" href="css/components/screen-recorder.css?v=dd5bd16b8de7">
+  <link rel="stylesheet" href="css/components/screen-recorder.css?v=0dbc9f4ad3a0">
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/png" sizes="16x16" href="img/ui/logo-16.png?v=c5ae3655697b">
   <link rel="icon" type="image/png" sizes="32x32" href="img/ui/logo-32.png?v=b85b9f96ebf9">
@@ -140,7 +140,7 @@
   <meta property="og:locale" content="en_US">
   <meta name="twitter:creator" content="@danielshort3">
 
-  <script defer src="dist/site-shell.e11f2d9b.js" blocking="render"></script>
+  <script defer src="dist/site-shell.3d094a8e.js" blocking="render"></script>
 
 <link rel="stylesheet" href="dist/styles-personal-accordion.8d14026e.css">
   <script type="application/ld+json" id="tool-jsonld">
@@ -149,7 +149,7 @@
   <script type="application/ld+json" id="site-jsonld">
     {"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.danielshort.me/#website","url":"https://www.danielshort.me/","name":"Daniel Short","publisher":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US"},{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/","image":"https://www.danielshort.me/img/hero/head-avatar-384.jpg","sameAs":["https://github.com/danielshort3"]},{"@type":"WebPage","@id":"https://www.danielshort.me/tools/screen-recorder#webpage","url":"https://www.danielshort.me/tools/screen-recorder","name":"Screen Recorder | Daniel Short","description":"Record your screen with optional system audio and download the clip in browser-supported formats. Everything runs locally.","isPartOf":{"@id":"https://www.danielshort.me/#website"},"about":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US","primaryImageOfPage":{"@type":"ImageObject","url":"https://www.danielshort.me/img/social/tool-screen-recorder.png?v=ac9f7b7a1f9f"},"mainEntity":{"@id":"https://www.danielshort.me/tools/screen-recorder#app"},"breadcrumb":{"@id":"https://www.danielshort.me/tools/screen-recorder#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://www.danielshort.me/tools/screen-recorder#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.danielshort.me/"},{"@type":"ListItem","position":2,"name":"Tools","item":"https://www.danielshort.me/tools"},{"@type":"ListItem","position":3,"name":"Screen Recorder","item":"https://www.danielshort.me/tools/screen-recorder"}]}]}
   </script>
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:screen-recorder","path":"/tools/screen-recorder","category":"tools","view":"detail","navigation":"soft","styles":["/dist/styles.77f77e31.css","/dist/styles-tools.42b20630.css","/css/components/screen-recorder.css?v=dd5bd16b8de7","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.e11f2d9b.js","/js/tools/tool-share-link.js","/js/tools/screen-recorder.js?v=staged-1","/dist/site-tools-account.2aa76ad3.js","/dist/site-consent.08696cbf.js"],"module":"tools:screen-recorder"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:screen-recorder","path":"/tools/screen-recorder","category":"tools","view":"detail","navigation":"soft","styles":["/dist/styles.77f77e31.css","/dist/styles-tools.42b20630.css","/css/components/screen-recorder.css?v=0dbc9f4ad3a0","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.3d094a8e.js","/js/tools/tool-share-link.js","/js/tools/screen-recorder.js?v=staged-1","/dist/site-tools-account.d482d12d.js","/dist/site-consent.bb6cc571.js"],"module":"tools:screen-recorder"}</script>
 </head>
 <body data-page="screen-recorder" class="screenrec-page tools-tool-page site-page personal-accordion-page" data-tools-layout="media" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="tools" data-personal-item="screen-recorder" data-personal-fit="viewport" data-site-route-id="tools:screen-recorder" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="soft" data-personal-chrome="compact" data-site-route-module="tools:screen-recorder">
   <a href="/tools/screen-recorder#main" class="skip-link">Skip to main content</a>
@@ -300,11 +300,11 @@
                       <label class="screenrec-source-toggle" for="screenrec-mic">
                         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3" /><path d="M5 10v2a7 7 0 0 0 14 0v-2 M12 19v3 M8 22h8" /></svg>
                         <strong>Microphone</strong>
-                        <input id="screenrec-mic" type="checkbox" role="switch" data-screenrec="mic-toggle">
+                        <input id="screenrec-mic" type="checkbox" role="switch" data-screenrec="mic-toggle" data-tool-share-exclude>
                       </label>
                       <div class="screenrec-source-details" data-screenrec="microphone-details" hidden>
                         <label class="screenrec-label" for="screenrec-mic-select">Microphone device</label>
-                        <select id="screenrec-mic-select" class="screenrec-select" data-screenrec="mic-select" disabled><option value="">Default microphone</option></select>
+                        <select id="screenrec-mic-select" class="screenrec-select" data-screenrec="mic-select" data-tool-share-exclude disabled><option value="">Default microphone</option></select>
                         <div class="screenrec-range">
                           <input id="screenrec-mic-level" type="range" min="0" max="200" step="5" value="100" data-screenrec="mic-level" aria-label="Microphone level">
                           <span class="screenrec-range-value" data-screenrec="mic-level-value">100%</span>
@@ -391,7 +391,6 @@
                 <div class="screenrec-source-actions">
                   <span data-screenrec="capture-meta"></span>
                   <button type="button" class="btn-secondary" data-screenrec="show-settings" aria-expanded="false" aria-controls="screenrec-controls-body">Recording settings</button>
-                  <button type="button" class="btn-secondary" data-screenrec="stop-capture" disabled>Stop sharing</button>
                 </div>
               </details>
               <div class="screenrec-stage" data-screenrec="stage">
@@ -420,6 +419,10 @@
               <button type="button" class="btn-secondary" data-screenrec="pause-record" hidden disabled>Pause</button>
               <button type="button" class="btn-primary" data-screenrec="download-all" hidden disabled>Download clip</button>
               <button type="button" class="btn-secondary" data-screenrec="record-again" hidden>Record again</button>
+              <div class="screenrec-sharing" data-screenrec="sharing" hidden>
+                <span role="status" data-screenrec="sharing-status"></span>
+                <button type="button" class="btn-secondary" data-screenrec="stop-capture" disabled>Stop sharing</button>
+              </div>
             </div>
             <div class="screenrec-stage-controls" data-screenrec="crop-options" hidden>
               <div class="screenrec-crop-group" data-screenrec="crop-group">
@@ -477,8 +480,8 @@
 </footer>
   <script defer src="js/tools/tool-share-link.js"></script>
   <script defer src="js/tools/screen-recorder.js?v=staged-1"></script>
-  <script defer src="dist/site-tools-account.2aa76ad3.js"></script>
+  <script defer src="dist/site-tools-account.d482d12d.js"></script>
 
-  <script defer src="dist/site-consent.08696cbf.js"></script>
+  <script defer src="dist/site-consent.bb6cc571.js"></script>
 </body>
 </html>

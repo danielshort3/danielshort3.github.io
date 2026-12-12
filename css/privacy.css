@@ -13,6 +13,40 @@
   --pcz-shadow: var(--modal-shadow, var(--shadow-lg, 0 24px 56px rgba(9, 31, 59, 0.16)));
 }
 
+#pcz-storage-notice {
+  position: fixed;
+  inset: auto 12px max(12px, env(safe-area-inset-bottom)) 12px;
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 32rem;
+  max-height: 45dvh;
+  overflow: auto;
+  margin-inline: auto;
+  padding: 12px 16px;
+  background: var(--pcz-surface);
+  color: var(--pcz-fg);
+  border: 1px solid var(--pcz-border-strong);
+  border-radius: 12px;
+  box-shadow: var(--pcz-shadow);
+}
+
+#pcz-storage-notice span {
+  flex: 1 1 14rem;
+}
+
+#pcz-storage-notice button {
+  min-height: 44px;
+  padding: 8px 12px;
+  color: var(--pcz-link);
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
 body.consent-blocked {
   overflow: hidden;
 }

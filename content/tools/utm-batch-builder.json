@@ -1,6 +1,7 @@
 {
   "slug": "utm-batch-builder",
   "title": "UTM Batch Builder",
+  "searchPhrases": ["tag campaign links", "campaign links", "track campaign links", "add tracking parameters"],
   "href": "tools/utm-batch-builder",
   "iconImage": "img/tools/icons/utm-batch-builder.png",
   "categoryId": "tools-marketing",

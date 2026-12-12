@@ -7,6 +7,7 @@
   const VERIFIER_KEY = 'toolsAuthCodeVerifier';
   const RETURN_TO_KEY = 'toolsAuthReturnTo';
   const LOGOUT_RETURN_TO_KEY = 'toolsAuthLogoutReturnTo';
+  const PENDING_LOGOUT_KEY = 'toolsAuthPendingLogout';
   const DEFAULT_RETURN_TO = '/#tools';
   const POPUP_STATE_PREFIX = 'toolsAuthPopupState:';
   const AUTH_BROADCAST_KEY = 'toolsAuthBroadcast';
@@ -21,8 +22,16 @@
   let authRenewal = null;
   let sessionRestoreBlocked = false;
   let logoutPromise = null;
+  // A new tab has no storage event history. Keep silent restoration off
+  // until the server clears the cookie or a deliberate sign-in succeeds.
+  const logoutPending = () => {
+    try { return Boolean(localStorage.getItem(PENDING_LOGOUT_KEY)); } catch { return false; }
+  };
+  const completeLogout = () => {
+    try { localStorage.removeItem(PENDING_LOGOUT_KEY); } catch {}
+  };
   try {
-    sessionRestoreBlocked = Boolean(sessionStorage.getItem(LOGOUT_RETURN_TO_KEY));
+    sessionRestoreBlocked = logoutPending() || Boolean(sessionStorage.getItem(LOGOUT_RETURN_TO_KEY));
   } catch {}
 
   const cancelAuthRenewal = () => {
@@ -537,6 +546,7 @@
     sessionRestoreBlocked = false;
     logoutPromise = null;
     await exchangeCodeForTokens(config, code, popupState?.verifier, { generation: authGeneration });
+    completeLogout();
 
     params.delete('code');
     params.delete('state');
@@ -577,14 +587,16 @@
     dispatchAuthChanged('tools-auth-message');
   });
 
-  window.addEventListener('storage', (event) => {
-    if (event.key === STORAGE_KEY || LEGACY_STORAGE_KEYS.includes(event.key) || event.key === null) {
-      cancelAuthRenewal();
-      sessionRestoreBlocked = Boolean(logoutPromise || getLogoutReturnTo()) || (!loadAuth() && !loadRefreshCandidate());
-      if (!sessionRestoreBlocked) logoutPromise = null;
-    }
-    if (event.key !== AUTH_BROADCAST_KEY || !event.newValue) return;
+  const syncPeerAuth = () => {
+    cancelAuthRenewal();
+    if (logoutPromise || getLogoutReturnTo()) return;
+    sessionRestoreBlocked = !loadAuth() && !loadRefreshCandidate();
     dispatchAuthChanged('tools-auth-storage');
+  };
+
+  window.addEventListener('storage', (event) => {
+    if (event.key === STORAGE_KEY || LEGACY_STORAGE_KEYS.includes(event.key) || event.key === null
+      || (event.key === AUTH_BROADCAST_KEY && event.newValue)) syncPeerAuth();
   });
 
   const getUser = (auth) => {
@@ -697,7 +709,7 @@
   };
 
   const ensureFreshAuth = async () => {
-    if (sessionRestoreBlocked) return null;
+    if (sessionRestoreBlocked || logoutPending()) return null;
     const current = loadAuth();
     if (authIsValid(current)) return current;
     if (authRenewal) return authRenewal.promise;
@@ -744,6 +756,7 @@
     if (logoutPromise) return logoutPromise;
     sessionRestoreBlocked = true;
     cancelAuthRenewal();
+    try { localStorage.setItem(PENDING_LOGOUT_KEY, '1'); } catch {}
     clearAllAuth();
     const config = getConfig();
     const previousPage = getLogoutReturnTo()
@@ -763,6 +776,7 @@
       keepalive: true
     }).then((res) => {
       if (!res.ok) throw new Error('Unable to finish signing out. Please try again.');
+      completeLogout();
       if (!config.cognitoDomain || !config.cognitoClientId) {
         sessionStorage.removeItem(LOGOUT_RETURN_TO_KEY);
         return { redirected: false };

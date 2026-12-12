@@ -101,6 +101,17 @@ function createHarness({ fit = 'content', maxHeight, compact = false, inaccessib
 }
 
 function runProjectEmbedSizingTests() {
+  const compact = createHarness({ compact: true });
+  const demoUrl = '/demos/shape-demo.html';
+  compact.attributes.set('data-src', demoUrl);
+  compact.syncLoading();
+  assert(!compact.attributes.has('src'), 'A compact first visit must defer the demo');
+  compact.attributes.delete('data-src');
+  compact.attributes.set('src', demoUrl);
+  compact.syncLoading();
+  assert(!compact.attributes.has('src'), 'An untouched desktop demo may still unload in compact mode');
+  assert.strictEqual(compact.attributes.get('data-src'), demoUrl, 'Retain the deferred URL for desktop');
+
   const content = createHarness();
   content.bind(); content.flush();
   assert.strictEqual(content.frame.style.height, '1412px', 'A content dashboard must not be capped at the previous 960px maximum');

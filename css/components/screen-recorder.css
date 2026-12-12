@@ -1630,6 +1630,22 @@
     min-width: 0;
   }
   body.screenrec-page[data-page="screen-recorder"][data-tools-layout] .screenrec-grid .screenrec-stage-heading { justify-content: space-between; }
+  body.screenrec-page[data-page="screen-recorder"][data-tools-layout] .screenrec-sharing:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-inline-start: auto;
+    color: var(--screenrec-accent);
+    font-size: .9rem;
+    font-weight: 600;
+  }
+  @media (max-width: 599px) {
+    body.screenrec-page[data-page="screen-recorder"][data-tools-layout] .screenrec-sharing:not([hidden]) {
+      flex: 1 0 100%;
+      justify-content: space-between;
+    }
+  }
   body.screenrec-page[data-page="screen-recorder"][data-tools-layout] .screenrec-grid .screenrec-stage-heading h2 { font-size: clamp(18px, 1.75vw, 24px); }
   body.screenrec-page[data-page="screen-recorder"][data-tools-layout] .screenrec-grid .screenrec-clock { display: flex; align-items: center; gap: 4px; color: var(--screenrec-muted); font-size: .84rem; font-variant-numeric: tabular-nums; }
   body.screenrec-page[data-page="screen-recorder"][data-tools-layout] .screenrec-grid:is([data-step="recording"], [data-step="paused"]) .screenrec-clock::before {

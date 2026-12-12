@@ -258,8 +258,8 @@ window.PROJECTS = [
       "bullets": [
         "Draw on the canvas (circle, triangle, square, hexagon, or octagon).",
         "Click “Classify shape” to submit the drawing.",
-        "Select Clear (or press C) to clear and try again.",
-        "Review the confidence bar and per-shape scores on the right."
+        "Review the confidence bar and per-shape scores.",
+        "Select Clear to draw another shape."
       ]
     },
     "problem": "I wanted a model that can tell what shape someone drew.",
@@ -644,7 +644,7 @@ window.PROJECTS = [
         "Draw on the canvas, or use the sample buttons to try Daniel’s handwriting.",
         "Click “Rate digit” to submit.",
         "Compare all ten digit scores, ranked from highest to lowest.",
-        "Select Clear, or press C, to draw another digit."
+        "Select Clear to draw another digit."
       ]
     },
     "problem": "My wife says my handwriting is hard to read. I wanted an objective score.",

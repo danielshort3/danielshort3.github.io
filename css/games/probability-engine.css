@@ -379,6 +379,10 @@ body::before {
   gap: 6px;
 }
 
+.lock-row:empty {
+  display: none;
+}
+
 .lock-row button.active {
   background: linear-gradient(180deg, rgba(130, 255, 149, 0.3), rgba(0, 0, 0, 0.2));
   border-color: rgba(130, 255, 149, 0.45);

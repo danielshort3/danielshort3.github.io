@@ -1,6 +1,7 @@
 {
   "slug": "text-compare",
   "title": "Text Compare",
+  "searchPhrases": ["compare documents", "compare two drafts", "find text differences"],
   "href": "tools/text-compare",
   "iconImage": "img/tools/icons/text-compare.png",
   "categoryId": "tools-writing",

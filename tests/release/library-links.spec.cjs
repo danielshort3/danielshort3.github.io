@@ -1,6 +1,49 @@
 'use strict';
 const { test, expect, ready, settle } = require('./fixtures.cjs');
 
+for (const width of [390, 1440]) {
+  test(`game cards launch without external fonts at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    // The shared release fixture rejects third-party requests. Use in-site
+    // navigation because direct document loads tolerate failed stylesheets.
+    await ready(page, '/games');
+    for (const game of ['roulette', 'stellar-dogfight']) {
+      await page.locator(`.home-library__card[href$="games/${game}"]:visible`).first().click();
+      await expect(page).toHaveURL(`/games/${game}`);
+      await settle(page);
+      if (game === 'roulette') {
+        await page.locator('[data-chip="25"]').click();
+        await page.locator('[data-bet-id="straight-8"]').click();
+        await expect(page.locator('#roulette-total-bet')).toHaveText('$25');
+      } else {
+        const menu = page.locator('[data-action="command-menu"][aria-controls="command-menu"]');
+        await menu.click();
+        await expect(menu).toHaveAttribute('aria-expanded', 'true');
+        await page.keyboard.press('Escape');
+        await expect(menu).toHaveAttribute('aria-expanded', 'false');
+      }
+      await page.goBack();
+      await expect(page).toHaveURL('/games');
+      await settle(page);
+    }
+  });
+}
+
+test('Probability Engine exposes the reel lock group only after the skill unlocks', async ({ page }) => {
+  await ready(page, '/games/probability-engine');
+  const locks = page.getByRole('group', { name: 'Reel lock controls' });
+  await expect(page.locator('#lock-row')).toBeHidden();
+  await expect(locks).toHaveCount(0);
+  await page.addInitScript(() => {
+    localStorage.setItem('probability-engine-save-v1', JSON.stringify({ skillTree: { symbolLocking: true } }));
+  });
+  await page.reload();
+  const first = locks.getByRole('button', { name: 'Col 1 Unlocked' });
+  await first.click();
+  await locks.getByRole('button', { name: 'Col 1 Locked' }).click();
+  await expect(first).toBeVisible();
+});
+
 async function expectSharedTiles(cards, width, label) {
   await expect(cards.first()).toBeVisible();
   const mismatches = await cards.evaluateAll((links, expectedWidth) => links.filter(link => {
@@ -110,7 +153,11 @@ for (const width of [1440, 390, 320]) {
       await ready(page, `/#${category}`);
       const panel = page.locator(`[data-home-accordion-item="${category}"]`);
       await expectSharedTiles(panel.locator('.home-accordion__card:visible'), width, category);
-      await panel.getByRole('link', { name: `View all ${category}` }).click();
+      // A pointer left over the new grid starts a card prefetch just as the
+      // next category replaces the document. Keep this geometry check focused
+      // on the two layouts, with the normal keyboard navigation path.
+      await page.mouse.move(0, 0);
+      await panel.getByRole('link', { name: `View all ${category}` }).press('Enter');
       await settle(page);
       await expectSharedTiles(page.locator('.home-library__card:visible'), width, category);
     }
