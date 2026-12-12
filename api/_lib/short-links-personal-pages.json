@@ -422,10 +422,10 @@
   },
   {
     "id": "document:Project_11.xlsx",
-    "label": "Pizza Tips by Weekday · Project_11.xlsx",
+    "label": "Pizza Tips Regression Modeling · Project_11.xlsx",
     "path": "/documents/Project_11.xlsx",
     "group": "Documents",
-    "description": "Open the Excel workbook for Pizza Tips by Weekday."
+    "description": "Open the Excel workbook for Pizza Tips Regression Modeling."
   },
   {
     "id": "demo:pizza-tips-demo",

@@ -76,8 +76,8 @@ function verifyAggregateCounts() {
   }
   assert.deepEqual(days[offset('2026-05-04')], [35, 65, 22, 34]);
   assert.deepEqual(sum('2026-04-28', '2026-05-04'), [80, 197, 45, 88]);
-  assert.deepEqual([2023, 2024, 2025, 2026].map(y => sum(y + '-01-01', y + '-11-30').slice(0, 2)),
-    [[27, 7883], [817, 11576], [1256, 9420], [1297, 5680]]);
+  assert.deepEqual([2023, 2024, 2025, 2026].map(y => sum(y + '-01-01', y + '-11-30')),
+    [[27, 7883, 8, 4934], [817, 11576, 393, 6776], [1256, 9420, 609, 5341], [1297, 5680, 583, 2685]]);
 }
 
 function verifyFindingPage(html) {

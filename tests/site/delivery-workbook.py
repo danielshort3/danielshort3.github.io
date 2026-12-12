@@ -4,13 +4,31 @@ import sys
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
-from statistics import median
+from statistics import mean, median
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
 
 SHEET = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 PIVOT_FIELDS = {"City", "Gated Community", "Housing", "Tip", "Tip Percentage"}
+
+
+def check_later_orders(tickets):
+  """Fit cost-only ordinary least squares on the first 80% of worked dates."""
+  dates = sorted({day for day, _, _ in tickets})
+  cutoff = dates[len(dates) * 4 // 5]
+  fit = [(cost, tip) for day, cost, tip in tickets if day < cutoff]
+  later = [(cost, tip) for day, cost, tip in tickets if day >= cutoff]
+  if (cutoff, len(fit), len(later)) != (date(2018, 6, 25), 1000, 251):
+    raise ValueError("Recheck the date split for the delivery comparison")
+  costs, tips = zip(*fit)
+  x, y = mean(costs), mean(tips)
+  slope = sum((c - x) * (t - y) for c, t in fit) / sum((c - x) ** 2 for c in costs)
+  fixed = median(tips)
+  baseline = mean(abs(t - fixed) for _, t in later)
+  regression = mean(abs(t - (y + slope * (c - x))) for c, t in later)
+  if (fixed, round(baseline, 2), round(regression, 2)) != (6, 3.06, 2.61):
+    raise ValueError("Recheck the published mean absolute tip errors")
 
 
 def check_delivery_totals(book):
@@ -24,14 +42,16 @@ def check_delivery_totals(book):
     value = cell.findtext(f"{SHEET}v")
     return strings[int(value)] if cell.get("t") == "s" else value
 
-  if [field(rows[3], col) for col in "BFM"] != ["Date", "Tip", "City"]:
+  if [field(rows[3], col) for col in "BEFM"] != ["Date", "Cost", "Tip", "City"]:
     raise ValueError("Expected date, tip and city on the Data sheet")
   tips = defaultdict(list)
   dates = defaultdict(set)
   cities = defaultdict(int)
+  tickets = []
   for row in rows[4:]:
     worked = date(1899, 12, 30) + timedelta(days=int(Decimal(field(row, "B"))))
     cents = round(Decimal(field(row, "F")) * 100)
+    tickets.append((worked, float(field(row, "E")), cents / 100))
     dates[worked.weekday()].add(worked)
     tips[worked.weekday()].append(cents)
     cities[field(row, "M")] += 1
@@ -49,6 +69,7 @@ def check_delivery_totals(book):
     raise ValueError("Friday must lead by tips per date worked")
   if max(tips, key=lambda day: sum(tips[day]) / len(tips[day])) != 2:
     raise ValueError("Wednesday must lead by tips per delivery")
+  check_later_orders(tickets)
 
 
 def check_workbook(filename):

@@ -45,6 +45,14 @@
     {
       "label": "Browser model coefficients and fit",
       "url": "/js/demos/pizza-tips-model.js"
+    },
+    {
+      "label": "Later-order comparison code on GitHub",
+      "url": "https://github.com/danielshort3/danielshort3.github.io/blob/main/tests/site/delivery-workbook.py"
+    },
+    {
+      "label": "Delivery records for the later-order comparison (Excel)",
+      "url": "documents/Project_11.xlsx"
     }
   ],
   "embed": {
@@ -72,7 +80,8 @@
   "results": [
     "Order cost had the strongest association with tip size in the Excel regression. Weather and delivery duration showed little evidence of a relationship in this sample.",
     "House and apartment tips differed in a separate group comparison. Many factors could explain the difference.",
-    "The browser model’s in-sample R² was 0.302 for log-transformed tip dollars and 0.076 for log-transformed tip percentage."
+    "The browser model’s in-sample R² was 0.302 for log-transformed tip dollars and 0.076 for log-transformed tip percentage.",
+    "In a separate check, I fit a straight line using order cost alone on the first 148 workdays (1,000 deliveries). On the final 38 workdays (251 deliveries), mean absolute error was $2.61. Using the earlier median tip of $6 gave $3.06. This historical comparison leaves the browser model’s future accuracy open."
   ],
   "order": 12,
   "notes": "The web estimator fits a separate model for tip percentage. Its intervals use training residuals. Their coverage on future deliveries has not been tested.",

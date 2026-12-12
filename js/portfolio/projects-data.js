@@ -1252,6 +1252,14 @@ window.PROJECTS = [
       {
         "label": "Browser model coefficients and fit",
         "url": "/js/demos/pizza-tips-model.js"
+      },
+      {
+        "label": "Later-order comparison code on GitHub",
+        "url": "https://github.com/danielshort3/danielshort3.github.io/blob/main/tests/site/delivery-workbook.py"
+      },
+      {
+        "label": "Delivery records for the later-order comparison (Excel)",
+        "url": "documents/Project_11.xlsx"
       }
     ],
     "embed": {
@@ -1279,7 +1287,8 @@ window.PROJECTS = [
     "results": [
       "Order cost had the strongest association with tip size in the Excel regression. Weather and delivery duration showed little evidence of a relationship in this sample.",
       "House and apartment tips differed in a separate group comparison. Many factors could explain the difference.",
-      "The browser model’s in-sample R² was 0.302 for log-transformed tip dollars and 0.076 for log-transformed tip percentage."
+      "The browser model’s in-sample R² was 0.302 for log-transformed tip dollars and 0.076 for log-transformed tip percentage.",
+      "In a separate check, I fit a straight line using order cost alone on the first 148 workdays (1,000 deliveries). On the final 38 workdays (251 deliveries), mean absolute error was $2.61. Using the earlier median tip of $6 gave $3.06. This historical comparison leaves the browser model’s future accuracy open."
     ],
     "order": 12,
     "notes": "The web estimator fits a separate model for tip percentage. Its intervals use training residuals. Their coverage on future deliveries has not been tested.",
@@ -1821,7 +1830,7 @@ window.PROJECTS = [
       "decision": "I compared shares alongside counts so a busy year of chatting wouldn’t hide a change in what I asked about.",
       "context": "I grouped prompts locally into 12 themes and published only aggregate counts. These labels describe one person’s questions and can miss ambiguous topics."
     },
-    "notes": "The daily archive covers December 10, 2022 through December 3, 2026. The yearly comparison excludes December in every year. Toggle strong matches to see how borderline assignments affect the pattern."
+    "notes": "The daily archive covers December 10, 2022 through December 3, 2026. I compared January through November each year. Among strong matches alone, tourism still rose from 8 of 4,934 prompts (0.2%) in 2023 to 583 of 2,685 (21.7%) in 2026. This checks sensitivity to borderline assignments. Label accuracy would require an independent review."
   },
   {
     "id": "adVerification",
