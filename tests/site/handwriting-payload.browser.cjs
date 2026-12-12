@@ -134,7 +134,7 @@ async function runViewport(browser, base, settings) {
   try {
     const response = await page.goto(`${base}/handwriting-rating-demo`, { waitUntil: 'domcontentloaded' });
     assert.equal(response.status(), 200, 'The handwriting wrapper route loads.');
-    assert.match(await page.title(), /Handwriting.*Demo/);
+    assert.equal(await page.title(), 'Handwritten Digit Recognition Demo | Daniel Short');
     const iframe = page.locator('iframe.project-demo-wrapper-iframe');
     await iframe.waitFor({ state: 'visible' });
     const frame = await (await iframe.elementHandle()).contentFrame();
