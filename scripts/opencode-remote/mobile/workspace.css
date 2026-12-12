@@ -55,20 +55,6 @@
 .workspace-panel:focus-visible, .workspace-sheet button:focus-visible { outline-offset: -2px; }
 .workspace-note { padding: 16px 2px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .workspace-note .text-button { display: block; color: var(--teal-dark); margin-top: 6px; }
-.workspace-footer { flex: none; padding: 10px var(--gutter) 14px; }
-.workspace-footer .text-button {
-  width: 100%;
-  gap: 10px;
-  min-height: 44px;
-  padding: 6px 10px;
-  border: 1px solid var(--teal);
-  border-radius: 9px;
-  color: var(--teal-dark);
-  font-size: 14px;
-  font-weight: 530;
-}
-.workspace-footer .icon { width: 19px; height: 19px; }
-
 .folder-tools { position: sticky; top: 0; z-index: 1; background: #fff; }
 .folder-path { display: flex; align-items: center; gap: 4px; margin-left: -10px; padding-top: 3px; }
 #file-back-button { width: 40px; min-height: 40px; color: var(--ink); }
@@ -151,8 +137,6 @@
   .workspace-close, .workspace-project { display: none; }
   .workspace-collapse { display: block; color: var(--ink); }
   .workspace-tabs button { font-size: 16px; min-height: 50px; }
-  .workspace-footer { padding-bottom: clamp(14px, 3.4vh, 34px); }
-  .workspace-footer .text-button { font-size: 16px; min-height: 49px; }
   .file-search { padding-block: 19px 14px; }
   .file-search input { min-height: 44px; }
   .file-row { min-height: 32px; padding: 4px 5px 4px 26px; gap: 9px; font-size: 15px; }
@@ -173,6 +157,4 @@
   .workspace-tabs button { min-height: 34px; }
   .file-search { padding-block: 6px; }
   .file-search input { min-height: 35px; padding-block: 4px; }
-  .workspace-footer { padding-block: 4px 8px; }
-  .workspace-footer .text-button { font-size: 13px; min-height: 36px; }
 }

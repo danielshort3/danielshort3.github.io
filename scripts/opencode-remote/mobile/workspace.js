@@ -256,7 +256,7 @@
             if (!details.open || details.childElementCount > 1) return;
             if (diff.patch) details.append(MobileRender.codeBlock(diff.patch, 'diff'));
             else details.append(element('p', 'No text preview available.'));
-            if (diff.more) details.append(element('p', 'More changes are available in the full workspace.'));
+            if (diff.more) details.append(element('p', 'This preview shows only part of the changes.'));
           });
           return details;
         }));

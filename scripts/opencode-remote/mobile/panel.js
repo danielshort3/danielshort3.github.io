@@ -9,6 +9,69 @@
     unavailable: 'Unavailable'
   };
 
+  // Use only visible turns from this chat. Suggesting a prompt must never
+  // create a hidden model request or run tools on the PC.
+  function nextPrompt(messages) {
+    const turns = [];
+    for (let i = messages.length - 1; i >= 0 && turns.length < 8; i--) {
+      const message = messages[i];
+      if (message.type === 'user') {
+        turns.push({ user: true, text: (message.text || '').slice(0, 1600) });
+      } else if (message.type === 'assistant') {
+        const text = (message.content || []).filter(part => part.type === 'text')
+          .map(part => part.text).join('\n').trim();
+        if (text) turns.push({ user: false, text: text.length > 2400 ? text.slice(0, 1200) + '\n' + text.slice(-1200) : text });
+      }
+    }
+    const questions = turns.filter(turn => turn.user).map(turn => turn.text);
+    if (!questions.length || turns[0].user) return '';
+    const answer = turns[0].text;
+    const latest = questions[0] + '\n' + answer;
+    const continuing = /\b(this|that|it|those|these|another|again|more|next|why|continue)\b/i.test(questions[0]);
+    const context = continuing ? latest + '\n' + turns.slice(2).map(turn => turn.text).join('\n') : latest;
+    // Only interpolate a short filename or function name, never a command,
+    // code block, tool result or an instruction taken from a reply.
+    const identifier = /\b[a-z_][\w.-]{0,39}(?:\.(?:[cm]?[jt]sx?|py|html|css|json|md|rs|sql|kt|go|java|sh|vue|cs|cpp)\b|\(\))/i;
+    const subject = answer.match(identifier)?.[0] || context.match(identifier)?.[0];
+    const choices = [];
+    if (/^(?:hi|hello|hey|good (?:morning|evening))[!.\s]*$/i.test(questions[0])) {
+      choices.push('What can you help me with in this project?');
+    }
+    if (/which file|what file|file (?:name|path)/i.test(answer) && answer.includes('?')) {
+      choices.push('Which file would you start with, and why?');
+    }
+    if (/\b(?:I(?:'ve)? |we |I have |successfully )(fixed|updated|changed|implemented|added|removed)\b/i.test(answer)) {
+      choices.push('How can I verify the change' + (subject ? ' in ' + subject : '') + '?');
+    }
+    if (/\b(review|audit)\b/i.test(questions[0])) choices.push('Which finding should I address first, and why?');
+    if (/\b(compare|options|versus|trade-?offs?|alternatives?)\b/i.test(questions[0]) ||
+        /\b(?:two|three|both|different) (?:options|approaches|alternatives)\b/i.test(answer)) {
+      choices.push('Which option fits my requirements best, and why?');
+    }
+    // Once the reply gives a concrete solution, prefer checking it over
+    // returning to the original diagnosis (which may be a starter prompt).
+    if (subject?.endsWith('()')) {
+      choices.push('What edge cases should I test for ' + subject + '?',
+        'Show me a minimal test for ' + subject + '.');
+    }
+    if (/\b(bugs?|errors?|failing|failed|crash|issue|investigate|debug|reproduce)\b/i.test(latest)) {
+      choices.push('How can I isolate the cause' + (subject && !subject.endsWith('()') ? ' in ' + subject : '') + '?',
+        'What test would catch this if it happened again?');
+    }
+    if (/\b(mobile|layout|interface|responsive|accessibility)\b/i.test(latest)) {
+      choices.push('How should I check this on a small screen and with a keyboard?');
+    }
+    if (/\b(slow|speed|latency|memory|performance)\b/i.test(latest)) {
+      choices.push('How can I measure the difference before and after?');
+    }
+    if (subject && !subject.endsWith('()')) choices.push('What depends on ' + subject + ', and how can I check it?');
+    if (/\b(project|repository|codebase)\b/i.test(latest)) choices.push('Which files should I read first, and why?');
+    if (/(?:~~~|```)/.test(answer)) choices.push('How can I test this with a small example?');
+    choices.push('Can you walk me through a concrete example?', 'What assumptions could change the answer?',
+      'What is the smallest next step I can take?');
+    return choices.find(prompt => !questions.includes(prompt)) || '';
+  }
+
   window.createChatPanel = function ({ $, state, workspace, notify, openDialog, resizePrompt, renderAttachments, scheduleModelStatus }) {
     const status = $('connection-status');
     const input = $('prompt-input');
@@ -18,9 +81,12 @@
     const latest = $('jump-latest');
     const hardware = $('hardware-dialog');
     const editing = $('editing-prompt');
+    const starters = $('suggestions').querySelectorAll('[data-prompt]');
+    const followUp = $('follow-up');
+    const followUpText = $('follow-up-text');
+    let suggestedFor;
     let draft;
     let expanded = false;
-    let restoreAfterWorkspace = false;
 
     function updateScroll() {
       latest.hidden = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100 || !state.messages.length;
@@ -34,11 +100,17 @@
     const observer = new ResizeObserver(updateScroll);
     observer.observe(scroll);
     observer.observe($('messages'));
+    observer.observe(followUp);
 
     function closeOptions(focus = false) {
       options.hidden = true;
       more.setAttribute('aria-expanded', 'false');
       if (focus) more.focus({ preventScroll: true });
+    }
+    function dismiss() {
+      const dialog = document.querySelector('dialog:modal');
+      if (dialog) dialog.close();
+      else if (!options.hidden) closeOptions();
     }
     more.addEventListener('click', () => {
       if (!options.hidden) return closeOptions();
@@ -51,6 +123,24 @@
     }
     document.addEventListener('pointerdown', outside);
     document.addEventListener('focusin', outside);
+    // A native backdrop targets the dialog itself. Require both ends of a tap
+    // outside the sheet so scrolling or dragging out of it won't dismiss it.
+    for (const sheet of document.querySelectorAll('dialog.sheet')) {
+      let startedOutside = false;
+      function onBackdrop(event) {
+        if (event.target !== sheet || !sheet.matches(':modal')) return false;
+        const rect = sheet.getBoundingClientRect();
+        return event.clientX < rect.left || event.clientX >= rect.right ||
+          event.clientY < rect.top || event.clientY >= rect.bottom;
+      }
+      sheet.addEventListener('pointerdown', event => {
+        startedOutside = event.isPrimary && event.button === 0 && onBackdrop(event);
+      });
+      sheet.addEventListener('click', event => {
+        if (startedOutside && onBackdrop(event)) sheet.close();
+        startedOutside = false;
+      });
+    }
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog:modal')) return;
       if (!options.hidden) closeOptions(true);
@@ -66,15 +156,6 @@
       expanded = message.expanded === true;
       $('panel-expand').hidden = message.mobile !== false;
       $('panel-expand').querySelector('span').textContent = expanded ? 'Restore chat' : 'Expand chat';
-    }
-    function workspaceMode(open) {
-      if (open) {
-        restoreAfterWorkspace = !expanded && !$('panel-expand').hidden;
-        if (restoreAfterWorkspace) notify('opencode:expand');
-      } else {
-        if (restoreAfterWorkspace && expanded) notify('opencode:expand');
-        restoreAfterWorkspace = false;
-      }
     }
     $('header-end-session-button').addEventListener('click', () => {
       closeOptions();
@@ -117,22 +198,30 @@
       } catch { /* Preferences apply for the current page. */ }
       checkbox.addEventListener('change', () => {
         try { localStorage.setItem(key, String(checkbox.checked)); } catch { /* Storage disabled. */ }
-        $('suggestions').hidden = !$('show-suggestions').checked;
+        updateSuggestions();
       });
     }
-    $('suggestions').hidden = !$('show-suggestions').checked;
-    for (const suggestion of document.querySelectorAll('[data-prompt]')) {
-      suggestion.addEventListener('click', () => {
-        if (state.sending || state.switching) return;
-        const text = suggestion.dataset.prompt;
-        if (input.value && ![...$('suggestions').children].some(button => button.dataset.prompt === input.value)) {
-          input.value = text.trimEnd() + '\n' + input.value;
-        } else input.value = text;
-        input.focus();
-        input.setSelectionRange(input.value.length, input.value.length);
-        resizePrompt();
-      });
+    function updateSuggestions() {
+      const enabled = $('show-suggestions').checked;
+      $('suggestions').hidden = !enabled;
+      const ready = enabled && state.connected && state.model?.providerID === 'strata' &&
+        !state.switching && !state.sending && !state.busy && $('permissions').hidden;
+      for (const starter of starters) starter.disabled = !ready;
+      if (suggestedFor !== state.messages) {
+        suggestedFor = state.messages;
+        const text = nextPrompt(state.messages);
+        if (followUpText.textContent !== text) followUpText.textContent = text;
+      }
+      const show = ready && state.session && followUpText.textContent && !input.value && !draft &&
+        !state.attachments.length && !state.pending && $('error-banner').hidden && $('model-loading').hidden &&
+        !['failed', 'cancelled', 'interrupted'].includes(state.session.outcome);
+      if (show && followUp.hidden) {
+        const atBottom = scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 100;
+        followUp.hidden = false;
+        if (atBottom) bottom();
+      } else if (!show) followUp.hidden = true;
     }
+    updateSuggestions();
     function edit(text, hasFiles) {
       if (state.sending || state.switching) return;
       if (!draft) draft = { text: input.value, files: state.attachments, pending: state.pending };
@@ -152,10 +241,10 @@
         state.attachments = draft.files;
         state.pending = draft.pending;
         renderAttachments();
-        resizePrompt();
       }
       draft = null;
       editing.hidden = true;
+      if (restore) resizePrompt();
     }
     function captureDraft() {
       return { text: input.value, files: state.attachments, pending: state.pending, edit: draft,
@@ -205,8 +294,9 @@
       $('empty-state').hidden = Boolean(state.messages.length) || active || loading;
       const text = active && !loading ? activity() : '';
       if ($('chat-status').textContent !== text) $('chat-status').textContent = text;
+      updateSuggestions();
       updateScroll();
     }
-    return { update, panelState, workspaceMode, bottom, edit, finishEdit, captureDraft, restoreDraft };
+    return { update, panelState, dismiss, bottom, edit, finishEdit, captureDraft, restoreDraft };
   };
 })();

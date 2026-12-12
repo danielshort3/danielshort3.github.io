@@ -321,6 +321,7 @@ test('the inline workspace opens only for the current admin and submits into the
     }
     notify('opencode:expand');
     assert.equal(toolbar.style.display, '');
+    listeners.click();
     assert.equal(frameMessages.length, messageCount);
     assert.equal(pending.aborted, false);
     assert.equal(root.dataset.opencodeExpanded, undefined);
@@ -328,6 +329,9 @@ test('the inline workspace opens only for the current admin and submits into the
     assert.equal(toolbar.style.display, 'none');
     assert.equal(parseInt(frame.style.height, 10), initialHeight + 44, 'the frame fills the old toolbar space');
     assertPanelState(false, false);
+    listeners.click();
+    assert.equal(frameMessages.at(-1).target, gateway);
+    assert.equal(frameMessages.at(-1).message.type, 'opencode:dismiss');
     assert.equal(pending.aborted, true);
     resolveStatus({ ok: true, json: async () => ({ state: 'loading', label: 'Obsolete result', step: 2 }) });
     await new Promise(setImmediate);
