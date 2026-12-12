@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "compatibilityVersion": 1,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "files": [
     {
       "path": "components/project-image-viewer.css",
@@ -141,7 +141,7 @@
     {
       "path": "design/projects.css",
       "target": "css/components/projects.css",
-      "sha256": "913442a951857aed4f6742837e89d9eaa77ffb650daef7019c79b563eda3ceb0"
+      "sha256": "182b479debe00cefa1ae7b74f5d4df8267358366f7f199b2053ed522ae85064a"
     },
     {
       "path": "design/cookie-settings.css",
