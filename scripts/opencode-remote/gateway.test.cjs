@@ -53,6 +53,8 @@ async function harness(t, sessionSeconds = 3600, options = {}) {
     "render.js",
     "workspace.js",
     "panel.js",
+    "chats.js",
+    "chats.css",
     "workspace.css",
     "code.css",
     "styles.css",
@@ -767,6 +769,7 @@ test("each website launch starts a separate Strata chat and hides older chats an
   const headers = { cookie };
   const a = JSON.parse((await h.request("/website-session", { headers })).text);
   assert.notEqual(a.launchID, cookie.split("=")[1], "launch marker is not an authentication token");
+  assert.deepEqual(a.chatIDs, [a.sessionID]);
   assert.deepEqual(JSON.parse((await h.request("/api/session", { headers })).text).data.map((x) => x.id), [a.sessionID]);
   assert.equal((await h.request("/api/session/ses_older/message", { headers })).code, 404);
   assert.equal((await h.request("/api/session/ses_older/prompt", { method: "POST", headers: { ...headers, origin } })).code, 404);
@@ -786,6 +789,7 @@ test("each website launch starts a separate Strata chat and hides older chats an
   const b = JSON.parse((await h.request("/website-session", { headers })).text);
   assert.notEqual(a.launchID, b.launchID);
   assert.notEqual(a.sessionID, b.sessionID);
+  assert.deepEqual(b.chatIDs, [b.sessionID], "a new launch cannot list old chats");
   assert.equal((await h.request("/api/session/" + a.sessionID, { headers })).code, 404);
   assert.equal(records.length, 3, "prior records are preserved");
   const post = (body) => h.request("/api/session", {
@@ -798,6 +802,9 @@ test("each website launch starts a separate Strata chat and hides older chats an
   assert.deepEqual(created.model, model);
   const retry = JSON.parse((await post({ id: "ses_older" })).text).data;
   assert.equal(retry.id, created.id, "creation retries remain idempotent");
+  assert.equal((await post({ parentID: created.id })).code, 200);
+  assert.deepEqual(JSON.parse((await h.request("/website-session", { headers })).text).chatIDs,
+    [b.sessionID, created.id], "include each root once, excluding older logins and child agents");
   assert.equal((await h.request("/api/session/" + created.id, { headers })).code, 200);
 });
 
@@ -1132,6 +1139,8 @@ test("mobile launches and assets require the same session and strict view select
     ["/website-chat/app.js", "application/javascript"],
     ["/website-chat/render.js", "application/javascript"],
     ["/website-chat/panel.js", "application/javascript"],
+    ["/website-chat/chats.js", "application/javascript"],
+    ["/website-chat/chats.css", "text/css"],
     ["/website-chat/workspace.js", "application/javascript"],
     ["/website-chat/code.css", "text/css"],
     ["/website-chat/workspace.css", "text/css"],

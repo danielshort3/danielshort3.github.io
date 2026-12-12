@@ -69,12 +69,12 @@ a { color: var(--teal-dark); text-underline-offset: .2em; }
 .icon-button { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 44px; min-height: 44px; padding: 10px; border-radius: 10px; background: transparent; color: var(--muted); }
 .text-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 8px 11px; border-radius: 9px; background: transparent; font-size: 13px; font-weight: 600; }
 .text-button:hover, .icon-button:hover { background: var(--teal-pale); color: var(--teal-dark); }
-.turn-status { width: min(calc(100% - 44px), 760px); margin: 0 auto; padding: 0 0 22px; }
+.turn-status { flex: none; padding-inline: 22px; background: var(--canvas); border-bottom: 1px solid var(--line); }
 .turn-activity { display: flex; align-items: center; gap: 10px; background: transparent; padding: 0; max-width: 100%; min-height: 44px; color: var(--muted); text-align: left; font-size: 14px; }
 .turn-activity span:first-child { width: 13px; height: 13px; flex: none; border: 2px solid #acdedd; border-top-color: var(--teal); border-radius: 50%; animation: turn-spin 1s linear infinite; }
 @keyframes turn-spin { to { transform: rotate(360deg); } }
-#chat-status { overflow-wrap: anywhere; }
-.model-loading { max-width: 460px; padding-top: 4px; }
+#chat-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model-loading { flex: none; padding: 9px 22px 10px; background: var(--canvas); border-bottom: 1px solid var(--line); }
 .model-loading__caption { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 5px; color: var(--muted); font-size: 13px; line-height: 1.45; }
 #model-loading-time { flex: none; font-variant-numeric: tabular-nums; }
 .model-loading__bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
@@ -110,6 +110,7 @@ a { color: var(--teal-dark); text-underline-offset: .2em; }
 .message__content pre, .message pre { max-width: 100%; padding: 16px; overflow: auto; white-space: pre; border: 1px solid var(--line); border-radius: 10px; background: var(--canvas); font: 12px/1.65 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .message__content :not(pre) > code { font-size: .88em; padding: 2px 5px; border-radius: 4px; background: #eff3f5; }
 .message__meta { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; color: var(--teal-dark); font-size: 16px; font-weight: 660; }
+.message__meta .copy-button { margin-inline-start: auto; }
 .copy-button, .edit-button { position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border-radius: 7px; color: #445971; background: transparent; }
 .edit-button { margin-block: -2px; }
 .copy-button::after, .edit-button::after { position: absolute; content: ''; inset: -8px; }
@@ -220,8 +221,9 @@ a { color: var(--teal-dark); text-underline-offset: .2em; }
 }
 @media (max-width: 600px) {
   .chat-header__row { padding-inline: 17px 7px; min-height: 54px; }
+  .model-loading, .turn-status { padding-inline: 16px; }
   .error-banner { gap: 8px; padding: 7px 13px; }
-  .messages, .turn-status { width: calc(100% - 32px); }
+  .messages { width: calc(100% - 32px); }
   .messages { padding-block: 22px; }
   .composer-dock { padding-inline: 12px; }
   .sheet { width: 100%; max-width: none; max-height: 85dvh; margin: auto 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 19px 19px 0 0; }
@@ -237,6 +239,7 @@ a { color: var(--teal-dark); text-underline-offset: .2em; }
 }
 @media (max-height: 520px) {
   .chat-header__row { min-height: 48px; padding-block: 0; }
+  .model-loading { padding-block: 5px; }
   .composer-dock { padding-bottom: max(7px, env(safe-area-inset-bottom)); }
   .composer textarea { max-height: 92px; }
   .empty-state { min-height: 100%; padding-block: 12px; }
@@ -246,6 +249,9 @@ a { color: var(--teal-dark); text-underline-offset: .2em; }
   .suggestions button { min-height: 44px; padding-block: 6px; font-size: 14px; }
 }
 @media (min-width: 720px) and (max-height: 380px) {
+  .model-loading { display: flex; align-items: center; gap: 14px; }
+  .model-loading__caption { margin: 0; }
+  .model-loading__bar { flex: 1; }
   .empty-state { width: min(100% - 24px, 684px); }
   .suggestions { display: flex; justify-content: center; }
   .suggestions button { justify-content: center; gap: 8px; padding-inline: 6px; border: 0; }

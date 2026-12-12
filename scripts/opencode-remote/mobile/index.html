@@ -8,9 +8,11 @@
   <link rel="stylesheet" href="/website-chat/styles.css">
   <link rel="stylesheet" href="/website-chat/code.css">
   <link rel="stylesheet" href="/website-chat/workspace.css">
+  <link rel="stylesheet" href="/website-chat/chats.css">
   <script src="/website-chat/render.js" defer></script>
   <script src="/website-chat/workspace.js" defer></script>
   <script src="/website-chat/panel.js" defer></script>
+  <script src="/website-chat/chats.js" defer></script>
   <script src="/website-chat/app.js" defer></script>
 </head>
 <body>
@@ -26,6 +28,7 @@
     <symbol id="icon-copy" viewBox="0 0 24 24"><rect x="7" y="7" width="14" height="14" rx="3"/><path d="M16 7V5.5A2.5 2.5 0 0 0 13.5 3h-8A2.5 2.5 0 0 0 3 5.5v8A2.5 2.5 0 0 0 5.5 16H7"/></symbol>
     <symbol id="icon-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
     <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="icon-chats" viewBox="0 0 24 24"><path d="M5 3h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2Z"/><path d="M21 8v13l-4-3h-6"/></symbol>
     <symbol id="icon-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
     <symbol id="icon-folder" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h4l3 3h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
     <symbol id="icon-chevron" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
@@ -59,6 +62,7 @@
           <svg class="icon icon--small" aria-hidden="true"><use href="#icon-chevron"></use></svg>
         </button></h1>
         <button type="button" id="connection-status" class="connection-status is-offline" data-state="reconnecting" aria-haspopup="dialog" aria-controls="hardware-dialog"><span class="visually-hidden">Connecting…</span></button>
+        <button class="icon-button" id="chats-button" type="button" title="Chats this session" aria-label="Chats this session" aria-haspopup="dialog" aria-controls="chats-dialog" disabled><svg class="icon" aria-hidden="true"><use href="#icon-chats"></use></svg></button>
         <button class="icon-button new-chat-button" id="new-chat-button" type="button" title="New chat" aria-label="New chat"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg></button>
         <button class="icon-button" id="full-workspace-button" type="button" title="Open full workspace" aria-label="Open full workspace" aria-haspopup="dialog"><svg class="icon" aria-hidden="true"><use href="#icon-window"></use></svg></button>
         <button class="icon-button" id="more-button" type="button" aria-label="More options" aria-expanded="false" aria-controls="more-options" title="More options"><svg class="icon" aria-hidden="true"><use href="#icon-more"></use></svg></button>
@@ -72,6 +76,16 @@
     </header>
 
     <div class="chat-body">
+    <div class="model-loading" id="model-loading" hidden>
+      <div class="model-loading__caption"><span id="model-loading-label" role="status" aria-live="polite"></span><span id="model-loading-time" aria-hidden="true"></span></div>
+      <div class="model-loading__bar" id="model-loading-bar" role="progressbar" aria-label="Strata model loading">
+        <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
+      </div>
+    </div>
+
+    <div class="turn-status" id="turn-status" hidden>
+      <button class="turn-activity" type="button" id="turn-activity" aria-label="Show activity details"><span aria-hidden="true"></span><span id="chat-status" role="status"></span><svg class="icon icon--small" aria-hidden="true"><use href="#icon-chevron"></use></svg></button>
+    </div>
     <div class="error-banner" id="error-banner" role="alert" hidden>
       <p id="error-message"></p>
       <button class="text-button" id="retry-button" type="button">Try again</button>
@@ -88,15 +102,6 @@
         </div>
       </section>
       <div class="messages" id="messages" role="log" aria-label="Conversation" aria-live="polite" aria-relevant="additions text"></div>
-      <div class="turn-status" id="turn-status" hidden>
-        <button class="turn-activity" type="button" id="turn-activity" aria-label="Show activity details"><span aria-hidden="true"></span><span id="chat-status" role="status"></span><svg class="icon icon--small" aria-hidden="true"><use href="#icon-chevron"></use></svg></button>
-      <div class="model-loading" id="model-loading" hidden>
-        <div class="model-loading__caption"><span id="model-loading-label" role="status" aria-live="polite"></span><span id="model-loading-time" aria-hidden="true"></span></div>
-        <div class="model-loading__bar" id="model-loading-bar" role="progressbar" aria-label="Strata model loading">
-          <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
-        </div>
-      </div>
-      </div>
     </div>
 
     <div class="composer-dock" id="composer-dock">
@@ -121,6 +126,17 @@
     </div>
     </div>
   </main>
+
+  <dialog class="sheet" id="chats-dialog" aria-labelledby="chats-title">
+    <header class="sheet__header">
+      <h2 id="chats-title">Chats this session</h2>
+      <button type="button" class="icon-button" data-dialog-close="chats-dialog" aria-label="Close chats"><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button>
+    </header>
+    <div class="chat-list" id="chat-list"></div>
+    <footer>
+      <button type="button" class="text-button" id="start-chat"><svg class="icon" aria-hidden="true"><use href="#icon-plus"></use></svg>New chat</button>
+    </footer>
+  </dialog>
 
   <dialog class="sheet info-sheet" id="hardware-dialog" aria-labelledby="hardware-title">
     <header class="sheet__header"><h2 id="hardware-title">Home PC</h2><button type="button" class="icon-button" data-dialog-close="hardware-dialog" aria-label="Close PC status"><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button></header>
