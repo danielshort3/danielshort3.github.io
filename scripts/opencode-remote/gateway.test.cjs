@@ -62,8 +62,8 @@ async function harness(t, sessionSeconds = 3600, options = {}) {
   ])
     fs.writeFileSync(path.join(mobileDir, filename), "fixture " + filename);
   const upstream = http.createServer((req, res) => {
-    if (req.url === "/api/pending-mutation") return;
-    if (req.url === "/api/event") {
+    if (req.url.endsWith("/interrupt")) return;
+    if (req.url === "/api/event" || req.url.endsWith("/model") && req.method === "POST") {
       res.writeHead(200, { "Content-Type": "text/event-stream" });
       res.write('data: {"type":"server.heartbeat","data":{}}\n\n');
       return;
@@ -613,8 +613,9 @@ test("a mutation still entering OpenCode prevents release even if the client is 
   });
   const a = await h.login(signed(), site, h.port, "/opencode-embed");
   const cookie = a.h["set-cookie"][0].split(";")[0];
+  const { sessionID } = JSON.parse((await h.request("/website-session", { headers: { cookie } })).text);
   const stream = await new Promise((resolve, reject) => {
-    const req = http.request({ hostname: "127.0.0.1", port: h.port, path: "/api/event", method: "POST",
+    const req = http.request({ hostname: "127.0.0.1", port: h.port, path: "/api/session/" + sessionID + "/model", method: "POST",
       headers: { host, cookie, origin } }, resolve);
     req.on("error", reject);
     req.end();
@@ -636,6 +637,7 @@ test("an aborted mutation remains uncertain after its administrator session is r
       });
       const a = await h.login(signed(), site, h.port, "/opencode-embed");
       const cookie = a.h["set-cookie"][0].split(";")[0];
+      const { sessionID } = JSON.parse((await h.request("/website-session", { headers: { cookie } })).text);
       let admitted, transportClosed;
       const upstreamReceived = new Promise((resolve) => { admitted = resolve; });
       const upstreamClosed = new Promise((resolve) => { transportClosed = resolve; });
@@ -643,7 +645,7 @@ test("an aborted mutation remains uncertain after its administrator session is r
         res.once("close", transportClosed);
         admitted();
       });
-      const req = http.request({ hostname: "127.0.0.1", port: h.port, path: "/api/pending-mutation", method: "POST",
+      const req = http.request({ hostname: "127.0.0.1", port: h.port, path: "/api/session/" + sessionID + "/interrupt", method: "POST",
         headers: { host, cookie, origin } });
       req.on("error", () => {});
       req.end("pending fixture");
@@ -688,9 +690,85 @@ test("a normally completed mutation permits memory release on the last administr
   assert.equal(unloads, 1);
 });
 
+test("website launches get fresh file roots, including simultaneous logins and repeat runs", async (t) => {
+  const created = [];
+  const h = await harness(t, 3600, {
+    createChat: async (input, id = newWebsiteSessionID()) => {
+      created.push(input);
+      return { ...workspace, ...input, id, model: { providerID: "strata", id: "qwen4-35b-a3b-ud-q4_k_xl" } };
+    },
+  });
+  async function open(headers = {}) {
+    const login = await h.login(signed(), site, h.port, "/opencode-embed", headers);
+    assert.equal(login.code, 303);
+    const cookie = login.h["set-cookie"][0].split(";")[0];
+    return { cookie, directory: created.at(-1).location.directory,
+      get: (url) => h.request(url, { headers: { cookie } }) };
+  }
+  const first = await open();
+  const list = "/api/fs/list";
+  assert.deepEqual(JSON.parse((await first.get(list)).text).data, []);
+  assert.deepEqual(created[0].permissions, [{ action: "external_directory", resource: "*", effect: "deny" }]);
+  const docs = path.join(first.directory, "docs");
+  fs.mkdirSync(docs);
+  const file = path.join(docs, "my note.txt");
+  fs.writeFileSync(file, "Content from this run");
+  assert.deepEqual(JSON.parse((await first.get(list + "?path=docs")).text).data, [{ path: "my note.txt", type: "file" }]);
+  assert.equal((await first.get("/api/fs/read/docs/my%20note.txt")).text, "Content from this run");
+  const another = await open();
+  assert.notEqual(another.directory, first.directory);
+  assert.deepEqual(JSON.parse((await another.get(list)).text).data, []);
+  assert.equal((await another.get("/api/fs/read/docs/my%20note.txt")).code, 404);
+  const model = await h.request("/api/model?location%5Bdirectory%5D=other", {
+    headers: { cookie: first.cookie, "x-opencode-directory": "other", "x-opencode-workspace": "other" },
+  });
+  assert.equal(decodeURIComponent(JSON.parse(model.text)["x-opencode-directory"]), first.directory);
+  assert.equal(JSON.parse(model.text)["x-opencode-workspace"], undefined);
+  const chat = await h.request("/api/session", {
+    method: "POST", headers: { cookie: first.cookie, origin, "content-type": "application/json" },
+    body: JSON.stringify({ location: { directory: another.directory }, permissions: [] }),
+  });
+  assert.equal(chat.code, 200);
+  assert.equal(created.at(-1).location.directory, first.directory, "new chats use the same launch folder");
+  assert.deepEqual(created.at(-1).permissions, created[0].permissions);
+  const shortcut = path.join(another.directory, "link");
+  fs.symlinkSync(docs, shortcut, process.platform === "win32" ? "junction" : "dir");
+  assert.deepEqual(JSON.parse((await another.get(list)).text).data, []);
+  for (const route of [
+    list + "?path=link", "/api/fs/read/link/my%20note.txt", list + "?path=..",
+    list + "?path=" + encodeURIComponent(docs), list + "?location%5Bdirectory%5D=" + encodeURIComponent(first.directory),
+    list + "?path=docs%5C..", list + "?path=docs&path=other", "/api/fs/find", "/api/experimental/fs/write",
+    "/api/pty", "/api/fs/read/nul", "/api/fs/read/docs/note.txt:stream",
+  ]) {
+    const result = await another.get(route);
+    assert.ok([400, 403, 404].includes(result.code), route);
+    assert.doesNotMatch(result.text, /Content from this run|my note/);
+  }
+  const next = await open({ cookie: first.cookie });
+  assert.notEqual(next.directory, first.directory);
+  assert.deepEqual(JSON.parse((await next.get(list)).text).data, []);
+  assert.equal((await first.get(list)).code, 401);
+  assert.equal(fs.readFileSync(file, "utf8"), "Content from this run", "the old files are preserved");
+});
+
+test("a backend that ignores the selected workspace cannot expose its default folder", async (t) => {
+  const h = await harness(t, 3600, { createChat: async () => ({ ...workspace, id: newWebsiteSessionID() }) });
+  const login = await h.login(signed(), site, h.port, "/opencode-embed");
+  assert.equal(login.code, 502);
+  assert.equal(login.h["set-cookie"], undefined);
+  assert.doesNotMatch(login.text, /fixture/);
+});
+
 test("embedded project discovery and live events stay in the newly launched workspace", async (t) => {
-  const h = await harness(t);
-  const current = { id: workspace.projectID, canonical: workspace.location.directory, sandboxes: [] };
+  let location;
+  const h = await harness(t, 3600, {
+    createChat: async (input) => {
+      location = input.location;
+      return { ...workspace, ...input, id: newWebsiteSessionID() };
+    },
+  });
+  const login = await h.login(signed(), site, h.port, "/opencode-embed");
+  const current = { id: workspace.projectID, canonical: location.directory, sandboxes: [] };
   const older = { ...current, id: "old", name: "Old project" };
   const other = { ...current, id: "other", canonical: "D:\\elsewhere" };
   let worktrees = 0;
@@ -709,9 +787,8 @@ test("embedded project discovery and live events stay in the newly launched work
       return res.end(JSON.stringify([older, other, current]));
     }
     if (req.url.startsWith("/api/worktree")) worktrees++;
-    res.end(JSON.stringify([workspace.location, { directory: other.canonical }]));
+    res.end(JSON.stringify([location, { directory: other.canonical }]));
   });
-  const login = await h.login(signed(), site, h.port, "/opencode-embed");
   const headers = { cookie: login.h["set-cookie"][0].split(";")[0] };
   const get = (url) => h.request(url, { headers });
   assert.equal(JSON.parse((await get("/website-session")).text).projectID, current.id);
@@ -721,11 +798,11 @@ test("embedded project discovery and live events stay in the newly launched work
   const partial = await get("/api/project?partial");
   assert.equal(partial.code, 502);
   assert.doesNotMatch(partial.text, /elsewhere|Old project/);
-  assert.deepEqual(JSON.parse((await get("/api/debug/location")).text), [workspace.location]);
+  assert.deepEqual(JSON.parse((await get("/api/debug/location")).text), [location]);
   assert.deepEqual(JSON.parse((await get("/api/worktree?projectID=other")).text), []);
   assert.deepEqual(JSON.parse((await get("/api/worktree?projectID=project_current&projectID=other")).text), []);
   assert.equal(worktrees, 0);
-  assert.deepEqual(JSON.parse((await get("/api/worktree?projectID=project_current")).text), [workspace.location]);
+  assert.deepEqual(JSON.parse((await get("/api/worktree?projectID=project_current")).text), [location]);
   assert.equal(worktrees, 1);
   const events = await get("/api/event");
   assert.match(events.text, /project_current/);
@@ -863,9 +940,9 @@ test("a logout from an earlier launch cannot clear or revoke its replacement", a
   let starts = 0, release, entered;
   const waiting = new Promise((resolve) => { entered = resolve; });
   const gate = new Promise((resolve) => { release = resolve; });
-  const h = await harness(t, 3600, { createChat: async () => {
+  const h = await harness(t, 3600, { createChat: async (input) => {
     if (++starts === 2) { entered(); await gate; }
-    return { ...workspace, id: newWebsiteSessionID(), model: { providerID: "strata", id: "qwen4-35b-a3b-ud-q4_k_xl" } };
+    return { ...workspace, ...input, id: newWebsiteSessionID(), model: { providerID: "strata", id: "qwen4-35b-a3b-ud-q4_k_xl" } };
   } });
   const first = await h.login(signed(), site, h.port, "/opencode-embed");
   const oldCookie = first.h["set-cookie"][0].split(";")[0];
@@ -1400,8 +1477,9 @@ test("tab close leaves a mutation entering OpenCode undisturbed", async (t) => {
   const h = await tabHarness(t);
   const cookie = await h.launch();
   const marker = await h.page(cookie);
+  const { sessionID } = JSON.parse((await h.request("/website-session", { headers: { cookie } })).text);
   const admitted = once(h.upstream, "request");
-  const pending = h.request("/api/pending-mutation", {
+  const pending = h.request("/api/session/" + sessionID + "/interrupt", {
     method: "POST", headers: { cookie, origin }, body: "pending fixture",
   }).catch((error) => error);
   const [, response] = await admitted;

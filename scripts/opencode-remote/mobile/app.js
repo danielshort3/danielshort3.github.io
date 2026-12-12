@@ -537,20 +537,21 @@
   });
   $('stop-button').addEventListener('click', stop);
   $('new-chat-button').addEventListener('click', newChat);
-  function sendSuggestion(text, startNew) {
+  function draftSuggestion(text, startNew) {
     if (!text || state.sending || state.switching || state.busy || !state.connected || state.model?.providerID !== 'strata') return;
+    const input = $('prompt-input');
+    // A starter gets its own local draft. Follow-ups keep the current thread.
     if (startNew) newChat();
-    else if (!state.session || $('follow-up').hidden || $('prompt-input').value || state.attachments.length) return;
-    // Reuse the normal send and retry path. A starter leaves any existing
-    // draft and its attachments with the previous chat.
-    $('prompt-input').value = text;
+    else if (!state.session || $('follow-up').hidden || input.value || state.attachments.length) return;
+    input.value = text;
     resizePrompt();
-    send();
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(text.length, text.length);
   }
   for (const starter of $('suggestions').querySelectorAll('[data-prompt]')) {
-    starter.addEventListener('click', () => sendSuggestion(starter.dataset.prompt, true));
+    starter.addEventListener('click', () => draftSuggestion(starter.dataset.prompt, true));
   }
-  $('follow-up-button').addEventListener('click', () => sendSuggestion($('follow-up-text').textContent, false));
+  $('follow-up-button').addEventListener('click', () => draftSuggestion($('follow-up-text').textContent, false));
   $('workspace-button').addEventListener('click', () => workspace.toggle());
   $('attach-button').addEventListener('click', () => $('attachment-input').click());
   $('attachment-input').addEventListener('change', attachFiles);

@@ -123,7 +123,7 @@
     position: static;
     grid-column: 1;
     grid-row: 2;
-    width: 100%;
+    width: var(--sidebar-width);
     min-height: 0;
     height: 100%;
     margin: 0;

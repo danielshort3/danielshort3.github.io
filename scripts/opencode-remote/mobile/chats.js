@@ -148,8 +148,12 @@
     });
     dialog.addEventListener('close', () => {
       if (dialog.open) return;
-      ++revision;
-      list.replaceChildren();
+      const closed = ++revision;
+      // Preserve the sheet's height during its exit, even if it is reopened.
+      const exit = dialog.getAnimations().map(animation => animation.finished);
+      Promise.allSettled(exit).then(() => {
+        if (!dialog.open && closed === revision) list.replaceChildren();
+      });
     });
     return { leave, enter, remember, reset };
   };

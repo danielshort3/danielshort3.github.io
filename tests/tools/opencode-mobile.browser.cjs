@@ -162,7 +162,7 @@ server.on('connection', socket => {
 });
 
 async function screenshot(page, name) {
-  await page.screenshot({ path: path.join(output, name + '.png') });
+  await page.screenshot({ path: path.join(output, name + '.png'), animations: 'disabled' });
 }
 
 async function checkWorkspaceControls(page) {
@@ -178,6 +178,17 @@ async function tapOutside(page, selector) {
   assert.ok(box.y > 8 || box.x > 8, 'The tap must land outside ' + selector);
   await page.touchscreen.tap(8, 8);
   await panel.waitFor({ state: 'hidden' });
+}
+
+async function checkSuggestionDraft(page, text, requestOffset) {
+  const input = page.locator('#prompt-input');
+  assert.equal(await input.inputValue(), text);
+  assert.equal(await input.evaluate(node => document.activeElement === node &&
+    node.selectionStart === node.value.length && node.selectionEnd === node.value.length), true,
+    'The draft should be ready for typing at the end');
+  assert.equal(await page.locator('#send-button').isEnabled(), true);
+  assert.equal(requests.slice(requestOffset).some(request => request.method === 'POST'), false,
+    'Choosing a suggestion must not create a server chat, set a model or send a prompt');
 }
 
 async function layout(page, width, height) {
@@ -233,7 +244,7 @@ async function check() {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.BROWSER_EXECUTABLE_PATH });
   const errors = [];
   try {
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, reducedMotion: 'no-preference' });
     page.setDefaultTimeout(8500);
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', message => {
@@ -271,7 +282,13 @@ async function check() {
     assert.equal(await page.locator('#empty-state').isVisible(), true, 'the new server-created chat starts blank');
     const chatPicker = page.locator('#chats-button');
     const chats = page.locator('#chat-list .choice-row');
+    await page.locator('#chats-dialog').evaluate(dialog => {
+      dialog.addEventListener('transitionrun', event => {
+        if (event.target === dialog && event.propertyName === 'opacity' && !event.pseudoElement) window.fixtureSheetEntered = true;
+      });
+    });
     await chatPicker.click();
+    await page.waitForFunction(() => window.fixtureSheetEntered);
     await chats.first().waitFor();
     assert.equal(await chats.count(), 1, 'a new login only lists the active blank chat');
     assert.equal(await chats.first().getAttribute('aria-current'), 'true');
@@ -298,6 +315,7 @@ async function check() {
     await page.locator('#more-button').tap();
     await page.touchscreen.tap(starterBox.x + 24, starterBox.y + 20);
     await page.locator('#more-options').waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('#prompt-input').inputValue(), '', 'The outside tap must not create a draft');
     assert.equal(promptPosts().length, 0, 'Dismissing More must not trigger the starter underneath');
     assert.equal(await followUp.isVisible(), false);
     await page.locator('#connection-status').click();
@@ -307,8 +325,12 @@ async function check() {
     await screenshot(page, 'mobile-hardware');
     await page.locator('#hardware-title').tap();
     await tapOutside(page, '#hardware-dialog');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.locator('#more-button').tap();
+    assert.equal(await page.locator('#more-options').evaluate(node => getComputedStyle(node).transitionDuration), '0s',
+      'Reduced motion must skip menu transitions');
     await tapOutside(page, '#more-options');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     assert.equal(await page.locator('#more-button').getAttribute('aria-expanded'), 'false');
     await page.locator('#more-button').click();
     assert.equal(await page.locator('#header-end-session-button').isVisible(), true);
@@ -497,7 +519,13 @@ async function check() {
     assert.equal(await followUp.isVisible(), false);
     await page.locator('#show-suggestions').check();
     await tapOutside(page, '#settings-dialog');
+    const beforeFollowUp = requests.length;
     await followUp.tap();
+    await checkSuggestionDraft(page, suggested, beforeFollowUp);
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session')), secondChat);
+    assert.equal(await page.locator('.is-assistant').count(), 1, 'Drafting a follow-up retains the current thread');
+    assert.equal(await followUp.isVisible(), false);
+    await page.locator('#send-button').click();
     await page.locator('.is-assistant').nth(1).waitFor();
     assert.equal(promptPosts().length, 3);
     assert.equal(promptPosts().at(-1).path, '/api/session/' + secondChat + '/prompt');
@@ -519,14 +547,35 @@ async function check() {
     await page.locator('#attachment-input').setInputFiles({ name: 'draft.txt', mimeType: 'text/plain', buffer: Buffer.from('Unsent') });
     await page.locator('#attachments').getByText('draft.txt').waitFor();
     const starterPrompt = await starter.getAttribute('data-prompt');
+    const beforeStarter = requests.length;
     await starter.tap();
+    await checkSuggestionDraft(page, starterPrompt, beforeStarter);
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session')), 'new');
+    assert.equal(await page.locator('#messages .message').count(), 0);
+    assert.equal(await page.locator('#attachments').isVisible(), false);
+    await screenshot(page, 'mobile-starter-draft');
+    const editedStarter = starterPrompt + 'A project name has extra spaces.';
+    await page.keyboard.insertText('A project name has extra spaces.');
+    await chatPicker.click();
+    const starterRow = chats.filter({ hasText: editedStarter });
+    await starterRow.waitFor();
+    assert.match(await starterRow.textContent(), /Draft/);
+    assert.equal(await starterRow.getAttribute('aria-current'), 'true');
+    await chats.filter({ hasText: 'Private unsent draft' }).click();
+    await page.locator('#attachments').getByText('draft.txt').waitFor();
+    assert.equal(await prompt.inputValue(), 'Private unsent draft');
+    await chatPicker.click();
+    await starterRow.click();
+    assert.equal(await prompt.inputValue(), editedStarter);
+    assert.equal(promptPosts().length, 3, 'Neither the starter nor switching drafts can submit the prompt');
+    await page.locator('#send-button').click();
     await page.locator('.is-assistant').waitFor();
     const starterChat = await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session'));
     assert(![firstChat, secondChat, websiteSession.sessionID].includes(starterChat));
-    assert.equal(promptPosts().length, 4, 'A starter sends exactly once');
+    assert.equal(promptPosts().length, 4, 'Only explicit submission sends the edited starter');
     assert.equal(promptPosts().at(-1).path, '/api/session/' + starterChat + '/prompt');
     assert.deepEqual(promptPosts().at(-1).body.files, []);
-    assert.equal(promptPosts().at(-1).body.text, starterPrompt);
+    assert.equal(promptPosts().at(-1).body.text, editedStarter);
     assert.equal(await page.locator('.is-user').count(), 1);
     await followUp.waitFor();
     assert.match(await followUp.textContent(), /isolate the cause/);
@@ -612,7 +661,12 @@ async function check() {
     assert.equal(await page.locator('#permissions img').count(), 0);
     assert.equal(await page.evaluate(() => window.fixtureInjected), undefined);
     await screenshot(page, 'mobile-approval');
+    // Wait for the approval refresh to rebuild the remaining form before
+    // typing, even if the resolved permission card disappeared immediately.
+    const formRefresh = page.waitForResponse(response => !permissions.length && response.url().endsWith('/form'));
     await page.getByRole('button', { name: 'Allow once', exact: true }).click();
+    await (await formRefresh).finished();
+    await page.getByRole('button', { name: 'Allow once', exact: true }).waitFor({ state: 'hidden' });
     await page.getByLabel('Review note', { exact: true }).fill('Only inspect the selected project.');
     await page.getByRole('button', { name: 'Send answers', exact: true }).click();
     await page.locator('#permissions').waitFor({ state: 'hidden' });
@@ -665,6 +719,10 @@ async function check() {
     const desktopDrawer = await page.locator('#workspace-dialog').boundingBox();
     const desktopChat = await page.locator('#conversation').boundingBox();
     assert.ok(desktopDrawer.x + desktopDrawer.width <= desktopChat.x + 1);
+    const explainFile = page.getByRole('button', { name: 'Explain a file' });
+    const beforeDesktopStarter = requests.length;
+    await explainFile.click();
+    await checkSuggestionDraft(page, await explainFile.getAttribute('data-prompt'), beforeDesktopStarter);
     await prompt.fill('How do I trim a project name?');
     await page.locator('#send-button').click();
     await page.locator('.is-assistant').first().waitFor();
@@ -746,7 +804,7 @@ async function check() {
       'reloads, workspace navigation and subsequent logins never request project history');
     assert.deepEqual(errors, []);
     assert(!requests.some(request => request.path === '/website-start'), 'Chat never opens the native workspace');
-    console.log('Mobile OpenCode passed compact header, outside dismissal, one-tap starters, in-chat follow-ups, growing composer, reply copy feedback, Strata-only selection, fresh login isolation, same-login reload, hidden history, no cloud fallback, staged loading, expired-session cleanup, send/reply, project files/changes/activity, retries, approvals and safe rendering.');
+    console.log('Mobile OpenCode passed compact header, outside dismissal, editable starter and follow-up drafts, growing composer, reply copy feedback, Strata-only selection, fresh login isolation, same-login reload, hidden history, no cloud fallback, staged loading, expired-session cleanup, send/reply, project files/changes/activity, retries, approvals and safe rendering.');
     console.log('Layouts passed at 390×844, 320×720, 390×420, and 320×360. Screenshots saved to ' + output);
   } finally {
     await browser.close();

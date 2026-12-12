@@ -95,7 +95,10 @@
       scroll.scrollTop = scroll.scrollHeight;
       updateScroll();
     }
-    latest.addEventListener('click', bottom);
+    latest.addEventListener('click', () => {
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return bottom();
+      scroll.scrollTo({ top: scroll.scrollHeight, behavior: 'smooth' });
+    });
     scroll.addEventListener('scroll', updateScroll, { passive: true });
     const observer = new ResizeObserver(updateScroll);
     observer.observe(scroll);

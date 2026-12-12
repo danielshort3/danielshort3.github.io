@@ -11,6 +11,7 @@ const { createStrataStatus } = require("./strata-status.cjs");
 const { createOpenCodeIdleCheck } = require("./opencode-idle.cjs");
 const { createStrataUnload } = require("./strata-unload.cjs");
 const { createWebsiteSession, createWebsiteSessionScope, newWebsiteSessionID } = require("./website-session.cjs");
+const { createWebsiteWorkspace, sameDirectory, workspaceFile } = require("./website-workspace.cjs");
 
 const SITE = "https://www.danielshort.me";
 const HOST = "daniel-pc.tail9686c5.ts.net";
@@ -159,6 +160,20 @@ function nativeRestricted(target, method) {
   )
     return true;
   return false;
+}
+
+// The embedded chat uses a smaller API than the standalone OpenCode client.
+// In particular it does not need native file search, terminal or worktree edits.
+function chatRequestAllowed(route, method) {
+  if (method === "GET" && (LIST_FILTERS.has(route.replace(/\/$/, "")) ||
+      ["/api/info", "/api/model", "/api/event"].includes(route))) return true;
+  const action = /^\/api\/session\/ses[A-Za-z0-9_-]+(?:\/(.+))?$/.exec(route);
+  if (!action) return false;
+  const suffix = action[1];
+  if (method === "GET") return !suffix || ["message", "diff", "permission", "form"].includes(suffix);
+  if (method === "POST") return ["prompt", "model", "interrupt"].includes(suffix) ||
+    /^(?:permission|form)\/[^/]+\/reply$/.test(suffix);
+  return method === "DELETE" && /^form\/[^/]+$/.test(suffix);
 }
 
 function ticketClaims(ticket, secret, now) {
@@ -315,6 +330,7 @@ function createGateway({
   secret,
   password,
   nonceDir,
+  workspaceDir = path.join(nonceDir, "workspaces"),
   mobileDir = path.join(__dirname, "mobile"),
   upstreamPort = 4097,
   sessionSeconds = MAX_AGE,
@@ -340,6 +356,15 @@ function createGateway({
   const checkIdle = checkOpenCodeIdle || createOpenCodeIdleCheck({ upstreamPort, password });
   const unloadIfIdle = unloadStrata || createStrataUnload();
   const freshChat = createChat || ((input = {}, id) => createWebsiteSession({ password, upstreamPort, input, id }));
+  async function startChat(directory, input = {}, id) {
+    if (!directory) return freshChat(input, id);
+    const chat = await freshChat({
+      ...input, location: { directory },
+      permissions: [{ action: "external_directory", resource: "*", effect: "deny" }],
+    }, id);
+    if (!sameDirectory(directory, chat?.location?.directory)) fail(502, "Unable to open the new workspace.");
+    return chat;
+  }
   let uncertainMutation = false;
   let lifecycleGate = Promise.resolve();
   function lifecycle(operation) {
@@ -471,6 +496,10 @@ function createGateway({
     // HTML response. A failed navigation conservatively leaves the idle timer.
     const nativeTab = nativeDocument ? tabScript(req, session) : "";
     const proxyHeaders = upstreamHeaders(req, basic, upstreamOrigin);
+    if (session.directory) {
+      delete proxyHeaders["x-opencode-workspace"];
+      proxyHeaders["x-opencode-directory"] = encodeURIComponent(session.directory);
+    }
     if (filterList || scopedEvents || nativeDocument) proxyHeaders["accept-encoding"] = "identity";
     if (filterList) {
       delete proxyHeaders.range;
@@ -665,13 +694,15 @@ function createGateway({
             if (res.destroyed || req.socket.destroyed) fail(499, "Launch connection closed.");
             const claims = ticketClaims(form.ticket, secret, Date.now());
             if (fs.existsSync(path.join(nonceDir, claims.jti + ".used"))) fail(403, "This launch was already used.");
-            const chat = await freshChat();
+            const directory = embedded ? await createWebsiteWorkspace(workspaceDir) : null;
+            const chat = await startChat(directory);
             const scope = createWebsiteSessionScope(chat);
             if (res.destroyed || req.socket.destroyed) fail(499, "Launch connection closed.");
             const session = openSession(ticketClaims(form.ticket, secret, Date.now()),
               sessionForCookie(req, sessions, cookie), cookie);
             session.launchID = crypto.randomBytes(16).toString("base64url");
             session.chatID = chat.id;
+            session.directory = directory;
             session.scope = scope;
             session.createRequests = new Map();
             return session;
@@ -830,7 +861,7 @@ function createGateway({
           if (!id) { id = newWebsiteSessionID(); session.createRequests.set(key, id); }
           session.mutations++;
           try {
-            const info = await freshChat(input, id);
+            const info = await startChat(session.directory, input, id);
             if (sessionFrom(req, sessions) !== session || session.launchID !== launchID) fail(401, "Website session ended.");
             session.scope.trackCreated({ ...input, id, model: info.model }, { data: info });
             return response(res, 200, JSON.stringify({ data: info }), { "Content-Type": "application/json; charset=utf-8" });
@@ -911,6 +942,21 @@ function createGateway({
           )
         )
           fail(405, "Unsupported method.");
+        if (res.embedded && /^\/api(?:\/|$)/i.test(target.pathname)) {
+          if (req.method === "GET" && target.pathname.startsWith("/api/fs/")) {
+            const result = await workspaceFile(session.directory, target);
+            if (sessionFrom(req, sessions) !== session) fail(401, "Website session ended.");
+            return response(res, 200, result.body, { "Content-Type": result.type + "; charset=utf-8" });
+          }
+          if (!chatRequestAllowed(target.pathname, req.method)) fail(403, "Unavailable in website chat.");
+          const query = target.url.searchParams;
+          if (target.pathname === "/api/model") {
+            target.url.search = "";
+            target.url.searchParams.set("location[directory]", session.directory);
+          } else if ([...query.keys()].some(key => /^(?:location|directory|workspace)/i.test(key))) {
+            fail(400, "The website selects the workspace.");
+          }
+        }
         proxy(req, res, target, session);
       } catch (e) {
         if (!res.headersSent && !res.destroyed)
@@ -937,6 +983,7 @@ function createGateway({
       const session = sessionFrom(req, sessions);
       if (!session) fail(401, "Unauthorized");
       sameOriginRequest(req);
+      if (session.cookie === EMBED_COOKIE) fail(403, "Unavailable in website chat.");
       if (
         req.method !== "GET" ||
         req.headers.origin !== ORIGIN ||
@@ -1037,5 +1084,6 @@ if (require.main === module) {
     secret: process.env.OPENCODE_LAUNCH_SECRET,
     password: process.env.OPENCODE_PASSWORD,
     nonceDir: dir,
+    workspaceDir: path.join(process.env.LOCALAPPDATA, "OpenCode Remote", "workspaces"),
   }).listen(4096, "127.0.0.1");
 }

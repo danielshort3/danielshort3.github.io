@@ -101,6 +101,7 @@ function createWebsiteSessionScope(root) {
     const current = rows.find((item) => record(item) && item.id === projectID);
     if (!current) return [];
     if (!Array.isArray(current.sandboxes) || typeof current.canonical !== "string") throw failure();
+    if (directoryKey(current.canonical) !== directory) return [];
     return [{ ...current, sandboxes: current.sandboxes.filter((item) => directoryKey(item) === directory) }];
   }
 
@@ -131,6 +132,7 @@ function createWebsiteSessionScope(root) {
   }
 
   const childOfOwned = (info) => record(info) && validID(info.id) && has(info.parentID) && info.fork == null &&
+    (!info.location || directoryKey(info.location.directory) === directory) &&
     (info.model == null || strataModel(info.model));
 
   function adoptChild(info) {
@@ -202,12 +204,14 @@ function createWebsiteSessionScope(root) {
       }
     }
     if (!record(value) || typeof value.type !== "string" || !record(value.data)) return null;
+    if (value.type === "filesystem.changed" && directoryKey(value.data.location?.directory) !== directory) return null;
     // Global project and worktree updates can repopulate the native picker
     // even after the initial inventory was filtered. Ignore unscoped updates.
     if (value.type === "project.updated" || value.type.startsWith("worktree.")) {
       const data = value.data;
       const id = value.type === "project.updated" ? data.id : data.projectID;
-      if (id !== projectID || (data.directory && directoryKey(data.directory) !== directory)) return null;
+      if (id !== projectID || (data.directory && directoryKey(data.directory) !== directory) ||
+          (data.canonical && directoryKey(data.canonical) !== directory)) return null;
       if (data.sandboxes?.length) return null;
     }
     const candidate = value.type === "session.created" ? { ...value.data, id: value.data.sessionID } : null;
