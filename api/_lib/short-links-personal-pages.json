@@ -401,7 +401,7 @@
     "label": "Handwritten Digit Recognition demo",
     "path": "/handwriting-rating-demo",
     "group": "Demos",
-    "description": "Draw a digit to compare the model’s ten guesses.",
+    "description": "Draw a digit to compare the model’s ten scores.",
     "preview": "/img/resume-previews/ec65ccf3648b0a40cb69.webp"
   },
   {

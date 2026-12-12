@@ -677,7 +677,7 @@ window.PROJECTS = [
       "type": "iframe",
       "url": "handwriting-rating-demo.html",
       "heading": "Handwritten digit recognition",
-      "description": "Draw a digit to compare the model’s ten guesses. Its confidence measures how it classifies this image."
+      "description": "Draw a digit to compare the model’s ten scores."
     },
     "demoInstructions": {
       "lead": "Draw a digit (0-9) or load a sample, then compare the model's guesses.",
