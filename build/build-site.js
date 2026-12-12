@@ -11,6 +11,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const root = path.resolve(__dirname, '..');
+require('./shared-site.cjs')();
 
 function log(line) {
   process.stdout.write(`[build] ${line}\n`);

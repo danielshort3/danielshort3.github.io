@@ -1,0 +1,4 @@
+{
+  "components/project-image-viewer.css": "css/components/project-image-viewer.css",
+  "components/project-image-viewer.js": "js/portfolio/project-image-viewer.js"
+}

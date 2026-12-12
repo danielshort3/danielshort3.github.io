@@ -4,6 +4,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '..');
 const files = [
+  ...Object.values(require('./shared-files.json')).filter(file => !file.startsWith('tests/')),
   'sw.js', 'js/common/session-drafts.js', 'js/forms/contact.js',
   'js/accounts/tools-account-ui.js', 'js/analytics/ga4-events.js',
   'js/analytics/web-vitals.js', 'js/common/common.js',

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "compatibilityVersion": 1,
+  "version": "0.1.0",
+  "files": [
+    {
+      "path": "components/project-image-viewer.css",
+      "target": "css/components/project-image-viewer.css",
+      "sha256": "ad643de0102bd501a64d3f6d050a44f70faf85c3a9b11755410eaaba3b2a17a4"
+    },
+    {
+      "path": "components/project-image-viewer.js",
+      "target": "js/portfolio/project-image-viewer.js",
+      "sha256": "c3df99e99667d0e8d0899d16ad8a10746c93c70f3f1ada0ca2a4ab0bf2c79cc2"
+    }
+  ]
+}
