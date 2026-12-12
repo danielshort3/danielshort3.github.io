@@ -491,10 +491,21 @@
       updateControls();
     } catch (error) { showError(error); }
   }
+  async function readModelCatalog() {
+    // A new directory can return an empty catalog while OpenCode discovers providers.
+    // Retry only the read, without loading weights or creating a chat.
+    let catalog = await api('/api/model');
+    for (const delay of [200, 400, 800, 1600]) {
+      if (catalog.data.length) break;
+      await new Promise(resolve => setTimeout(resolve, delay));
+      catalog = await api('/api/model');
+    }
+    return catalog;
+  }
   async function boot() {
     clearError();
     try {
-      const [models, websiteSession] = await Promise.all([api('/api/model'), api('/website-session')]);
+      const [models, websiteSession] = await Promise.all([readModelCatalog(), api('/website-session')]);
       state.launchID = launchID(websiteSession);
       const saved = stored('launch') === state.launchID ? stored('session') : null;
       const previous = saved === 'new' || websiteSession.chatIDs?.includes(saved) ? saved : null;

@@ -23,6 +23,7 @@ let forms = [];
 let modelStatus = { state: 'unloaded', stage: null, step: 0, steps: 4, elapsedSeconds: null };
 let modelStatusCode = 200;
 let strataAvailable = true;
+let catalogStarting = true;
 let launchNumber = 1;
 let websiteSession = { launchID: 'fixture_website_launch_1', sessionID: 'ses_website_launch_1' };
 let chatIDs = [websiteSession.sessionID];
@@ -85,6 +86,11 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(modelStatusCode, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify(modelStatus));
     } else if (url.pathname === '/api/model') {
+      if (catalogStarting) {
+        catalogStarting = false;
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ data: [], location: { directory } }));
+      }
       result = { data: [...(strataAvailable ? [{ ...localModel, name: 'Strata', enabled: true }] : []),
         { ...cloudModel, name: 'Connected GPT model', enabled: true }], location: { directory } };
     } else if (url.pathname === '/api/project') {
@@ -275,6 +281,10 @@ async function check() {
     await unloaded;
     await page.locator('#connection-status:not(.is-offline)').waitFor({ state: 'attached' });
     await page.locator('#connection-status[data-state="unloaded"]').waitFor();
+    assert.equal(requests.filter(request => request.path === '/api/model').length, 2,
+      'fresh workspace retries the initial empty catalog without manual intervention');
+    assert.equal(await page.locator('#error-banner').isVisible(), false);
+    assert(!requests.some(request => request.method === 'POST'), 'model discovery creates no chats or prompts');
     assert.equal(page.url(), base + '/website-chat/');
     assert.equal(await page.title(), 'OpenCode chat');
     await page.waitForFunction(id => sessionStorage.getItem('opencode-mobile-session') === id, websiteSession.sessionID);
