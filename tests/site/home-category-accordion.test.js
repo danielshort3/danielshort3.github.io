@@ -1163,6 +1163,7 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
   const buildDependencies = {
     fs,
     path,
+    './shared-site.cjs': require('../../build/shared-site.cjs'),
     child_process: {
       spawnSync(_command, [script, ...args]) {
         buildSteps.push({ script: path.basename(script), args });

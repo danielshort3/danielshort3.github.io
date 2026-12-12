@@ -49,8 +49,9 @@ function render(root, bytes) {
   return Buffer.from(text);
 }
 
-function verifyTree(folder, privateSite) {
-  const expected = ['manifest.json', ...Object.keys(targets)];
+function verifyTree(folder, privateSite, names = Object.keys(targets)) {
+  assert(fs.lstatSync(folder).isDirectory(), 'Expected a regular shared directory');
+  const expected = ['manifest.json', ...names];
   if (privateSite) expected.push('lock.json');
   const actual = [];
   for (const item of fs.readdirSync(folder, { recursive: true, withFileTypes: true })) {
