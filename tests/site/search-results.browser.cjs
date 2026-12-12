@@ -7,8 +7,60 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { createLocalServer } = require('../../build/dev');
 
+async function checkHeaderSearch({ browser, base }, width, start) {
+  const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
+  const requests = [];
+  await context.route('**/*', (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    requests.push([url.href, request.headers().referer, request.postData()]);
+    if (url.origin !== base || url.pathname.startsWith('/api/')) return route.abort();
+    return route.continue();
+  });
+  const page = await context.newPage();
+  const query = 'synthetic digit generator';
+  const form = page.locator(width < 768 ? '.mobile-site-masthead__search' : '.nav-search');
+  const projects = page.locator('[data-search-category="Projects"]');
+  const waitForSearch = () => page.waitForFunction(() => location.pathname === '/search' &&
+    !location.search && !location.hash && !history.state?.siteRouteProvisional &&
+    document.querySelector('#search-results a')?.getAttribute('href') === '/portfolio/digitGenerator');
+  try {
+    await page.goto(base + start, { waitUntil: 'networkidle' });
+    if (await page.locator('#pcz-reject').isVisible()) await page.locator('#pcz-reject').click();
+    await form.locator('button').click();
+    await form.locator('input[name="q"]').fill(query);
+    await form.locator('input[name="q"]').press('Enter');
+    await waitForSearch();
+    assert.equal(await page.evaluate(() => history.state?.siteRoute?.url), base + '/search');
+    assert.equal(await page.locator('#search-page-q').inputValue(), query);
+    await projects.click();
+    await page.locator('#search-results a').first().click();
+    await page.waitForFunction(() => location.pathname === '/portfolio/digitGenerator' && !history.state?.siteRouteProvisional);
+    assert.equal(await page.evaluate(() => history.state?.siteSearch), undefined, 'no query on the result entry');
+    await page.goBack();
+    await waitForSearch();
+    assert.equal(await projects.getAttribute('aria-pressed'), 'true');
+    await page.goBack();
+    await page.waitForURL(base + start);
+    await page.goForward();
+    await waitForSearch();
+    assert.equal(await projects.getAttribute('aria-pressed'), 'true');
+    await page.evaluate(() => window.SiteNavigation.navigate('/'));
+    assert.equal(await page.evaluate(() => history.state?.siteSearch), undefined, 'no query on a new home entry');
+    await page.evaluate(() => window.SiteNavigation.navigate('/search'));
+    assert.equal(await page.locator('#search-page-q').inputValue(), '', 'a fresh Search entry starts empty');
+    assert(requests.some(([href]) => new URL(href).pathname === '/search'));
+    assert(!requests.some(([href]) => new URL(href).searchParams.has('q')), 'header requests omit q');
+    assert(!/synthetic(?:%20|\+| )digit/i.test(JSON.stringify(requests)), 'requests and referrers exclude the header query');
+    console.log(`Header search handoff passed from ${start} at ${width}px`);
+  } finally { await context.close(); }
+}
+
 async function runSearchChecks({ browser, base, artifactDir }) {
   fs.mkdirSync(artifactDir, { recursive: true });
+  await checkHeaderSearch({ browser, base }, 1440, '/');
+  await checkHeaderSearch({ browser, base }, 390, '/');
+  await checkHeaderSearch({ browser, base }, 390, '/tools/transcribe');
   for (const width of [320, 390, 1440]) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
     const page = await context.newPage();

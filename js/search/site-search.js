@@ -2,7 +2,6 @@
   'use strict';
   if (window.SiteSearch) return;
   const controllers = new WeakMap();
-  const querySnapshots = new Map();
   let preparedIndex = null;
   const preload = async (context = {}) => {
     if (preparedIndex) return;
@@ -23,22 +22,29 @@
       cleanups.push(() => target.removeEventListener(type, listener));
     };
     const routeUrl = new URL(context.url || window.location.href, window.location.href);
-    const stateKey = routeUrl.pathname + '?audience=' + (routeUrl.searchParams.get('audience') || 'personal');
-
     const $ = (s, c = root) => c.querySelector(s);
-    const initialQuery = (() => {
+    const savedSearch = window.history.state?.siteSearch;
+    const url = new URL(routeUrl.href);
+    const handoff = url.hash.startsWith('#site-search=') ? new URLSearchParams(url.hash.slice(1)) : null;
+    const explicitQuery = url.searchParams.get('q') ?? handoff?.get('site-search');
+    const initialQuery = explicitQuery ?? savedSearch?.query ?? '';
+    let selectedCategory = explicitQuery != null ? 'All' : savedSearch?.category || 'All';
+
+    // Save on the active entry, never while disposing after a Back or Forward
+    // traversal, when history.state already belongs to the destination.
+    const rememberSearch = (query, cleanUrl) => {
+      if (disposed || window.location.pathname !== routeUrl.pathname) return;
       try {
-        const url = new URL(routeUrl.href);
-        const query = url.searchParams.has('q') ? url.searchParams.get('q') : querySnapshots.get(stateKey)?.query || '';
-        if (url.searchParams.has('q')) {
-          url.searchParams.delete('q');
-          window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
-        }
-        return query;
-      } catch (_) {
-        return '';
-      }
-    })();
+        const state = { ...window.history.state, siteSearch: { query, category: selectedCategory } };
+        if (cleanUrl && state.siteRoute) state.siteRoute = { ...state.siteRoute, url: cleanUrl };
+        window.history.replaceState(state, '', cleanUrl);
+      } catch (_) {}
+    };
+    if (explicitQuery != null) {
+      url.searchParams.delete('q');
+      if (handoff) url.hash = '';
+      rememberSearch(initialQuery, url.href);
+    }
 
     const headerForm = $('.nav-search', document);
     const headerInput = $('.nav-search-input', document);
@@ -48,7 +54,6 @@
     const status = $('#search-status');
     const filters = $('#search-filters');
     const filterButtons = Array.from(filters?.querySelectorAll('[data-search-category]') || []);
-    let selectedCategory = routeUrl.searchParams.has('q') ? 'All' : querySnapshots.get(stateKey)?.category || 'All';
     let currentSearch = { entries: [], query: '', tokens: [] };
     const activeForm = pageForm || headerForm;
     const activeInput = pageInput || headerInput;
@@ -351,6 +356,7 @@
       cleanups.push(() => { delete form.dataset.searchBound; });
       listen(form, 'submit', (e) => {
         e.preventDefault();
+        rememberSearch(input.value);
         const searchSurface = form === pageForm ? 'search_page' : 'header';
         void runSearch(input.value).then((metrics) => {
           if (!metrics || !metrics.tokenCount) return;
@@ -370,6 +376,8 @@
       cleanups.push(() => { delete input.dataset.searchBound; });
       listen(input, 'input', () => {
         syncInputs(input.value, input);
+        if (!input.value.trim()) selectedCategory = 'All';
+        rememberSearch(input.value);
         scheduleUpdate(() => runSearch(input.value));
       });
 
@@ -380,6 +388,7 @@
         input.value = '';
         syncInputs('', input);
         runSearch('');
+        rememberSearch('');
         try { input.blur(); } catch (_) {}
       });
     };
@@ -391,6 +400,7 @@
 
     filterButtons.forEach((button) => listen(button, 'click', () => {
       selectedCategory = button.dataset.searchCategory;
+      rememberSearch(activeInput.value);
       renderResults();
     }));
 
@@ -401,6 +411,7 @@
       }
       if (event.target.closest('[data-search-reset-category]')) {
         selectedCategory = 'All';
+        rememberSearch(activeInput.value);
         renderResults();
         filterButtons[0]?.focus();
         return;
@@ -436,8 +447,6 @@
       ready,
       dispose() {
         if (disposed) return;
-        querySnapshots.set(stateKey, { query: activeInput.value, category: selectedCategory });
-        while (querySnapshots.size > 4) querySnapshots.delete(querySnapshots.keys().next().value);
         disposed = true;
         searchRevision += 1;
         abortController.abort();

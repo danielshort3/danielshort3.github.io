@@ -1028,6 +1028,7 @@
     const captured = targetState && typeof targetState === 'object' ? targetState : {};
     const capturedState = { ...captured };
     delete capturedState.siteRouteProvisional;
+    if (manifest.id !== 'tools:search') delete capturedState.siteSearch;
     if (manifest.id !== 'home') {
       delete capturedState.homePanel;
       delete capturedState.homeView;
@@ -1051,13 +1052,13 @@
     committedUrl = url.href;
   }
 
-  function beginProvisionalHistory(url) {
+  function beginProvisionalHistory(url, siteSearch) {
     const previousUrl = window.location.href;
     const previousState = window.history.state;
-    window.history.replaceState({
-      ...(previousState && typeof previousState === 'object' ? previousState : {}),
-      siteRouteProvisional: true
-    }, '', url.href);
+    const nextState = { ...previousState, siteRouteProvisional: true };
+    delete nextState.siteSearch;
+    if (siteSearch) nextState.siteSearch = siteSearch;
+    window.history.replaceState(nextState, '', url.href);
     return {
       active: true,
       previousState,
@@ -1190,7 +1191,7 @@
     document.querySelector('[data-site-route-error]')?.remove();
   }
 
-  function showOfflineError(url, { hardRetry = false, reloadRequired = false } = {}) {
+  function showOfflineError(url, { hardRetry = false, reloadRequired = false, siteSearch } = {}) {
     clearRouteError();
     const outlet = getRouteOutlet(document);
     if (!outlet) return;
@@ -1214,14 +1215,14 @@
         try {
           const allowed = await window.SiteRoutes?.beforeLeave({ navigationType: 'reload', reason: 'site-update', url });
           // A save/confirmation can outlive this prompt or another navigation.
-          if (allowed !== false && error.isConnected && sequence === navigationSequence) hardNavigate(url);
+          if (allowed !== false && error.isConnected && sequence === navigationSequence) hardNavigate(url, siteSearch);
         } catch (_) {
           message.textContent = 'Your current page is still open. Please finish saving before reloading.';
         } finally {
           retry.disabled = false;
         }
-      } else if (hardRetry) hardNavigate(url);
-      else navigate(url, { trigger: retry });
+      } else if (hardRetry) hardNavigate(url, siteSearch);
+      else navigate(url, { trigger: retry, siteSearch });
     });
     error.append(message, retry);
     outlet.parentElement?.insertBefore(error, outlet);
@@ -1236,21 +1237,30 @@
     return 'forward';
   }
 
-  function hardNavigate(url) {
-    window.location.assign(url.href);
+  function documentDestination(url, siteSearch) {
+    // A fresh document cannot share a provisional entry. Its fragment stays
+    // out of HTTP requests and is consumed as soon as Search mounts.
+    if (!siteSearch) return url.href;
+    const destination = new URL(url.href);
+    destination.hash = new URLSearchParams({ 'site-search': siteSearch.query }).toString();
+    return destination.href;
+  }
+
+  function hardNavigate(url, siteSearch) {
+    window.location.assign(documentDestination(url, siteSearch));
   }
 
   async function navigate(urlLike, options = {}) {
     const url = urlLike instanceof URL ? urlLike : resolveUrl(urlLike);
     if (!url || documentDeparture) return false;
     if (!isDocumentLikeUrl(url) || !getPersonalRouteIntent(url) || isHardBoundary(url) || !isCurrentRouteSoft()) {
-      if (crossesDocumentPanel(url)) return navigateDocumentPanel(url, options.trigger);
-      hardNavigate(url);
+      if (crossesDocumentPanel(url)) return navigateDocumentPanel(url, options.trigger, options.siteSearch);
+      hardNavigate(url, options.siteSearch);
       return false;
     }
 
     const targetKey = `${normalizeRouteUrl(url)}${url.hash}`;
-    if (activeNavigation?.key === targetKey && options.navigationType !== 'pop') return activeNavigation.promise;
+    if (activeNavigation?.key === targetKey && options.navigationType !== 'pop' && !options.siteSearch) return activeNavigation.promise;
     const preceding = activeNavigation;
     const precedingCommit = preceding?.committed ? preceding.promise : preceding?.precedingCommit;
     preceding?.controller.abort(makeAbortError());
@@ -1338,7 +1348,7 @@
         const routeKey = registeredRouteKey(route.manifest);
         if (!routeKey) throw new Error(`Route ${route.manifest.id} lost its lifecycle registration.`);
         if (arrivingHome) arrivingHome.mounting = true;
-        else if (navigationType === 'push') provisionalHistory = beginProvisionalHistory(documentUrl);
+        else if (navigationType === 'push') provisionalHistory = beginProvisionalHistory(documentUrl, options.siteSearch);
         await runtime.mount(routeKey, {
           manifest: route.manifest,
           navigationType,
@@ -1452,7 +1462,7 @@
         if (navigationType === 'pop') restoreVetoedPop(options.historyState);
         frame.setLoading(false);
         const reloadRequired = error.code === 'SITE_ROUTE_GENERATION_MISMATCH';
-        showOfflineError(url, { hardRetry: rollbackFailed, reloadRequired });
+        showOfflineError(url, { hardRetry: rollbackFailed, reloadRequired, siteSearch: options.siteSearch });
         announce(reloadRequired ? 'The site has been updated. Reload to open this page.' : 'The requested page could not be loaded.');
         return false;
       } finally {
@@ -1518,7 +1528,7 @@
     arrival.yieldToTab?.();
   }
 
-  async function navigateDocumentPanel(url, trigger) {
+  async function navigateDocumentPanel(url, trigger, siteSearch) {
     const frame = window.SiteFrame;
     const departure = new AbortController();
     documentDeparture = departure;
@@ -1544,7 +1554,9 @@
       departure.signal.addEventListener('abort', () => clearTimeout(loading), { once: true });
       // A rejected native navigation (for example, choosing Stay in an unload
       // prompt) restores this panel. A slow successful request stays folded.
-      if (window.navigation?.navigate) {
+      // WebKit can leave a cross-document fragment navigation pending via
+      // the Navigation API. Use the guarded location fallback for Search.
+      if (window.navigation?.navigate && !siteSearch) {
         const result = window.navigation.navigate(url.href);
         result.committed.catch(restore);
         result.finished.catch(() => {});
@@ -1552,11 +1564,11 @@
         window.addEventListener('beforeunload', event => {
           setTimeout(() => { if (event.defaultPrevented || event.returnValue) restore(); }, 0);
         }, { once: true, signal: departure.signal });
-        hardNavigate(url);
+        hardNavigate(url, siteSearch);
       }
     } catch (error) {
       restore();
-      if (!isAbortError(error)) showOfflineError(url, { hardRetry: true });
+      if (!isAbortError(error)) showOfflineError(url, { hardRetry: true, siteSearch });
     }
     return false;
   }
@@ -1609,11 +1621,19 @@
       if (method.toLowerCase() !== 'get' || target.toLowerCase() !== '_self') return;
       const action = resolveUrl(submitter?.getAttribute('formaction') || form.getAttribute('action') || window.location.href);
       if (!action) return;
-      action.search = new URLSearchParams(new FormData(form, submitter)).toString();
-      if (!crossesDocumentPanel(action) && (form.closest('[data-navigation="hard"]') ||
+      const fields = new URLSearchParams(new FormData(form, submitter));
+      const options = { trigger: submitter || form };
+      // Search uses a local index. Only non-query fields belong on the request.
+      if (action.origin === window.location.origin && normalizePathname(action.pathname) === '/search' &&
+          fields.has('q') && form.matches('.nav-search, .mobile-site-masthead__search')) {
+        options.siteSearch = { query: fields.get('q'), category: 'All' };
+        fields.delete('q');
+      }
+      action.search = fields.toString();
+      if (!options.siteSearch && !crossesDocumentPanel(action) && (form.closest('[data-navigation="hard"]') ||
         !isDocumentLikeUrl(action) || !getPersonalRouteIntent(action) || !isCurrentRouteSoft())) return;
       event.preventDefault();
-      navigate(action, { trigger: event.submitter || form });
+      navigate(action, options);
     });
 
     const prefetchFromEvent = (event) => {
