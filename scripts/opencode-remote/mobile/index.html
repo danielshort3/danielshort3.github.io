@@ -41,11 +41,10 @@
         </button>
       </div>
       <div class="project-bar">
-        <button class="project-button" id="project-button" type="button" aria-haspopup="dialog" aria-controls="project-dialog">
+        <span class="project-label">
           <svg class="icon" aria-hidden="true"><use href="#icon-folder"></use></svg>
-          <span id="project-name">Choose a project</span>
-          <svg class="icon icon--small" aria-hidden="true"><use href="#icon-chevron"></use></svg>
-        </button>
+          <span id="project-name">Current workspace</span>
+        </span>
         <button class="text-button workspace-button" id="workspace-button" type="button" aria-haspopup="dialog" aria-controls="workspace-dialog">
           <svg class="icon" aria-hidden="true"><use href="#icon-files"></use></svg><span>Workspace</span>
         </button>
@@ -66,7 +65,7 @@
     <div class="conversation" id="conversation">
       <section class="empty-state" id="empty-state" aria-labelledby="empty-title">
         <h2 id="empty-title">What are we working on?</h2>
-        <p>Ask a question or choose a project to get started.</p>
+        <p>Ask a question or attach a file to get started.</p>
       </section>
       <div class="messages" id="messages" role="log" aria-label="Conversation" aria-live="polite" aria-relevant="additions text"></div>
     </div>
@@ -111,20 +110,11 @@
     </div>
   </dialog>
 
-  <dialog class="sheet project-sheet" id="project-dialog" aria-labelledby="project-title">
-    <header class="sheet__header"><h2 id="project-title">Choose a project</h2><button class="icon-button" type="button" data-dialog-close="project-dialog" aria-label="Close project selector"><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button></header>
-    <div class="sheet__body">
-      <p class="empty-list" id="project-empty">Loading your projects…</p>
-      <div class="picker-list" id="project-list"></div>
-    </div>
-  </dialog>
-
   <dialog class="sheet workspace-sheet" id="workspace-dialog" aria-labelledby="workspace-title">
     <header class="sheet__header">
       <div class="sheet__heading"><h2 id="workspace-title">Workspace</h2><p class="workspace-path" id="workspace-path"></p></div>
       <div class="sheet__header-actions">
         <button class="icon-button" type="button" id="native-workspace-button" aria-label="Full workspace" title="Full workspace"><svg class="icon" aria-hidden="true"><use href="#icon-expand"></use></svg></button>
-        <button class="icon-button" type="button" id="workspace-change-project" aria-label="Change project" title="Change project"><svg class="icon" aria-hidden="true"><use href="#icon-folder"></use></svg></button>
         <button class="icon-button" type="button" data-dialog-close="workspace-dialog" aria-label="Close workspace"><svg class="icon" aria-hidden="true"><use href="#icon-close"></use></svg></button>
       </div>
     </header>

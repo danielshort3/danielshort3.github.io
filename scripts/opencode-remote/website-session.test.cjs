@@ -8,7 +8,7 @@ const { STRATA_MODEL, newWebsiteSessionID, createWebsiteSession, createWebsiteSe
 
 const password = "website-session-fixture-password";
 const session = (id = "ses_new", changes = {}) => ({
-  id, model: { ...STRATA_MODEL }, location: { directory: "C:\\fixture" },
+  id, projectID: "project_current", model: { ...STRATA_MODEL }, location: { directory: "C:\\fixture" },
   time: { created: 1000, updated: 1000 }, ...changes,
 });
 const page = (data, next = null) => ({ data, cursor: { previous: null, next } });
@@ -18,6 +18,42 @@ const genericError = (error) => {
   assert.doesNotMatch(error.message, /fixture-password|private-content|authorization|127\.0\.0\.1/i);
   return true;
 };
+
+test("only the launch project survives discovery, including when its folder has duplicate records", () => {
+  const root = session();
+  const scope = createWebsiteSessionScope(root);
+  const active = { id: root.projectID, canonical: root.location.directory, sandboxes: ["D:\\other"] };
+  const stale = { ...active, id: "old", name: "Old project" };
+  assert.deepEqual(scope.filterProjects([stale, active]), [{ ...active, sandboxes: [] }]);
+  assert.deepEqual(active.sandboxes, ["D:\\other"]);
+  assert.deepEqual(scope.filterProjects([stale]), []);
+  assert.deepEqual(scope.filterDirectories([{ directory: "c:/Fixture/" }, { directory: "C:\\fixture-copy" }]),
+    [{ directory: "c:/Fixture/" }]);
+  assert.throws(() => scope.filterProjects({ data: [active] }), genericError);
+  assert.throws(() => scope.filterProjects([{ ...active, sandboxes: null }]), genericError);
+  assert.throws(() => scope.filterDirectories(null), genericError);
+  assert.throws(() => createWebsiteSessionScope({ ...root, projectID: "" }), genericError);
+  assert.throws(() => createWebsiteSessionScope({ ...root, location: {} }), genericError);
+});
+
+test("project updates cannot restore unrelated records or worktrees to the picker", () => {
+  const root = session();
+  const scope = createWebsiteSessionScope(root);
+  const current = { type: "project.updated", data: { id: root.projectID, canonical: root.location.directory } };
+  const worktree = { type: "worktree.updated", data: { projectID: root.projectID } };
+  assert.equal(scope.filterEvent(current), current);
+  assert.equal(scope.filterEvent(worktree), worktree);
+  for (const update of [
+    { ...current, data: {} },
+    { ...current, data: { ...current.data, id: "old" } },
+    { ...current, data: { ...current.data, sandboxes: ["D:\\other"] } },
+    { ...worktree, data: { projectID: "other" } },
+    { type: "worktree.resolved", data: { ...worktree.data, directory: "D:\\other" } },
+  ]) {
+    assert.equal(scope.filterEvent(update), null);
+    assert.equal(scope.filterEvent({ event: "message", data: JSON.stringify(update) }), null);
+  }
+});
 
 async function fixture(t, respond) {
   const requests = [];
@@ -106,7 +142,7 @@ test("invalid private options or unsupported create fields fail before making re
 });
 
 test("a launch lists only its root and owned descendants without deleting older chat history", () => {
-  const scope = createWebsiteSessionScope("ses_root");
+  const scope = createWebsiteSessionScope(session("ses_root"));
   const old = session("ses_old", { title: "PRIVATE_OLD_CHAT" });
   const unrelatedChild = session("ses_old_child", { parentID: "ses_old" });
   const child = session("ses_child", { parentID: "ses_root" });
@@ -128,7 +164,7 @@ test("a launch lists only its root and owned descendants without deleting older 
 });
 
 test("created chat tracking requires the minted ID, Strata and an owned parent, including retries", () => {
-  const scope = createWebsiteSessionScope("ses_root");
+  const scope = createWebsiteSessionScope(session("ses_root"));
   const request = { id: "ses_new", model: STRATA_MODEL };
   const response = { data: session("ses_new") };
   assert.equal(scope.trackCreated(request, response), response.data);
@@ -145,7 +181,7 @@ test("created chat tracking requires the minted ID, Strata and an owned parent, 
 });
 
 test("related pending forms, permissions, and jobs retain only already-owned chats", () => {
-  const scope = createWebsiteSessionScope("ses_root");
+  const scope = createWebsiteSessionScope(session("ses_root"));
   scope.adoptChild(session("ses_child", { parentID: "ses_root" }));
   const current = { id: "form_current", sessionID: "ses_root", questions: [] };
   const child = { id: "job_child", sessionID: "ses_child", status: "running" };
@@ -164,7 +200,7 @@ test("related pending forms, permissions, and jobs retain only already-owned cha
 });
 
 test("related lists fail closed on malformed wrappers and enforce the shared row bound", () => {
-  const scope = createWebsiteSessionScope("ses_root");
+  const scope = createWebsiteSessionScope(session("ses_root"));
   for (const body of [null, [], {}, { data: {} }, { data: [], location: null }, { data: [], location: [] },
     { data: Array.from({ length: 1001 }, () => ({ sessionID: "ses_root" })) }]) {
     assert.throws(() => scope.filterRelated(body), genericError);
@@ -174,7 +210,7 @@ test("related lists fail closed on malformed wrappers and enforce the shared row
 });
 
 test("direct chat paths deny old reads and prompts while allowing this launch and its children", () => {
-  const scope = createWebsiteSessionScope("ses_root");
+  const scope = createWebsiteSessionScope(session("ses_root"));
   assert.equal(scope.adoptChild(session("ses_child", { parentID: "ses_root" })), true);
   for (const path of ["/api/session/ses_old", "/api/session/ses_old/prompt", "/api/session/ses_old/message",
     "/api/experimental/session/ses_old/export", "/api/experimental/push/session/ses_old",
@@ -188,7 +224,7 @@ test("direct chat paths deny old reads and prompts while allowing this launch an
 });
 
 test("live chat events are scoped, child adoption is verified, and global discovery updates remain", () => {
-  const scope = createWebsiteSessionScope("ses_root");
+  const scope = createWebsiteSessionScope(session("ses_root"));
   const owned = { type: "session.text.delta", data: { sessionID: "ses_root", text: "current reply" } };
   const old = { type: "session.text.delta", data: { sessionID: "ses_old", text: "PRIVATE_OLD_CHAT" } };
   assert.equal(scope.filterEvent(owned), owned);
@@ -212,7 +248,7 @@ test("live chat events are scoped, child adoption is verified, and global discov
   assert.equal(scope.filterEvent(invalidChild), null);
   assert.equal(scope.has("ses_invalid"), false);
   for (const type of ["mcp.status.changed", "mcp.resources.changed", "experimental.mcp.event", "config.updated",
-    "project.updated", "provider.updated", "model.updated", "server.connected"]) {
+    "provider.updated", "model.updated", "server.connected"]) {
     const event = { type, data: {} };
     assert.equal(scope.filterEvent(event), event);
   }
@@ -223,7 +259,7 @@ test("live chat events are scoped, child adoption is verified, and global discov
 
 test("scope rejects malformed input and bounds child adoption and event traversal", () => {
   assert.throws(() => createWebsiteSessionScope("old"), genericError);
-  const scope = createWebsiteSessionScope("ses_root");
+  const scope = createWebsiteSessionScope(session("ses_root"));
   assert.throws(() => scope.filterList({ data: [] }), genericError);
   assert.throws(() => scope.filterActive({ data: [] }), genericError);
   assert.equal(scope.adoptChild(session("ses_bad", { parentID: "ses_root", model: { providerID: "other", id: "other" } })), false);
@@ -231,10 +267,10 @@ test("scope rejects malformed input and bounds child adoption and event traversa
   assert.throws(() => scope.filterList(page(Array.from({ length: 1001 }, (_, i) => session("ses_" + i)))), genericError);
   for (let i = 0; i < 255; i++) assert.equal(scope.adoptChild(session("ses_" + i, { parentID: "ses_root" })), true);
   assert.throws(() => scope.adoptChild(session("ses_overflow", { parentID: "ses_root" })), genericError);
-  const cyclic = { type: "project.updated", data: {} };
+  const cyclic = { type: "config.updated", data: {} };
   cyclic.data.circular = cyclic;
   assert.equal(scope.filterEvent(cyclic), null);
-  const deep = { type: "project.updated", data: {} };
+  const deep = { type: "config.updated", data: {} };
   let current = deep.data;
   for (let i = 0; i < 30; i++) current = current.child = {};
   assert.equal(scope.filterEvent(deep), null);

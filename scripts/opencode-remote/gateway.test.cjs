@@ -13,6 +13,7 @@ const { createGateway } = require("./gateway.cjs");
 const { createStrataStatus } = require("./strata-status.cjs");
 const { newWebsiteSessionID } = require("./website-session.cjs");
 
+const workspace = { projectID: "project_current", location: { directory: "C:\\fixture" } };
 const host = "daniel-pc.tail9686c5.ts.net";
 const site = "https://www.danielshort.me";
 const origin = "https://" + host;
@@ -98,7 +99,7 @@ async function harness(t, sessionSeconds = 3600, options = {}) {
       checkOpenCodeIdle: async () => ({ idle: true, reason: "idle" }),
       unloadStrata: async () => "already-unloaded",
       createChat: async (input = {}, id = newWebsiteSessionID()) => ({
-        ...input, id, model: { providerID: "strata", id: "qwen4-35b-a3b-ud-q4_k_xl" },
+        ...workspace, ...input, id, model: { providerID: "strata", id: "qwen4-35b-a3b-ud-q4_k_xl" },
       }),
       ...options,
     });
@@ -632,6 +633,50 @@ test("a normally completed mutation permits memory release on the last administr
   assert.equal(unloads, 1);
 });
 
+test("embedded project discovery and live events stay in the newly launched workspace", async (t) => {
+  const h = await harness(t);
+  const current = { id: workspace.projectID, canonical: workspace.location.directory, sandboxes: [] };
+  const older = { ...current, id: "old", name: "Old project" };
+  const other = { ...current, id: "other", canonical: "D:\\elsewhere" };
+  let worktrees = 0;
+  h.upstream.removeAllListeners("request");
+  h.upstream.on("request", (req, res) => {
+    if (req.url === "/api/event") {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      for (const data of [older, other, current])
+        res.write("data: " + JSON.stringify({ type: "project.updated", data }) + "\n\n");
+      return res.end();
+    }
+    res.setHeader("Content-Type", "application/json");
+    if (req.url.startsWith("/api/project")) {
+      assert.equal(req.headers.range, undefined);
+      if (req.url.endsWith("?partial")) res.statusCode = 206;
+      return res.end(JSON.stringify([older, other, current]));
+    }
+    if (req.url.startsWith("/api/worktree")) worktrees++;
+    res.end(JSON.stringify([workspace.location, { directory: other.canonical }]));
+  });
+  const login = await h.login(signed(), site, h.port, "/opencode-embed");
+  const headers = { cookie: login.h["set-cookie"][0].split(";")[0] };
+  const get = (url) => h.request(url, { headers });
+  assert.equal(JSON.parse((await get("/website-session")).text).projectID, current.id);
+  assert.deepEqual(JSON.parse((await get("/api/project")).text), [current]);
+  const ranged = await h.request("/api/project/?all=true", { headers: { ...headers, range: "bytes=0-99" } });
+  assert.deepEqual(JSON.parse(ranged.text), [current]);
+  const partial = await get("/api/project?partial");
+  assert.equal(partial.code, 502);
+  assert.doesNotMatch(partial.text, /elsewhere|Old project/);
+  assert.deepEqual(JSON.parse((await get("/api/debug/location")).text), [workspace.location]);
+  assert.deepEqual(JSON.parse((await get("/api/worktree?projectID=other")).text), []);
+  assert.deepEqual(JSON.parse((await get("/api/worktree?projectID=project_current&projectID=other")).text), []);
+  assert.equal(worktrees, 0);
+  assert.deepEqual(JSON.parse((await get("/api/worktree?projectID=project_current")).text), [workspace.location]);
+  assert.equal(worktrees, 1);
+  const events = await get("/api/event");
+  assert.match(events.text, /project_current/);
+  assert.doesNotMatch(events.text, /elsewhere|Old project/);
+});
+
 test("each website launch starts a separate Strata chat and hides older chats and events", async (t) => {
   const model = { providerID: "strata", id: "qwen4-35b-a3b-ud-q4_k_xl" };
   const records = [{ id: "ses_older", title: "Previous private conversation", model }];
@@ -639,7 +684,7 @@ test("each website launch starts a separate Strata chat and hides older chats an
     createChat: async (input = {}, id = newWebsiteSessionID()) => {
       const previous = records.find((item) => item.id === id);
       if (previous) return previous;
-      const info = { ...input, id, model };
+      const info = { ...workspace, ...input, id, model };
       records.push(info);
       return info;
     },
@@ -728,7 +773,7 @@ test("a logout from an earlier launch cannot clear or revoke its replacement", a
   const gate = new Promise((resolve) => { release = resolve; });
   const h = await harness(t, 3600, { createChat: async () => {
     if (++starts === 2) { entered(); await gate; }
-    return { id: newWebsiteSessionID(), model: { providerID: "strata", id: "qwen4-35b-a3b-ud-q4_k_xl" } };
+    return { ...workspace, id: newWebsiteSessionID(), model: { providerID: "strata", id: "qwen4-35b-a3b-ud-q4_k_xl" } };
   } });
   const first = await h.login(signed(), site, h.port, "/opencode-embed");
   const oldCookie = first.h["set-cookie"][0].split(";")[0];

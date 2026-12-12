@@ -25,6 +25,16 @@ const MOBILE = "/website-chat";
 const MODEL_STATUS = "/website-model-status";
 const WEBSITE_SESSION = "/website-session";
 const WEBSITE_START = "/website-start";
+const LIST_FILTERS = new Map([
+  ["/api/session", "filterList"],
+  ["/api/session/active", "filterActive"],
+  ["/api/form", "filterRelated"],
+  ["/api/permission/request", "filterRelated"],
+  ["/api/experimental/job", "filterRelated"],
+  ["/api/project", "filterProjects"],
+  ["/api/debug/location", "filterDirectories"],
+  ["/api/worktree", "filterDirectories"],
+]);
 const MOBILE_FILES = new Map([
   [MOBILE, ["index.html", "text/html; charset=utf-8"]],
   [MOBILE + "/app.js", ["app.js", "application/javascript; charset=utf-8"]],
@@ -405,13 +415,16 @@ function createGateway({
     const mutating = !["GET", "HEAD"].includes(req.method);
     let mutationCompleted = false;
     if (mutating) session.mutations++;
-    const scopedList = req.method === "GET" && target.pathname === "/api/session";
-    const scopedActive = req.method === "GET" && target.pathname === "/api/session/active";
-    const scopedRelated = req.method === "GET" && ["/api/form", "/api/permission/request", "/api/experimental/job"].includes(target.pathname);
-    const scopedEvents = req.method === "GET" && target.pathname === "/api/event";
+    const listRoute = target.pathname.replace(/\/$/, "").toLowerCase();
+    const filterList = req.method === "GET" && session.scope[LIST_FILTERS.get(listRoute)];
+    const scopedEvents = req.method === "GET" && listRoute === "/api/event";
     const nativeDocument = req.method === "GET" && (target.pathname === "/" || target.pathname.startsWith("/server/"));
     const proxyHeaders = upstreamHeaders(req, basic, upstreamOrigin);
-    if (scopedList || scopedActive || scopedRelated || scopedEvents || nativeDocument) proxyHeaders["accept-encoding"] = "identity";
+    if (filterList || scopedEvents || nativeDocument) proxyHeaders["accept-encoding"] = "identity";
+    if (filterList) {
+      delete proxyHeaders.range;
+      delete proxyHeaders["if-range"];
+    }
     up = http.request(
       {
         hostname: "127.0.0.1",
@@ -476,26 +489,29 @@ function createGateway({
           });
           return;
         }
-        if (reply.statusCode === 200 && (scopedList || scopedActive || scopedRelated)) {
+        if (filterList && reply.statusCode !== 200) {
+          reply.resume();
+          return response(res, reply.statusCode >= 400 ? reply.statusCode : 502, "List unavailable.");
+        }
+        if (filterList) {
           let size = 0;
           const chunks = [];
           reply.on("data", (chunk) => {
             size += chunk.length;
-            if (size > 2 * 1024 * 1024) reply.destroy(new Error("Chat list too large"));
+            if (size > 2 * 1024 * 1024) reply.destroy(new Error("List too large"));
             else chunks.push(chunk);
           });
           reply.on("error", () => {
-            if (!res.headersSent && !res.destroyed) response(res, 502, "Chat list unavailable.");
+            if (!res.headersSent && !res.destroyed) response(res, 502, "List unavailable.");
             else res.destroy();
           });
           reply.on("end", () => {
             try {
               const value = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-              const filtered = scopedList ? session.scope.filterList(value) :
-                scopedActive ? session.scope.filterActive(value) : session.scope.filterRelated(value);
+              const filtered = filterList(value);
               if (sessionFrom(req, sessions) !== session) return response(res, 401, "Website session ended.");
               response(res, 200, JSON.stringify(filtered), { "Content-Type": "application/json; charset=utf-8" });
-            } catch { if (!res.destroyed) response(res, 502, "Chat list unavailable."); }
+            } catch { if (!res.destroyed) response(res, 502, "List unavailable."); }
           });
           return;
         }
@@ -596,12 +612,13 @@ function createGateway({
             const claims = ticketClaims(form.ticket, secret, Date.now());
             if (fs.existsSync(path.join(nonceDir, claims.jti + ".used"))) fail(403, "This launch was already used.");
             const chat = await freshChat();
+            const scope = createWebsiteSessionScope(chat);
             if (res.destroyed || req.socket.destroyed) fail(499, "Launch connection closed.");
             const session = openSession(ticketClaims(form.ticket, secret, Date.now()),
               sessionForCookie(req, sessions, cookie), cookie);
             session.launchID = crypto.randomBytes(16).toString("base64url");
             session.chatID = chat.id;
-            session.scope = createWebsiteSessionScope(chat.id);
+            session.scope = scope;
             session.createRequests = new Map();
             return session;
           });
@@ -683,7 +700,9 @@ function createGateway({
         );
         if (target.pathname === WEBSITE_SESSION) {
           if (req.method !== "GET" || target.url.search) fail(400, "Invalid website session request.");
-          return response(res, 200, JSON.stringify({ launchID: session.launchID, sessionID: session.chatID }), {
+          return response(res, 200, JSON.stringify({
+            launchID: session.launchID, sessionID: session.chatID, projectID: session.scope.projectID,
+          }), {
             "Content-Type": "application/json; charset=utf-8",
           });
         }
@@ -695,12 +714,17 @@ function createGateway({
             fail(403, "Open a chat from this website session.");
           const content = script ? fs.readFileSync(path.join(__dirname,
             target.pathname === "/website-native.js" ? "fresh-workspace-guard.js" : "fresh-workspace.js")) :
-            '<!doctype html><meta name="viewport" content="width=device-width"><title>OpenCode</title><p data-website-start-status role="status">Starting a fresh Strata chat…</p><script defer src="/website-start.js"></script>';
+            '<!doctype html><meta name="viewport" content="width=device-width"><title>OpenCode</title><p data-website-start-status role="status">Starting a fresh Strata chatâ€¦</p><script defer src="/website-start.js"></script>';
           return response(res, 200, req.method === "HEAD" ? undefined : content, {
             "Content-Type": script ? "application/javascript; charset=utf-8" : "text/html; charset=utf-8",
           });
         }
         if (!session.scope.allowsPath(target.pathname)) fail(404, "Chat unavailable in this website session.");
+        if (req.method === "GET" && /^\/api\/worktree\/?$/i.test(target.pathname)) {
+          const projects = target.url.searchParams.getAll("projectID");
+          if (projects.length !== 1 || projects[0] !== session.scope.projectID)
+            return response(res, 200, "[]", { "Content-Type": "application/json; charset=utf-8" });
+        }
         if (req.method === "POST" && target.pathname === "/api/session") {
           const launchID = session.launchID;
           if (req.headers["content-type"]?.split(";")[0] !== "application/json" || req.headers["content-encoding"])

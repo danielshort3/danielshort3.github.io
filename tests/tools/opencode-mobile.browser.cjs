@@ -180,6 +180,16 @@ async function check() {
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+      if (!['error', 'warning'].includes(message.type())) return;
+      // The isolated client runs top-level on loopback, without the production parent frame.
+      if (message.text().includes("The target origin provided ('https://www.danielshort.me')") &&
+        message.text().includes("recipient window's origin ('" + base + "')")) return;
+      // This fixture intentionally exercises failed prompt and model-status requests.
+      if (/Failed to load resource/.test(message.text()) &&
+        /\/(?:website-model-status|api\/session\/[^/]+\/prompt)$/.test(message.location().url)) return;
+      errors.push(message.text());
+    });
     const base = 'http://127.0.0.1:' + server.address().port;
     await page.addInitScript(() => {
       if (sessionStorage.getItem('fixture-seeded')) return;
@@ -189,10 +199,17 @@ async function check() {
     });
     await page.goto(base + '/website-chat/');
     await page.getByText('Home PC · Connected', { exact: true }).waitFor();
+    assert.equal(page.url(), base + '/website-chat/');
+    assert.equal(await page.title(), 'OpenCode chat');
     await page.waitForFunction(id => sessionStorage.getItem('opencode-mobile-session') === id, websiteSession.sessionID);
     assert.equal(await page.locator('#messages .message').count(), 0, 'a genuine new login never restores an old conversation');
     assert.equal(await page.locator('#empty-state').isVisible(), true, 'the new server-created chat starts blank');
     assert.equal(await page.locator('#history-button, #history-dialog').count(), 0, 'older chats have no mobile browser control');
+    assert.equal(await page.locator('#project-name').innerText(), 'website');
+    assert.equal(await page.locator('#project-button, #project-dialog, #workspace-change-project').count(), 0,
+      'the current workspace label has no project selector');
+    assert.equal(await page.getByText('File transcriber', { exact: true }).count(), 0);
+    assert(!requests.some(request => request.path === '/api/project'), 'a new login never requests the global project list');
     assert(!requests.some(request => request.path.startsWith('/api/session/ses_history')), 'old selection is never read on a new login');
     assert.equal(await page.locator('#model-name').textContent(), 'Strata');
     await page.getByText('Loads on your next message · Runs on your PC', { exact: true }).waitFor();
@@ -215,6 +232,7 @@ async function check() {
     assert.equal(await page.locator('#model-loading').isVisible(), true, 'Strata selection retains its local loading progress');
     await page.locator('#new-chat-button').click();
     assert.equal(await page.locator('#model-name').textContent(), 'Strata');
+    assert.equal(await page.locator('#project-name').innerText(), 'website');
     modelStatus = { state: 'loading', stage: 'cache', step: 4, steps: 4, elapsedSeconds: 19 };
     await page.getByText('Preparing GPU cache · Step 4 of 4', { exact: true }).waitFor();
     assert.equal(await page.locator('#model-loading-bar .is-complete').count(), 3);
@@ -233,6 +251,8 @@ async function check() {
     await page.locator('#send-button').click();
     await page.locator('.is-assistant').waitFor();
     assert.equal(requests.find(request => request.path === '/api/session' && request.method === 'POST').body.model.providerID, 'strata');
+    assert.equal(requests.find(request => request.path === '/api/session' && request.method === 'POST').body.location.directory, directory,
+      'new chat stays in the current workspace');
     assert.equal(requests.find(request => request.path.endsWith('/prompt')).body.files[0].name, 'notes.md');
     const firstChat = await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session'));
     await page.reload();
@@ -242,11 +262,10 @@ async function check() {
     await screenshot(page, 'mobile-conversation');
 
     await page.locator('#prompt-input').fill('Keep this draft while browsing the project.');
-    await page.locator('#project-button').click();
-    await page.locator('#project-list button').first().waitFor();
-    await page.locator('[data-dialog-close="project-dialog"]').click();
     await page.locator('#workspace-button').click();
     await page.locator('#files-list button').first().waitFor();
+    assert.equal(await page.locator('#workspace-path').innerText(), 'website');
+    assert.equal(await page.getByRole('button', { name: /choose|change project/i }).count(), 0);
     await screenshot(page, 'mobile-workspace');
     const drawer = await page.locator('#workspace-dialog').boundingBox();
     const composer = await page.locator('#composer-form').boundingBox();
@@ -255,6 +274,8 @@ async function check() {
     await page.getByRole('button', { name: 'src Folder', exact: true }).click();
     await page.getByRole('button', { name: 'app.js File', exact: true }).waitFor();
     assert.ok(requests.some(request => request.path === '/api/fs/list' && request.query.path === 'src'));
+    assert(requests.filter(request => request.path === '/api/fs/list')
+      .every(request => request.query['location[directory]'] === directory), 'file navigation stays in the same workspace');
     await page.locator('#file-back-button').click();
     await page.getByRole('button', { name: /README.md/ }).click();
     await page.locator('#file-content').filter({ hasText: 'Project documentation' }).waitFor();
@@ -363,6 +384,8 @@ async function check() {
     await page.locator('#prompt-input').fill('Do not fall back to a cloud provider.');
     assert.equal(await page.locator('#send-button').isDisabled(), true, 'missing Strata never enables cloud fallback');
     assert.equal(await page.locator('#model-button').isDisabled(), true);
+    assert(!requests.some(request => request.path === '/api/project'),
+      'reloads, workspace navigation and subsequent logins never request project history');
     assert.deepEqual(errors, []);
     console.log('Mobile OpenCode passed Strata-only models, fresh login isolation, same-login reload/workspace restoration, hidden history, no cloud fallback, staged loading, expired-session cleanup, send/reply, project files/changes/activity, retries, approvals and safe rendering.');
     console.log('Layouts passed at 390×844, 320×720, 390×420, and 320×360. Screenshots saved to ' + output);

@@ -4,7 +4,7 @@
   const site = 'https://www.danielshort.me';
   const $ = id => document.getElementById(id);
   const state = {
-    session: null, models: [], projects: [], model: null, defaultModel: null,
+    session: null, models: [], model: null, defaultModel: null,
     directory: '', messages: [], cursor: null, attachments: [], pending: null,
     busy: false, sending: false, connected: false, generation: 0, filePath: '',
     permissionSignature: '', refreshing: false, refreshAgain: false, launchID: ''
@@ -89,8 +89,7 @@
     return state.models.find(item => modelKey(item) === modelKey(model))?.name || model.id;
   }
   function projectName(directory) {
-    return state.projects.find(project => project.canonical === directory)?.name ||
-      directory.replace(/[/\\]+$/, '').split(/[/\\]/).pop() || 'Choose project';
+    return directory.replace(/[/\\]+$/, '').split(/[/\\]/).pop() || 'Current workspace';
   }
   function renderModelStatus() {
     const local = state.model?.providerID === 'strata';
@@ -166,8 +165,6 @@
     $('model-button').disabled = state.sending || state.busy || !state.models.length;
     $('new-chat-button').disabled = state.sending;
     $('native-workspace-button').disabled = state.sending || !state.connected || !local;
-    $('project-button').disabled = state.sending;
-    $('workspace-change-project').disabled = state.sending;
     $('prompt-input').disabled = state.sending;
     $('attach-button').disabled = state.sending;
     $('chat-status').textContent = state.busy ? 'Working…' : '';
@@ -193,7 +190,7 @@
     button.addEventListener('click', () => Promise.resolve(action()).catch(showError));
     return button;
   }
-  function newChat(directory = state.directory) {
+  function newChat() {
     if (state.sending) return;
     state.generation++;
     state.session = null;
@@ -201,7 +198,6 @@
     state.cursor = null;
     state.pending = null;
     state.busy = false;
-    state.directory = directory;
     state.model = localModel();
     state.filePath = '';
     state.permissionSignature = '';
@@ -253,15 +249,6 @@
     )));
     $('model-empty').hidden = state.models.length > 0;
     openDialog('model-dialog');
-  }
-  function selectProject() {
-    $('project-list').replaceChildren(...state.projects.map(project => row(
-      projectName(project.canonical), project.canonical,
-      () => { closeDialog('project-dialog'); newChat(project.canonical); },
-      project.canonical === state.directory
-    )));
-    $('project-empty').hidden = state.projects.length > 0;
-    openDialog('project-dialog');
   }
   function renderMessages() {
     const container = $('messages');
@@ -587,7 +574,7 @@
   async function boot() {
     clearError();
     try {
-      const [models, projects, websiteSession] = await Promise.all([api('/api/model'), api('/api/project'), api('/website-session')]);
+      const [models, websiteSession] = await Promise.all([api('/api/model'), api('/website-session')]);
       state.launchID = launchID(websiteSession);
       const previous = stored('launch') === state.launchID ? stored('session') : null;
       stored('launch', state.launchID);
@@ -601,10 +588,6 @@
       }
       state.model = ref(state.defaultModel);
       state.directory = models.location.directory;
-      state.projects = projects;
-      if (!projects.some(project => project.canonical === state.directory)) {
-        state.projects.unshift({ canonical: state.directory, name: projectName(state.directory) });
-      }
       connected(true);
       notify('opencode:ready');
       modelStatusActive = true;
@@ -625,11 +608,9 @@
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !event.isComposing) send(event);
   });
   $('stop-button').addEventListener('click', stop);
-  $('new-chat-button').addEventListener('click', () => newChat());
+  $('new-chat-button').addEventListener('click', newChat);
   $('model-button').addEventListener('click', selectModel);
-  $('project-button').addEventListener('click', selectProject);
   $('workspace-button').addEventListener('click', () => workspace().catch(showError));
-  $('workspace-change-project').addEventListener('click', () => { closeDialog('workspace-dialog'); selectProject(); });
   $('attach-button').addEventListener('click', () => $('attachment-input').click());
   $('attachment-input').addEventListener('change', attachFiles);
   $('retry-button').addEventListener('click', async () => {

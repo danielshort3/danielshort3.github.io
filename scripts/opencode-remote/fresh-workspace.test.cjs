@@ -10,6 +10,7 @@ const source = fs.readFileSync(path.join(__dirname, 'fresh-workspace.js'), 'utf8
 const origin = 'https://daniel-pc.example.test';
 const launchID = 'launch_0123456789abcdef';
 const sessionID = 'ses_fresh_0123456789';
+const projectID = 'project_current';
 const marker = 'opencode.website.launch.v1';
 const historyKeys = [
   'opencode.window.browser.dat:tabs',
@@ -64,7 +65,7 @@ function harness(options = {}) {
     fetch: async (url, init) => {
       requests.push({ url, init });
       if (options.fetch) return options.fetch(url, init);
-      return { ok: options.ok !== false, json: async () => options.payload ?? { launchID, sessionID } };
+      return { ok: options.ok !== false, json: async () => options.payload ?? { launchID, sessionID, projectID } };
     }
   });
   vm.runInContext(source, context);
@@ -107,6 +108,70 @@ test('a changed authorization launch clears the previous launch history', async 
   assert.equal(values.get(marker), launchID);
 });
 
+test('fresh launches forget projects only for this server and preserve unrelated settings', async () => {
+  const other = 'https://independent.example.test';
+  const registry = {
+    list: [{ type: 'http', http: { url: other } }],
+    hidden: { [other]: false }, hostnames: { [origin]: 'Home PC' },
+    lastProjectID: { local: 'old', [origin]: 'old-alt', [other]: 'independent' },
+    usedProjectIDs: { local: ['old'], [other]: ['independent'] },
+    closedProjectIDs: { [origin]: ['closed'], [other]: ['independent-closed'] },
+    projects: { local: [{ worktree: 'C:/old' }], [other]: [{ worktree: 'C:/independent' }] },
+    futurePreference: { local: 'keep' },
+  };
+  const keys = ['opencode.global.dat:server', 'server.v3'];
+  const values = new Map(keys.map((key) => [key, JSON.stringify(registry)]));
+  const h = harness({ values });
+  await settled();
+  assert.deepEqual(h.routes, [routeFor(sessionID)]);
+  for (const key of keys) {
+    assert.deepEqual(JSON.parse(h.values.get(key)), {
+      ...registry,
+      lastProjectID: { [other]: 'independent', ...(key === keys[0] ? { local: projectID } : {}) },
+      usedProjectIDs: { [other]: ['independent'], ...(key === keys[0] ? { local: [projectID] } : {}) },
+      closedProjectIDs: { [other]: ['independent-closed'] },
+      projects: { [other]: [{ worktree: 'C:/independent' }] },
+    });
+  }
+});
+
+test('Home and New session recognize only the launch project on first use or legacy migration', async () => {
+  for (const legacy of [false, true]) {
+    const values = new Map();
+    if (legacy) values.set('server.v3', JSON.stringify({ usedProjectIDs: { local: ['old'] }, list: ['other'] }));
+    const h = harness({ values });
+    await settled();
+    assert.deepEqual(h.routes, [routeFor(sessionID)]);
+    const server = JSON.parse(values.get('opencode.global.dat:server'));
+    assert.deepEqual(server.usedProjectIDs, { local: [projectID] });
+    assert.deepEqual(server.lastProjectID, { local: projectID });
+    if (legacy) assert.deepEqual(server.list, ['other']);
+  }
+});
+
+test('same-launch navigation keeps current project state and never rewrites the server registry', async () => {
+  const registry = JSON.stringify({ usedProjectIDs: { local: ['current'] } });
+  const values = new Map([[marker, launchID], ['opencode.global.dat:server', registry]]);
+  const h = harness({ values });
+  await settled();
+  assert.deepEqual(h.routes, [routeFor(sessionID)]);
+  assert.equal(h.values.get('opencode.global.dat:server'), registry);
+});
+
+test('a blocked project history update never marks the new launch ready', async () => {
+  const values = new Map([['opencode.global.dat:server', JSON.stringify({ usedProjectIDs: { local: ['old'] } })]]);
+  const storage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => { if (key !== 'opencode.global.dat:server') values.set(key, value); },
+    removeItem: (key) => values.delete(key),
+  };
+  const h = harness({ storage });
+  await settled();
+  assert.equal(h.attributes.role, 'alert');
+  assert.deepEqual(h.routes, []);
+  assert.equal(values.has(marker), false);
+});
+
 test('Full workspace can open the selected mobile chat within the same launch', async () => {
   const h = harness({ search: '?sessionID=ses_current_mobile' });
   await settled();
@@ -126,7 +191,8 @@ test('invalid or repeated requested session IDs fail closed before fetching or c
 });
 
 test('invalid authenticated launch payloads cannot change history or navigate', async () => {
-  for (const payload of [{}, { launchID: 'short', sessionID }, { launchID, sessionID: 'ses_x/old' }, { launchID: {}, sessionID }]) {
+  for (const payload of [{}, { launchID: 'short', sessionID, projectID }, { launchID, sessionID: 'ses_x/old', projectID },
+    { launchID: {}, sessionID, projectID }, { launchID, sessionID }, { launchID, sessionID, projectID: ' ' }]) {
     const h = harness({ payload });
     await settled();
     assert.deepEqual(h.routes, []);

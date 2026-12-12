@@ -17,6 +17,34 @@
   const LAUNCH_ID = /^[A-Za-z0-9_-]{16,128}$/;
   const START_TIMEOUT_MS = 30000;
 
+  // v2.5.1 runtime/server/registry.tsx stores project navigation alongside
+  // unrelated server settings. The web app's own server uses the "local"
+  // scope. Older clients can also leave entries under the gateway origin.
+  function resetProjectHistory(storage, key, projectID) {
+    const raw = storage.getItem(key) ?? (projectID ? storage.getItem('server.v3') ?? '{}' : null);
+    if (!raw) return;
+    let registry;
+    try { registry = JSON.parse(raw); }
+    catch { return; } // OpenCode ignores invalid records. Preserve them as-is.
+    if (!registry || typeof registry !== 'object' || Array.isArray(registry)) return;
+    for (const field of ['lastProjectID', 'usedProjectIDs', 'closedProjectIDs', 'projects']) {
+      const scopes = registry[field];
+      if (!scopes || typeof scopes !== 'object' || Array.isArray(scopes)) continue;
+      delete scopes.local;
+      delete scopes[window.location.origin];
+    }
+    // OpenCode groups unused records under "Other projects". Mark only the
+    // launch project as current so it appears directly on Home and New session.
+    if (projectID) {
+      registry.lastProjectID = { ...registry.lastProjectID, local: projectID };
+      registry.usedProjectIDs = { ...registry.usedProjectIDs, local: [projectID] };
+    }
+    const updated = JSON.stringify(registry);
+    if (storage.getItem(key) === updated) return;
+    storage.setItem(key, updated);
+    if (storage.getItem(key) !== updated) throw new Error('Project history reset failed');
+  }
+
   function status(message, failed) {
     let element = document.querySelector('[data-website-start-status]');
     if (!element) {
@@ -28,13 +56,15 @@
     element.setAttribute('role', failed ? 'alert' : 'status');
   }
 
-  function resetHistory(launchID) {
+  function resetHistory(launchID, projectID) {
     const storage = window.localStorage;
     if (storage.getItem(LAUNCH_KEY) === launchID) return;
     HISTORY_KEYS.forEach((key) => {
       storage.removeItem(key);
       if (storage.getItem(key) !== null) throw new Error('History reset failed');
     });
+    resetProjectHistory(storage, 'opencode.global.dat:server', projectID);
+    resetProjectHistory(storage, 'server.v3');
     // This is a browser-history marker, never an authentication credential.
     // Commit it last so an interrupted reset is retried on the next launch.
     storage.setItem(LAUNCH_KEY, launchID);
@@ -67,10 +97,11 @@
       if (!response.ok) throw new Error('Session unavailable');
       const session = await response.json();
       if (!session || typeof session.launchID !== 'string' || !LAUNCH_ID.test(session.launchID) ||
-          typeof session.sessionID !== 'string' || !SESSION_ID.test(session.sessionID)) {
+          typeof session.sessionID !== 'string' || !SESSION_ID.test(session.sessionID) ||
+          typeof session.projectID !== 'string' || !session.projectID.trim()) {
         throw new Error('Invalid launch');
       }
-      resetHistory(session.launchID);
+      resetHistory(session.launchID, session.projectID);
       const sessionID = requested[0] || session.sessionID;
       window.location.replace('/server/' + serverKey(window.location.origin) + '/session/' + sessionID);
     } catch (_) {

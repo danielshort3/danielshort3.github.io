@@ -1,6 +1,7 @@
 "use strict";
 
 const http = require("node:http");
+const { win32 } = require("node:path");
 const { randomBytes } = require("node:crypto");
 
 const STRATA_MODEL = Object.freeze({ providerID: "strata", id: "qwen4-35b-a3b-ud-q4_k_xl" });
@@ -80,10 +81,30 @@ async function createWebsiteSession({ password, upstreamPort = 4097, timeoutMs =
   });
 }
 
-function createWebsiteSessionScope(rootID) {
-  if (!validID(rootID)) throw failure();
+function createWebsiteSessionScope(root) {
+  const rootID = root?.id;
+  const projectID = root?.projectID;
+  const directoryKey = (value) => typeof value === "string" && win32.isAbsolute(value)
+    ? win32.normalize(value).replace(/\\$/, "").toLowerCase() : null;
+  const directory = directoryKey(root?.location?.directory);
+  if (!validID(rootID) || typeof projectID !== "string" || !projectID.trim() || !directory) throw failure();
   const owned = new Set([rootID]);
   const has = (id) => validID(id) && owned.has(id);
+
+  // Only the private server's launch response identifies this website's project.
+  // A saved directory can belong to multiple records after a project is recreated.
+  function filterProjects(rows) {
+    if (!Array.isArray(rows)) throw failure();
+    const current = rows.find((item) => record(item) && item.id === projectID);
+    if (!current) return [];
+    if (!Array.isArray(current.sandboxes) || typeof current.canonical !== "string") throw failure();
+    return [{ ...current, sandboxes: current.sandboxes.filter((item) => directoryKey(item) === directory) }];
+  }
+
+  function filterDirectories(rows) {
+    if (!Array.isArray(rows)) throw failure();
+    return rows.filter((row) => record(row) && directoryKey(row.directory) === directory);
+  }
 
   function add(id) {
     if (!validID(id) || (!owned.has(id) && owned.size >= MAX_SCOPE_SESSIONS)) throw failure();
@@ -177,6 +198,14 @@ function createWebsiteSessionScope(rootID) {
       }
     }
     if (!record(value) || typeof value.type !== "string" || !record(value.data)) return null;
+    // Global project and worktree updates can repopulate the native picker
+    // even after the initial inventory was filtered. Ignore unscoped updates.
+    if (value.type === "project.updated" || value.type.startsWith("worktree.")) {
+      const data = value.data;
+      const id = value.type === "project.updated" ? data.id : data.projectID;
+      if (id !== projectID || (data.directory && directoryKey(data.directory) !== directory)) return null;
+      if (data.sandboxes?.length) return null;
+    }
     const candidate = value.type === "session.created" ? { ...value.data, id: value.data.sessionID } : null;
     const child = childOfOwned(candidate) ? candidate : null;
     if (value.type.startsWith("session.") && !validID(value.data.sessionID)) return null;
@@ -213,7 +242,8 @@ function createWebsiteSessionScope(rootID) {
     return global.has(value.type) ? value : null;
   }
 
-  return Object.freeze({ has, trackCreated, adoptChild, filterList, filterActive, filterRelated, allowsPath, filterEvent });
+  return Object.freeze({ has, trackCreated, adoptChild, filterList, filterActive, filterRelated,
+    projectID, filterProjects, filterDirectories, allowsPath, filterEvent });
 }
 
 module.exports = { STRATA_MODEL, newWebsiteSessionID, createWebsiteSession, createWebsiteSessionScope };
