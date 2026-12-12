@@ -17,7 +17,11 @@ const read = file => {
 
 function describe(version, load) {
   assert.match(version, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
-  assert.equal(new Set(Object.values(targets)).size, Object.keys(targets).length, 'Duplicate shared destination');
+  assert.equal(
+    new Set(Object.values(targets)).size,
+    Object.keys(targets).length,
+    'Duplicate shared destination'
+  );
   const files = Object.entries(targets).map(([name, target]) => {
     assert.match(name, /^(behavior|components|design|templates|tests)\/[a-z0-9-]+\.(css|js|cjs)$/);
     assert.match(target, /^(css|js|tests)\/(?:[a-z0-9-]+\/)*[a-z0-9_-]+\.(css|js|cjs)$/);
@@ -27,13 +31,19 @@ function describe(version, load) {
 }
 
 function validate(manifest, load) {
-  assert.deepEqual(manifest, describe(manifest.version, load), 'Incompatible foundation, unapproved mapping or checksum mismatch');
+  assert.deepEqual(
+    manifest,
+    describe(manifest.version, load),
+    'Incompatible foundation, unapproved mapping or checksum mismatch'
+  );
 }
 
 function render(root, bytes) {
   const text = bytes.toString('utf8').replace(/\/\* @site-config:([a-z0-9-]+) \*\//g, (_, slot) => {
     const file = path.join(root, 'site-adapters', slot + '.js');
-    return read(file).toString('utf8').replace(/\r?\n$/, '');
+    return read(file)
+      .toString('utf8')
+      .replace(/\r?\n$/, '');
   });
   assert(!text.includes('/* @site-config:'), 'Invalid adapter placeholder');
   return Buffer.from(text);

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "compatibilityVersion": 1,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "files": [
     {
       "path": "components/project-image-viewer.css",
@@ -12,6 +12,161 @@
       "path": "components/project-image-viewer.js",
       "target": "js/portfolio/project-image-viewer.js",
       "sha256": "c3df99e99667d0e8d0899d16ad8a10746c93c70f3f1ada0ca2a4ab0bf2c79cc2"
+    },
+    {
+      "path": "behavior/motion.js",
+      "target": "js/common/motion.js",
+      "sha256": "1625bf26436878d6e8a37a25b332f8cd838bb1393a1d7eb8bd0070b0c917b01f"
+    },
+    {
+      "path": "behavior/modal-accessibility.js",
+      "target": "js/common/modal-accessibility.js",
+      "sha256": "7af1a2449cb5dc7f57f7ece09252a34e65c265ed99abbe6739726a0ff7ca041e"
+    },
+    {
+      "path": "behavior/session-drafts.js",
+      "target": "js/common/session-drafts.js",
+      "sha256": "8ba605de9a1f4ecb0bceeaa53dff48a235286ccb1963711a6763f8d6bb809e8a"
+    },
+    {
+      "path": "behavior/route-runtime.js",
+      "target": "js/navigation/site-route-runtime.js",
+      "sha256": "b7587c07d089fe199d7a1530846331d085789f72fa5110c06830361868f501c3"
+    },
+    {
+      "path": "behavior/contact-map.js",
+      "target": "js/common/contact-map.js",
+      "sha256": "15f8b183f95dde541a5acb1a21d94a91cc967f2203911613a3c3f6d685970e91"
+    },
+    {
+      "path": "behavior/contact.js",
+      "target": "js/forms/contact.js",
+      "sha256": "473767c87ce482386206e917de467621a20a884f9000548c8aa90e8aa22a3e89"
+    },
+    {
+      "path": "behavior/consent-manager.js",
+      "target": "js/privacy/consent_manager.js",
+      "sha256": "37201a9dce330bb8dd767e3a76d3b1564114f9c0ac039a448991722f2e48fe59"
+    },
+    {
+      "path": "behavior/privacy-preferences.js",
+      "target": "js/privacy/privacy-preferences.js",
+      "sha256": "47057a4cfce80e95c217e691adb5f344680a98a8625555fba1940c80bf1eae27"
+    },
+    {
+      "path": "behavior/ga4-events.js",
+      "target": "js/analytics/ga4-events.js",
+      "sha256": "1ff2eafaa377bc68d6ee8afd3afa6c26b541cb99d2336e98794bd3b01c72e554"
+    },
+    {
+      "path": "behavior/site-search.js",
+      "target": "js/search/site-search.js",
+      "sha256": "83296a089c194e3349c5faff9086b52247ff1d481a8d01f9090f280593b6cea4"
+    },
+    {
+      "path": "behavior/navigation.js",
+      "target": "js/navigation/navigation.js",
+      "sha256": "67bc3cdab1da65d1df44227ca8e01c0afa05a4ce7fed3a435f61cadfd7185cc1"
+    },
+    {
+      "path": "behavior/route-transitions.js",
+      "target": "js/navigation/page-transitions.js",
+      "sha256": "7fbd7e7525feb22a8847a45c7d2f2cef882f1435ac925ada8dafacc599128d34"
+    },
+    {
+      "path": "behavior/site-frame.js",
+      "target": "js/navigation/site-frame.js",
+      "sha256": "d8fb56b97582a4ff3128063e4bef73534ab50c321d111980b3a04ec3845573a9"
+    },
+    {
+      "path": "behavior/site-content.js",
+      "target": "js/common/common.js",
+      "sha256": "12a1d80b83146458cf110c65277c8c7e4466e663c8edc80bdaa1ae6bf147fa5a"
+    },
+    {
+      "path": "behavior/breadcrumbs.js",
+      "target": "js/navigation/header-breadcrumbs.js",
+      "sha256": "f14b468d07c26dbe99cfe0e75f18e042a592b7ccd377a39c90c04fd786edaeb9"
+    },
+    {
+      "path": "behavior/accordion.js",
+      "target": "js/home/category-accordion.js",
+      "sha256": "dedd9d6317eb6b2acabebf0cafb17cad469c44bb59195e58ed28f9a592a22124"
+    },
+    {
+      "path": "behavior/demo-wrapper.js",
+      "target": "js/navigation/project-demo-wrapper.js",
+      "sha256": "5452996ef8d962013ea439d6505429bb5e66f5963853c8bb0e1555bacab93af0"
+    },
+    {
+      "path": "design/fonts.css",
+      "target": "css/base/fonts.css",
+      "sha256": "5832687dee8481ae05b566bd484c71534211ac7fa2dea5636bf9fff2f52eb1a3"
+    },
+    {
+      "path": "design/variables.css",
+      "target": "css/variables.css",
+      "sha256": "6cd4602ea4d3d18cd190b687a4c5a2a440cc8f690fbcef124c416aa8552822f2"
+    },
+    {
+      "path": "design/base.css",
+      "target": "css/base/base.css",
+      "sha256": "eaf75d5eda277a3f9421199279eb5fc7ce9c1e4a68ba634a5e036b09f128ff9b"
+    },
+    {
+      "path": "design/nav.css",
+      "target": "css/layout/nav.css",
+      "sha256": "f7aa5a204f9e8f31529a4442df2e8714a4c16f57593574587b2cfc60efd1305a"
+    },
+    {
+      "path": "design/header-breadcrumbs.css",
+      "target": "css/components/header-breadcrumbs.css",
+      "sha256": "aeadd4abca0de07f6da2ed599bb70b7ffe80f2e39dd0191bedaae02ceaf568f1"
+    },
+    {
+      "path": "design/buttons.css",
+      "target": "css/components/buttons.css",
+      "sha256": "a6c29ed1a813bc2f612c97a2400f47e9b3fc1a9b394dd85aad16ef04e2243eb8"
+    },
+    {
+      "path": "design/draft-recovery.css",
+      "target": "css/components/draft-recovery.css",
+      "sha256": "578b6b6823b57d40f2e791a238453700a7620bd0ce809a4a617c9252f7c5cd63"
+    },
+    {
+      "path": "design/page-transitions.css",
+      "target": "css/components/page-transitions.css",
+      "sha256": "9c37881f82efa74b3f00a9a665c07b6d3f2664b34719e02e872a2e7e93672444"
+    },
+    {
+      "path": "design/projects.css",
+      "target": "css/components/projects.css",
+      "sha256": "913442a951857aed4f6742837e89d9eaa77ffb650daef7019c79b563eda3ceb0"
+    },
+    {
+      "path": "design/cookie-settings.css",
+      "target": "css/components/cookie-settings.css",
+      "sha256": "6039dae262f1eb6cdb80a1ddd2e134374bcb907926aa35cc3b2fa295453c09d4"
+    },
+    {
+      "path": "design/site-modal-theme.css",
+      "target": "css/components/site-modal-theme.css",
+      "sha256": "dc336d217c8940c7c4a4a57680d0202ad58a5b61d33fad366e0bfd2850e7268e"
+    },
+    {
+      "path": "design/footer.css",
+      "target": "css/layout/footer.css",
+      "sha256": "717eb2d07044afdb3880342aacae6e314d5558bc1f97dd1ac8729389df67a254"
+    },
+    {
+      "path": "design/typography.css",
+      "target": "css/utilities/typography.css",
+      "sha256": "b960c9dbcca16a0539104ab5a015846fde0e76a541884c573f24be267044ca9f"
+    },
+    {
+      "path": "design/accessibility.css",
+      "target": "css/utilities/accessibility.css",
+      "sha256": "4c696b25b7e00a30f5b1758bfc3a62becfd1d60bca6af5e75f5124503e1f135d"
     }
   ]
 }

@@ -1,0 +1,185 @@
+/* CSS variables */
+/* 1.  DESIGN TOKENS ─────────────────────────────────────────────────────────── */
+@layer tokens {
+  :root{
+    /* Daniel Short brand palette */
+    --brand-midnight:#091F3B;
+    --brand-signal-blue:#005FED;
+    --brand-deep-blue:#0145C8;
+    --brand-canvas:#F9F9FA;
+    --brand-mist:#EEF2F7;
+    --brand-graphite:#334155;
+    --brand-slate:#475569;
+    --brand-ink:#010414;
+    --brand-action-copper:#D97706;
+    --brand-success:#166534;
+    --brand-risk:#B91C1C;
+
+    /* Personal-site category accents */
+    --category-projects:var(--brand-signal-blue);
+    /* Dark enough to keep white labels above WCAG AA's 4.5:1 threshold. */
+    --category-tools:#087F8C;
+    --category-games:#C94B0A;
+
+    /* Call-to-action blue system */
+    --cta-blue:var(--brand-signal-blue);
+    --cta-blue-hover:var(--brand-deep-blue);
+    --cta-blue-text:#FFFFFF;
+    --cta-blue-soft:color-mix(in srgb,var(--cta-blue) 8%, #ffffff 92%);
+    --cta-blue-border:color-mix(in srgb,var(--cta-blue) 36%, transparent);
+    --cta-blue-shadow:0 10px 22px rgba(0,95,237,.18);
+    --cta-blue-shadow-hover:0 16px 30px rgba(0,95,237,.24);
+    --cta-blue-gradient:linear-gradient(135deg,
+      color-mix(in srgb,var(--cta-blue) 92%, #ffffff 8%) 0%,
+      color-mix(in srgb,var(--cta-blue-hover) 88%, var(--brand-midnight) 12%) 100%);
+    --cta-blue-gradient-hover:linear-gradient(135deg,
+      color-mix(in srgb,var(--cta-blue) 94%, #ffffff 6%) 0%,
+      color-mix(in srgb,var(--cta-blue-hover) 92%, var(--brand-midnight) 8%) 100%);
+
+    /* Backward-compatible aliases. Keep old names mapped to approved colors. */
+    --brand-navy:var(--brand-midnight);
+    --brand-blue:var(--brand-signal-blue);
+    --brand-cloud:var(--brand-canvas);
+    --brand-cyan:var(--brand-signal-blue);
+    --brand-amber:var(--brand-action-copper);
+    --brand-green:var(--brand-success);
+    --brand-coral:var(--brand-risk);
+
+    --bg:var(--brand-canvas);
+    --surface:#FFFFFF;
+    --surface-light:var(--brand-mist);
+    --surface-accent:color-mix(in srgb,var(--brand-mist) 76%,#fff 24%);
+    --primary:var(--brand-signal-blue);
+    --secondary:var(--primary);
+    --text-light:var(--brand-midnight);
+    --text-muted:var(--brand-slate);
+
+    /* typography */
+    --font-sans:"Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono:"IBM Plex Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+
+    /* links & focus */
+    --link:var(--brand-deep-blue);
+    --link-hover:color-mix(in srgb,var(--brand-deep-blue) 80%, var(--brand-ink) 20%);
+    --focus:color-mix(in srgb,var(--brand-signal-blue) 72%, #ffffff 28%);
+
+    /* borders */
+    --border-subtle:#CBD5E1;
+    --border-1: var(--border-subtle);
+    --border-2: color-mix(in srgb, var(--primary) 24%, transparent);
+    --border-3: color-mix(in srgb, var(--primary) 42%, transparent);
+
+    /* semantic color system */
+    --surface-1: var(--surface);
+    --surface-2:var(--brand-mist);
+    --surface-3:color-mix(in srgb,var(--brand-mist) 80%, var(--brand-midnight) 20%);
+    --text-1: var(--text-light);
+    --text-2: var(--text-muted);
+    --text-3:color-mix(in srgb,var(--brand-slate) 72%, var(--brand-graphite) 28%);
+    --accent-1: var(--primary);
+    --accent-2:var(--brand-deep-blue);
+    --accent-3:var(--brand-action-copper);
+
+    /* semantic states (optional) */
+    --success:var(--brand-success);  /* approvals, good states */
+    --warning:var(--brand-action-copper);  /* caution, non-blocking */
+    --warning-text:#92400E;  /* readable caution text on light surfaces */
+    --danger:var(--brand-risk);   /* errors, destructive */
+
+    /* sizing */
+    --site-shell-width:1500px;
+    --page-content-gap:24px;
+    --nav-height:72px;      /* default, JS may overwrite */
+    --container-max:1068px;
+    --modal-max:1100px;                 /* typical dialog width on desktop */
+    --modal-max-wide:1240px; /* wider for embeds (Tableau/iframes) */
+    --modal-media-height:clamp(360px, 62vh, 620px);
+    --modal-media-max-width:900px;
+    scroll-padding-top:var(--nav-height,72px);
+
+    /* spacing scale */
+    --space-2:2px;   --space-4:4px;   --space-6:6px;
+    --space-8:8px;   --space-10:10px; --space-12:12px;
+    --space-14:14px; --space-16:16px; --space-20:20px;
+    --space-24:24px; --space-28:28px; --space-32:32px;
+    --space-40:40px; --space-48:48px; --space-64:64px;
+
+    /* mobile layout density */
+    --mobile-page-gutter:clamp(12px,4vw,18px);
+    --mobile-section-y:clamp(1.55rem,5vw,2.25rem);
+    --mobile-section-y-tight:clamp(1rem,4vw,1.55rem);
+    --mobile-card-pad:clamp(1rem,4vw,1.25rem);
+
+    /* radii */
+    --radius-6:6px; --radius-8:8px; --radius-10:10px;
+    --radius-12:12px; --radius-14:14px; --radius-16:16px;
+    --radius-frame:var(--radius-12);
+    --radius-dialog:var(--radius-12);
+    --radius-card:var(--radius-10);
+    --radius-control:var(--radius-8);
+    --radius-pill:999px;
+    --surface-border:#DCE3EC;
+    --control-height:44px;
+    --control-padding:10px 14px;
+    --control-font-size:.875rem;
+
+    /* Existing content illustrations share a well and optical scale. */
+    --illustration-surface:#F8FAFC;
+    --illustration-border:#DCE3EC;
+    --illustration-radius:10px;
+    --illustration-fill:82%;
+    --illustration-fill-compact:78%;
+
+    /* shadows */
+    --shadow-sm:0 2px 8px rgba(9,31,59,.08);
+    --shadow-md:0 12px 28px rgba(9,31,59,.12);
+    --shadow-lg:0 24px 56px rgba(9,31,59,.16);
+
+    /* shared modal shell */
+    --modal-backdrop:rgba(9,31,59,.58);
+    --modal-backdrop-filter:blur(4px);
+    --modal-surface:var(--surface);
+    --modal-border:var(--border-1);
+    --modal-radius:var(--radius-dialog);
+    --modal-radius-mobile:var(--radius-dialog);
+    --modal-shadow:var(--shadow-lg);
+    --modal-accent:var(--brand-signal-blue);
+
+    /* interaction system (phase 1) */
+    --motion-fast:160ms;
+    --motion-base:220ms;
+    --motion-slow:320ms;
+    --easing-standard:cubic-bezier(.22,.61,.36,1);
+    --hover-lift:-2px;
+    --hover-lift-strong:-4px;
+    --hover-scale:1.02;
+    --interactive-shadow-rest:var(--shadow-sm);
+    --interactive-shadow-hover:var(--shadow-md);
+    --interactive-shadow-strong:var(--shadow-lg);
+    --interactive-border:var(--border-2);
+    --interactive-border-hover:var(--border-3);
+    --interactive-bg:var(--surface);
+    --interactive-bg-hover:color-mix(in srgb,var(--brand-signal-blue) 8%, #ffffff 92%);
+    --interactive-text:var(--brand-midnight);
+    --focus-ring:3px solid color-mix(in srgb, var(--accent-1) 62%, #ffffff 38%);
+
+    /* breakpoints (for documentation) */
+    --bp-sm:480px; --bp-md:768px; --bp-lg:1024px; --bp-xl:1280px;
+
+    /* dynamic viewport height used for mobile hero sections */
+    --vh:100vh;
+
+    /* component-specific */
+    /* Controls the visual height of project card media (img/gif/video). */
+    /* Use a wider ratio but tall enough to avoid crowding. */
+    --project-card-aspect: 1 / 1; /* square project cards */
+
+    /* logo tiles */
+    --logo-tile-bg:linear-gradient(145deg,#ffffff 0%,var(--brand-mist) 100%);
+    --logo-tile-bg-blue:color-mix(in srgb,var(--brand-mist) 82%, var(--brand-signal-blue) 18%);
+    --logo-tile-bg-company: var(--logo-tile-bg);
+    --logo-tile-bg-cert: var(--logo-tile-bg-blue);
+    --logo-tile-bg-education: var(--logo-tile-bg-blue);
+  }
+
+}

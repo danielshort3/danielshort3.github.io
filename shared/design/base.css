@@ -1,0 +1,62 @@
+/* Base layout and typography */
+/* ───────────────────────────────────────────────────────────
+   2.  GLOBAL LAYOUT & TYPOGRAPHY  (base = PC ≥1025px)
+   ─────────────────────────────────────────────────────────── */
+@layer base {
+  html{
+    min-height:100%;margin:0;padding:0;
+    width:100%;max-width:100%;
+    overflow-x:hidden;overflow-x:clip;
+    background:var(--bg);
+    color-scheme: light; /* better native form controls on mobile */
+  }
+
+  body{
+    margin:0;padding:0;
+    width:100%;max-width:100%;
+    overflow-x:hidden;overflow-x:clip;
+    font-family:var(--font-sans);
+    background:var(--bg);color:var(--text-light);
+    line-height:1.6;-webkit-font-smoothing:antialiased;
+    color-scheme: light; /* better native form controls on mobile */
+    display:flex;flex-direction:column;min-height:100vh;
+    /* Keep all content below the fixed header (--nav-height is measured from .nav, which now includes notch padding) */
+    padding-top: var(--nav-height, 72px);
+  }
+  /* Header clearance is part of the shared page's viewport height. */
+  body:has([data-site-shell-header]) { box-sizing: border-box; }
+  main{flex:1 0 auto}
+  .wrapper{
+    width:100%;
+    max-width:var(--container-max);
+    margin-inline:auto;
+    padding-inline:24px;
+    box-sizing:border-box;
+  }
+  a{color:inherit;text-decoration:none}
+  .hide{display:none !important}
+
+  /* Headings & copy (desktop defaults) */
+  h1,h2,h3{
+    font-family:var(--font-sans);font-weight:700;letter-spacing:0
+  }
+  h1{font-size:48px;line-height:56px;margin:.4em 0}
+  h2{font-size:32px;line-height:40px;margin:.6em 0 .4em}
+  h3{font-size:24px;line-height:32px;margin:.8em 0 .4em}
+  p {margin-bottom:1em;font-size:17px}
+
+  /* Respect users who prefer reduced motion */
+  @media (prefers-reduced-motion: reduce){
+    *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+    .reveal { opacity: 1 !important; transform: none !important; }
+  }
+
+  /* Touch devices: enlarge icon controls to a 44px tap target (WCAG 2.5.5) */
+  @media (hover:none) and (pointer:coarse){
+    :is(.btn-icon, .nav-search-button, input[type="checkbox"], input[type="radio"]){
+      min-width:44px;min-height:44px;
+    }
+    a, button { touch-action:manipulation; }
+  }
+
+}

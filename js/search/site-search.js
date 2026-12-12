@@ -2,14 +2,42 @@
   'use strict';
   if (window.SiteSearch) return;
   const controllers = new WeakMap();
-  let preparedIndex = null;
-  const preload = async (context = {}) => {
-    if (preparedIndex) return;
-    const response = await fetch('dist/search-index.json', { cache: 'no-cache', signal: context.signal });
+
+  const indexUrl = () => 'dist/search-index.json';
+  const indexCache = 'no-cache';
+
+  const configureSearch = () => ({
+    savedSearch: window.history.state?.siteSearch,
+    save(query, category, cleanUrl) {
+      const state = { ...window.history.state, siteSearch: { query, category } };
+      if (cleanUrl && state.siteRoute) state.siteRoute = { ...state.siteRoute, url: cleanUrl };
+      window.history.replaceState(state, '', cleanUrl);
+    },
+    tokenize(normalized) {
+      // Keep meaningful words in titles and exact keyword phrases.
+      const task = normalized.replace(/^(?:i (?:need|want) to|how (?:do|can) i) /, '');
+      return task.split(' ');
+    },
+    preparePages: pages => pages.filter(page => page?.url && page.title),
+    exactKeywords: true,
+    hideEmptyFilters: true,
+    badge: category => category.slice(0, -1),
+    hint: 'Try a tool name, project title, or a topic like SQL, OCR, or Tableau.',
+    noResults: '<p class="search-result-desc">Try fewer words, or search for a tool or project name.</p><p class="search-result-desc">You can also browse the full <a class="search-result-title" href="sitemap">sitemap</a>.</p>'
+  });
+
+  const preparedIndexes = new Map();
+  const readIndex = async (url, signal) => {
+    if (preparedIndexes.has(url)) return preparedIndexes.get(url);
+    const response = await fetch(url, { cache: indexCache, signal });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const data = await response.json();
-    if (!context.signal?.aborted) preparedIndex = data;
+    if (!Array.isArray(data?.pages)) throw new Error('Invalid search index');
+    if (!signal?.aborted) preparedIndexes.set(url, data);
+    return data;
   };
+  const preload = (context = {}) => readIndex(indexUrl(), context.signal);
+
   const mount = (context = {}) => {
     const root = context.root || document;
     if (controllers.has(root)) return controllers.get(root);
@@ -23,7 +51,8 @@
     };
     const routeUrl = new URL(context.url || window.location.href, window.location.href);
     const $ = (s, c = root) => c.querySelector(s);
-    const savedSearch = window.history.state?.siteSearch;
+    const options = configureSearch(root, routeUrl);
+    const { savedSearch } = options;
     const url = new URL(routeUrl.href);
     const handoff = url.hash.startsWith('#site-search=') ? new URLSearchParams(url.hash.slice(1)) : null;
     const explicitQuery = url.searchParams.get('q') ?? handoff?.get('site-search');
@@ -35,10 +64,10 @@
     const rememberSearch = (query, cleanUrl) => {
       if (disposed || window.location.pathname !== routeUrl.pathname) return;
       try {
-        const state = { ...window.history.state, siteSearch: { query, category: selectedCategory } };
-        if (cleanUrl && state.siteRoute) state.siteRoute = { ...state.siteRoute, url: cleanUrl };
-        window.history.replaceState(state, '', cleanUrl);
-      } catch (_) {}
+        options.save(query, selectedCategory, cleanUrl);
+      } catch (_) {
+        // Search remains usable if the browser limits history writes.
+      }
     };
     if (explicitQuery != null) {
       url.searchParams.delete('q');
@@ -60,7 +89,7 @@
 
     if (!activeForm || !activeInput || !results || !status) return;
 
-    const INDEX_URL = 'dist/search-index.json';
+    const INDEX_URL = indexUrl();
     const MAX_RESULTS = 50;
 
     const escapeHtml = (value) => String(value ?? '')
@@ -73,6 +102,8 @@
     const escapeRegExp = (value) => String(value ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
     const normalizeText = (value) => String(value ?? '')
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
       .toLowerCase()
       .replace(/[\u2019\u2018]/g, "'")
       .replace(/[^a-z0-9]+/g, ' ')
@@ -81,9 +112,7 @@
     const tokenize = (query) => {
       const normalized = normalizeText(query);
       if (!normalized) return [];
-      // Strip a conversational lead-in, keeping meaningful words in titles and phrases.
-      const task = normalized.replace(/^(?:i (?:need|want) to|how (?:do|can) i) /, '');
-      return task.split(' ');
+      return options.tokenize(normalized);
     };
 
     const highlight = (text, tokens) => {
@@ -142,28 +171,8 @@
     let indexPromise = null;
     const loadIndex = () => {
       if (indexPromise) return indexPromise;
-      indexPromise = (preparedIndex ? Promise.resolve(preparedIndex) : fetch(INDEX_URL, { cache: 'no-cache', signal: abortController.signal })
-        .then((res) => {
-          if (!res.ok) throw new Error(`HTTP ${res.status}`);
-          return res.json();
-        }))
-        .then((data) => {
-          const pages = data && Array.isArray(data.pages) ? data.pages : [];
-          return pages
-            .filter((p) => p && p.url && p.title)
-            .map((p) => {
-              const keywords = Array.isArray(p.keywords) ? p.keywords : [];
-              const content = String(p.content || '').trim();
-              const haystack = normalizeText([
-                p.title,
-                p.description,
-                content,
-                p.url,
-                ...keywords
-              ].join(' '));
-              return { ...p, keywords, content, haystack };
-            });
-        })
+      indexPromise = readIndex(INDEX_URL, abortController.signal)
+        .then(data => options.preparePages(data.pages))
         .catch((err) => {
           indexPromise = null;
           throw err;
@@ -173,16 +182,16 @@
 
     const scoreEntry = (entry, tokens) => {
       if (!entry || !tokens.length) return 0;
-      const title = normalizeText(entry.title);
+      const titles = [entry.title, ...(entry.titleAliases || [])].map(normalizeText);
       const desc = normalizeText(entry.description);
       const content = normalizeText(entry.content);
-      const url = normalizeText(entry.url);
-      const terms = (entry.keywords || []).map(normalizeText);
+      const url = normalizeText(entry.routePath || entry.url);
+      const terms = Array.isArray(entry.keywords) ? entry.keywords.map(normalizeText) : [];
       const keywords = terms.join(' ');
 
       let score = 0;
       for (const token of tokens) {
-        const inTitle = title.includes(token);
+        const inTitle = titles.some(title => title.includes(token));
         const inDesc = desc.includes(token);
         const inKeywords = keywords.includes(token);
         const inContent = content.includes(token);
@@ -193,12 +202,12 @@
         else if (inDesc) score += 3;
         else if (inContent) score += 2;
         else if (inUrl) score += 1;
-        if (title.split(' ').includes(token)) score += 2;
+        if (titles.some(title => title.split(' ').includes(token))) score += 2;
       }
       const phrase = tokens.join(' ');
-      if (title === phrase) score += 12;
-      else if (terms.includes(phrase)) score += 8;
-      else if (title.startsWith(`${phrase} `)) score += 4;
+      if (titles.includes(phrase)) score += 12;
+      else if (options.exactKeywords && terms.includes(phrase)) score += 8;
+      else if (titles.some(title => title.startsWith(`${phrase} `))) score += 4;
       return score;
     };
 
@@ -209,13 +218,16 @@
       const content = String(entry.content || '').trim();
       const badge = categoryLabel(entry.category);
       const snippet = desc ? '' : buildSnippet(content, tokens);
+      const download = entry.downloadName ? ' download="' + escapeHtml(entry.downloadName) + '"' : '';
+      const displayUrl = options.displayUrl?.(url);
 
       return `
-        <a class="search-result" href="${escapeHtml(url)}" data-search-result-category="${escapeHtml(badge)}">
+        <a class="search-result" data-site-route-focus-key="search-${escapeHtml(url)}" href="${escapeHtml(url)}"${download} data-search-result-category="${escapeHtml(badge)}">
           <div class="search-result-head">
             <span class="search-result-title">${highlight(title, tokens)}</span>
-            <span class="search-badge">${escapeHtml(badge.slice(0, -1))}</span>
+            <span class="search-badge">${escapeHtml(options.badge(badge))}</span>
           </div>
+          ${displayUrl ? `<div class="search-result-url">${escapeHtml(displayUrl)}</div>` : ''}
           ${desc ? `<p class="search-result-desc">${highlight(desc, tokens)}</p>` : (snippet ? `<p class="search-result-desc">${highlight(snippet, tokens)}</p>` : '')}
         </a>
       `;
@@ -227,13 +239,13 @@
       filterButtons.forEach((button) => {
         const category = button.dataset.searchCategory;
         const count = category === 'All' ? allEntries.length : allEntries.filter((entry) => categoryLabel(entry.category) === category).length;
-        button.hidden = !count && category !== selectedCategory && category !== 'All';
+        if (options.hideEmptyFilters) button.hidden = !count && category !== selectedCategory && category !== 'All';
         button.setAttribute('aria-pressed', String(category === selectedCategory));
         button.setAttribute('aria-label', `${category}, ${count} result${count === 1 ? '' : 's'}`);
         button.innerHTML = `${escapeHtml(category)} <span class="search-filter-count" aria-hidden="true">${count}</span>`;
       });
       if (!query) {
-        status.textContent = 'Try a tool name, project title, or a topic like SQL, OCR, or Tableau.';
+        status.textContent = options.hint;
         results.innerHTML = '';
         return;
       }
@@ -252,7 +264,7 @@
             </div>
             ${allEntries.length
               ? '<p class="search-result-desc">There are matches in other categories.</p><button class="btn-secondary" type="button" data-search-reset-category>Show all results</button>'
-              : '<p class="search-result-desc">Try fewer words, or search for a tool or project name.</p><p class="search-result-desc">You can also browse the full <a class="search-result-title" href="sitemap">sitemap</a>.</p>'}
+              : options.noResults}
           </div>
         `;
         return;
@@ -305,11 +317,13 @@
     };
 
     const runSearch = async (query) => {
+      window.clearTimeout(updateTimer);
+      updateTimer = null;
       const revision = ++searchRevision;
       if (disposed) return null;
       const trimmed = String(query || '').trim();
-      activeInput.value = trimmed;
-      syncInputs(trimmed, activeInput);
+      // Keep the literal input while scoring the trimmed query.
+      syncInputs(query, activeInput);
 
       const tokens = tokenize(trimmed);
       if (!tokens.length) {
@@ -375,21 +389,35 @@
       input.dataset.searchBound = 'yes';
       cleanups.push(() => { delete input.dataset.searchBound; });
       listen(input, 'input', () => {
+        searchRevision += 1;
         syncInputs(input.value, input);
-        if (!input.value.trim()) selectedCategory = 'All';
+        if (options.resetCategoryOnInput || !input.value.trim()) selectedCategory = 'All';
         rememberSearch(input.value);
         scheduleUpdate(() => runSearch(input.value));
       });
 
       listen(input, 'keydown', (e) => {
+        if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        if (e.key === 'ArrowDown' && input === pageInput) {
+          e.preventDefault();
+          const focusFirst = () => results.querySelector('a[href],button')?.focus();
+          if (updateTimer || results.getAttribute('aria-busy') === 'true') {
+            void runSearch(input.value).then((metrics) => {
+              if (metrics && document.activeElement === input) focusFirst();
+            });
+          } else {
+            focusFirst();
+          }
+          return;
+        }
         if (e.key !== 'Escape') return;
         if (!input.value) return;
         e.preventDefault();
         input.value = '';
         syncInputs('', input);
-        runSearch('');
+        selectedCategory = 'All';
         rememberSearch('');
-        try { input.blur(); } catch (_) {}
+        void runSearch('');
       });
     };
 
@@ -404,6 +432,16 @@
       renderResults();
     }));
 
+    listen(results, 'keydown', (e) => {
+      if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !['ArrowDown', 'ArrowUp', 'Escape'].includes(e.key)) return;
+      const items = Array.from(results.querySelectorAll('a[href],button'));
+      const current = items.indexOf(e.target);
+      if (current < 0) return;
+      e.preventDefault();
+      if (e.key === 'Escape' || (current === 0 && e.key === 'ArrowUp')) activeInput.focus();
+      else items[current + (e.key === 'ArrowDown' ? 1 : -1)]?.focus();
+    });
+
     listen(results, 'click', (event) => {
       if (event.target.closest('[data-search-retry]')) {
         void runSearch(activeInput.value);
@@ -416,6 +454,7 @@
         filterButtons[0]?.focus();
         return;
       }
+      if (event.target.closest('a[href]')) rememberSearch(activeInput.value);
       const result = event.target.closest('a.search-result[href]');
       if (!result || !results.contains(result)) return;
       const resultLinks = Array.from(results.querySelectorAll('a.search-result[href]'));
@@ -447,6 +486,7 @@
       ready,
       dispose() {
         if (disposed) return;
+        options.dispose?.(activeInput.value, selectedCategory);
         disposed = true;
         searchRevision += 1;
         abortController.abort();
