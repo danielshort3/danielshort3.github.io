@@ -1,0 +1,133 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { createHmac } = require('node:crypto');
+const { test } = require('node:test');
+const { createProcessingUsageHandler } = require('../../api/_lib/tools-endpoints/processing-usage');
+const tools = require('../../api/tools/[...slug]');
+
+const URL = '/api/tools/processing-usage';
+const SECRET = '0123456789abcdef'.repeat(4);
+const TIME = '1800000000';
+const NONCE = '0123456789abcdef'.repeat(2);
+const USAGE = {
+  checkedAt: '2027-01-15T08:00:00.000Z',
+  rows: [{ day: '2027-01-15', project: 'ask-daniel', home: 12, aws: { busy: 3, timeout: 1 } }]
+};
+const ENV = { VERCEL_ENV: 'production', PROCESSING_USAGE_FEED_SECRET: SECRET };
+
+function headers(time = TIME, nonce = NONCE, path = URL) {
+  const input = ['home-usage-v1', 'GET', path, time, nonce].join('\n');
+  return {
+    'x-usage-time': time,
+    'x-usage-nonce': nonce,
+    'x-usage-signature': createHmac('sha256', SECRET).update(input).digest('hex')
+  };
+}
+
+function handler(options = {}) {
+  return createProcessingUsageHandler({ env: ENV, now: () => Number(TIME) * 1000, readUsage: () => USAGE, ...options });
+}
+
+async function call(handle, overrides = {}) {
+  const res = {
+    headers: {},
+    setHeader(key, value) { this.headers[key] = value; },
+    end(body) { this.body = body; }
+  };
+  await handle({ method: 'GET', url: URL, headers: headers(), ...overrides }, res);
+  assert.equal(res.headers['Cache-Control'], 'no-store');
+  if (res.statusCode !== 200) assert.equal(res.headers['X-Usage-Signature'], undefined);
+  return res;
+}
+
+test('single-segment Tools route accepts only the usage feed path and rejects unsigned access', async () => {
+  for (const query of [{}, { slug: 'processing-usage' }, { slug: ['processing-usage'] }]) {
+    assert.equal((await call(tools, { headers: {}, query })).statusCode, 401);
+    assert.equal((await call(handler(), { query })).statusCode, 200);
+  }
+  assert.equal((await call(tools, { url: URL + '/stop' })).statusCode, 404);
+  for (const method of ['HEAD', 'POST', 'OPTIONS', 'PUT', 'DELETE']) {
+    const res = await call(tools, { method });
+    assert.equal(res.statusCode, 405);
+    assert.equal(res.headers.Allow, 'GET');
+  }
+});
+
+test('Windows test vector signs the exact UTC aggregate response with the request nonce', async () => {
+  assert.equal(headers()['x-usage-signature'], 'e93fc74a43777404efad1fca98fffc0a26f390bd9790a6ade4d4640b63e81b92');
+  const feed = handler();
+  const result = await call(feed, { headers: { ...headers(), 'content-length': '0' } });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.headers['Content-Type'], 'application/json; charset=utf-8');
+  assert.equal(result.body, JSON.stringify(USAGE));
+  assert.equal(result.headers['X-Usage-Signature'], 'd17700aec909aef49641f86aaf95bf692656f3507d576016b2567956498d133c');
+  const other = await call(feed, { headers: headers(TIME, 'a'.repeat(32)) });
+  assert.notEqual(result.headers['X-Usage-Signature'], other.headers['X-Usage-Signature']);
+});
+
+test('browser credentials, wrong keys, malformed headers and excessive clock drift never query usage', async () => {
+  let reads = 0;
+  const readUsage = () => { reads++; return USAGE; };
+  for (const env of [
+    { ...ENV, VERCEL_ENV: 'preview' }, { VERCEL_ENV: 'production' },
+    { ...ENV, PROCESSING_USAGE_FEED_SECRET: SECRET.toUpperCase() },
+    { ...ENV, PROCESSING_USAGE_FEED_SECRET: '0'.repeat(64) }
+  ]) {
+    assert.equal((await call(handler({ env, readUsage }))).statusCode, 401);
+  }
+  const feed = handler({ readUsage });
+  const signed = headers();
+  for (const invalid of [
+    { cookie: 'session=test', authorization: 'Bearer example' }, headers(TIME, NONCE, '/api/tools/aws-status'),
+    headers('1800000061'), headers('1799999939'), headers('01800000000'), headers(TIME, NONCE.toUpperCase()),
+    headers(TIME, 'a'.repeat(31)), { ...signed, 'x-usage-time': [TIME] },
+    { ...signed, 'x-usage-nonce': [NONCE] }, { ...signed, 'x-usage-signature': [signed['x-usage-signature']] },
+    { ...signed, 'x-usage-signature': signed['x-usage-signature'].toUpperCase() }, { ...signed, 'x-usage-signature': 'bad' }
+  ]) {
+    assert.equal((await call(feed, { headers: invalid })).statusCode, 401);
+  }
+  assert.equal(reads, 0);
+  assert.equal((await call(feed)).statusCode, 200);
+});
+
+test('a valid signature cannot be used with parameters, path aliases or bodies', async () => {
+  let calls = 0;
+  const feed = handler({ readUsage: () => { calls++; return USAGE; } });
+  for (const overrides of [
+    { url: URL + '?action=stop' }, { url: '/api/tools/other' }, { query: { action: 'stop' } },
+    { query: { slug: ['processing-usage', 'stop'] } }, { body: {} }, { body: '1' },
+    { headers: { ...headers(), 'content-length': '1' } }, { headers: { ...headers(), 'transfer-encoding': 'chunked' } }
+  ]) {
+    assert.equal((await call(feed, overrides)).statusCode, 400);
+  }
+  assert.equal(calls, 0);
+});
+
+test('replays are blocked before awaiting I/O through both ends of the clock window', async () => {
+  let seconds = Number(TIME) - 60;
+  let count = 0;
+  const feed = handler({ now: () => seconds * 1000, readUsage: async () => { count++; return USAGE; } });
+  const first = call(feed);
+  assert.equal((await call(feed)).statusCode, 401);
+  assert.equal((await first).statusCode, 200);
+  seconds += 120;
+  assert.equal((await call(feed)).statusCode, 401);
+  assert.equal(count, 1);
+  assert.equal((await call(feed, { headers: headers(TIME, 'f'.repeat(32)) })).statusCode, 200);
+  seconds++;
+  assert.equal((await call(feed)).statusCode, 401);
+  assert.equal((await call(feed, { headers: headers(String(seconds)) })).statusCode, 200);
+});
+
+test('empty usage is a signed result while an unavailable read is an unsigned generic error', async () => {
+  const empty = { ...USAGE, rows: [] };
+  const res = await call(handler({ readUsage: () => empty }));
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(JSON.parse(res.body), empty);
+  for (const readUsage of [() => null, async () => { throw new Error('private reason'); }]) {
+    const error = await call(handler({ readUsage }));
+    assert.equal(error.statusCode, 503);
+    assert.deepEqual(JSON.parse(error.body), { ok: false });
+  }
+});
