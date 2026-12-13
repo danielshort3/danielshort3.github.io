@@ -4,10 +4,14 @@ const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const { test } = require('node:test');
 const { QueryCommand, TransactWriteCommand } = require('@aws-sdk/lib-dynamodb');
-const { PROJECTS, createUsageStore, readUsage, recordUsage } = require('../../api/_lib/processing-usage');
+const { PROJECTS, createUsageStore, readUsage, readReport, recordUsage } = require('../../api/_lib/processing-usage');
 
 const TABLE = 'fixture-counters';
 const DAILY = 'PROCESSING#DAILY#1';
+const HOURLY = 'PROCESSING#HOURLY#1';
+const EVENTS = 'PROCESSING#EVENT#1';
+const HOUR = 3600000;
+const DAY = 24 * HOUR;
 const NOW = Date.parse('2026-03-01T00:00:00.500Z');
 const EVENT = { project: 'shape', provider: 'home', eventId: 'private-request-id' };
 const REASONS = ['direct', 'approved', 'aws-only', 'rollout', 'pilot', 'configuration', 'busy', 'disabled',
@@ -25,7 +29,7 @@ function canceled(...codes) {
   });
 }
 
-test('one transaction commits an opaque receipt and a daily increment, including across UTC midnight', async t => {
+test('one transaction commits receipt, daily and hourly totals and a short-lived event across UTC midnight', async t => {
   const warn = t.mock.method(console, 'warn', () => {});
   const writes = [];
   const receipts = new Set();
@@ -43,6 +47,8 @@ test('one transaction commits an opaque receipt and a daily increment, including
   assert(options.abortSignal instanceof AbortSignal);
   const ttl = Date.parse('2026-04-01T00:00:00Z') / 1000;
   const digest = createHash('sha256').update(EVENT.project + '\0' + EVENT.eventId).digest('hex');
+  const id = digest.slice(0, 32);
+  const expiry = Math.floor((NOW + DAY) / 1000);
   assert.deepEqual(command.input.TransactItems, [
     { Put: {
       TableName: TABLE, Item: { pk: 'PROCESSING#SEEN#' + digest, sk: '1', ttl },
@@ -53,6 +59,18 @@ test('one transaction commits an opaque receipt and a daily increment, including
       UpdateExpression: 'SET #ttl = :ttl ADD #bucket :one',
       ExpressionAttributeNames: { '#ttl': 'ttl', '#bucket': 'home' },
       ExpressionAttributeValues: { ':ttl': ttl, ':one': 1 }
+    } },
+    { Update: {
+      TableName: TABLE, Key: { pk: HOURLY, sk: (NOW - 500) + '#shape' },
+      UpdateExpression: 'SET #ttl = :ttl ADD #bucket :one',
+      ExpressionAttributeNames: { '#ttl': 'ttl', '#bucket': 'home' },
+      ExpressionAttributeValues: { ':ttl': expiry, ':one': 1 }
+    } },
+    { Put: {
+      TableName: TABLE, Item: {
+        pk: EVENTS, sk: NOW + '#' + id, ttl: expiry, id, at: NOW, project: 'shape', provider: 'home',
+        reason: 'direct', status: 'ok', source: 'unknown', country: null, ms: null, pcMs: null, region: null, usd: null
+      }
     } }
   ]);
   time = Date.parse('2026-03-02T00:00:00Z');
@@ -71,7 +89,8 @@ test('bad identifiers, unsupported projects and impossible routes never open the
   for (const overrides of [
     { eventId: undefined }, { eventId: '' }, { eventId: 1 }, { eventId: 'a'.repeat(513) },
     { project: 'system' }, { project: '__proto__' }, { provider: 'unknown' }, { reason: 'private-value' },
-    { project: 'opencode', provider: 'aws' }, { project: 'watermark-remover', provider: 'aws' }
+    { project: 'opencode', provider: 'aws' }, { project: 'watermark-remover', provider: 'aws' },
+    { status: 'pending' }, { reason: 'failed', status: 'ok' }
   ]) assert.equal(await store.recordUsage({ ...EVENT, ...overrides }), false);
   assert.equal(connections, 0);
 });
@@ -172,6 +191,133 @@ test('local and preview entry points skip reads and writes altogether', async t 
     process.env = env;
     assert.equal(await recordUsage(EVENT), false);
     assert.equal(await readUsage(), null);
+    assert.equal(await readReport(), null);
   }
   assert.equal(warn.mock.callCount(), 0);
+});
+
+test('event projection retains only server timing, provider, source and approximate country', async () => {
+  let transaction;
+  const store = fixture(async command => { transaction = command.input.TransactItems; });
+  const traceId = 'abc0'.repeat(8);
+  const headers = { 'user-agent': 'secret DanielShort-Android/1', 'x-vercel-ip-country': 'ca',
+    'x-vercel-ip-city': 'secret', 'x-vercel-ip-country-region': 'secret', cookie: 'secret', 'x-forwarded-for': 'secret' };
+  const req = { headers, query: 'secret', body: { prompt: 'secret' } };
+  const event = { ...EVENT, req, traceId, provider: 'aws', reason: 'busy',
+    ms: 94.3, pcMs: 7.6, region: 'us-east-2', usd: 0.00012 };
+  assert.equal(await store.recordUsage(event), true);
+  const item = () => transaction.at(-1).Put.Item;
+  assert.equal(transaction[2].Update.ExpressionAttributeNames['#bucket'], 'aws');
+  assert.deepEqual(item(), {
+    pk: EVENTS, sk: NOW + '#' + traceId, ttl: Math.floor((NOW + DAY) / 1000),
+    at: NOW, id: traceId, project: EVENT.project, provider: 'aws', reason: 'busy', source: 'android',
+    country: 'CA', ms: 94, pcMs: 8, region: 'us-east-2', status: 'ok', usd: 0.00012
+  });
+  assert(!JSON.stringify(transaction).includes('secret'));
+  await store.recordUsage({ ...event, req: { headers: { 'x-requested-with': 'me.danielshort.app' } } });
+  assert.equal(item().source, 'android');
+  for (const extra of [{ dnt: '1' }, { dnt: 'yes' }, { 'sec-gpc': '1' }, { dnt: '0, 1' },
+    { 'x-vercel-ip-country': 'XX' }, { 'x-vercel-ip-country': 'ZZ' }, { 'x-vercel-ip-country': 'CA,US' },
+    { 'x-vercel-ip-country': ['DE'] }, { 'x-vercel-ip-country': undefined }]) {
+    assert.equal(await store.recordUsage({ ...event, req: { headers: { ...headers, ...extra } } }), true);
+    assert.equal(item().country, null);
+  }
+  for (const project of ['file-transcriber', 'opencode', 'archive', 'watermark-remover']) {
+    await store.recordUsage({ ...event, project, provider: 'home', req: { headers: { 'x-vercel-ip-country': 'US' } } });
+    assert.equal(item().source, 'website');
+    assert.equal(item().country, null);
+    assert.equal(item().region, null);
+    assert.notEqual(item().id, traceId);
+    assert(!JSON.stringify(transaction).includes(EVENT.eventId));
+  }
+  await store.recordUsage({ ...event, req: { headers: { 'user-agent': 'Android browser' } },
+    region: 'private-text', traceId: 'private-trace', ms: Infinity, pcMs: -1, usd: '0.10' });
+  assert.equal(item().source, 'website');
+  assert.equal(item().region, null);
+  assert.equal(item().ms, null);
+  assert.equal(item().pcMs, null);
+  assert.equal(item().usd, null);
+  assert(!JSON.stringify(transaction).includes('private-'));
+});
+
+test('failed operations are deduplicated but never inflate successful hourly or daily usage', async () => {
+  const writes = [];
+  const store = fixture(async command => { writes.push(command.input.TransactItems); });
+  for (const provider of ['home', 'aws']) {
+    assert.equal(await store.recordUsage({ ...EVENT, provider, status: 'failed', reason: 'failed' }), true);
+    const write = writes.pop();
+    assert.equal(write.length, 2);
+    assert.equal(write[0].Put.ConditionExpression, 'attribute_not_exists(pk)');
+    assert.equal(write[1].Put.Item.status, 'failed');
+    assert.equal(write[1].Put.Item.provider, provider);
+    assert.equal(write[1].Put.Item.pk, EVENTS);
+  }
+});
+
+test('v2 reads 24 hourly slots and a rolling 24 hours of allowlisted events with one shared deadline', async () => {
+  const ttl = Math.floor(NOW / 1000) + 1;
+  const start = NOW - 500 - 23 * HOUR;
+  const id = 'a'.repeat(32);
+  const event = { at: NOW, id, sk: NOW + '#' + id, ttl, project: 'shape', provider: 'aws',
+    status: 'ok', reason: 'busy', country: 'DE', region: 'eu-west-1', ms: 900,
+    pcMs: 75, usd: 0.03, source: 'website' };
+  const archive = { ...event, project: 'archive', at: NOW - DAY + 1, id: 'c'.repeat(32) };
+  archive.sk = archive.at + '#' + archive.id;
+  const hour = { sk: start + '#shape', ttl, home: 3, aws: 9 };
+  const queries = [];
+  const store = fixture(async (command, { abortSignal }) => {
+    queries.push({ input: command.input, abortSignal });
+    const values = command.input.ExpressionAttributeValues;
+    if (values[':pk'] === DAILY) return { Items: [] };
+    if (values[':pk'] === HOURLY) {
+      assert.equal(values[':start'], start + '#');
+      assert.equal(values[':end'], (NOW - 500) + '#~');
+      return { Items: [hour, { ...hour, sk: (start - HOUR) + '#archive' }, { ...hour, sk: (start + 5) + '#archive' },
+        { ...hour, ttl: ttl - 1 }, { ...hour, sk: start + '#unknown' }, { ...hour, home: '1', aws: -2 }] };
+    }
+    assert.equal(values[':pk'], EVENTS);
+    assert.equal(values[':start'], (NOW - DAY) + '#');
+    assert.equal(values[':end'], NOW + '#~');
+    assert.equal(command.input.ScanIndexForward, false);
+    assert.equal(command.input.Limit, 200);
+    return { Items: [
+      { ...event, prompt: 'secret' }, { ...event, at: NOW + 1 }, { ...event, reason: 'secret' },
+      { ...event, id: 'secret' }, { ...event, ttl: ttl - 1 }, { ...event, status: 'secret' },
+      { ...event, project: 'opencode' }, { ...event, provider: 'secret' },
+      { ...archive, source: 'secret', region: 'secret', country: 'CA' }
+    ] };
+  });
+  const report = await store.readReport();
+  assert.equal(queries.length, 3);
+  assert.equal(new Set(queries.map(q => q.abortSignal)).size, 1);
+  assert(queries.every(q => q.input.ConsistentRead && q.input.TableName === TABLE));
+  assert.deepEqual(report.hours, [{ project: 'shape', home: 3, aws: 9, hour: start }]);
+  assert.deepEqual(report.rows, []);
+  assert.equal(report.events.length, 2);
+  const { sk: _key, ttl: _expiry, ...expected } = event;
+  assert.deepEqual(report.events[0], expected);
+  assert.equal(report.events[1].source, 'unknown');
+  assert.equal(report.events[1].region, null);
+  assert.equal(report.events[1].country, null);
+  assert(!JSON.stringify(report).includes('secret'));
+});
+
+test('newest-first event query enforces a 200-item limit across DynamoDB pages', async () => {
+  let calls = 0;
+  const store = fixture(async ({ input }) => {
+    if (input.ExpressionAttributeValues[':pk'] !== EVENTS) return { Items: [] };
+    calls++;
+    const offset = calls === 1 ? 0 : 150;
+    assert.equal(input.Limit, 200 - offset);
+    return { Items: Array.from({ length: input.Limit < 150 ? input.Limit : 150 }, (_, index) => {
+      const at = NOW - offset - index;
+      const id = at.toString().padStart(32, '0');
+      return { at, sk: at + '#' + id, id, ttl: Math.floor(NOW / 1000) + 10,
+        provider: 'home', status: 'ok', project: 'archive', reason: 'direct' };
+    }), LastEvaluatedKey: { pk: EVENTS, sk: 'cursor' } };
+  });
+  const report = await store.readReport();
+  assert.equal(calls, 2);
+  assert.equal(report.events.length, 200);
+  assert.equal(report.events[199].at, NOW - 199);
 });

@@ -167,6 +167,8 @@ internal fun WebExperienceScreen(
           factory = {
             webView.apply {
               setBackgroundColor(android.graphics.Color.WHITE)
+              // Keep the WebView's standard capabilities and add only a fixed app label.
+              settings.userAgentString = settings.userAgentString + " DanielShort-Android/1"
               settings.javaScriptEnabled = true
               settings.domStorageEnabled = true
               settings.allowFileAccess = false

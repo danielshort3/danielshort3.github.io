@@ -29,6 +29,7 @@ internal object DemoApi {
       connection.readTimeout = if (body == null) 30_000 else 125_000
       connection.instanceFollowRedirects = false
       connection.setRequestProperty("Accept", "application/json")
+      if (uri.host == "www.danielshort.me") connection.setRequestProperty("User-Agent", "DanielShort-Android/1")
       if (body != null) {
         val encoded = body.toString().toByteArray(Charsets.UTF_8)
         require(encoded.size <= 500_000) { "Input is too large." }

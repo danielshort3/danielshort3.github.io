@@ -48,18 +48,40 @@ function unavailable(reason) {
 
 // These IDs are unrelated to client request IDs, signed nonces and accounts.
 // Only internal constant labels, numeric timings and HTTP codes enter this log.
-function createTrace(project) {
+function createTrace(project, { req, region, startedAt = Date.now() } = {}) {
   const id = crypto.randomBytes(16).toString('hex');
   const origin = Date.now();
+  let pcMs;
+  let lastProvider;
   let counted = false;
+  function finishPc(start) {
+    lastProvider = 'home';
+    // Ask Daniel can visit the PC twice (retrieval, then generation).
+    pcMs = (pcMs ?? 0) + Math.max(0, Date.now() - start);
+  }
   // A request may call multiple providers or stream many tokens. Only the
   // endpoint knows when it has one complete, usable answer for the visitor.
-  async function recordInference(provider, reason) {
+  async function recordInference(provider, reason, { status = 'ok', usd } = {}) {
     if (counted || process.env.VERCEL_ENV !== 'production' || process.env.HOME_PROCESSING_DIAGNOSTIC === '1') return;
     counted = true;
     try {
-      await require('./processing-usage').recordUsage({ project, provider, reason, eventId: id });
+      // The usage writer derives the country and client label from the request.
+      // Neither the request nor any visitor-supplied identifier enters the trace.
+      await require('./processing-usage').recordUsage({
+        project, provider, reason, eventId: id, traceId: id, status, req,
+        ms: Math.max(0, Date.now() - startedAt),
+        ...(Number.isFinite(usd) ? { usd } : {}),
+        ...(pcMs !== undefined ? { pcMs } : {}),
+        ...(provider === 'aws' && region ? { region } : {})
+      });
     } catch { /* A failed usage write must never change or repeat the inference. */ }
+  }
+  async function recordFailure(error, signal) {
+    if (!lastProvider || (signal?.aborted && signal.reason?.name !== 'TimeoutError')) return;
+    const reason = signal?.aborted || error?.code === 'DEMO_TIMEOUT' ? 'timeout'
+      : error?.code === 'DEMO_INVALID_RESPONSE' ? 'invalid-response'
+        : error?.code === 'HOME_UNAVAILABLE' && failures.has(error.reason) ? error.reason : 'failed';
+    await recordInference(lastProvider, reason, { status: 'failed' });
   }
   function log(operation, event, provider, reason, since = origin, statusCode) {
     if ((!process.env.VERCEL && process.env.HOME_PROCESSING_LOGS !== '1') ||
@@ -79,6 +101,7 @@ function createTrace(project) {
     log(operation, 'provider-started', 'aws', reason, start);
     try {
       signal?.throwIfAborted();
+      if (operation !== 'followups') lastProvider = 'aws';
       const value = await task();
       const status = value?.statusCode;
       if (operation === 'chat' && (typeof value?.answer !== 'string' || !value.answer.trim())) {
@@ -99,7 +122,7 @@ function createTrace(project) {
       throw err;
     }
   }
-  return { id, log, runAws, recordInference };
+  return { id, log, runAws, finishPc, recordInference, recordFailure };
 }
 
 // Each warm serverless instance has its own circuit. Allow one recovery request at a time.
@@ -236,6 +259,7 @@ async function invoke({ project, operation, payload, signal, onToken, timeoutMs 
     }
     if (controller.signal.aborted) reason = controller.signal.reason;
   } finally {
+    trace.finishPc(start);
     controller.abort();
     signal?.removeEventListener('abort', abort);
     clearTimeout(deadline);

@@ -699,24 +699,29 @@ async function invokeLambda(req, resolved, body, functionArn, clients, signal) {
   return decodeLambdaPayload(response?.Payload, resolved.route.maxResponseBytes);
 }
 
-async function invokeDemo(req, res, resolved, body, functionArn, clients) {
+async function invokeDemo(req, res, resolved, body, functionArn, clients, region, startedAt) {
   const project = resolved.demoId;
   const operation = resolved.upstreamPath.slice(1);
   const controller = new AbortController();
   const cancel = () => controller.abort();
   const timeout = setTimeout(() => controller.abort(new DOMException('Demo timed out.', 'TimeoutError')), resolved.route.timeoutMs);
   const { signal } = controller;
-  const trace = supported(project, operation) ? home.createTrace(project) : null;
+  const trace = supported(project, operation) ? home.createTrace(project, { req, region, startedAt }) : null;
+  const inference = trace && resolved.route.rateClass === 'inference';
   async function complete(result, provider, reason) {
-    if (trace && resolved.route.rateClass === 'inference' && !signal.aborted &&
-        result.statusCode === 200 && result.bodyText) {
+    if (!inference || signal.aborted) return result;
+    if (result.statusCode === 200) {
       // decodeLambdaPayload has already validated this JSON. Some handlers
       // also represent an application error in a successful HTTP response.
-      const data = JSON.parse(result.bodyText);
+      const data = result.bodyText && JSON.parse(result.bodyText);
       if (data && typeof data === 'object' && Object.keys(data).length &&
           !data.error && data.ok !== false && data.success !== false) {
         await trace.recordInference(provider, reason);
+      } else {
+        await trace.recordInference(provider, 'invalid-response', { status: 'failed' });
       }
+    } else if (result.statusCode >= 500) {
+      await trace.recordInference(provider, result.statusCode === 504 ? 'timeout' : 'failed', { status: 'failed' });
     }
     return result;
   }
@@ -761,6 +766,11 @@ async function invokeDemo(req, res, resolved, body, functionArn, clients) {
     const invokeCloud = () => invokeLambda(req, resolved, body, functionArn, clients, signal);
     const result = await (trace ? trace.runAws(operation, awsReason, signal, invokeCloud) : invokeCloud());
     return complete(result, 'aws', awsReason);
+  } catch (error) {
+    if (inference && !(error?.statusCode >= 400 && error?.statusCode < 500)) {
+      await trace.recordFailure(error, signal);
+    }
+    throw error;
   } finally {
     clearTimeout(timeout);
     req.removeListener?.('aborted', cancel);
@@ -790,6 +800,7 @@ function isHistoricalSnapshot(demoId, data) {
 }
 
 async function handleDemoRequest(req, res, segments) {
+  const startedAt = Date.now();
   if (!isAllowedOrigin(req)) {
     sendJson(res, 403, { ok: false, error: 'Origin not allowed.' });
     return;
@@ -878,7 +889,7 @@ async function handleDemoRequest(req, res, segments) {
       upstream = cached.response;
     } else {
       if (cacheKey) historicalDataCache.delete(cacheKey);
-      upstream = await invokeDemo(req, res, resolved, body, functionArn, clients);
+      upstream = await invokeDemo(req, res, resolved, body, functionArn, clients, config.region, startedAt);
       if (cacheKey && upstream.statusCode === 200) {
         const data = JSON.parse(upstream.bodyText);
         if (isHistoricalSnapshot(resolved.demoId, data)) {

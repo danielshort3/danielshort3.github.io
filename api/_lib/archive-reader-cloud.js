@@ -89,3 +89,4 @@ module.exports = createArchiveSessionHandler();
 module.exports.createArchiveSessionHandler = createArchiveSessionHandler;
 module.exports.withArchiveAdmin = withArchiveAdmin;
 module.exports.send = send;
+module.exports.REGION = REGION;

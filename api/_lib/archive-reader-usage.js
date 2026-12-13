@@ -1,7 +1,7 @@
 'use strict';
 
 const { createHmac, randomBytes, timingSafeEqual } = require('node:crypto');
-const { withArchiveAdmin, send } = require('./archive-reader-cloud');
+const { withArchiveAdmin, send, REGION } = require('./archive-reader-cloud');
 const { getSessionCookie, getSessionKeys } = require('./tools-auth-session');
 const { readJson } = require('./tools-api');
 
@@ -66,7 +66,7 @@ function createUsageHandler({ env = process.env, record = event => require('./pr
     if (!seen.has(eventId)) {
       seen.set(eventId, now + TTL_SECONDS + 5);
       try {
-        await record({ project: 'archive', provider, reason, eventId });
+        await record({ project: 'archive', provider, reason, eventId, ...(provider === 'aws' ? { region: REGION } : {}) });
       } catch { /* Never expose storage failures to the private reader. */ }
     }
     return send(req, res, 200, { ok: true });

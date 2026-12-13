@@ -19,7 +19,8 @@ test('only final website inferences record a provider and reason', async t => {
   const saved = process.env;
   process.env = {
     VERCEL_ENV: 'production', VERCEL: '1', AWS_AUTH_MODE: 'static',
-    DEMO_PROXY_MODE: 'iam', DEMO_REQUIRE_DDB_RATE_LIMIT: 'false',
+    DEMO_PROXY_MODE: 'iam', DEMO_REQUIRE_DDB_RATE_LIMIT: 'false', DEMO_AWS_REGION: 'us-east-2',
+    CHATBOT_AWS_REGION: 'us-west-2',
     DEMO_AWS_ACCESS_KEY_ID: 'fixture', DEMO_AWS_SECRET_ACCESS_KEY: 'fixture',
     CHATBOT_AWS_ACCESS_KEY_ID: 'fixture', CHATBOT_AWS_SECRET_ACCESS_KEY: 'fixture',
     HOME_PROCESSING_MODE: 'home-first', HOME_PROCESSING_SECRET: randomBytes(32).toString('hex'),
@@ -36,6 +37,8 @@ test('only final website inferences record a provider and reason', async t => {
   const records = [];
   const ids = new Set();
   const steps = [];
+  let request;
+  let homeTrace;
   let scenario = 'normal';
   let writeFailure = false;
   let allowed = true;
@@ -50,13 +53,14 @@ test('only final website inferences record a provider and reason', async t => {
   const chatbot = require('../../api/chatbot');
   const answer = 'Read [Ask Daniel](/portfolio/ask-daniel).';
   const chatCalls = [];
+  let tokens = { inputTokens: 2500, outputTokens: 125 };
   t.mock.method(BedrockRuntimeClient.prototype, 'send', async command => {
     chatCalls.push(command.constructor.name);
     if (scenario === 'failed') throw new Error('Unavailable fixture');
     if (command.constructor.name === 'ConverseStreamCommand') {
-      return { stream: [{ contentBlockDelta: { delta: { text: answer } } }] };
+      return { stream: [{ contentBlockDelta: { delta: { text: answer } } }, { metadata: { usage: tokens } }] };
     }
-    return { output: { message: { content: [{ text: answer }] } } };
+    return { output: { message: { content: [{ text: answer }] } }, usage: tokens };
   });
   let cloudCalls = 0;
   demos._internal.setClientFactoryForTests(() => ({ lambda: { async send() {
@@ -64,7 +68,8 @@ test('only final website inferences record a provider and reason', async t => {
     return { Payload: Buffer.from(scenario === 'failed' ? '{"statusCode":500}' : '{"result":"fixture"}') };
   } } }));
   t.mock.method(global, 'fetch', async (_, options) => {
-    const { operation, payload } = JSON.parse(options.body);
+    const { operation, payload, traceId } = JSON.parse(options.body);
+    homeTrace = traceId;
     const respond = (...frames) => new Response([{ accepted: true }, ...frames].map(frame => JSON.stringify(frame) + '\n').join(''));
     if (scenario === 'busy' || scenario === 'failed') return respond({ error: 'busy' });
     if (scenario === 'error-body') return respond({ result: { ok: false, error: 'fixture' } });
@@ -79,24 +84,38 @@ test('only final website inferences record a provider and reason', async t => {
       if (scenario === 'generation-paused') return respond({ error: 'paused' });
       if (scenario === 'interrupted') return respond({ token: 'Unfinished' }, { error: 'unavailable' });
       if (scenario === 'refusal') return respond({ result: { answer: "I couldn't find that in Daniel's published pages." } });
-      return respond({ token: answer.slice(0, 5) }, { token: answer.slice(5) }, { result: { answer } });
+      return respond({ token: answer.slice(0, 5) }, { token: answer.slice(5) }, { result: { answer, usage: tokens } });
     }
     return respond({ result: { statusCode: 200, body: { result: 'fixture' } } });
   });
 
-  function expectUsage(project, provider, reason) {
+  function expectUsage(project, provider, reason, expectedStatus = 'ok', priced = true) {
     assert.equal(records.length, 1);
-    const { eventId, ...fields } = records.shift();
+    const { eventId, traceId, req, ms, pcMs, region, status, usd, ...fields } = records.shift();
     assert.match(eventId, /^[a-f0-9]{32}$/);
+    assert.equal(traceId, eventId);
+    assert.equal(status, expectedStatus);
+    assert.equal(usd, project === 'ask-daniel' && status === 'ok' && priced ? 0.00018 : undefined);
+    assert.equal(req, request);
+    assert(Number.isInteger(ms) && ms >= 0);
+    if (homeTrace) {
+      assert.equal(traceId, homeTrace);
+      assert(Number.isInteger(pcMs) && pcMs >= 0 && pcMs <= ms);
+    } else {
+      assert.equal(pcMs, undefined);
+    }
+    assert.equal(region, provider === 'home' ? undefined : project === 'ask-daniel' ? 'us-west-2' : 'us-east-2');
     assert(!ids.has(eventId));
     ids.add(eventId);
     assert.deepEqual(fields, { project, provider, reason });
   }
   async function invoke(project, operation = routes[project], method = 'POST', body = { query: 'fixture' }) {
+    homeTrace = null;
     const req = Object.assign(new EventEmitter(), {
       method, body, url: '/api/' + project,
       headers: { host: 'www.danielshort.me', origin: 'https://www.danielshort.me', 'x-request-id': 'visitor-id' }
     });
+    request = req;
     const res = Object.assign(new EventEmitter(), {
       setHeader() {}, end() {}, write(data) { steps.push(JSON.parse(data).type); }
     });
@@ -118,9 +137,12 @@ test('only final website inferences record a provider and reason', async t => {
   assert.equal(await invoke('smart-sentence', 'rank', 'POST', {}), 400);
   scenario = 'error-body';
   assert.equal(await invoke('shape'), 200);
+  expectUsage('shape', 'home', 'invalid-response', 'failed');
   scenario = 'failed';
   assert.equal(await invoke('shape'), 500);
+  expectUsage('shape', 'aws', 'failed', 'failed');
   assert.equal(await ask(), 200);
+  expectUsage('ask-daniel', 'aws', 'failed', 'failed');
   assert.deepEqual(records, []);
   scenario = 'busy';
   assert.equal(await invoke('shape'), 200);
@@ -144,12 +166,28 @@ test('only final website inferences record a provider and reason', async t => {
   expectUsage('ask-daniel', 'home', 'direct');
   assert.equal(await ask(), 200);
   expectUsage('ask-daniel', 'home', 'direct');
+  for (const invalid of [null, { inputTokens: '2500', outputTokens: 125 },
+    { inputTokens: 2500, outputTokens: -1 }, { inputTokens: 2500, outputTokens: 125, cacheReadInputTokens: 100 }]) {
+    tokens = invalid;
+    assert.equal(await ask(), 200);
+    expectUsage('ask-daniel', 'home', 'direct', 'ok', false);
+  }
+  tokens = { inputTokens: 2500, outputTokens: 125 };
+  process.env.CHATBOT_BEDROCK_MODEL_ID = 'us.amazon.nova-pro-v1:0';
+  assert.equal(await ask(), 200);
+  expectUsage('ask-daniel', 'home', 'direct', 'ok', false);
+  scenario = 'busy';
+  assert.equal(await ask(), 200);
+  expectUsage('ask-daniel', 'aws', 'busy', 'ok', false);
+  delete process.env.CHATBOT_BEDROCK_MODEL_ID;
+  scenario = 'normal';
   assert.equal(await ask(false, 'Show me the tools'), 200);
   assert.equal(await ask(false, 'Show the private archive'), 200);
   scenario = 'refusal';
   assert.equal(await ask(), 200);
   scenario = 'interrupted';
   assert.equal(await ask(true), 200);
+  expectUsage('ask-daniel', 'home', 'unavailable', 'failed');
   allowed = false;
   assert.equal(await ask(), 429);
   allowed = true;
@@ -169,7 +207,8 @@ test('only final website inferences record a provider and reason', async t => {
   expectUsage('shape', 'home', 'direct');
   assert.equal(await ask(true), 200);
   expectUsage('ask-daniel', 'home', 'direct');
-  const trace = home.createTrace('shape');
+  homeTrace = null;
+  const trace = home.createTrace('shape', { req: request });
   await Promise.all([trace.recordInference('home', 'direct'), trace.recordInference('home', 'direct')]);
   expectUsage('shape', 'home', 'direct');
 });

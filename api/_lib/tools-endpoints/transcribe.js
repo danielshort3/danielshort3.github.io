@@ -1009,20 +1009,21 @@ async function handlePresign(req, res){
 
 // File jobs are counted at acceptance. The signed AWS job name and opaque PC
 // job ID let the usage store deduplicate retries without storing either value.
-async function recordAcceptedTranscription(provider, eventId){
+async function recordAcceptedTranscription(provider, eventId, config, usd){
   try {
     await usage.recordUsage({
-      project: 'file-transcriber', provider, reason: provider === 'aws' ? 'approved' : 'direct', eventId
+      project: 'file-transcriber', provider, reason: provider === 'aws' ? 'approved' : 'direct', eventId,
+      ...(provider === 'aws' ? { region: config.region, usd } : {})
     });
   } catch { /* A counter failure must never retry an upload or a paid start. */ }
 }
 
-async function confirmAwsStart(job){
+async function confirmAwsStart(job, quote){
   try {
     await markJobCreated(job);
   } finally {
     // AWS accepted this job even if the separate reservation update failed.
-    await recordAcceptedTranscription('aws', job.jobName);
+    await recordAcceptedTranscription('aws', job.jobName, job.config, quote.estimatedCostUsd);
   }
 }
 
@@ -1201,7 +1202,7 @@ async function handleStart(req, res){
     try {
       const existingJob = await getExistingTranscriptionJob(transcribe, jobName);
       if (existingJob && transcriptionJobMatches(existingJob, jobName, config, quote)) {
-        await confirmAwsStart({ config, sub: user.sub, jobName, quoteHash });
+        await confirmAwsStart({ config, sub: user.sub, jobName, quoteHash }, quote);
         sendStartResult(
           res,
           runToken,
@@ -1235,7 +1236,7 @@ async function handleStart(req, res){
       ]
     }));
     try {
-      await confirmAwsStart({ config, sub: user.sub, jobName, quoteHash });
+      await confirmAwsStart({ config, sub: user.sub, jobName, quoteHash }, quote);
     } catch {
       sendPendingConfirmation(
         res,
@@ -1262,7 +1263,7 @@ async function handleStart(req, res){
         return;
       }
       try {
-        await confirmAwsStart({ config, sub: user.sub, jobName, quoteHash });
+        await confirmAwsStart({ config, sub: user.sub, jobName, quoteHash }, quote);
       } catch {
         sendPendingConfirmation(
           res,
@@ -1674,7 +1675,7 @@ async function handleStatus(req, res){
       config, sub: user.sub, jobName: run.jobName, quoteHash,
       onFirstConfirmation: () => {
         if (transcriptionJobMatches(job, run.jobName, config, run)) {
-          return recordAcceptedTranscription('aws', run.jobName);
+          return recordAcceptedTranscription('aws', run.jobName, config, run.estimatedCostUsd);
         }
       }
     });

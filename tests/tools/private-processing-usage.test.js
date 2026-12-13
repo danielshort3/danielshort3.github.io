@@ -172,7 +172,8 @@ for (const delayed of [false, true]) {
     assert.equal((await start()).body.idempotent, true);
     assert.equal(runtime.starts, 1);
     assert.deepEqual(events, [{
-      project: 'file-transcriber', provider: 'aws', reason: 'approved', eventId: result.body.jobName
+      project: 'file-transcriber', provider: 'aws', reason: 'approved', eventId: result.body.jobName,
+      usd: result.body.estimatedCostUsd, region: 'us-east-2'
     }]);
   });
 }

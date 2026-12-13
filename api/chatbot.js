@@ -783,10 +783,27 @@ async function safeRecordChatbotLog(req, input) {
   }
 }
 
+// Generation only, excluding retrieval and suggested follow-ups. Local token
+// counts approximate the same work on the configured AWS backup model.
+// https://aws.amazon.com/blogs/machine-learning/prompting-for-the-best-price-performance/
+function estimatedAnswerUsd(response) {
+  const model = response.local ? pickEnv(['CHATBOT_BEDROCK_MODEL_ID']) || DEFAULT_MODEL_ID : response.modelId;
+  if (!['us.amazon.nova-lite-v1:0', 'amazon.nova-lite-v1:0'].includes(model) ||
+      !/^us-(?:east|west)-[12]$/.test(getRegion())) return;
+  const { inputTokens, outputTokens, cacheReadInputTokens, cacheWriteInputTokens } = response.usage || {};
+  if (cacheReadInputTokens || cacheWriteInputTokens ||
+      !Number.isSafeInteger(inputTokens) || inputTokens <= 0 || inputTokens > 300000 ||
+      !Number.isSafeInteger(outputTokens) || outputTokens <= 0 || outputTokens > 900) return;
+  return (inputTokens * 0.06 + outputTokens * 0.24) / 1000000;
+}
+
 async function logGeneratedAnswer(retrieval, response, signal, input) {
   const logId = safeRecordChatbotLog(input.req, input);
   if (!signal.aborted && input.status === 'answered' && response.answer?.trim()) {
-    await retrieval.trace.recordInference(response.local ? 'home' : 'aws', response.local ? 'direct' : response.routeReason);
+    await retrieval.trace.recordInference(response.local ? 'home' : 'aws', response.local ? 'direct' : response.routeReason,
+      { usd: estimatedAnswerUsd(response) });
+  } else if (!signal.aborted && !response.answer?.trim()) {
+    await retrieval.trace.recordFailure(null, signal);
   }
   return logId;
 }
@@ -1409,6 +1426,7 @@ async function streamModelAnswer(req, res, input) {
     writeStreamEvent(res, 'done', { data: { ...payload, logId } });
   } catch (err) {
     if (signal.aborted) return;
+    await retrieval.trace.recordFailure(err, signal);
     retrieval.trace.log('chat', 'answer-recovered', 'website', streamedAnswer.trim() ? 'partial-stream' : 'retrieval-only');
     const fallback = streamedAnswer.trim()
       ? { ok: true, answer: streamedAnswer.trim() + '\n\nStopped before final answer.', sources: [], suggestedLinks: [], followups: [] }
@@ -1539,7 +1557,7 @@ module.exports = async (req, res) => {
 
   const controller = new AbortController();
   const { signal } = controller;
-  const trace = home.createTrace('ask-daniel');
+  const trace = home.createTrace('ask-daniel', { req, region: getRegion(), startedAt });
   req.once?.('aborted', () => controller.abort());
   res.once?.('close', () => { if (!res.writableEnded) controller.abort(); });
   if (req.aborted || res.destroyed) return;
@@ -1548,8 +1566,9 @@ module.exports = async (req, res) => {
     retrieval = await findEvidence(message, pageContext, history, followupContext, signal,
       await pilotAdmin(req), rateLimit.actorHash, trace);
     if (signal.aborted) return;
-  } catch {
+  } catch (error) {
     if (signal.aborted) return;
+    await trace.recordFailure(error, signal);
     trace.log('embed', 'retrieval-failed', 'website', 'knowledge-unavailable');
     sendJson(res, 503, { ok: false, error: 'Chatbot knowledge database is unavailable.' });
     return;
@@ -1694,6 +1713,7 @@ module.exports = async (req, res) => {
     });
   } catch (err) {
     if (signal.aborted) return;
+    await trace.recordFailure(err, signal);
     trace.log('chat', 'answer-recovered', 'website', 'retrieval-only');
     const fallback = withFollowups(retrievalOnlyAnswer(message, retrieval, pageContext), message, '', retrieval, pageContext, history, followupContext);
     const logId = await safeRecordChatbotLog(req, {

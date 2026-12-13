@@ -16,9 +16,10 @@ const USAGE = {
 };
 const ENV = { VERCEL_ENV: 'production', PROCESSING_USAGE_FEED_SECRET: SECRET };
 
-function headers(time = TIME, nonce = NONCE, path = URL) {
-  const input = ['home-usage-v1', 'GET', path, time, nonce].join('\n');
+function headers(time = TIME, nonce = NONCE, path = URL, version = '1') {
+  const input = ['home-usage-v' + version, 'GET', path, time, nonce].join('\n');
   return {
+    ...(version === '1' ? {} : { 'x-usage-version': version }),
     'x-usage-time': time,
     'x-usage-nonce': nonce,
     'x-usage-signature': createHmac('sha256', SECRET).update(input).digest('hex')
@@ -135,4 +136,42 @@ test('empty usage is a signed result while an unavailable read is an unsigned ge
     assert.equal(error.statusCode, 503);
     assert.deepEqual(JSON.parse(error.body), { ok: false });
   }
+});
+
+test('v2 requires the explicit version and a matching signature, with no v1 downgrade', async t => {
+  const report = { checkedAt: USAGE.checkedAt, rows: [], hours: [], events: [] };
+  const readReport = t.mock.fn(() => report);
+  const readUsage = t.mock.fn(() => USAGE);
+  const feed = handler({ readUsage, readReport });
+  const signed = headers(TIME, NONCE, URL, '2');
+  assert.equal(signed['x-usage-signature'], '8264333a31683cfc5a44560c70a4a8301cb1a2c6d6aa7c26bbb6dec029b40993');
+  for (const invalid of [
+    { ...signed, 'x-usage-version': undefined }, { ...headers(), 'x-usage-version': '2' },
+    { ...signed, 'x-usage-version': ['2'] }, { ...headers(), 'x-usage-version': '3' },
+    { ...headers(), 'x-usage-version': '2, 1' }
+  ]) assert.equal((await call(feed, { headers: invalid })).statusCode, 401);
+  assert.equal(readReport.mock.callCount(), 0);
+  assert.equal(readUsage.mock.callCount(), 0);
+  const res = await call(feed, { headers: signed, query: { slug: 'processing-usage' } });
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body, JSON.stringify(report));
+  assert.equal(res.headers['X-Usage-Signature'], 'c6108cc2d328473812f2bf864c0853b9fd88926f87b4698f4fd1b9cef7127ad3');
+  assert.equal((await call(feed, { headers: signed })).statusCode, 401);
+  assert.equal(readReport.mock.callCount(), 1);
+  assert.deepEqual(readReport.mock.calls[0].arguments, []);
+  assert.equal(readUsage.mock.callCount(), 0);
+  const daily = await call(feed, { headers: headers(TIME, 'd'.repeat(32)), query: { version: '2' } });
+  assert.deepEqual(JSON.parse(daily.body), USAGE);
+  assert.equal(readReport.mock.callCount(), 1);
+  assert.equal(readUsage.mock.callCount(), 1);
+});
+
+test('unavailable or oversized v2 data fails closed without a signature or a partial response', async t => {
+  const readUsage = t.mock.fn(() => USAGE);
+  for (const readReport of [() => null, () => { throw Error('private'); }, () => ({ payload: 'x'.repeat(512 * 1024) })]) {
+    const result = await call(handler({ readReport, readUsage }), { headers: headers(TIME, NONCE, URL, '2') });
+    assert.equal(result.statusCode, 503);
+    assert.deepEqual(JSON.parse(result.body), { ok: false });
+  }
+  assert.equal(readUsage.mock.callCount(), 0);
 });
