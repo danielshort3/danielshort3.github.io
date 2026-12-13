@@ -1,6 +1,8 @@
 'use strict';
 
 const crypto = require('crypto');
+const home = require('./home-processing');
+const { supported } = require('./home-protocol');
 const { LambdaClient, InvokeCommand } = require('@aws-sdk/client-lambda');
 const { DynamoDBClient } = require('@aws-sdk/client-dynamodb');
 const { DynamoDBDocumentClient, UpdateCommand } = require('@aws-sdk/lib-dynamodb');
@@ -439,7 +441,7 @@ function createClients(config) {
   const key = `${config.region}:${config.auth.cacheKey}`;
   if (cachedClients && cachedClients.key === key) return cachedClients;
   const credentials = config.auth.credentials;
-  const lambda = new LambdaClient({ region: config.region, credentials });
+  const lambda = new LambdaClient({ region: config.region, credentials, maxAttempts: 1 });
   const ddb = DynamoDBDocumentClient.from(
     new DynamoDBClient({ region: config.region, credentials }),
     { marshallOptions: { removeUndefinedValues: true } }
@@ -652,10 +654,25 @@ function validateSentenceBody(body) {
   return { query, top };
 }
 
-async function invokeLambda(req, resolved, body, functionArn, config, clients) {
+function validateMinesweeper(body) {
+  function read(keys, defaultValue, low, high) {
+    const values = keys.filter(key => Object.hasOwn(body, key)).map(key => body[key]);
+    if (values.some(x => !Number.isInteger(x) || x < low || x > high || x !== values[0])) {
+      throw new Error('Invalid Minesweeper settings.');
+    }
+    return values[0] ?? defaultValue;
+  }
+  const grid = read(['grid_size', 'grid', 'size'], 9, 4, 16);
+  // The solver reserves up to nine cells for the first move.
+  const mines = read(['num_mines', 'mines', 'mine_count'], 10, 1, grid * grid - 9);
+  if (mines > grid * grid - 9) throw new Error('Invalid Minesweeper settings.');
+  read(['max_steps'], null, 1, grid * grid * 2);
+  read(['seed'], null, 0, 2147483647);
+}
+
+async function invokeLambda(req, resolved, body, functionArn, clients, signal) {
   const event = buildLambdaEvent(req, resolved, body);
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), resolved.route.timeoutMs);
+  signal.throwIfAborted();
   let response;
   try {
     response = await clients.lambda.send(new InvokeCommand({
@@ -663,17 +680,15 @@ async function invokeLambda(req, resolved, body, functionArn, config, clients) {
       InvocationType: 'RequestResponse',
       LogType: 'None',
       Payload: Buffer.from(JSON.stringify(event), 'utf8')
-    }), { abortSignal: controller.signal });
+    }), { abortSignal: signal });
   } catch (err) {
-    if (err?.name === 'AbortError' || controller.signal.aborted) {
+    if (err?.name === 'AbortError' || signal.aborted) {
       const timeoutError = new Error('Demo service timed out.');
       timeoutError.code = 'DEMO_TIMEOUT';
       timeoutError.statusCode = 504;
       throw timeoutError;
     }
     throw err;
-  } finally {
-    clearTimeout(timeout);
   }
   if (response?.FunctionError) {
     const err = new Error('Demo service invocation failed.');
@@ -682,6 +697,60 @@ async function invokeLambda(req, resolved, body, functionArn, config, clients) {
     throw err;
   }
   return decodeLambdaPayload(response?.Payload, resolved.route.maxResponseBytes);
+}
+
+async function invokeDemo(req, res, resolved, body, functionArn, clients) {
+  const project = resolved.demoId;
+  const operation = resolved.upstreamPath.slice(1);
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  const timeout = setTimeout(() => controller.abort(new DOMException('Demo timed out.', 'TimeoutError')), resolved.route.timeoutMs);
+  const { signal } = controller;
+  const trace = supported(project, operation) ? home.createTrace(project) : null;
+  req.once?.('aborted', cancel);
+  res.once?.('close', cancel);
+  try {
+    if (req.aborted || res.destroyed) cancel();
+    const policy = home.mode(project);
+    let awsReason = policy === 'aws-only' ? 'aws-only' : 'rollout';
+    if (trace && home.mode(project, true) !== 'aws-only' &&
+        (policy !== 'home-first' || home.inRollout(project, getActorHash(req)))) {
+      let admin = false;
+      if (policy === 'aws-only') {
+        try {
+          const { claims } = await require('./tools-auth-session').authenticateToolsRequest(req);
+          admin = !!claims?.sub && require('./short-links').isToolsAdminClaims(claims);
+        } catch { /* Anonymous users remain on the public AWS path during a pilot. */ }
+      }
+      if ((operation === 'generate' || operation === 'solve') && body.seed == null) {
+        body = { ...body, seed: crypto.randomInt(1000000) };
+      }
+      const value = await home.invoke({
+        project, operation, payload: body, admin, signal, trace,
+        timeoutMs: operation === 'health' ? 1800 : 5500
+      });
+      if (value) {
+        let result;
+        try {
+          result = decodeLambdaPayload(Buffer.from(JSON.stringify(value)), resolved.route.maxResponseBytes);
+        } catch (err) {
+          trace.log(operation, 'response-invalid', 'home', 'invalid-response');
+          throw err;
+        }
+        res.setHeader('X-Processing-Provider', 'home');
+        return result;
+      }
+      awsReason = policy === 'aws-only' && !admin ? 'pilot' : 'fallback';
+    }
+    signal.throwIfAborted();
+    res.setHeader('X-Processing-Provider', 'aws');
+    const invokeCloud = () => invokeLambda(req, resolved, body, functionArn, clients, signal);
+    return await (trace ? trace.runAws(operation, awsReason, signal, invokeCloud) : invokeCloud());
+  } finally {
+    clearTimeout(timeout);
+    req.removeListener?.('aborted', cancel);
+    res.removeListener?.('close', cancel);
+  }
 }
 
 function sanitizeUpstreamBody(statusCode, bodyText) {
@@ -735,6 +804,7 @@ async function handleDemoRequest(req, res, segments) {
     try {
       body = await readJsonBody(req, Math.min(resolved.route.maxBodyBytes, MAX_JSON_BODY_BYTES));
       if (resolved.demoId === 'smart-sentence' && resolved.upstreamPath === '/rank') body = validateSentenceBody(body);
+      if (resolved.demoId === 'minesweeper' && resolved.upstreamPath === '/solve') validateMinesweeper(body);
     } catch (err) {
       sendJson(res, err?.statusCode || 400, { ok: false, error: err?.message || 'Invalid JSON body.' });
       return;
@@ -793,7 +863,7 @@ async function handleDemoRequest(req, res, segments) {
       upstream = cached.response;
     } else {
       if (cacheKey) historicalDataCache.delete(cacheKey);
-      upstream = await invokeLambda(req, resolved, body, functionArn, config, clients);
+      upstream = await invokeDemo(req, res, resolved, body, functionArn, clients);
       if (cacheKey && upstream.statusCode === 200) {
         const data = JSON.parse(upstream.bodyText);
         if (isHistoricalSnapshot(resolved.demoId, data)) {

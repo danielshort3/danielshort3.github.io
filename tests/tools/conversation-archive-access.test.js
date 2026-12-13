@@ -155,6 +155,31 @@ test('the reader can only connect to its own origin and the configured private A
   }
 });
 
+test('the configured private reader allows only the archive path and never embeds its signing secret', async t => {
+  const env = { VERCEL_ENV: 'production', HOME_ARCHIVE_IDENTITY: 'a'.repeat(24),
+    HOME_ARCHIVE_SECRET: randomBytes(32).toString('hex'), ARCHIVE_READER_FUNCTION_URL: 'https://abc.lambda-url.us-east-2.on.aws' };
+  const oldEnv = process.env;
+  process.env = { ...oldEnv, ...env };
+  t.after(() => { process.env = oldEnv; });
+  const cookie = cookieFor({ 'cognito:groups': ['admin'] });
+  for (const mode of ['home-first', 'home-only']) {
+    process.env.HOME_ARCHIVE_MODE = mode;
+    const reader = await request({ cookie, url: '/api' + canonical });
+    assert.equal(reader.statusCode, 200);
+    const policy = reader.headers['content-security-policy'];
+    assert.ok(policy.includes('https://daniel-pc.tail9686c5.ts.net:8443/home-archive/'));
+    assert.equal(policy.includes(env.ARCHIVE_READER_FUNCTION_URL), mode !== 'home-only');
+    const embedded = reader.body.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/i);
+    assert.ok(embedded);
+    assert.equal(embedded[1].match(/connect-src [^;]+;/)[0], policy.match(/connect-src [^;]+;/)[0]);
+    assert.ok(!reader.body.includes(env.HOME_ARCHIVE_SECRET));
+    assert.ok(reader.body.includes('await invokeArchive(action,args,signal)'));
+    assert.ok(reader.body.includes('Search private conversations'));
+    const script = reader.body.match(/<script[^>]*>([\s\S]*?)<\/script>/)[1];
+    assert.doesNotThrow(() => new vm.Script(script));
+  }
+});
+
 test('local HTTP routing enforces access for aliases, bookmarks and direct asset requests', async t => {
   const server = createLocalServer({ envDir: __dirname });
   server.listen(0, '127.0.0.1');
@@ -207,6 +232,7 @@ test('clean links and API aliases reach the private handler without a public rea
   for (const source of [canonical, canonical + '.html']) assert.equal(rewrite(source), '/api/tools/conversation-archive?__archiveReaderPage=1');
   assert.match(rewrite('/api/tools/conversation-archive/companion'), /%2Fcompanion$/);
   assert.match(rewrite('/api/tools/conversation-archive/cloud/session'), /%2Fcloud%2Fsession$/);
+  assert.match(rewrite('/api/tools/conversation-archive/home/session'), /%2Fhome%2Fsession$/);
   assert.equal(rewrite('/api/tools/conversation-archive/cloud/:action'), undefined);
   for (const relative of ['pages/conversation-archive.html', 'public/pages/conversation-archive.html', 'public/api/_lib/archive-reader/tool.html', 'public/api/_lib/archive-reader/reader.html', 'public/api/_lib/archive-reader/companion.zip']) {
     assert.equal(fs.existsSync(path.join(root, relative)), false, relative);

@@ -408,9 +408,9 @@
 
     function setHealth(state, text) {
       healthPill.dataset.state = state;
-      healthPill.textContent = `AWS · ${text}`;
+      healthPill.textContent = `${window.DemoAws.provider} · ${text}`;
       healthPill.disabled = warming || scoring;
-      healthPill.setAttribute('aria-label', `AWS ${text}. Reconnect demo.`);
+      healthPill.setAttribute('aria-label', `${window.DemoAws.provider} ${text}. Reconnect demo.`);
     }
 
     async function warmUpServer({ manual = false } = {}) {

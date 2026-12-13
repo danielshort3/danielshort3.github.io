@@ -606,7 +606,7 @@
       function setHealth(state, text) {
         if (!healthPill) return;
         healthPill.dataset.state = state;
-        healthPill.textContent = `AWS · ${text === 'Ready' ? 'Connected' : state === 'warming' ? 'Connecting' : text}`;
+        healthPill.textContent = `${window.DemoAws.provider} · ${text === 'Ready' ? 'Connected' : state === 'warming' ? 'Connecting' : text}`;
       }
 
       function setActionMode(nextMode) {
@@ -960,7 +960,7 @@
       }
       serverReady = false;
       setHealth('err', 'Unavailable');
-      setStatus('Unable to reach AWS Lambda.');
+      setStatus('The demo is unavailable. Please reconnect and try again.');
       if (lastErr) console.error(lastErr);
     }
 

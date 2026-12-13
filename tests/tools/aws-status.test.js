@@ -146,6 +146,31 @@ test('only verified admins can read signed PC status and cached AWS history neve
   assert.equal(next.body.home.projects.find(service => service.id === 'ask-daniel').declined, 2);
 });
 
+test('all eleven PC routes keep the two local-only services and transcription approval separate', async t => {
+  const previous = process.env;
+  const dummy = randomBytes(32).toString('base64url');
+  const origin = 'https://daniel-pc.tail9686c5.ts.net:8443';
+  const shared = ['ask-daniel', 'shape', 'digit-generator', 'handwriting', 'minesweeper', 'nonogram', 'smart-sentence'];
+  process.env = {
+    VERCEL_ENV: 'production', HOME_PROCESSING_PROJECTS: shared.join(','), HOME_PROCESSING_MODE: 'home-first',
+    HOME_PROCESSING_SECRET: dummy, HOME_STATUS_SECRET: dummy, HOME_PROCESSING_PERCENT: '100',
+    HOME_ARCHIVE_IDENTITY: 'a'.repeat(24), HOME_ARCHIVE_SECRET: dummy, HOME_ARCHIVE_MODE: 'home-first',
+    OPENCODE_LAUNCH_SECRET: dummy, HOME_GPU_WATERMARK_SECRET: dummy, HOME_GPU_WATERMARK_ORIGIN: origin,
+    LOCAL_TRANSCRIBE_SHARED_SECRET: dummy, LOCAL_TRANSCRIBE_WORKER_ORIGIN: origin
+  };
+  t.after(() => { process.env = previous; });
+  const request = createRequestHandler(t, { readHome: () => null });
+  const { body } = await request({ claims: adminClaims, query: { view: 'processing' } });
+  const routes = new Map(body.home.projects.map(row => [row.id, row.website]));
+  assert.equal(routes.size, 11);
+  for (const id of [...shared, 'archive']) assert.equal(routes.get(id), 'home-first');
+  assert.equal(routes.get('file-transcriber'), 'approval');
+  assert.equal(routes.get('watermark-remover'), 'home-only');
+  assert.equal(routes.get('opencode'), 'home-only');
+  assert.ok(body.home.projects.every(row => row.state === 'unknown'));
+  assert(!JSON.stringify(body).includes(dummy));
+});
+
 test('home and AWS status fail independently and disclose no upstream exceptions', async (t) => {
   const failed = () => { throw new Error('private-upstream'); };
   t.mock.method(home, 'mode', () => 'home-first');

@@ -104,10 +104,10 @@ function trip(project, reason) {
 
 async function invoke({ project, operation, payload, signal, onToken, timeoutMs = 8000,
   firstTokenMs = 4000, admin = false, diagnostic = process.env.HOME_PROCESSING_DIAGNOSTIC === '1',
-  onRoute, trace = createTrace(project) }) {
+  onRoute, homeOnly = false, trace = createTrace(project) }) {
   if (!protocol.supported(project, operation)) throw new TypeError('Unknown processing operation');
   const policy = mode(project, admin);
-  let strict = policy === 'home-only';
+  let strict = homeOnly || policy === 'home-only';
   let started = false;
   const start = Date.now();
   const log = (event, reason, status) => trace.log(operation, event, 'home', reason, start, status);
@@ -118,7 +118,7 @@ async function invoke({ project, operation, payload, signal, onToken, timeoutMs 
     signal.throwIfAborted();
   };
   const report = (provider, reason) => {
-    const event = { project, operation, provider, reason, ms: Date.now() - start };
+    const event = { project, operation, provider, reason, ms: Date.now() - start, ...(strict ? { homeOnly: true } : {}) };
     if (onRoute) onRoute(event);
   };
   const fallback = (reason) => {

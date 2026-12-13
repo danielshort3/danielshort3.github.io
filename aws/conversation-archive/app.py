@@ -430,7 +430,7 @@ ACTIONS["results"] = ACTIONS["search"]
 def request(event):
     context = event.get("requestContext") or {}
     iam = (context.get("authorizer") or {}).get("iam") or {}
-    # Function URL AuthType AWS_IAM is the authorization boundary. No alternate public reader exists.
+    # Only AWS_IAM may authorize this Function URL.
     if not isinstance(iam, dict) or not iam.get("userArn"):
         raise RequestError(403, "An authorized session is required.")
     if (context.get("http") or {}).get("method") != "POST":
@@ -445,13 +445,24 @@ def request(event):
         raise RequestError(413, "Request too large.")
     try:
         raw = base64.b64decode(body, validate=True) if event.get("isBase64Encoded") else body.encode("utf8")
-        if len(raw) > 16_384:
-            raise RequestError(413, "Request too large.")
+    except (ValueError, UnicodeError, binascii.Error):
+        raise RequestError(400, "Invalid JSON request.") from None
+    return parse_query(raw)
+
+
+def parse_query(raw):
+    """Validate a read-only request after the transport has authenticated the caller."""
+    if len(raw) > 16_384:
+        raise RequestError(413, "Request too large.")
+    try:
         data = json.loads(raw.decode("utf8"))
-    except (ValueError, UnicodeError, binascii.Error, RecursionError):
+    except (ValueError, UnicodeError, RecursionError):
         raise RequestError(400, "Invalid JSON request.") from None
     if not isinstance(data, dict):
         raise RequestError(400, "Invalid request.")
+    identity = data.pop("snapshot", "")
+    if not isinstance(identity, str) or (identity and not re.fullmatch("[a-f0-9]{24}", identity)):
+        raise RequestError(400, "Invalid archive version.")
     action = data.pop("action", None)
     if not isinstance(action, str) or action not in ACTIONS or data.keys() - set(ACTIONS[action]):
         raise RequestError(400, "Unknown action or parameter.")
@@ -468,7 +479,7 @@ def request(event):
             raise RequestError(400, "Invalid excerpt range.")
     elif action == "conversation":
         data = dict(sid=integer(data.get("sid"), 1), cursor=integer(data.get("cursor", 0)))
-    return action, data
+    return action, data, identity
 
 
 @functools.lru_cache(maxsize=1)
@@ -503,27 +514,33 @@ def response(status, value):
     return dict(statusCode=status, headers=HEADERS.copy(), isBase64Encoded=False, body=text)
 
 
+def query(snapshot, action, data, identity):
+    # Older AWS-only readers omit the pin. Home-first readers pin every page and excerpt.
+    if identity and identity != snapshot.identity:
+        raise RequestError(409, "The archive version changed. Reload the reader.")
+    if action == "coverage":
+        return {}
+    if action == "status":
+        return snapshot.status()
+    if action == "warmup":
+        return snapshot.warmup()
+    if action == "library":
+        return snapshot.library
+    if action == "messageMatches":
+        return snapshot.message_matches(**data)
+    if action == "context":
+        return snapshot.context(**data)
+    if action == "conversation":
+        return snapshot.conversation(**data)
+    return snapshot.search(data)
+
+
 def handler(event, context):
     try:
-        action, data = request(event)
-        if action == "coverage":
+        action, data, identity = request(event)
+        if action == "coverage" and not identity:
             return response(200, {})
-        snapshot = active_snapshot()
-        if action == "status":
-            value = snapshot.status()
-        elif action == "warmup":
-            value = snapshot.warmup()
-        elif action == "library":
-            value = snapshot.library
-        elif action == "messageMatches":
-            value = snapshot.message_matches(**data)
-        elif action == "context":
-            value = snapshot.context(**data)
-        elif action == "conversation":
-            value = snapshot.conversation(**data)
-        else:
-            value = snapshot.search(data)
-        return response(200, value)
+        return response(200, query(active_snapshot(), action, data, identity))
     except RequestError as error:
         return response(error.status, {"error": str(error)})
     except Exception as error:

@@ -62,6 +62,9 @@ module.exports = async (req, res) => {
     if (rest.length === 2 && rest[0] === 'cloud' && rest[1] === 'session') {
       return require('../_lib/archive-reader-cloud')(req, res);
     }
+    if (rest.length === 2 && rest[0] === 'home' && rest[1] === 'session') {
+      return require('../_lib/archive-reader-home').issueTicket(req, res);
+    }
   }
 
   sendJson(res, 404, { ok: false, error: 'Not Found' });

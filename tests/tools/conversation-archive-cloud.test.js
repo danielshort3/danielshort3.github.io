@@ -1,7 +1,10 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { randomBytes } = require('node:crypto');
+const { randomBytes, createHmac } = require('node:crypto');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const { createTicketHandler, homeArchiveConfig } = require('../../api/_lib/archive-reader-home');
 const { test } = require('node:test');
 const { awsCredentialsProvider } = require('@vercel/oidc-aws-credentials-provider');
 const route = require('../../api/tools/[...slug]');
@@ -129,10 +132,83 @@ test('failed issuance, long-lived and incomplete credentials never reach the bro
 });
 
 test('only the session route exists on the website for cloud search', async () => {
+  assert.equal((await request(route, { slug: 'conversation-archive%2Fhome%2Fsession' })).statusCode, 401);
   assert.equal((await request(route, { slug: ['conversation-archive/cloud/session'] })).statusCode, 401);
   assert.equal((await request(route, { slug: 'conversation-archive%2Fcloud%2Fsession' })).statusCode, 401);
   for (const action of ['status', 'search', 'library', 'context', 'conversation', 'coverage']) {
     const res = await request(route, { session: cookie('admin'), slug: ['conversation-archive', 'cloud', action] });
     assert.equal(res.statusCode, 404);
+    const home = await request(route, { session: cookie('admin'), slug: ['conversation-archive', 'home', action] });
+    assert.equal(home.statusCode, 404);
   }
+});
+
+const homeEnv = { ...production, HOME_ARCHIVE_SECRET: randomBytes(32).toString('hex'), HOME_ARCHIVE_IDENTITY: 'b'.repeat(24) };
+test('home search issues independent short-lived signed grants only to production administrators', async () => {
+  const handler = createTicketHandler(homeEnv);
+  const session = cookie('admin');
+  for (const [options, status] of [
+    [{}, 401], [{ method: 'GET', session }, 405], [{ session: cookie('member') }, 403],
+    [{ session, headers: { 'sec-fetch-site': 'cross-site' } }, 403],
+    [{ session, headers: { origin: 'https://other.example', host: 'other.example' } }, 403]
+  ]) assert.equal((await request(handler, options)).statusCode, status);
+  for (const invalid of [{ VERCEL_ENV: 'preview' }, { HOME_ARCHIVE_MODE: 'aws-only' }, { HOME_ARCHIVE_SECRET: 'short' },
+    { HOME_ARCHIVE_IDENTITY: 'wrong' }]) {
+    assert.equal((await request(createTicketHandler({ ...homeEnv, ...invalid }), { session })).statusCode, 503);
+  }
+  const result = await request(handler, { session });
+  assert.equal(result.statusCode, 200);
+  assert.ok(!result.body.includes(homeEnv.HOME_ARCHIVE_SECRET));
+  const { ticket, identity } = JSON.parse(result.body);
+  assert.equal(identity, homeEnv.HOME_ARCHIVE_IDENTITY);
+  assert.notEqual(ticket, JSON.parse((await request(handler, { session })).body).ticket);
+  const [payload, mac] = ticket.split('.');
+  assert.equal(mac, createHmac('sha256', homeEnv.HOME_ARCHIVE_SECRET).update(payload).digest('hex'));
+  const grant = JSON.parse(Buffer.from(payload, 'base64url'));
+  assert.equal(grant.snapshot, identity);
+  assert.equal(grant.aud, 'archive:read');
+  assert.equal(grant.origin, origin);
+  assert.equal(grant.exp - grant.iat, 60);
+  const strict = createArchiveSessionHandler({ env: { ...homeEnv, HOME_ARCHIVE_MODE: 'home-only' } });
+  assert.equal((await request(strict, { session })).statusCode, 503);
+});
+
+test('reader uses home first and only retries unavailable reads on the pinned AWS archive', async () => {
+  const homeArchive = homeArchiveConfig(homeEnv);
+  const requests = [];
+  let outcome = 'ok';
+  const reader = {
+    homeArchive,
+    async cloudJson(url, options) {
+      requests.push({ url, ...options });
+      if (url.startsWith('/api/')) return {
+        response: { ok: true }, data: { identity: homeArchive.identity, ticket: 'grant.' + 'a'.repeat(64) }
+      };
+      if (outcome === 'offline') throw Error('unavailable');
+      const status = { ok: 200, invalid: 400, denied: 403, busy: 503, strict: 503 }[outcome];
+      return {
+        response: { ok: status === 200, status, headers: new Headers({ 'X-Archive-Mode': outcome === 'strict' ? 'home-only' : 'home-first' }) },
+        data: { snapshot: homeArchive.identity, result: { provider: 'home' } }
+      };
+    },
+    async invokeCloud(action, args) {
+      requests.push({ action, ...args });
+      assert.equal(args.snapshot, homeArchive.identity);
+      return { provider: 'aws' };
+    }
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../../api/_lib/archive-reader/home.js'), 'utf8'), reader);
+  const search = () => reader.invokeArchive('search', { q: 'private phrase' }, new AbortController().signal);
+  assert.equal((await search()).provider, 'home');
+  assert.equal(requests[0].body, '{}');
+  assert.equal(requests[1].url, homeArchive.endpoint);
+  assert.ok(requests[1].headers.Authorization.startsWith('Bearer grant.'));
+  assert.equal(requests[1].redirect, 'error');
+  assert.equal(requests[1].credentials, 'omit');
+  assert.equal(JSON.parse(requests[1].body).q, 'private phrase');
+  for (outcome of ['invalid', 'denied', 'strict', 'offline']) await assert.rejects(search);
+  assert.equal(requests.filter(x => x.action).length, 0);
+  for (outcome of ['busy', 'offline', 'offline']) assert.equal((await search()).provider, 'aws');
+  assert.deepEqual(requests.slice(-2).map(x => x.action), ['search', 'search'], 'two failures skip home during cooldown');
+  await assert.rejects(() => reader.invokeArchive('search', {}, AbortSignal.abort()), /source changed/);
 });

@@ -41,7 +41,7 @@
     "minHeight": 620,
     "maxHeight": 860,
     "heading": "Ask Daniel",
-    "description": "Ask about my projects or public background and follow the supporting links. Questions and answers are logged on AWS."
+    "description": "Ask about my projects or public background. My PC or AWS may process your conversation. Questions and answers are logged on AWS."
   },
   "demoInstructions": {
     "lead": "Start with a question about something on this site.",
@@ -58,7 +58,7 @@
   "task": "Help visitors find the relevant page and see which details it supports.",
   "actions": [
     "I use the site build to turn published pages and project descriptions into searchable passages with links to their original pages.",
-    "When someone asks a question, the assistant retrieves relevant passages and supplies them to Amazon Bedrock with the recent conversation.",
+    "The assistant combines keyword matches and semantic search. It can use a local language model on my PC and switch to Amazon Bedrock when the PC is unavailable or busy.",
     "I designed the chat so readers can follow a source, ask another question, or see when the site has too little information to answer."
   ],
   "results": [

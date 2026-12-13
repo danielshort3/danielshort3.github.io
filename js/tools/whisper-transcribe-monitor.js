@@ -169,10 +169,33 @@
     status: item.status
   }));
 
+  // In-memory only. A checkbox must describe this account, destination, exact
+  // files, staged job IDs and estimate, even if preparation finishes mid-review.
+  const approvalKey = (owner, provider, worker, files) => JSON.stringify([
+    owner, provider, provider === PROVIDER_LOCAL ? worker : null,
+    files.map((item) => [
+      item.id, item.fingerprint, item.sourceKind, item.preparation?.localJobId,
+      item.mediaFilename || item.name, item.bytes, item.durationSeconds, item.contentType,
+      item.billableSeconds, item.estimatedCostUsd
+    ])
+  ]);
+
+  const quoteMatchesApproval = (item, presign) => Boolean(
+    item.provider === PROVIDER_AWS && presign?.quoteToken &&
+    presign.quote?.billableSeconds === item.billableSeconds &&
+    presign.quote.estimatedCostUsd === item.estimatedCostUsd &&
+    Number.isFinite(item.estimatedCostUsd) && item.estimatedCostUsd >= 0
+  );
+
+  const canOfferAws = (files, mediaAvailable) => files.every((item) =>
+    item.status === 'skipped' || (item.status === 'ready' && !item.runToken && !item.quoteToken && !item.localJobId &&
+      (!isImportedSource(item) || (mediaAvailable && Boolean(item.preparation?.media)))));
+
   if (typeof module !== 'undefined' && module.exports && typeof document === 'undefined') {
     module.exports = {
       isMp4TimelineSuspicious, isRecoverableItem, normalizeYouTubeUrl, normalizePageUrl,
-      normalizePageCandidates, updateLocalSourceMetadata, captureUrlSources
+      normalizePageCandidates, updateLocalSourceMetadata, captureUrlSources,
+      approvalKey, quoteMatchesApproval, canOfferAws
     };
     return;
   }
@@ -371,7 +394,7 @@
 
   const persistActiveRunRecovery = () => {
     const ownerSub = getAuthSub();
-    if (!ownerSub) return;
+    if (!ownerSub || state.accountSub !== ownerSub) return;
     const now = Date.now();
     const items = state.files
       .filter((item) => {
@@ -942,6 +965,8 @@
   const acceptedFiles = () => state.files.filter((item) => item.status !== 'skipped' && !item.providerIssue);
 
   const readyFiles = () => acceptedFiles().filter((item) => item.status === 'ready');
+  let approvedBatch = '';
+  const currentBatch = () => approvalKey(getAuthSub(), state.provider, state.localConfig?.workerOrigin, readyFiles());
 
   const preparationIsCurrent = (item) => Boolean(item.preparation?.media &&
     item.preparation.ownerSub === getAuthSub() && item.preparation.expiresAt > Date.now());
@@ -1113,7 +1138,7 @@
       setText(providerKickerEl, 'Amazon Transcribe');
       setText(uploadCopyEl, admin ? 'Add media, then choose a transcription service.' : 'Add audio or video, then review the estimate.');
       if (costReviewEl) costReviewEl.dataset.provider = PROVIDER_AWS;
-      setText(approvalCopyEl, 'Approve the estimated charge shown above.');
+      setText(approvalCopyEl, 'Upload these files to AWS and approve the estimated Amazon Transcribe charge shown above.');
     }
     syncProviderUi();
   };
@@ -1191,6 +1216,10 @@
     }
     const accountSub = authed ? getAuthSub() : '';
     if (state.accountSub !== accountSub || (wasAdmin && !state.admin)) {
+      if (state.busy) {
+        state.canceled = true;
+        abortActive();
+      }
       clearPageScan();
       if (pageUrlEl) pageUrlEl.value = '';
       if (approveEl) approveEl.checked = false;
@@ -1516,13 +1545,14 @@
       const message = preparing ? 'Preparing media for either transcription service…' : needsMedia
         ? state.mediaPreparation
           ? 'Retry preparation or remove the item before starting.'
-          : 'This worker needs media preparation support to use imported videos with AWS.'
+          : 'Imported videos need the home PC. Retry when it is online or remove the video and add a file.'
         : '';
       setStatus(preparationStatusEl, message, needsMedia && !preparing ? 'warning' : '');
       preparationStatusEl.hidden = !message;
     }
     if (retryPreparationBtn) retryPreparationBtn.hidden = preparing || !needsMedia || !state.mediaPreparation;
-    const approved = Boolean(approveEl && approveEl.checked);
+    if (!state.busy && approveEl?.checked && (needsMedia || approvedBatch !== currentBatch())) approveEl.checked = false;
+    const approved = Boolean(approveEl?.checked && approvedBatch);
     const pickerDisabled = state.busy || state.analyzing;
     if (fileEl) fileEl.disabled = pickerDisabled;
     if (addFilesBtn) addFilesBtn.disabled = pickerDisabled;
@@ -1587,6 +1617,8 @@
     const requestOptions = {
       ...options,
       headers,
+      redirect: 'error',
+      credentials: 'omit',
       cache: options.cache || 'no-store'
     };
     if (isLoopbackWorkerOrigin(origin)) requestOptions.targetAddressSpace = 'loopback';
@@ -1605,21 +1637,27 @@
     const ownerSub = getAuthSub();
     setLocalStatus('checking', 'Checking Home GPU...');
     updateMethodUi();
-    const fallbackToAws = (message) => {
-      setLocalStatus('unavailable', message);
-      if (!state.files.length && !state.busy) {
+    const fallbackToAws = (message, status = 'unavailable') => {
+      if (ownerSub !== getAuthSub() || !isAdminUser()) return;
+      const canSwitch = !state.busy && state.view === 'upload' && canOfferAws(state.files, state.mediaPreparation);
+      if (canSwitch && isLocalProvider() && state.providerChoice !== PROVIDER_LOCAL) {
         state.provider = PROVIDER_AWS;
         if (approveEl) approveEl.checked = false;
         if (processingDetailsEl) processingDetailsEl.open = false;
       }
+      if (canSwitch) message += ' Review and approve the AWS upload and price before starting.';
+      else if (state.files.some(isImportedSource) && !state.mediaPreparation) {
+        message += ' Reconnect to retrieve imported media or add a file.';
+      }
+      setLocalStatus(status, message);
     };
 
     try {
       let config;
       try {
-        config = await authFetchJson(`${API_BASE}/local-config`, { method: 'GET' });
+        config = await authFetchJson(`${API_BASE}/local-config`, { method: 'GET', signal: AbortSignal.timeout(5000) });
       } catch {
-        setLocalStatus('offline', 'Home GPU availability could not be checked. Check the connection and try again.');
+        fallbackToAws('Home GPU availability could not be checked.', 'offline');
         return;
       }
 
@@ -1642,21 +1680,28 @@
       state.localConfig.workerOrigin = workerOrigin;
 
       try {
-        const health = await workerFetchJson(workerOrigin, '/v1/health', '', { method: 'GET' });
+        const health = await workerFetchJson(workerOrigin, '/v1/health', '', {
+          method: 'GET', signal: AbortSignal.timeout(2500), redirect: 'error', credentials: 'omit'
+        });
         if (ownerSub !== getAuthSub() || !isAdminUser()) return;
         const capabilities = health?.capabilities || {};
         state.mediaPreparation = capabilities.mediaPreparation === true;
         state.localUrlImportReady = state.mediaPreparation ? capabilities.urlPreparation === true : capabilities.urlImport === true;
         state.localPageImportReady = state.mediaPreparation ? capabilities.pagePreparation === true : capabilities.pageImport === true;
-        if (health?.ready === true) {
+        if (health?.busy === true) {
+          fallbackToAws('Home GPU is busy.');
+        } else if (health?.ready === true) {
           setLocalStatus('online', 'Home PC is online.');
+          if (!state.providerChoice && !state.busy && state.view === 'upload' && !approveEl?.checked) {
+            state.provider = PROVIDER_LOCAL;
+          }
         } else if (state.mediaPreparation) {
-          setLocalStatus('unavailable', 'Media preparation is available. Home GPU transcription is unavailable.');
+          fallbackToAws('Media preparation is available. Home GPU transcription is unavailable.');
         } else {
           throw new Error('Worker is not ready.');
         }
       } catch {
-        setLocalStatus('offline', 'Home GPU is offline. Start the worker, then check again.');
+        fallbackToAws('Home GPU is offline. Start the worker, then check again.', 'offline');
       }
     } finally {
       state.localConfigLoading = false;
@@ -2610,6 +2655,7 @@
   const startReservedRun = async (item) => {
     let start;
     for (let attempt = 0; attempt <= 3; attempt += 1) {
+      if (state.canceled || getAuthSub() !== state.accountSub || !authIsReady()) throw new Error('Canceled.');
       const startController = new AbortController();
       state.activeController = startController;
       try {
@@ -2637,6 +2683,8 @@
   };
 
   const runFile = async (item) => {
+    const owner = getAuthSub();
+    if (!owner || state.accountSub !== owner || state.canceled) throw new Error('Canceled.');
     item.status = 'presigning';
     item.error = '';
     item.runErrorType = '';
@@ -2663,7 +2711,10 @@
       if (state.activeController === controller) state.activeController = null;
     }
 
-    if (state.canceled) throw new Error('Canceled.');
+    if (state.canceled || getAuthSub() !== owner) throw new Error('Canceled.');
+    if (!quoteMatchesApproval(item, presign)) {
+      throw new Error('The AWS quote changed. Review a new estimate before uploading this file.');
+    }
     item.quoteToken = String(presign.quoteToken || '');
 
     item.status = 'uploading';
@@ -2672,7 +2723,7 @@
     item.uploadComplete = true;
     discardPreparation(item);
     persistActiveRunRecovery();
-    if (state.canceled) throw new Error('Canceled.');
+    if (state.canceled || getAuthSub() !== owner) throw new Error('Canceled.');
 
     item.status = 'starting';
     renderTable();
@@ -2902,6 +2953,9 @@
 
     const job = ticketData?.job && typeof ticketData.job === 'object' ? ticketData.job : {};
     item.localWorkerOrigin = normalizeWorkerOrigin(ticketData.workerOrigin || state.localConfig?.workerOrigin);
+    if (item.localWorkerOrigin !== state.localConfig?.workerOrigin) {
+      throw new Error('The home PC destination changed. Check its connection and approve again.');
+    }
     item.localTicket = cleanText(ticketData.ticket);
     item.localJobId = cleanText(job.id);
     item.localTicketExpiresAt = cleanText(ticketData.expiresAt);
@@ -3115,7 +3169,7 @@
 
   const resumeQueue = async (items) => {
     const queue = Array.from(items || []).filter(isRecoverableItem);
-    if (!queue.length) return;
+    if (!queue.length || state.busy || isLocalProvider() || state.accountSub !== getAuthSub()) return;
     if (!authIsReady()) {
       setStatus(runStatusEl, 'Sign in again before resuming these transcriptions.', 'warning');
       updateAuthUi();
@@ -3126,6 +3180,11 @@
       return;
     }
 
+    const pending = queue.filter((item) => !item.runToken);
+    if (pending.length) {
+      const estimate = pending.reduce((sum, item) => sum + item.estimatedCostUsd, 0);
+      if (!window.confirm(`Resume ${pending.length} uploaded file(s) with Amazon Transcribe for an estimated ${formatUsd(estimate)}? Existing jobs reuse their original reservation.`)) return;
+    }
     state.canceled = false;
     setView('processing');
     setBusy(true);
@@ -3214,6 +3273,19 @@
       return;
     }
 
+    // Recheck availability before sending a byte. A failed check returns to
+    // review with the original queue and requires a fresh provider approval.
+    if (isLocalProvider() && approveEl?.checked) {
+      if (state.localConfigLoading) return;
+      await refreshLocalWorkerStatus();
+      if (state.busy || state.analyzing || state.view !== 'upload') return;
+      if (!isLocalProvider() || state.localStatus !== 'online') {
+        approveEl.checked = false;
+        updateControls();
+        setStatus(runStatusEl, 'Home GPU is unavailable. Retry or review the AWS upload and estimated charge.', 'warning');
+        return;
+      }
+    }
     if (!runConfigIsValid()) {
       setStatus(
         runStatusEl,
@@ -3249,7 +3321,8 @@
       if (reportOutcome) reportRunError('validation');
       return;
     }
-    if (!approveEl || !approveEl.checked) {
+    if (!approveEl?.checked || approvedBatch !== currentBatch() || !getAuthSub()) {
+      if (approveEl) approveEl.checked = false;
       setStatus(
         runStatusEl,
         isLocalProvider()
@@ -3262,6 +3335,8 @@
     }
 
     const ownerSub = getAuthSub();
+    approveEl.checked = false;
+    approvedBatch = '';
     state.canceled = false;
     setView('processing');
     setBusy(true);
@@ -3531,7 +3606,10 @@
   }
 
   if (approveEl) {
-    approveEl.addEventListener('change', updateControls);
+    approveEl.addEventListener('change', () => {
+      approvedBatch = approveEl.checked ? currentBatch() : '';
+      updateControls();
+    });
   }
 
   if (fileRowsEl) {
@@ -3588,7 +3666,8 @@
       } else {
         setStatus(runStatusEl, 'Canceling. Already submitted AWS jobs may still incur cost.', 'warning');
       }
-      setBusy(false);
+      // Keep the provider and queue locked until the interrupted task settles.
+      cancelBtn.disabled = true;
       updateProgress({ stateName: 'hidden' });
       persistActiveRunRecovery();
     });

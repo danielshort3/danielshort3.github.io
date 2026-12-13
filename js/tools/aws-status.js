@@ -606,7 +606,13 @@
       if (projects.length) {
         counts.push(live ? `${configured} of ${projects.length} configured` : projects.length + ' projects');
         if (live) counts.push(ready + ' ready');
-        counts.push(pcCount + ' PC routes', awsCount + ' AWS only');
+        if (pcCount === projects.length) {
+          const localOnly = projects.filter(item => item.website === 'home-only').length;
+          if (pcCount > localOnly) counts.push((pcCount - localOnly) + ' PC first with AWS backup');
+          if (localOnly) counts.push(localOnly + ' PC only');
+        } else {
+          counts.push(pcCount + ' PC routes', awsCount + ' AWS only');
+        }
       }
       if (home.state === 'paused') counts.push('Public processing paused');
       if (home.state === 'unavailable') counts.push('Home PC unreachable');

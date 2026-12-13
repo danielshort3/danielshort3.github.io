@@ -611,8 +611,18 @@ async function unifiedStatusTool({ browser, context, page, base, item, catalog, 
     await expect(details).not.toContainText('8 completed');
     await expect(providers.locator('ol')).toHaveCount(0);
     processingAvailable = true;
+    for (const project of snapshot.home.projects) {
+      if (['aws-only', 'admin'].includes(project.website)) project.website = 'home-first';
+    }
     await pollProcessing();
     await expect(summary).toContainText('11 ready');
+    await expect(summary).toContainText('9 PC first with AWS backup');
+    await expect(summary).toContainText('2 PC only');
+    await expect(row('Conversation Archive')).toContainText('PC first, AWS backup');
+    await expect(row('File Transcriber')).toContainText('AWS by approval');
+    await expect(row('OpenCode')).toContainText('PC only');
+    await expect(row('Watermark Remover')).toContainText('PC only');
+    await expectProcessingLayout(providers);
     await summary.press('Space');
     await expect(details).toBeHidden();
     await page.clock.fastForward(31_000);
@@ -626,7 +636,7 @@ async function unifiedStatusTool({ browser, context, page, base, item, catalog, 
     await summary.press('Enter');
     await expect(providers).toContainText('Home PC unreachable');
     await expect(rows.locator('[data-worker-state="unknown"]')).toHaveCount(11);
-    await expect(row('Shape Classifier')).toContainText('AWS only');
+    await expect(row('Shape Classifier')).toContainText('PC first, AWS backup');
     await expect(details).not.toContainText('expected sources cited');
     await expect(providers.locator('ol')).toHaveCount(0);
     await expect(transcriber.dots).toHaveCount(6);

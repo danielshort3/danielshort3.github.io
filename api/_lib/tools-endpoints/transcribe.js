@@ -564,12 +564,48 @@ function isMissingTranscriptionJobError(err){
     /(?:requested|transcription) (?:job|resource) (?:could not|couldn't|cannot|can't) be found/i.test(message);
 }
 
-function logAwsError(context, err){
-  console.error(`[transcribe] ${context}`, {
-    name: String(err && (err.name || err.Code || err.code) || 'Error'),
-    statusCode: Number(err && err.$metadata && err.$metadata.httpStatusCode) || undefined,
-    requestId: String(err && err.$metadata && err.$metadata.requestId || '') || undefined
-  });
+// Attach only operational facts to the response. Never inspect or serialize
+// request bodies, responses, signed tickets, filenames, AWS errors or job IDs.
+const activity = Symbol('transcribeActivity');
+const LOGGED_OPERATIONS = new Set([
+  'local-config', 'local-ticket', 'local-url-ticket', 'local-page-ticket', 'presign', 'start', 'status'
+]);
+const JOB_STATES = new Set(['QUEUED', 'IN_PROGRESS', 'PENDING_CONFIRMATION', 'COMPLETED', 'FAILED', 'MISSING', 'RUNNING']);
+
+function logTranscription(operation, started, statusCode, facts = {}){
+  if (!process.env.VERCEL || !LOGGED_OPERATIONS.has(operation)) return;
+  try {
+    const local = operation.startsWith('local-');
+    const code = Number.isInteger(statusCode) && statusCode >= 100 && statusCode <= 599 ? statusCode : 500;
+    let outcome = 'responded';
+    if (code >= 500) outcome = 'unavailable';
+    else if (code === 401 || code === 403) outcome = 'denied';
+    else if (code === 429) outcome = 'rate-limited';
+    else if (code === 404 && facts.state === 'MISSING') outcome = 'missing';
+    else if (code >= 400) outcome = 'rejected';
+    else if (local && operation !== 'local-config') outcome = 'ticket-issued';
+    else if (operation === 'presign') outcome = 'upload-authorized';
+    else if (code === 202 || facts.state === 'PENDING_CONFIRMATION') outcome = 'pending-confirmation';
+    else if (operation === 'start') outcome = facts.reused ? 'reused' : 'started';
+    else if (facts.state === 'FAILED') outcome = 'failed';
+    else if (facts.state === 'COMPLETED') outcome = facts.partial ? 'partial' : 'completed';
+    else if (operation === 'status') outcome = 'in-progress';
+    const record = {
+      time: new Date().toISOString(), source: 'website', event: 'request-finished',
+      project: 'file-transcriber', operation, provider: local ? 'home' : 'aws',
+      ms: Math.max(0, Date.now() - started), statusCode: code, outcome
+    };
+    if (JOB_STATES.has(facts.state)) record.jobState = facts.state;
+    if (typeof facts.uploadDeleted === 'boolean') record.uploadDeleted = facts.uploadDeleted;
+    if (Number.isInteger(facts.upstreamStatus) && facts.upstreamStatus >= 100 && facts.upstreamStatus <= 599) {
+      record.upstreamStatus = facts.upstreamStatus;
+    }
+    if (facts.historyFailed) record.reason = 'history-write-failed';
+    const line = JSON.stringify(record);
+    if (code >= 500 || outcome === 'failed' || facts.upstreamStatus) console.error(line);
+    else if (outcome === 'partial') console.warn(line);
+    else console.info(line);
+  } catch { /* Diagnostics must not change approval, upload or reconciliation. */ }
 }
 
 function isDefinitiveStartRejection(err){
@@ -657,6 +693,7 @@ function buildRunPayload(quote, jobName, config){
 }
 
 function sendStartResult(res, runToken, jobName, quote, status, idempotent){
+  res[activity] = { state: status || 'QUEUED', reused: Boolean(idempotent) };
   sendJson(res, 200, {
     ok: true,
     runToken,
@@ -1207,7 +1244,7 @@ async function handleStart(req, res){
       return;
     }
 
-    logAwsError('StartTranscriptionJob rejected', err);
+    res[activity] = { upstreamStatus: err?.$metadata?.httpStatusCode };
 
     try {
       await refundRun({
@@ -1505,7 +1542,7 @@ async function handleStatus(req, res){
     job = await getTranscriptionJobForStatus(transcribe, run.jobName);
   } catch (err) {
     if (!isMissingTranscriptionJobError(err)) {
-      logAwsError('GetTranscriptionJob failed', err);
+      res[activity] = { upstreamStatus: err?.$metadata?.httpStatusCode };
       sendJson(res, 502, { ok: false, error: 'Unable to check the transcription job. Retry this request.' });
       return;
     }
@@ -1522,6 +1559,7 @@ async function handleStatus(req, res){
       const withinStartGrace = ledgerState === RUN_STATE.RESERVED && startAttemptExpiresAt > nowSeconds;
       const withinSeenGrace = Boolean(ledgerRun?.jobCreated && lastConfirmedAt && nowSeconds - lastConfirmedAt < 60);
       if (withinStartGrace || withinSeenGrace) {
+        res[activity] = { state: withinStartGrace ? 'PENDING_CONFIRMATION' : 'IN_PROGRESS' };
         sendJson(res, 200, {
           ok: true,
           status: withinStartGrace ? 'PENDING_CONFIRMATION' : 'IN_PROGRESS',
@@ -1553,6 +1591,7 @@ async function handleStatus(req, res){
         return;
       }
       await cleanupRun({ s3, transcribe, run });
+      res[activity] = { state: 'MISSING' };
       sendJson(res, 404, { ok: false, status: RUN_STATE.MISSING, error: 'Transcription job was not found.' });
       return;
     }
@@ -1569,6 +1608,7 @@ async function handleStatus(req, res){
       return;
     }
     await cleanupRun({ s3, transcribe, run });
+    res[activity] = { state: 'MISSING' };
     sendJson(res, 404, { ok: false, status: RUN_STATE.MISSING, error: 'Transcription job was not found.' });
     return;
   }
@@ -1581,6 +1621,7 @@ async function handleStatus(req, res){
   }
 
   const status = String(job && job.TranscriptionJobStatus || '').toUpperCase();
+  res[activity] = { state: status };
   if (status === 'COMPLETED') {
     let terminalRecord;
     try {
@@ -1622,15 +1663,7 @@ async function handleStatus(req, res){
       });
       return;
     }
-    if (coverage.coverageStatus === 'SUSPECTED_EARLY_END') {
-      console.warn('Amazon Transcribe output may have ended early', {
-        jobName: run.jobName,
-        expectedDurationSeconds: Number(run.durationSeconds) || 0,
-        transcriptEndSeconds: coverage.transcriptEndSeconds,
-        transcriptGapSeconds: coverage.transcriptGapSeconds,
-        coverageRatio: coverage.coverageRatio
-      });
-    }
+    res[activity].partial = coverage.coverageStatus === 'SUSPECTED_EARLY_END';
     let historyObject;
     try {
       historyObject = await putTranscriptHistoryObject({
@@ -1661,15 +1694,13 @@ async function handleStatus(req, res){
       if (!historyResult?.persisted) {
         await s3.send(new DeleteObjectCommand({ Bucket: config.bucket, Key: historyObject.objectKey }));
       }
-    } catch (err) {
-      console.error('Unable to save completed transcript history', {
-        jobName: run.jobName,
-        code: String(err?.code || err?.name || 'UNKNOWN')
-      });
+    } catch {
+      res[activity].historyFailed = true;
       sendJson(res, 503, { ok: false, error: 'The transcription completed, but its history could not be saved. Retry this request.' });
       return;
     }
     const cleanup = await cleanupRun({ s3, transcribe, run });
+    res[activity].uploadDeleted = cleanup.uploadDeleted;
     sendJson(res, 200, {
       ok: true,
       status,
@@ -1696,6 +1727,7 @@ async function handleStatus(req, res){
       return;
     }
     const cleanup = await cleanupRun({ s3, transcribe, run });
+    res[activity].uploadDeleted = cleanup.uploadDeleted;
     sendJson(res, 200, {
       ok: true,
       status,
@@ -1719,8 +1751,7 @@ async function handleStatus(req, res){
   });
 }
 
-const handleTranscribe = async (req, res, segments = []) => {
-  const action = String(Array.isArray(segments) ? segments[0] : '').trim().toLowerCase();
+async function dispatchTranscribe(req, res, action){
   if (action === 'config' || !action) return handleConfig(req, res);
   if (action === 'local-config') return handleLocalTranscribe(req, res, 'config');
   if (action === 'local-ticket') return handleLocalTranscribe(req, res, 'ticket');
@@ -1732,6 +1763,18 @@ const handleTranscribe = async (req, res, segments = []) => {
   if (action === 'start') return handleStart(req, res);
   if (action === 'status') return handleStatus(req, res);
   sendJson(res, 404, { ok: false, error: 'Not Found' });
+}
+
+const handleTranscribe = async (req, res, segments = []) => {
+  const action = String(Array.isArray(segments) ? segments[0] : '').trim().toLowerCase();
+  const started = Date.now();
+  let statusCode = 500;
+  try {
+    await dispatchTranscribe(req, res, action);
+    statusCode = res.statusCode;
+  } finally {
+    logTranscription(action, started, statusCode, res[activity]);
+  }
 };
 
 handleTranscribe._internal = {
@@ -1744,6 +1787,7 @@ handleTranscribe._internal = {
   fetchTranscriptData,
   getReservationCost,
   isTrustedTranscriptUrl,
+  logTranscription,
   normalizeHistoryJobName,
   publicHistoryItem,
   isMissingTranscriptionJobError,

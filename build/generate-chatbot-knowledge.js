@@ -12,6 +12,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { BedrockRuntimeClient, InvokeModelCommand } = require('@aws-sdk/client-bedrock-runtime');
 const { resolveAwsCredentials } = require('../api/_lib/aws-credentials');
+const { embeddingText, corpusVersion } = require('../api/_lib/chatbot-corpus');
 const { normalizePathname, loadNoindexPathnamesFromVercel } = require('./lib/seo-routing');
 
 const root = path.resolve(__dirname, '..');
@@ -342,23 +343,12 @@ function loadExistingEmbeddingCache(modelId, dimensions) {
     const cache = new Map();
     (Array.isArray(previous.chunks) ? previous.chunks : []).forEach((chunk) => {
       const vector = vectorFromValue(chunk && chunk.embedding, dimensions);
-      if (chunk && chunk.id && vector) cache.set(chunk.id, vector);
+      if (chunk && vector) cache.set(embeddingText(chunk), vector);
     });
     return cache;
   } catch {
     return new Map();
   }
-}
-
-function embeddingText(chunk) {
-  return [
-    chunk.title,
-    chunk.url,
-    chunk.category,
-    chunk.audience,
-    ...(Array.isArray(chunk.keywords) ? chunk.keywords : []),
-    chunk.text
-  ].filter(Boolean).join('\n').slice(0, 50_000);
 }
 
 async function embedText(client, modelId, dimensions, text) {
@@ -412,7 +402,7 @@ async function applyEmbeddings(knowledge) {
   const cache = loadExistingEmbeddingCache(config.modelId, config.dimensions);
 
   for (const chunk of knowledge.chunks) {
-    const cached = cache.get(chunk.id);
+    const cached = cache.get(embeddingText(chunk));
     if (cached) {
       chunk.embedding = cached;
       knowledge.embeddings.reusedCount += 1;
@@ -527,6 +517,7 @@ function buildKnowledge(siteRoot = root) {
 
   return {
     version: 1,
+    corpusVersion: corpusVersion(chunks.map(embeddingText)),
     generatedAt: new Date().toISOString(),
     origin: SITE_ORIGIN,
     pages: [...pagesByUrl.values()].map(({ text, ...page }) => page),

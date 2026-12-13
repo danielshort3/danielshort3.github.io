@@ -140,7 +140,7 @@
             </svg>
           </button>
         </div>
-        <p class="site-chatbot__privacy" id="site-chatbot-privacy">Questions and answers are logged on AWS. Avoid private information. <a href="/privacy#assistant-and-links">Privacy details</a></p>
+        <p class="site-chatbot__privacy" id="site-chatbot-privacy">Daniel’s PC or AWS may process your conversation. Questions and answers are logged on AWS. Avoid private information. <a href="/privacy#assistant-and-links">Privacy details</a></p>
         <input type="text" name="website" tabindex="-1" autocomplete="off" class="site-chatbot__website" aria-hidden="true">
       </form>
       <p class="site-chatbot__status" aria-live="polite"></p>

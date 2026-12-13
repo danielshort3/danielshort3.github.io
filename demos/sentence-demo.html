@@ -446,7 +446,7 @@
       const pill = document.getElementById('health');
       if (pill) {
         pill.dataset.state = state;
-        pill.textContent = `AWS · ${label}`;
+        pill.textContent = `${window.DemoAws.provider} · ${label}`;
       }
       if (healthMeta) {
         healthMeta.textContent = detail || '';
