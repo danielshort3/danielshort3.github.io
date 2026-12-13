@@ -37,6 +37,7 @@
     {"source":"/api/tools/conversation-archive/companion","destination":"/api/tools/conversation-archive%2Fcompanion"},
     {"source":"/api/tools/conversation-archive/cloud/session","destination":"/api/tools/conversation-archive%2Fcloud%2Fsession"},
     {"source":"/api/tools/conversation-archive/home/session","destination":"/api/tools/conversation-archive%2Fhome%2Fsession"},
+    {"source":"/api/tools/conversation-archive/home/usage","destination":"/api/tools/conversation-archive%2Fhome%2Fusage"},
     {"source":"/tools/opencode","destination":"/pages/opencode"},
     {"source":"/tools/opencode.html","destination":"/pages/opencode"},
     {"source":"/api/tools/opencode/launch","destination":"/api/tools/opencode%2Flaunch"},

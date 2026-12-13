@@ -31,6 +31,8 @@
    *   { ok, enabled, configured, service, workerOrigin, chunkBytes,
    *     maxFilesPerRun, maxFileBytes, maxServiceDurationSeconds,
    *     minDurationSeconds, supportedFormats, urlImportEnabled, pageImportEnabled, historyStored:false }
+   * - POST /api/tools/transcribe/local-accepted with { jobId } once the worker
+   *   accepts a transcription. No worker ticket or file metadata is included.
    * - POST /api/tools/transcribe/local-ticket, once per file, with
    *   { filename, format, contentType, bytes, durationSeconds }
    *   => { ok, enabled, configured, workerOrigin, chunkBytes, ticket,
@@ -191,11 +193,24 @@
     item.status === 'skipped' || (item.status === 'ready' && !item.runToken && !item.quoteToken && !item.localJobId &&
       (!isImportedSource(item) || (mediaAvailable && Boolean(item.preparation?.media)))));
 
+  async function reportLocalAcceptance(jobId, send){
+    if (typeof jobId !== 'string' || !/^[a-f0-9]{32}$/.test(jobId)) return;
+    try {
+      await send(`${API_BASE}/local-accepted`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jobId }),
+        redirect: 'error',
+        keepalive: true
+      });
+    } catch { /* Reporting is optional and cannot stop the PC job. */ }
+  }
+
   if (typeof module !== 'undefined' && module.exports && typeof document === 'undefined') {
     module.exports = {
       isMp4TimelineSuspicious, isRecoverableItem, normalizeYouTubeUrl, normalizePageUrl,
       normalizePageCandidates, updateLocalSourceMetadata, captureUrlSources,
-      approvalKey, quoteMatchesApproval, canOfferAws
+      approvalKey, quoteMatchesApproval, canOfferAws, reportLocalAcceptance
     };
     return;
   }
@@ -2838,7 +2853,12 @@
     return chunkCount;
   };
 
-  const pollLocalRun = async (item) => {
+  const trackAcceptedLocalRun = async (item) => {
+    // All four local paths reach this point only after the worker accepted
+    // the job. Ticket issuance, media staging and chunk uploads do not count.
+    if (state.accountSub && state.accountSub === getAuthSub()) {
+      void reportLocalAcceptance(item.localJobId, authFetchJson);
+    }
     while (!state.canceled) {
       const controller = new AbortController();
       state.activeController = controller;
@@ -3001,7 +3021,7 @@
       item.localStage = 'Resolving YouTube video';
       item.localProgress = 0;
       renderTable();
-      await pollLocalRun(item);
+      await trackAcceptedLocalRun(item);
       return;
     }
 
@@ -3030,7 +3050,7 @@
     item.localStage = 'Queued on home PC';
     item.localProgress = 0;
     renderTable();
-    await pollLocalRun(item);
+    await trackAcceptedLocalRun(item);
   };
 
   const runLocalPageVideo = async (item) => {
@@ -3093,7 +3113,7 @@
     } finally {
       if (state.activeController === controller) state.activeController = null;
     }
-    await pollLocalRun(item);
+    await trackAcceptedLocalRun(item);
   };
 
   const runPreparedOnAws = async (item) => {
@@ -3150,7 +3170,7 @@
     } finally {
       if (state.activeController === controller) state.activeController = null;
     }
-    await pollLocalRun(item);
+    await trackAcceptedLocalRun(item);
   };
 
   const runSelectedFile = async (item) => {

@@ -707,6 +707,19 @@ async function invokeDemo(req, res, resolved, body, functionArn, clients) {
   const timeout = setTimeout(() => controller.abort(new DOMException('Demo timed out.', 'TimeoutError')), resolved.route.timeoutMs);
   const { signal } = controller;
   const trace = supported(project, operation) ? home.createTrace(project) : null;
+  async function complete(result, provider, reason) {
+    if (trace && resolved.route.rateClass === 'inference' && !signal.aborted &&
+        result.statusCode === 200 && result.bodyText) {
+      // decodeLambdaPayload has already validated this JSON. Some handlers
+      // also represent an application error in a successful HTTP response.
+      const data = JSON.parse(result.bodyText);
+      if (data && typeof data === 'object' && Object.keys(data).length &&
+          !data.error && data.ok !== false && data.success !== false) {
+        await trace.recordInference(provider, reason);
+      }
+    }
+    return result;
+  }
   req.once?.('aborted', cancel);
   res.once?.('close', cancel);
   try {
@@ -727,6 +740,7 @@ async function invokeDemo(req, res, resolved, body, functionArn, clients) {
       }
       const value = await home.invoke({
         project, operation, payload: body, admin, signal, trace,
+        onRoute: event => { if (event.provider === 'aws') awsReason = event.reason; },
         timeoutMs: operation === 'health' ? 1800 : 5500
       });
       if (value) {
@@ -738,14 +752,15 @@ async function invokeDemo(req, res, resolved, body, functionArn, clients) {
           throw err;
         }
         res.setHeader('X-Processing-Provider', 'home');
-        return result;
+        return complete(result, 'home', 'direct');
       }
-      awsReason = policy === 'aws-only' && !admin ? 'pilot' : 'fallback';
+      if (policy === 'aws-only' && !admin) awsReason = 'pilot';
     }
     signal.throwIfAborted();
     res.setHeader('X-Processing-Provider', 'aws');
     const invokeCloud = () => invokeLambda(req, resolved, body, functionArn, clients, signal);
-    return await (trace ? trace.runAws(operation, awsReason, signal, invokeCloud) : invokeCloud());
+    const result = await (trace ? trace.runAws(operation, awsReason, signal, invokeCloud) : invokeCloud());
+    return complete(result, 'aws', awsReason);
   } finally {
     clearTimeout(timeout);
     req.removeListener?.('aborted', cancel);
