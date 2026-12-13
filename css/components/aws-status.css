@@ -91,6 +91,129 @@
     background: var(--surface-light);
   }
 
+  .aws-status__providers {
+    min-width: 0;
+    padding-inline: var(--aws-status-edge);
+    border: 1px solid var(--surface-border);
+    border-radius: var(--radius-card);
+    background: var(--surface);
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+
+  .aws-status__providers summary {
+    min-height: 44px;
+    box-sizing: border-box;
+    padding-block: var(--space-12);
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  .aws-status__providers summary span {
+    margin-inline-start: var(--space-12);
+    color: var(--text-muted);
+    font-weight: 500;
+  }
+
+  .aws-status__project-head,
+  .aws-status__projects li {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 0.82fr) minmax(0, 1.1fr) minmax(0, 0.65fr);
+    align-items: baseline;
+    gap: var(--space-2) var(--space-12);
+    padding: var(--space-8) var(--space-12);
+    overflow-wrap: anywhere;
+  }
+
+  .aws-status__project-head {
+    background: var(--surface-light);
+    border-radius: var(--space-8);
+    color: var(--text-muted);
+    font-weight: 650;
+    font-size: 0.8125rem;
+  }
+
+  .aws-status__projects {
+    margin: 0 0 var(--space-12);
+    padding: 0;
+    list-style: none;
+  }
+
+  .aws-status__projects li {
+    margin: 0;
+    border-bottom: 1px solid var(--surface-border);
+  }
+
+  .aws-status__projects small {
+    grid-column: 1 / -1;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.8rem;
+  }
+
+  .aws-status__worker-state {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-8);
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  .aws-status__worker-state::before {
+    content: "";
+    width: 0.5rem;
+    height: 0.5rem;
+    flex-shrink: 0;
+    background: currentColor;
+    border-radius: 50%;
+  }
+
+  .aws-status__worker-state:is([data-worker-state="ready"], [data-worker-state="running"]) {
+    color: #17615f;
+  }
+
+  .aws-status__worker-state:is([data-worker-state="busy"], [data-worker-state="warming"], [data-worker-state="paused"]) {
+    color: #885411;
+  }
+
+  .aws-status__worker-state:is([data-worker-state="missing"], [data-worker-state="unavailable"]) {
+    color: #a3362d;
+  }
+
+  .aws-status__providers h3 {
+    margin: var(--space-16) 0 var(--space-4);
+    font-size: 1rem;
+  }
+
+  .aws-status__providers p,
+  .aws-status__providers-list {
+    margin: 0 0 var(--space-12);
+    padding: 0;
+    color: var(--text-muted);
+  }
+
+  .aws-status__providers-list li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: var(--space-2) var(--space-12);
+    margin: 0;
+    padding-block: var(--space-8);
+    border-top: 1px solid var(--surface-border);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .aws-status__providers-list strong {
+    color: var(--text-light);
+  }
+
+  .aws-status__providers-list li > :last-child {
+    grid-column: 1 / -1;
+    font-size: 0.8rem;
+  }
+
+  .aws-status__providers summary:focus-visible,
   .aws-status__group-toggle:focus-visible,
   .aws-status__item-link:focus-visible,
   .aws-status__tick:focus-visible {
@@ -495,6 +618,37 @@
   }
 
   @media (max-width: 40rem) {
+    .aws-status__providers summary span {
+      display: block;
+      margin-inline-start: 0;
+    }
+
+    .aws-status__providers-list li {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .aws-status__project-head {
+      display: none;
+    }
+
+    .aws-status__projects li {
+      grid-template-columns: minmax(0, 1fr) auto;
+      border-top: 1px solid var(--surface-border);
+      border-bottom: 0;
+      padding-inline: 0;
+    }
+
+    .aws-status__worker-state,
+    .aws-status__project-access {
+      justify-self: end;
+    }
+
+    .aws-status__project-route,
+    .aws-status__project-access {
+      color: var(--text-muted);
+      font-size: 0.8125rem;
+    }
+
     .aws-status__history-grid {
       --aws-status-label-width: 0px;
     }

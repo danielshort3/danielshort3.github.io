@@ -20,6 +20,24 @@
     timeout: 'Test timed out', unavailable: 'Test unverified', running: 'Test in progress'
   };
   const HOME_GPU_STATES = { operational: 'Online', degraded: 'Worker unavailable', outage: 'Offline', unknown: 'Unknown' };
+  const HOME_PROJECTS = new Map([
+    ['file-transcriber', 'File Transcriber'], ['watermark-remover', 'Watermark Remover'],
+    ['opencode', 'OpenCode'], ['archive', 'Conversation Archive'],
+    ['ask-daniel', 'Ask Daniel'], ['nonogram', 'Nonogram'], ['minesweeper', 'Minesweeper'],
+    ['digit-generator', 'Digit Generator'], ['handwriting', 'Handwriting Rating'],
+    ['shape', 'Shape Classifier'], ['smart-sentence', 'Smart Sentence Retriever']
+  ]);
+  const HOME_LABELS = new Map([
+    ['ready', 'Ready'], ['running', 'Processing'], ['warming', 'Starting'], ['paused', 'Paused'],
+    ['disabled', 'Disabled'], ['stopped', 'Stopped'], ['busy', 'Busy'], ['unavailable', 'Unavailable'],
+    ['diagnostic', 'Testing only'], ['unknown', 'Unknown'], ['missing', 'Setup needed'],
+    ['rejected', 'Request rejected'], ['completed', 'Completed on PC']
+  ]);
+  const ROUTES = new Map([
+    ['home-first', 'PC first, AWS backup'], ['home-only', 'PC only'], ['aws-only', 'AWS only'],
+    ['admin', 'Admin pilot'], ['limited', 'Partial rollout'], ['approval', 'PC, AWS by approval'],
+    ['not-configured', 'Not configured']
+  ]);
   const CATALOG_GROUPS = new Map([
     ['Tools', { prefix: 'tool:', path: '/tools/' }],
     ['Projects', { prefix: 'project:', path: '/portfolio/' }],
@@ -62,6 +80,10 @@
   const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
     timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric',
     hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short'
+  });
+  const liveCheckFormat = new Intl.DateTimeFormat(undefined, {
+    timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZoneName: 'short'
   });
 
   function element(tag, text, className) {
@@ -233,6 +255,9 @@
     const refresh = part('refresh');
     const freshness = part('freshness');
     const notice = part('notice');
+    const providers = part('providers');
+    const providerSummary = part('provider-summary');
+    const providerDetails = part('provider-details');
     const readings = part('readings');
     const historyAnnouncement = part('history-announcement');
     const history = part('history');
@@ -250,6 +275,9 @@
     let refreshTimer;
     let nextRefreshAt = 0;
     let selectedTick = null;
+    let providerRequest = null;
+    let providerTimer;
+    let providerUpdated = 0;
 
     function setNotice(message) {
       notice.textContent = message;
@@ -260,6 +288,7 @@
       refresh.disabled = busy;
       refresh.textContent = busy ? 'Refreshing…' : 'Refresh';
       readings.setAttribute('aria-busy', String(busy));
+      providers.setAttribute('aria-busy', String(busy));
     }
 
     function closeDetail() {
@@ -273,6 +302,8 @@
     }
 
     function clearStatus() {
+      stopProviderChecks();
+      providerUpdated = 0;
       request?.abort();
       request = null;
       snapshot = null;
@@ -281,6 +312,10 @@
       clearTimeout(refreshTimer);
       nextRefreshAt = 0;
       readings.hidden = true;
+      providers.hidden = true;
+      providers.open = false;
+      providerSummary.replaceChildren();
+      providerDetails.replaceChildren();
       freshness.textContent = '';
       closeDetail();
       grid.replaceChildren();
@@ -555,6 +590,90 @@
       renderHistory();
     }
 
+    function renderProviders(home, historyAvailable) {
+      providerUpdated = Date.now();
+      providers.hidden = !home;
+      providerSummary.replaceChildren();
+      providerDetails.replaceChildren();
+      if (!home) return;
+      const projects = (Array.isArray(home.projects) ? home.projects : []).filter(item => HOME_PROJECTS.has(item?.id));
+      const live = ['online', 'paused'].includes(home.state) && hasTimestamp(home.checkedAt);
+      const configured = projects.filter(item => item.configured === true).length;
+      const ready = projects.filter(item => item.configured !== false && ['ready', 'running'].includes(item.state)).length;
+      const pcCount = projects.filter(item => ['home-first', 'home-only', 'approval'].includes(item.website)).length;
+      const awsCount = projects.filter(item => item.website === 'aws-only').length;
+      const counts = [];
+      if (projects.length) {
+        counts.push(live ? `${configured} of ${projects.length} configured` : projects.length + ' projects');
+        if (live) counts.push(ready + ' ready');
+        counts.push(pcCount + ' PC routes', awsCount + ' AWS only');
+      }
+      if (home.state === 'paused') counts.push('Public processing paused');
+      if (home.state === 'unavailable') counts.push('Home PC unreachable');
+      if (!historyAvailable) counts.push('AWS history unavailable');
+      providerSummary.textContent = counts.join(' · ');
+      const checked = element('p');
+      if (live) checked.append('PC checked ', timeLabel(home.checkedAt, liveCheckFormat), '. Updates every 30 seconds. ');
+      else checked.append(home.state === 'unconfigured' ? 'Live PC checks are not configured. ' : 'No current PC reading. ');
+      checked.append('Manage workers from the Windows tray.');
+      providerDetails.append(checked);
+      if (!projects.length) return;
+      const columns = ['Project', 'PC status', 'Website route', 'Access'];
+      const header = element('div', '', 'aws-status__project-head');
+      header.setAttribute('aria-hidden', 'true');
+      for (const title of columns) header.append(element('span', title));
+      const list = element('ul', '', 'aws-status__projects');
+      list.setAttribute('aria-label', 'Home processing projects');
+      for (const project of projects) {
+        const row = element('li');
+        const code = !live ? 'unknown' :
+          project.configured === false ? 'missing' : HOME_LABELS.has(project.state) ? project.state : 'unknown';
+        const state = element('span', HOME_LABELS.get(code), 'aws-status__worker-state');
+        state.dataset.workerState = code;
+        const website = ROUTES.get(project.website) || 'Unknown';
+        const route = element('span', website, 'aws-status__project-route');
+        const audience = element('span', project.adminOnly ? 'Admin only' : 'Public', 'aws-status__project-access');
+        [state, route, audience].forEach((cell, i) => cell.prepend(element('span', columns[i + 1] + ' ', 'visually-hidden')));
+        row.append(element('strong', HOME_PROJECTS.get(project.id)), state, route, audience);
+        if (live && (project.completed > 0 || project.declined > 0)) {
+          const activity = element('small', `${project.completed ?? '—'} completed · ${project.declined ?? '—'} declined`);
+          if (hasTimestamp(project.lastSuccess)) activity.append(' · Last success ', timeLabel(project.lastSuccess));
+          if (HOME_LABELS.has(project.lastReason)) activity.append(' · Last decline · ' + HOME_LABELS.get(project.lastReason));
+          row.append(activity);
+        }
+        if (live && project.mode && project.mode !== 'home-first' && project.mode !== project.website && ROUTES.has(project.mode)) {
+          row.append(element('small', 'PC preference · ' + ROUTES.get(project.mode)));
+        }
+        list.append(row);
+      }
+      providerDetails.append(header, list);
+      const trial = home.chatEvaluation;
+      if (live && trial && hasTimestamp(trial.time)) {
+        const note = element('p', 'Ask Daniel test · ');
+        note.append(timeLabel(trial.time), ` · ${trial.expectedPageCited}/${trial.supported} expected sources cited · ` +
+          `${trial.exactRefusals}/${trial.unsupported} unsupported questions declined · ${trial.missedDeadline} timeouts`);
+        providerDetails.append(note);
+      }
+      if (!live || !Array.isArray(home.history)) return;
+      providerDetails.append(element('h3', 'Recent home requests'));
+      const historyList = element('ol', '', 'aws-status__providers-list');
+      for (const entry of home.history) {
+        if (!HOME_PROJECTS.has(entry?.id) || !HOME_LABELS.has(entry.outcome) || !hasTimestamp(entry.at)) continue;
+        const row = element('li');
+        const elapsed = Number.isSafeInteger(entry.ms) ? ' · ' + entry.ms.toLocaleString() + ' ms' : '';
+        const outcome = HOME_LABELS.get(entry.outcome);
+        const result = ['completed', 'rejected'].includes(entry.outcome) ? outcome : 'Declined · ' + outcome;
+        row.append(element('span', HOME_PROJECTS.get(entry.id)), element('strong', result + elapsed),
+          timeLabel(entry.at));
+        historyList.append(row);
+      }
+      if (!historyList.childElementCount) {
+        providerDetails.append(element('p', 'No home requests recorded yet.'));
+        return;
+      }
+      providerDetails.append(element('p', 'Counts and recent requests include local tests. When the PC declines a request, check the website logs to see whether AWS handled it.'), historyList);
+    }
+
     function selectedDetails(detail) {
       let issue = detail.issue?.trim();
       if (detail.transcription) {
@@ -670,6 +789,48 @@
       else loadStatus();
     }
 
+    function stopProviderChecks() {
+      clearTimeout(providerTimer);
+      providerRequest?.abort();
+      providerRequest = null;
+    }
+
+    function scheduleProviderCheck() {
+      stopProviderChecks();
+      if (!owner || providers.hidden || !providers.open || request || document.visibilityState !== 'visible') return;
+      providerTimer = setTimeout(refreshProviders, Math.max(0, providerUpdated + 30000 - Date.now()));
+    }
+
+    async function refreshProviders() {
+      if (!owner || getAccess().owner !== owner) return syncAccess();
+      if (request || !providers.open || document.visibilityState !== 'visible') return;
+      const currentOwner = owner;
+      const controller = new AbortController();
+      providerRequest = controller;
+      const timeout = setTimeout(() => controller.abort(), 8000);
+      const current = () => providerRequest === controller && getAccess().owner === currentOwner;
+      try {
+        const response = await window.ToolsAuth.fetchWithAuth(STATUS_URL + '?view=processing', {
+          cache: 'no-store', signal: controller.signal, headers: { Accept: 'application/json' }
+        });
+        if (!current()) return;
+        if (response.status === 401 || response.status === 403) {
+          owner = '';
+          showAccess('Sign in with an administrator account to view system status.');
+          return;
+        }
+        if (!response.ok) throw new Error('Status unavailable');
+        const data = await response.json();
+        if (!data?.ok || !data.home) throw new Error('Missing PC reading');
+        if (current()) renderProviders(data.home, !failed);
+      } catch {
+        if (current()) renderProviders({ state: 'unavailable' }, !failed);
+      } finally {
+        clearTimeout(timeout);
+        if (providerRequest === controller) scheduleProviderCheck();
+      }
+    }
+
     async function loadStatus() {
       const { owner: currentOwner } = getAccess();
       if (currentOwner !== owner) {
@@ -677,6 +838,7 @@
         return;
       }
       if (!currentOwner || request || document.visibilityState !== 'visible') return;
+      stopProviderChecks();
       clearTimeout(refreshTimer);
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
@@ -701,14 +863,23 @@
         if (!response.ok) throw new Error('Status unavailable');
         const data = await response.json();
         if (!isCurrent()) return;
+        if (data?.ok && data.historyUnavailable === true && data.home) {
+          failed = true;
+          if (snapshot) renderFreshness();
+          renderProviders(data.home, false);
+          setNotice(snapshot ? 'AWS history is unavailable. Showing the last report.' : 'AWS history is unavailable.');
+          return;
+        }
         if (!validStatus(data)) throw new Error('Invalid status response');
         snapshot = data;
         failed = false;
         renderStatus();
+        renderProviders(data.home, true);
         setNotice('');
       } catch {
         if (!isCurrent()) return;
         failed = true;
+        renderProviders(null, false);
         if (snapshot) renderFreshness();
         setNotice(snapshot
           ? 'Could not refresh system status. Showing the last result.'
@@ -726,6 +897,7 @@
           nextRefreshAt = Math.min(nextReport, closedBoundary(now) + CYCLE_MS);
           if (failed) nextRefreshAt = Math.min(nextRefreshAt, now + 5 * 60_000);
           scheduleRefresh();
+          scheduleProviderCheck();
         }
       }
     }
@@ -753,6 +925,7 @@
     }
 
     installHistoryControls();
+    providers.addEventListener('toggle', scheduleProviderCheck);
     refresh.addEventListener('click', () => {
       syncAccess();
       loadStatus();
@@ -761,6 +934,7 @@
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') syncAccess();
       scheduleRefresh();
+      scheduleProviderCheck();
     });
     window.addEventListener('pagehide', () => {
       owner = '';

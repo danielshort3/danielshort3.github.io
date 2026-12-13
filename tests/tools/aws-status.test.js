@@ -7,6 +7,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
 const { createAwsStatusHandler } = require('../../api/_lib/tools-endpoints/aws-status');
+const home = require('../../api/_lib/home-processing');
+const protocol = require('../../api/_lib/home-protocol');
 const { loadStatusCatalog } = require('../../api/_lib/aws-status-catalog');
 const { sanitizeSnapshot } = require('../../api/_lib/aws-status-snapshot');
 const { COOKIE_NAME, createSessionFromClaims } = require('../../api/_lib/tools-auth-session');
@@ -49,8 +51,8 @@ function createRequestHandler(t, options) {
     if (secret === undefined) delete process.env.TOOLS_SESSION_SECRETS;
     else process.env.TOOLS_SESSION_SECRETS = secret;
   });
-  const handler = createAwsStatusHandler(options);
-  return async ({ claims, method = 'GET', headers = {} } = {}) => {
+  const handler = createAwsStatusHandler({ readHome: () => null, ...options });
+  return async ({ claims, method = 'GET', headers = {}, query = {} } = {}) => {
     const responseHeaders = {};
     let body;
     const response = {
@@ -60,12 +62,157 @@ function createRequestHandler(t, options) {
     if (claims) {
       headers.cookie = `${COOKIE_NAME}=${createSessionFromClaims(claims).value}`;
     }
-    await handler({ method, headers }, response);
+    await handler({ method, headers, query }, response);
     return { status: response.statusCode, headers: responseHeaders, body };
   };
 }
 
 const adminClaims = { sub: 'admin-test', 'cognito:groups': ['admin'] };
+
+test('the production status key can only sign a read at the dedicated endpoint', async t => {
+  const env = process.env;
+  const key = randomBytes(32).toString('base64');
+  process.env = { ...env, VERCEL: '1', VERCEL_ENV: 'production', HOME_STATUS_SECRET: key,
+    HOME_PROCESSING_PROJECTS: 'shape', HOME_PROCESSING_MODE: 'home-first', HOME_PROCESSING_SHAPE: 'home-first' };
+  delete process.env.HOME_PROCESSING_SECRET;
+  t.after(() => { process.env = env; });
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    calls.push({ url, options });
+    return new Response('{"accepted":true}\n{"result":{"paused":false}}\n');
+  });
+  const check = { project: 'system', operation: 'status', payload: {} };
+  assert.equal(await home.invoke({ project: 'shape', operation: 'health', payload: {} }), null);
+  assert.equal(calls.length, 0);
+  assert.deepEqual(await home.invoke(check), { paused: false });
+  const { url, options } = calls[0];
+  assert.equal(new URL(url).pathname, '/home-status/v1');
+  assert.equal(new URL(url).protocol, 'https:');
+  assert.equal(options.redirect, 'error');
+  assert.equal(options.headers['x-home-signature'], protocol.sign(key, options.body));
+  assert.deepEqual(JSON.parse(options.body).payload, {});
+  delete process.env.HOME_STATUS_SECRET;
+  process.env.HOME_PROCESSING_SECRET = randomBytes(32).toString('base64');
+  assert.equal(await home.invoke(check), null);
+  assert.equal(calls.length, 1);
+});
+
+test('only verified admins can read signed PC status and cached AWS history never masks a new decline', async (t) => {
+  const calls = [];
+  const now = Date.parse(CHECKED_AT);
+  t.mock.method(home, 'mode', (id, admin) => id === 'ask-daniel' && !admin ? 'aws-only' : 'home-first');
+  t.mock.method(home, 'invoke', async options => {
+    calls.push(options);
+    return {
+      updated: now, paused: false,
+      resources: { secret: 'private-secret' },
+      projects: {
+        'ask-daniel': { mode: 'home-first', state: 'running', completed: 3, declined: calls.length, lastReason: 'busy',
+          lastSuccess: now, machine: 'private-pc' },
+        'private-project': { mode: 'home-first', state: 'running' },
+        nonogram: { mode: 'home-only', state: 'private-state' },
+        shape: { mode: 'home-only', state: 'paused', declined: -1, completed: 'private-count', lastReason: 'private-details' }
+      },
+      history: [
+        { id: 'ask-daniel', outcome: 'completed', at: now - 5000, ms: 751, body: 'private-chat' },
+        { id: 'private-project', outcome: 'busy', at: now },
+        { id: 'nonogram', outcome: 'private-error', at: now },
+        { id: 'shape', outcome: 'stopped', at: now + 120000 },
+        { id: 'ask-daniel', outcome: 'busy', at: now, ms: 2 }
+      ]
+    };
+  });
+  const request = createRequestHandler(t, { readStatus: () => SNAPSHOT, readHome: undefined });
+  await request();
+  await request({ claims: { sub: 'ordinary' } });
+  await request({ claims: adminClaims, method: 'POST' });
+  await request({ claims: adminClaims, headers: { 'sec-fetch-site': 'cross-site' } });
+  assert.equal(calls.length, 0);
+  const { body } = await request({ claims: adminClaims });
+  assert.deepEqual(calls, [{ project: 'system', operation: 'status', payload: {}, timeoutMs: 3500 }]);
+  assert(!JSON.stringify(body.home).includes('private-'));
+  assert.equal(body.home.state, 'online');
+  assert.equal(body.home.checkedAt, CHECKED_AT);
+  assert.equal(body.home.projects.length, 11);
+  assert.equal(body.home.projects.find(item => item.id === 'nonogram').state, 'unknown');
+  const chat = body.home.projects.find(service => service.id === 'ask-daniel');
+  assert.equal(chat.website, 'admin');
+  assert.equal(chat.lastSuccess, CHECKED_AT);
+  assert.equal(chat.declined, 1);
+  assert.equal(body.home.projects.find(service => service.id === 'shape').declined, null);
+  assert.deepEqual(body.home.history.map(event => event.outcome), ['busy', 'completed']);
+  const next = await request({ claims: adminClaims });
+  assert.equal(next.body.cached, true);
+  assert.equal(next.body.home.projects.find(service => service.id === 'ask-daniel').declined, 2);
+});
+
+test('home and AWS status fail independently and disclose no upstream exceptions', async (t) => {
+  const failed = () => { throw new Error('private-upstream'); };
+  t.mock.method(home, 'mode', () => 'home-first');
+  const aws = createRequestHandler(t, { readStatus: () => SNAPSHOT, readHome: failed });
+  const cloud = await aws({ claims: adminClaims });
+  assert.equal(cloud.status, 200);
+  assert.equal(cloud.body.home.state, 'unavailable');
+  assert.equal(cloud.body.home.projects.length, 11);
+  assert.ok(cloud.body.home.projects.every(row => row.state === 'unknown' && row.configured === null));
+  assert.equal(cloud.body.checkedAt, CHECKED_AT);
+  const pc = createRequestHandler(t, {
+    readStatus: failed,
+    readHome: () => ({
+      updated: Date.now(), paused: true, projects: { handwriting: { mode: 'home-first', state: 'paused' } },
+      history: Array.from({ length: 35 }, () => ({ id: 'handwriting', outcome: 'paused', at: Date.now() }))
+    })
+  });
+  const local = await pc({ claims: adminClaims });
+  assert.equal(local.status, 200);
+  assert.equal(local.body.historyUnavailable, true);
+  assert.equal(local.body.home.state, 'paused');
+  assert.equal(local.body.home.history.length, 12);
+  assert(!JSON.stringify([cloud.body, local.body]).includes('private-upstream'));
+});
+
+test('live status refresh is admin-only, limits archive data and never refetches history', async t => {
+  const query = { view: 'processing' };
+  let reads = 0;
+  let history = 0;
+  const now = Date.parse(CHECKED_AT);
+  const request = createRequestHandler(t, {
+    readStatus() { history++; return SNAPSHOT; },
+    readHome() {
+      reads++;
+      return {
+        updated: reads === 1 ? now : now - 150000, paused: true,
+        projects: {
+          archive: { mode: 'home-first', state: 'ready', configured: true, identity: 'private-index', query: 'private-text' },
+          opencode: { mode: 'home-only', state: 'unavailable', configured: 'private-key' },
+          'file-transcriber': { mode: 'home-first', state: 'running', configured: true },
+          'watermark-remover': { mode: 'home-only', state: 'ready', configured: true },
+          shape: { mode: 'home-first', state: 'diagnostic', configured: true }
+        },
+        chatEvaluation: { time: CHECKED_AT, supported: 142, expectedPageCited: 112, exactRefusals: 20,
+          unsupported: 20, missedDeadline: 7, extra: 'private-model' }
+      };
+    }
+  });
+  assert.equal((await request({ query })).status, 401);
+  assert.equal((await request({ query, claims: { sub: 'guest' } })).status, 403);
+  assert.equal(reads, 0);
+  const { body } = await request({ claims: adminClaims, query });
+  const rows = new Map(body.home.projects.map(item => [item.id, item]));
+  assert.equal(rows.size, 11);
+  assert.equal(rows.get('archive').configured, true);
+  assert.equal(rows.get('archive').state, 'ready');
+  assert.equal(rows.get('opencode').configured, null);
+  assert.equal(rows.get('shape').state, 'diagnostic');
+  assert.equal(body.home.projects.filter(item => item.adminOnly).length, 4);
+  assert.equal(body.home.chatEvaluation.expectedPageCited, 112);
+  assert(!JSON.stringify(body).includes('private-'));
+  const stale = (await request({ claims: adminClaims, query })).body.home;
+  assert.equal(stale.checkedAt, null);
+  assert.equal(stale.chatEvaluation, null);
+  assert.ok(stale.projects.every(row => row.state === 'unknown'));
+  assert.equal(history, 0);
+});
 
 test('only a verified admin can cause an AWS read, even after the cache is populated', async (t) => {
   let reads = 0;
@@ -474,7 +621,7 @@ test('invalid and failed sources never appear as all-clear status', async (t) =>
   assert(result.body.catalog.every((item) => item.state === 'unknown' && item.lastChecked === null));
   assert.equal(result.body.checkedAt, null);
 
-  const missing = createAwsStatusHandler({ readStatus: () => { throw new Error('private role ARN'); } });
+  const missing = createAwsStatusHandler({ readStatus: () => { throw new Error('private role ARN'); }, readHome: () => null });
   let body;
   const response = { setHeader() {}, end: (value) => { body = JSON.parse(value); } };
   const cookie = `${COOKIE_NAME}=${createSessionFromClaims(adminClaims).value}`;
