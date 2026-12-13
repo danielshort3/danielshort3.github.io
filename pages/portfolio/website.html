@@ -121,7 +121,7 @@
     root.className = (root.className || '').replace(/\bno-js\b/g, '').trim();
   } catch (_) {}
 })();</script>
-  <link rel="stylesheet" href="dist/styles.361d9adc.css">
+  <link rel="stylesheet" href="dist/styles.e97aa35b.css">
   <link rel="stylesheet" href="css/components/project-page.css?v=bede7076fc44">
   <!-- Legacy source reference retained for tooling: css/components/project-page.css -->
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
@@ -143,12 +143,12 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:image:type" content="image/png">
   <meta name="twitter:creator" content="@danielshort3">
-  <script defer src="dist/site-shell.437ba9bc.js" blocking="render"></script>
+  <script defer src="dist/site-shell.a98ffe67.js" blocking="render"></script>
   <link rel="stylesheet" href="dist/styles-personal-accordion.8d14026e.css">
   <script type="application/ld+json" id="site-jsonld">
     {"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.danielshort.me/#website","url":"https://www.danielshort.me/","name":"Daniel Short","publisher":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US"},{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/","image":"https://www.danielshort.me/img/hero/head-avatar-384.jpg","sameAs":["https://github.com/danielshort3"]},{"@type":"WebPage","@id":"https://www.danielshort.me/portfolio/website#webpage","url":"https://www.danielshort.me/portfolio/website","name":"danielshort.me | Daniel Short","description":"Explore how Daniel Short built this portfolio with practical browser tools, a searchable project library, shared navigation, and generated pages.","isPartOf":{"@id":"https://www.danielshort.me/#website"},"about":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US","primaryImageOfPage":{"@type":"ImageObject","url":"https://www.danielshort.me/img/projects/website.png?v=5710e6017a6f"},"mainEntity":{"@id":"https://www.danielshort.me/portfolio/website#project"},"breadcrumb":{"@id":"https://www.danielshort.me/portfolio/website#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://www.danielshort.me/portfolio/website#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.danielshort.me/"},{"@type":"ListItem","position":2,"name":"Portfolio","item":"https://www.danielshort.me/portfolio"},{"@type":"ListItem","position":3,"name":"danielshort.me","item":"https://www.danielshort.me/portfolio/website"}]}]}
   </script>
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"projects:website","path":"/portfolio/website","category":"projects","view":"detail","navigation":"soft","styles":["/dist/styles.361d9adc.css","/css/components/project-page.css?v=bede7076fc44","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/dist/site-shell.437ba9bc.js","/dist/site-consent.79f8b599.js"],"module":"page:content"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"projects:website","path":"/portfolio/website","category":"projects","view":"detail","navigation":"soft","styles":["/dist/styles.e97aa35b.css","/css/components/project-page.css?v=bede7076fc44","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/dist/site-shell.a98ffe67.js","/dist/site-consent.79f8b599.js"],"module":"page:content"}</script>
 </head>
 <body data-page="project" class="project-page project-page--compact personal-accordion-page" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="projects" data-personal-item="website" data-personal-fit="viewport" data-site-route-id="projects:website" data-site-route-category="projects" data-site-route-view="detail" data-site-route-navigation="soft" data-personal-chrome="compact" data-site-route-module="page:content">
   <a href="/portfolio/website#main" class="skip-link">Skip to main content</a>
@@ -251,7 +251,7 @@
         <div data-page-masthead-intro>
           <div data-page-masthead-copy>
             <h1>danielshort.me</h1>
-        <p class="project-subtitle">I built this site to keep my projects, tools, and games easy to find and share.</p>
+        <p class="project-subtitle">I built this portfolio and test its interactive tools at the sizes people use them.</p>
           </div>
 
         </div>
@@ -261,18 +261,55 @@
     <section class="project-body project-body--compact">
       <div class="wrapper">
         <section class="project-decision" aria-label="Decision brief">
-      <h2>The public library brings together 18 projects, 10 tools and seven games. Each project has its own shareable address.</h2>
-      <p>I kept the homepage to three project picks and grouped the full collection by subject so readers can choose where to start.</p>
-      <p>I generate pages and search metadata from the same records. Automated checks catch missing links and inconsistent text, but they cannot tell me how easily a visitor found something.</p>
+      <h2>At 320 × 740, the digit demo left just 3 pixels below “Rate digit.” My browser test requires at least 8 pixels.</h2>
+      <p>I shortened the instructions by one line. That left 26 pixels of space and kept the full drawing area.</p>
+      <p>This is a layout measurement before release. I haven’t measured whether more people completed the demo.</p>
     </section>
+        <section class="layout-example" aria-labelledby="phone-comparison">
+    <h2 id="phone-comparison">What changed on a small phone?</h2>
+    <p>These diagrams show the bottom 160 pixels of the same 320 × 740 screen. The dashed line marks the 8-pixel clearance I test for.</p>
+    <div class="layout-example__pair">
+      <figure>
+    <svg viewBox="0 0 320 160" aria-hidden="true" focusable="false" width="320" height="160">
+      <rect width="320" height="160" fill="#f3f7fc"/>
+      <g transform="translate(0 -3)">
+        <rect x="51" y="0" width="218" height="108" rx="10" fill="#12243d"/>
+        <text x="160" y="65" text-anchor="middle" fill="#fff" font-size="16">Draw here</text>
+        <rect x="78" y="116" width="164" height="44" rx="8" fill="#005fed"/>
+        <text x="160" y="143" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">Rate digit</text>
+      </g>
+      <path d="M0 152H320" stroke="#9f3600" stroke-width="2" stroke-dasharray="5 4"/>
+      <path d="M0 159H320" stroke="#091f3b" stroke-width="2"/>
+    </svg>
+    <figcaption>Before · 3 px below the button</figcaption>
+  </figure>
+      <figure>
+    <svg viewBox="0 0 320 160" aria-hidden="true" focusable="false" width="320" height="160">
+      <rect width="320" height="160" fill="#f3f7fc"/>
+      <g transform="translate(0 -26)">
+        <rect x="51" y="0" width="218" height="108" rx="10" fill="#12243d"/>
+        <text x="160" y="65" text-anchor="middle" fill="#fff" font-size="16">Draw here</text>
+        <rect x="78" y="116" width="164" height="44" rx="8" fill="#005fed"/>
+        <text x="160" y="143" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">Rate digit</text>
+      </g>
+      <path d="M0 152H320" stroke="#9f3600" stroke-width="2" stroke-dasharray="5 4"/>
+      <path d="M0 159H320" stroke="#091f3b" stroke-width="2"/>
+    </svg>
+    <figcaption>After · 26 px below the button</figcaption>
+  </figure>
+    </div>
+    <p>“Draw a digit to compare the model’s ten scores” fits in two lines instead of three. The pad and button move up together.</p>
+    <a href="https://github.com/danielshort3/danielshort3.github.io/commit/4f06c7a10ea9443894336a3abe0ccaa887082513">See the copy change</a> ·
+    <a href="https://github.com/danielshort3/danielshort3.github.io/blob/218225a0b3df9fff2238866ae9d1a2e89256e33d/tests/site/drawing-working-room.browser.cjs#L94-L96">Inspect the browser test</a>
+  </section>
         <section class="project-star" aria-label="STAR summary">
       <dl class="project-star-grid" id="project-result">
         <div class="project-star-row">
           <dt class="project-star-label">Result</dt>
           <dd class="project-star-value">
             <ul class="project-star-list">
-              <li>The same project records supply the library, individual case studies and search descriptions.</li>
-              <li>Every public project can be reached through a direct link or by following the next-project navigation.</li>
+              <li>The button moved up by 23 pixels. The gap below it increased from 3 to 26 pixels.</li>
+              <li>The browser test still checks the bottom edge on every run at this size.</li>
             </ul>
           </dd>
         </div>
@@ -282,18 +319,18 @@
         <dl class="project-star-grid">
           <div class="project-star-row">
             <dt class="project-star-label">Situation</dt>
-            <dd class="project-star-value">I needed a fast site to show my work, especially on mobile.</dd>
+            <dd class="project-star-value">When I expanded the drawing instructions, the scoring button almost touched the bottom of a small phone screen.</dd>
           </div>
           <div class="project-star-row">
             <dt class="project-star-label">Task</dt>
-            <dd class="project-star-value">Build a fast, mobile-friendly portfolio that makes projects easy to find, explore, and share.</dd>
+            <dd class="project-star-value">Keep the instructions, drawing area and scoring button visible without scrolling.</dd>
           </div>
           <div class="project-star-row">
             <dt class="project-star-label">Action</dt>
             <dd class="project-star-value">
               <ul class="project-star-list">
-                <li>Built a static site and generated portfolio pages from structured project content.</li>
-              <li>Added Google Analytics 4, structured data, and lazy loading for heavy assets.</li>
+                <li>I ran the digit demo at 320 × 740 CSS pixels and measured the bottom of the button before scrolling.</li>
+              <li>I shortened the instructions and reran the same check without shrinking the drawing pad.</li>
               </ul>
             </dd>
           </div>

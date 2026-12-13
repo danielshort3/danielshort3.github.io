@@ -121,7 +121,7 @@
     root.className = (root.className || '').replace(/\bno-js\b/g, '').trim();
   } catch (_) {}
 })();</script>
-  <link rel="stylesheet" href="dist/styles.361d9adc.css">
+  <link rel="stylesheet" href="dist/styles.e97aa35b.css">
   <link rel="stylesheet" href="css/components/project-page.css?v=bede7076fc44">
   <!-- Legacy source reference retained for tooling: css/components/project-page.css -->
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
@@ -143,12 +143,12 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:image:type" content="image/png">
   <meta name="twitter:creator" content="@danielshort3">
-  <script defer src="dist/site-shell.437ba9bc.js" blocking="render"></script>
+  <script defer src="dist/site-shell.a98ffe67.js" blocking="render"></script>
   <link rel="stylesheet" href="dist/styles-personal-accordion.8d14026e.css">
   <script type="application/ld+json" id="site-jsonld">
     {"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.danielshort.me/#website","url":"https://www.danielshort.me/","name":"Daniel Short","publisher":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US"},{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/","image":"https://www.danielshort.me/img/hero/head-avatar-384.jpg","sameAs":["https://github.com/danielshort3"]},{"@type":"WebPage","@id":"https://www.danielshort.me/portfolio/smartSentence#webpage","url":"https://www.danielshort.me/portfolio/smartSentence","name":"Smart Sentence Retriever | Daniel Short","description":"Find relevant sentences by meaning in an interactive semantic-search demo. Explore the NLP workflow, deployment, and evaluation limitations.","isPartOf":{"@id":"https://www.danielshort.me/#website"},"about":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US","primaryImageOfPage":{"@type":"ImageObject","url":"https://www.danielshort.me/img/projects/smartSentence.png"},"mainEntity":{"@id":"https://www.danielshort.me/portfolio/smartSentence#project"},"breadcrumb":{"@id":"https://www.danielshort.me/portfolio/smartSentence#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://www.danielshort.me/portfolio/smartSentence#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.danielshort.me/"},{"@type":"ListItem","position":2,"name":"Portfolio","item":"https://www.danielshort.me/portfolio"},{"@type":"ListItem","position":3,"name":"Smart Sentence Retriever","item":"https://www.danielshort.me/portfolio/smartSentence"}]}]}
   </script>
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"projects:smartSentence","path":"/portfolio/smartSentence","category":"projects","view":"detail","navigation":"soft","styles":["/dist/styles.361d9adc.css","/css/components/project-page.css?v=bede7076fc44","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/dist/site-shell.437ba9bc.js","/dist/site-consent.79f8b599.js"],"module":"page:content"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"projects:smartSentence","path":"/portfolio/smartSentence","category":"projects","view":"detail","navigation":"soft","styles":["/dist/styles.e97aa35b.css","/css/components/project-page.css?v=bede7076fc44","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/dist/site-shell.a98ffe67.js","/dist/site-consent.79f8b599.js"],"module":"page:content"}</script>
 </head>
 <body data-page="project" class="project-page project-page--compact personal-accordion-page" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="projects" data-personal-item="smartSentence" data-personal-fit="viewport" data-site-route-id="projects:smartSentence" data-site-route-category="projects" data-site-route-view="detail" data-site-route-navigation="soft" data-personal-chrome="compact" data-site-route-module="page:content">
   <a href="/portfolio/smartSentence#main" class="skip-link">Skip to main content</a>
@@ -265,9 +265,9 @@
     <section class="project-body project-body--compact">
       <div class="wrapper">
         <section class="project-decision" aria-label="Decision brief">
-      <h2>In a 12-question test, a small language model found ten target passages in its first five results. A keyword method found nine.</h2>
-      <p>I’d keep keyword search as a fast baseline and test more paraphrases before choosing a model on that one-question difference.</p>
-      <p>I defined one target per question and compared MiniLM with TF-IDF on 847 passages. The offline model differs from the one running in the demo.</p>
+      <h2>MiniLM found a direct answer in the top five on 5 of 6 new questions. Keyword search found one on 4 of 6.</h2>
+      <p>Keep both methods in the comparison. The hosted demo failed both checks, so use the offline example below to inspect the results.</p>
+      <p>One blinded AI reviewer judged 48 passages. The offline scores cannot tell us how well the hosted Snowflake model performs.</p>
     </section>
         <section class="project-star" aria-label="STAR summary">
       <dl class="project-star-grid" id="project-result">
@@ -349,18 +349,18 @@
       </details>
     </section>
         <details class="project-methods">
-    <summary>A passage retrieval check</summary>
-    <p>I defined 12 questions and their target passages before scoring 847 passages. A MiniLM encoder retrieved 10 targets in the first five results, compared with nine for TF-IDF. Rank-sensitive nDCG@5 was 0.744 versus 0.596.</p>
-    <p>Warm median CPU times were 3.42 ms and 0.29 ms respectively. This small local test uses one target per query and a different model from the hosted service. It cannot estimate hosted latency, cost or overall relevance.</p>
-    <a href="https://github.com/danielshort3/Smart-Sentence-Finder/tree/242632984f9fabb858d226511a33bdcb79437171">Review the method and code on GitHub</a>
+    <summary>Compare offline searches and inspect the hosted failures</summary>
+    <p>On 12 single-target questions across 847 passages, MiniLM found 10 targets in the top five and TF-IDF found nine (nDCG@5 of 0.744 and 0.596). Their local warm median times were 3.42 ms and 0.29 ms.</p>
+    <p>On six more questions, one blinded AI reviewer graded 48 passages. MiniLM found a direct answer in the top five for five questions and TF-IDF for four. Asked which invader Alice thought brought the mouse to England, MiniLM ranked the passage naming William the Conqueror third. TF-IDF missed it. Only TF-IDF found the answer about the object on the table.</p><p>On December 12, 2026, both attempts to search the hosted Snowflake Arctic service returned HTTP 502 after about 120 seconds. The service reported zero loaded passages. Hosted relevance, successful cold and warm median and p95 latency, and cost per 1,000 requests remain unmeasured.</p>
+    <a href="https://github.com/danielshort3/Smart-Sentence-Finder/tree/c5c2eed8d17f2f7180ed8be9f6498d53c01d99ba/evaluation">Review the method and code on GitHub</a>
   </details><details class="project-methods">
       <summary>Methods and limitations</summary>
 
       <p>A fixed Alice’s Adventures in Wonderland corpus from Project Gutenberg.</p>
-      <p>I selected 12 questions and target passages before scoring. A different relevant passage could still count as a miss.</p>
+      <p>I first defined 12 questions with one target each. A separate AI reviewer graded pooled matches for six more questions without seeing the model names or rankings.</p>
       <p>TF-IDF ranks passages using weighted word overlap. The comparison used the same queries and source text for both methods.</p>
-      <p>Selected an embedding model by balancing exploratory clustering behavior, model size, and serverless deployment cost.</p>
-      <p>The offline comparison does not measure the deployed endpoint’s relevance or cold-start time.</p>
+      <p>Restore successful hosted retrieval before comparing quality, latency and cost against the local baselines.</p>
+      <p>One rater and a small set of authored questions limit generalization. Both hosted requests failed.</p>
       <p>The live demo uses a fixed Alice in Wonderland corpus and checks endpoint health before enabling queries because cold starts can happen after idle time.</p>
     </details>
         <nav class="project-next-steps" aria-label="Continue exploring">

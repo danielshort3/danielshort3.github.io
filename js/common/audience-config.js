@@ -49,9 +49,21 @@
           resourceType: 'library'
         }
       ],
+      welcome: {
+        title: 'Daniel Short',
+        summary: 'I’m a business analyst in western Colorado. I build reporting tools, test machine learning models and make games for fun.',
+        browseLink: {
+          label: 'Browse all projects',
+          href: '/portfolio'
+        },
+        reportingLink: {
+          label: 'See a reporting project',
+          href: '/portfolio/retailStore'
+        }
+      },
       featuredProjectIds: [
         'handwritingRating',
-        'prompt-themes',
+        'retailStore',
         'deliveryTip'
       ],
       portfolioTitle: 'Project Library',

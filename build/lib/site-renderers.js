@@ -1224,6 +1224,7 @@ function renderAudienceConfigJs(settings, audiences) {
       portfolioAllPath: audience.portfolioAllPath,
       contactPath: audience.contactPath,
       startHere: Array.isArray(audience.startHere) ? audience.startHere : [],
+      welcome: audience.page?.sections?.find(section => section.type === 'home-accordion')?.props?.welcome,
       featuredProjectIds: audience.featuredProjectIds,
       portfolioTitle: audience.portfolioTitle,
       portfolioDescription: audience.portfolioDescription,

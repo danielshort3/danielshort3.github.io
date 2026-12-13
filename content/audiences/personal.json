@@ -36,7 +36,7 @@
   ],
   "featuredProjectIds": [
     "handwritingRating",
-    "prompt-themes",
+    "retailStore",
     "deliveryTip"
   ],
   "portfolioTitle": "Project Library",
@@ -44,7 +44,7 @@
   "projectLibrary": {
     "startHereProjectIds": [
       "handwritingRating",
-      "prompt-themes",
+      "retailStore",
       "deliveryTip"
     ]
   },
@@ -104,10 +104,14 @@
           "initialView": "closed",
           "welcome": {
             "title": "Daniel Short",
-            "summary": "I build tools, explore data, and make games.",
+            "summary": "I’m a business analyst in western Colorado. I build reporting tools, test machine learning models and make games for fun.",
             "browseLink": {
               "label": "Browse all projects",
               "href": "/portfolio"
+            },
+            "reportingLink": {
+              "label": "See a reporting project",
+              "href": "/portfolio/retailStore"
             }
           },
           "categories": [
@@ -364,14 +368,14 @@
                   "resourceType": "case_study"
                 },
                 {
-                  "id": "prompt-themes",
-                  "title": "Prompt Themes Over Time",
-                  "summary": "I grouped four years of my ChatGPT questions into 12 themes. Tourism grew from 0.3% to 22.8% of my prompts.",
-                  "compactSummary": "Tourism grew from 0.3% to 22.8% of my prompts.",
-                  "href": "/portfolio/prompt-themes",
-                  "iconImage": "img/projects/icons/prompt-themes.png",
+                  "id": "retailStore",
+                  "title": "Store-Level Loss & Sales ETL",
+                  "summary": "Across 2,016 stores, incident count and proven theft value pointed to different locations. Sales covered just one store.",
+                  "compactSummary": "Across 2,016 stores, incident count and theft value pointed to different locations.",
+                  "href": "/portfolio/retailStore",
+                  "iconImage": "img/projects/icons/retailStore.png",
                   "contentType": "project",
-                  "contentId": "prompt-themes",
+                  "contentId": "retailStore",
                   "resourceType": "case_study"
                 },
                 {
@@ -538,6 +542,15 @@
                   "href": "https://github.com/danielshort3",
                   "iconImage": "img/icons/github-icon.png",
                   "icon": "github",
+                  "external": true
+                },
+                {
+                  "id": "linkedin",
+                  "title": "LinkedIn",
+                  "summary": "View my work history",
+                  "href": "https://www.linkedin.com/in/danielshort3",
+                  "iconImage": "img/icons/network.svg",
+                  "icon": "linkedin",
                   "external": true
                 }
               ]

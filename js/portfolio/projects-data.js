@@ -92,16 +92,16 @@ window.PROJECTS = [
       "status": "partial",
       "goal": "Retrieve sentences that are semantically relevant to a query when the wording does not match exactly.",
       "dataset": "A fixed Alice’s Adventures in Wonderland corpus from Project Gutenberg.",
-      "split": "I selected 12 questions and target passages before scoring. A different relevant passage could still count as a miss.",
+      "split": "I first defined 12 questions with one target each. A separate AI reviewer graded pooled matches for six more questions without seeing the model names or rankings.",
       "baseline": "TF-IDF ranks passages using weighted word overlap. The comparison used the same queries and source text for both methods.",
       "metrics": [],
-      "decision": "Selected an embedding model by balancing exploratory clustering behavior, model size, and serverless deployment cost.",
+      "decision": "Restore successful hosted retrieval before comparing quality, latency and cost against the local baselines.",
       "limitations": [
-        "The offline comparison does not measure the deployed endpoint’s relevance or cold-start time."
+        "One rater and a small set of authored questions limit generalization. Both hosted requests failed."
       ],
       "evidence": {
-        "label": "Offline passage comparison",
-        "url": "https://github.com/danielshort3/Smart-Sentence-Finder/tree/242632984f9fabb858d226511a33bdcb79437171"
+        "label": "Retrieval and availability checks",
+        "url": "https://github.com/danielshort3/Smart-Sentence-Finder/tree/c5c2eed8d17f2f7180ed8be9f6498d53c01d99ba/evaluation"
       }
     },
     "order": 1,
@@ -113,9 +113,9 @@ window.PROJECTS = [
     },
     "relatedProjectId": "ask-daniel",
     "decisionBrief": {
-      "finding": "In a 12-question test, a small language model found ten target passages in its first five results. A keyword method found nine.",
-      "decision": "I’d keep keyword search as a fast baseline and test more paraphrases before choosing a model on that one-question difference.",
-      "context": "I defined one target per question and compared MiniLM with TF-IDF on 847 passages. The offline model differs from the one running in the demo."
+      "finding": "MiniLM found a direct answer in the top five on 5 of 6 new questions. Keyword search found one on 4 of 6.",
+      "decision": "Keep both methods in the comparison. The hosted demo failed both checks, so use the offline example below to inspect the results.",
+      "context": "One blinded AI reviewer judged 48 passages. The offline scores cannot tell us how well the hosted Snowflake model performs."
     }
   },
   {
@@ -394,7 +394,7 @@ window.PROJECTS = [
     "id": "covidAnalysis",
     "title": "Seven-Day ICU Occupancy Forecasting",
     "subtitle": "A simple occupancy rule caught more high-occupancy days than my XGBoost model.",
-    "outcomeIntro": "Could I flag a state’s ICU capacity problem before reported occupancy reached 90%?",
+    "outcomeIntro": "I audited an ICU forecast after finding that its labels crossed state boundaries.",
     "metaDescription": "Compare XGBoost and a simple ICU occupancy rule on 15,930 state-days. Review the label correction, missed warnings and archived map.",
     "image": "img/projects/covidAnalysis.png",
     "iconImage": "img/projects/icons/covidAnalysis.png?v=b98d5c0231de",
@@ -466,7 +466,7 @@ window.PROJECTS = [
       "Compared the frozen model with a rule that flags dates when occupancy is already at least 90%."
     ],
     "results": [
-      "Across 15,930 test state-days, the simple rule made 119 alerts with 25 false alarms. All 29 XGBoost alerts were correct, but the model missed 279 positives.",
+      "Of 308 test state-days followed by high ICU occupancy, the simple rule flagged 94 and XGBoost flagged 29. The rule produced 25 false alarms and XGBoost produced none.",
       "Among the 214 positive state-days that started below 90%, XGBoost identified only three. The other 26 model alerts occurred when occupancy was already high."
     ],
     "evaluation": {
@@ -521,8 +521,8 @@ window.PROJECTS = [
     },
     "relatedProjectId": "retailStore",
     "decisionBrief": {
-      "finding": "Of 308 state-days followed by high occupancy, the simple rule flagged 94 and XGBoost flagged 29. Only three model alerts came before occupancy reached 90%.",
-      "decision": "I would keep the simple rule as a benchmark. Both methods miss too many early warnings for operational use.",
+      "finding": "All three early XGBoost alerts pointed to the same event. The model warned of just 1 of 25 qualifying crossings of 90% occupancy.",
+      "decision": "I would withhold the model. A seven-day trend missed all 25 crossings, so switching to that rule would not solve the problem.",
       "context": "I rebuilt seven-day labels within each state and corrected 889 of 18,630 comparable labels. Revised historical reports can differ from what was available on the day."
     }
   },
@@ -610,9 +610,9 @@ window.PROJECTS = [
     },
     "relatedProjectId": "retailStore",
     "decisionBrief": {
-      "finding": "Location-03 accounted for $53,537.24 of $94,296.89 in recorded retail value, or 56.8%.",
-      "decision": "I’d start by checking recovery and reporting practices there, then compare locations using equivalent sales and coverage periods.",
-      "context": "I grouped 5,955 anonymized records across seven locations. A recovered package records an observation. Its retail price alone cannot establish theft or net loss."
+      "finding": "One location accounted for 56.8% of empty-package recovery value and 55.5% of records.",
+      "decision": "I’d compare recovery and reporting volume, sales coverage and store traffic before reassigning staff.",
+      "context": "These 5,955 records cover seven locations. The amounts are retail prices attached to recovered packages. They cannot establish sales share, theft rates or net loss."
     }
   },
   {
@@ -1649,8 +1649,8 @@ window.PROJECTS = [
   {
     "id": "website",
     "title": "danielshort.me",
-    "subtitle": "A home for practical tools, personal projects, and browser experiments.",
-    "outcomeIntro": "I built this site to keep my projects, tools, and games easy to find and share.",
+    "subtitle": "How a narrow phone test caught a layout regression before release.",
+    "outcomeIntro": "I built this portfolio and test its interactive tools at the sizes people use them.",
     "metaDescription": "Explore how Daniel Short built this portfolio with practical browser tools, a searchable project library, shared navigation, and generated pages.",
     "image": "img/projects/website.png?v=5710e6017a6f",
     "iconImage": "img/projects/icons/website.png?v=4674b5d40ac6",
@@ -1680,29 +1680,29 @@ window.PROJECTS = [
         "label": "Live Site"
       }
     ],
-    "problem": "I needed a fast site to show my work, especially on mobile.",
-    "task": "Build a fast, mobile-friendly portfolio that makes projects easy to find, explore, and share.",
+    "problem": "When I expanded the drawing instructions, the scoring button almost touched the bottom of a small phone screen.",
+    "task": "Keep the instructions, drawing area and scoring button visible without scrolling.",
     "actions": [
-      "Built a static site and generated portfolio pages from structured project content.",
-      "Added Google Analytics 4, structured data, and lazy loading for heavy assets."
+      "I ran the digit demo at 320 × 740 CSS pixels and measured the bottom of the button before scrolling.",
+      "I shortened the instructions and reran the same check without shrinking the drawing pad."
     ],
     "results": [
-      "The same project records supply the library, individual case studies and search descriptions.",
-      "Every public project can be reached through a direct link or by following the next-project navigation."
+      "The button moved up by 23 pixels. The gap below it increased from 3 to 26 pixels.",
+      "The browser test still checks the bottom edge on every run at this size."
     ],
     "personalStory": {
       "why": "I wanted one fast, mobile-friendly place where projects, tools, games, and professional work were easy to understand and share.",
-      "surprise": "Keeping content, generated pages, clean routes, and deployment output synchronized became as important as the visual design.",
+      "surprise": "The pad itself still fit. One extra line of copy used almost all the space below the button.",
       "next": "I’d keep improving mobile loading and test the custom navigation with screen-reader users."
     },
     "order": 17,
     "notes": "Project pages are generated from structured content with canonical metadata and sitemap updates, so portfolio changes stay consistent across the site.",
     "imageAlt": "Daniel Short homepage with all five colored navigation tabs fully collapsed.",
-    "relatedProjectId": "smartSentence",
+    "relatedProjectId": "handwritingRating",
     "decisionBrief": {
-      "finding": "The public library brings together 18 projects, 10 tools and seven games. Each project has its own shareable address.",
-      "decision": "I kept the homepage to three project picks and grouped the full collection by subject so readers can choose where to start.",
-      "context": "I generate pages and search metadata from the same records. Automated checks catch missing links and inconsistent text, but they cannot tell me how easily a visitor found something."
+      "finding": "At 320 × 740, the digit demo left just 3 pixels below “Rate digit.” My browser test requires at least 8 pixels.",
+      "decision": "I shortened the instructions by one line. That left 26 pixels of space and kept the full drawing area.",
+      "context": "This is a layout measurement before release. I haven’t measured whether more people completed the demo."
     }
   },
   {
@@ -1899,6 +1899,6 @@ window.PROJECTS = [
 
 window.FEATURED_IDS = [
   "handwritingRating",
-  "prompt-themes",
+  "retailStore",
   "deliveryTip"
 ];

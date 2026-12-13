@@ -104,7 +104,7 @@ module.exports = function runPortfolioRecommendationTests({ assert }) {
     );
   });
 
-  const selection = ['handwritingRating', 'prompt-themes', 'deliveryTip'];
+  const selection = ['handwritingRating', 'retailStore', 'deliveryTip'];
   const cards = personal.page.sections.find(section => section.type === 'home-accordion')
     .props.categories.find(category => category.id === 'projects').items;
   for (const ids of [cards.map(item => item.id), personal.featuredProjectIds, personal.projectLibrary.startHereProjectIds,
@@ -126,6 +126,16 @@ module.exports = function runPortfolioRecommendationTests({ assert }) {
     covid.evaluation.metrics.some(metric => metric.label === 'Early warnings' && metric.value === '3 of 214') &&
     covid.evaluation.baseline.includes('94 of 308') && covid.decisionBrief.context.includes('889 of 18,630'),
   'The ICU comparison must retain the corrected labels, baseline and early-warning denominator');
+  assert(covid.decisionBrief.finding.includes('1 of 25') && covid.decisionBrief.decision.includes('withhold'),
+    'Lead the ICU decision with distinct events, keeping the day-level evidence separate');
+  const website = read('pages/portfolio/website.html');
+  assert(website.includes('Before · 3 px') && website.includes('After · 26 px') &&
+    website.includes('drawing-working-room.browser.cjs#L94-L96') && website.includes('/commit/4f06c7a10'),
+  'The narrow-phone comparison must link both the original change and the test');
+  const sentence = read('pages/portfolio/smartSentence.html');
+  assert(sentence.includes('blinded AI reviewer') && sentence.includes('HTTP 502') &&
+    sentence.includes('remain unmeasured') && sentence.includes('William the Conqueror'),
+  'The offline example and live failure must stay distinguishable');
   const handwriting = readJson('content/projects/handwritingRating.json');
   assert(handwriting.evaluation.metrics.some(metric => metric.label === 'Personal accuracy' && metric.value === '72.73%') &&
     handwriting.decisionBrief.finding.includes('80 of my 110') && handwriting.results.some(line => line.includes('75.56%') && line.includes('batch')),

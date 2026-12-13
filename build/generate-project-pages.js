@@ -1068,7 +1068,8 @@ ${mobileLaunch ? `            ${mobileLaunch}\n` : ''}            ${renderEmbedd
   const projectSections = project.promptStory
     ? [renderPromptThemesStory(project, { escapeHtml, resourcesHtml: renderResourceCards(supportingResources) })]
     : [starSummary, demoTabs || projectPreview, safeResources];
-  const projectBodySections = [renderDecisionBrief(project.decisionBrief), ...projectSections,
+  const layoutExample = project.id === 'website' ? require('./lib/mobile-layout-example').mobileLayoutExample() : '';
+  const projectBodySections = [renderDecisionBrief(project.decisionBrief), layoutExample, ...projectSections,
     renderProjectMethods(project), nextSteps].filter(Boolean).join('\n        ');
 
   return `<!DOCTYPE html>

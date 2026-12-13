@@ -492,7 +492,7 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
     'homepage rails should use the approved site-native category colors'
   );
   const categoryIconIds = ['about', 'projects', 'tools', 'games', 'contact'];
-  const uniqueCardIconIds = ['message', 'email', 'github'];
+  const uniqueCardIconIds = ['message', 'email', 'github', 'linkedin'];
   const gameFallbackIconIds = ['spark', 'stellar-dogfight', 'wave'];
   const specificIconIds = [...categoryIconIds, ...uniqueCardIconIds, ...gameFallbackIconIds];
   assert(specificIconIds.every((id) => iconDefinitions[id]) &&
@@ -510,7 +510,8 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
     'ocean-wave-simulation': 'wave',
     'contact-form': 'message',
     email: 'email',
-    github: 'github'
+    github: 'github',
+    linkedin: 'linkedin'
   };
   const actualItemIcons = Object.fromEntries(categories
     .flatMap((category) => category.items || [])
@@ -520,10 +521,10 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
     'icon-backed homepage cards should use specific semantic icon assignments');
   const expectedItemIds = {
     about: [],
-    projects: ['handwritingRating', 'prompt-themes', 'deliveryTip'],
+    projects: ['handwritingRating', 'retailStore', 'deliveryTip'],
     tools: ['text-compare', 'qr-code-generator', 'screen-recorder'],
     games: ['project-starfall', 'stellar-dogfight', 'ocean-wave-simulation'],
-    contact: ['contact-form', 'email', 'github']
+    contact: ['contact-form', 'email', 'github', 'linkedin']
   };
   categories.forEach((category) => {
     assert(JSON.stringify((category.items || []).map((item) => item.id)) === JSON.stringify(expectedItemIds[category.id]),
@@ -582,13 +583,13 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
     games.items[0].id === 'project-starfall' && games.items[0].badge === 'Work in progress',
   'Games should lead with Project Starfall, label its work-in-progress state, and retain icon fallbacks');
   assert(!contact.meta && !contact.cta && contact.items.every((item) => item.presentation !== 'tertiary'),
-    'Contact should avoid repeated guidance and give all three contact choices the same presentation');
+    'Contact should avoid repeated guidance and give all four contact choices the same presentation');
   const contactPanel = html.match(/<article\b[^>]*data-home-accordion-item="contact"[\s\S]*?<\/article>/)?.[0] || '';
   assert(/<header\b[^>]*data-page-masthead>/.test(contactPanel) &&
     contactPanel.includes('data-page-masthead-intro') && contactPanel.includes('data-page-masthead-copy') &&
-    count(contactPanel, /class="home-accordion__card(?:\s|\")/g) === 3 &&
-    contactPanel.includes('data-contact-modal-link') && !contactPanel.includes('data-home-library-view'),
-  'Contact should share the overview masthead and retain three contact choices with a working modal link');
+    count(contactPanel, /class="home-accordion__card(?:\s|\")/g) === 4 &&
+    contactPanel.includes('https://www.linkedin.com/in/danielshort3') && contactPanel.includes('data-contact-modal-link') && !contactPanel.includes('data-home-library-view'),
+  'Contact should share the overview masthead and retain four contact choices with a working modal link');
   const contactMapFrame = contactPanel.match(/<iframe\b[^>]*>/)?.[0] || '';
   assert(contactPanel.includes('class="home-contact-layout"') &&
     contactPanel.includes('id="home-contact-location"') &&
@@ -600,7 +601,7 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
     !contactPanel.includes('href="https://www.google.com/maps/search/?api=1&amp;query=Delta%2C%20CO"'),
   'homepage Contact should defer its named city map until tab selection, without an iframe URL or API-key rewriting that can load it early');
   assert(contactPanel.indexOf('class="home-accordion__cards"') < contactPanel.indexOf('id="home-contact-location"'),
-    'the homepage map should follow the three contact choices');
+    'the homepage map should follow the four contact choices');
   const ordinaryMap = renderVisualPageBody({ sections: [{
     id: 'ordinary-map', type: 'map', props: contact.location
   }] });
@@ -611,7 +612,7 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
   const contactWorkspace = readJson('content/pages/contact.json').sections.find((entry) => entry.type === 'contact-workspace');
   const contactDetail = renderVisualPageBody({ sections: [contactWorkspace] });
   assert(contactDetail.includes('data-contact-inline') && contactDetail.includes('Open in Maps') &&
-    contactDetail.includes('Delta, Colorado') && contactDetail.includes('https://github.com/danielshort3') &&
+    contactDetail.includes('https://www.linkedin.com/in/danielshort3') && contactDetail.includes('Delta, Colorado') && contactDetail.includes('https://github.com/danielshort3') &&
     !contactDetail.includes('<iframe') && !contactDetail.includes('id="contact-modal"'),
   'Contact detail should share an inline form with compact Delta map link and preserve direct email/GitHub');
 
@@ -649,7 +650,7 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
     `${id} item should be labelled by a semantic accordion heading button`);
   });
   const aboutHtml = getItemHtml('about');
-  const startHereProjectIds = ['handwritingRating', 'prompt-themes', 'deliveryTip'];
+  const startHereProjectIds = ['handwritingRating', 'retailStore', 'deliveryTip'];
   const connections = about.aboutStory?.connections || [];
   const expectedConnections = [
     { id: 'ai', href: '/portfolio/ask-daniel', title: /AI & machine learning/i, contentType: 'project', contentId: 'ask-daniel' },
@@ -829,7 +830,8 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
   const contactIconImages = {
     'contact-form': 'img/icons/contact-message-v2.png',
     email: 'img/icons/contact-email-v2.png',
-    github: 'img/icons/github-icon.png'
+    github: 'img/icons/github-icon.png',
+    linkedin: 'img/icons/network.svg'
   };
   Object.entries(contactIconImages).forEach(([id, image]) => {
     const item = contact.items.find((entry) => entry.id === id);
@@ -838,7 +840,7 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
       count(html, new RegExp(`data-home-icon="${item.icon}"`, 'g')) === 0,
     `${id} should render its selected image once, with its SVG glyph reserved as a fallback`);
   });
-  assert(count(getItemHtml('contact'), /<span class="home-accordion__card-arrow" data-home-icon="external-arrow" aria-hidden="true"><svg class="site-external-arrow"[^>]*><path[^>]*><\/path><\/svg><\/span>/g) === 1 &&
+  assert(count(getItemHtml('contact'), /<span class="home-accordion__card-arrow" data-home-icon="external-arrow" aria-hidden="true"><svg class="site-external-arrow"[^>]*><path[^>]*><\/path><\/svg><\/span>/g) === 2 &&
     /\.home-accordion__card-arrow\s*\{[^}]*color:\s*var\(--panel-color\);/s.test(css),
   'homepage card arrows, including external links, should inherit their tab color');
   assert(count(html, /<h1\b/g) === 1 && html.includes('id="home-accordion-title"'),
@@ -854,12 +856,13 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
     /<h2 class="visually-hidden" id="home-accordion-title">/.test(html),
   'closed homepage should contain a visible authored introduction before hidden panels');
   assert(welcomeTitle === 'Daniel Short' &&
-    personal.page.sections[0].props.welcome.summary === 'I build tools, explore data, and make games.' &&
+    personal.page.sections[0].props.welcome.summary === 'I’m a business analyst in western Colorado. I build reporting tools, test machine learning models and make games for fun.' &&
     browseLink.href === '/portfolio' && browseLink.label === 'Browse all projects' &&
     welcomeHtml.includes(`<a class="site-frame__welcome-browse" href="${browseLink.href}">${browseLink.label} <span aria-hidden="true"><svg class="site-direction-arrow"`) &&
+    welcomeHtml.includes('class="site-frame__welcome-report" href="/portfolio/retailStore">See a reporting project</a>') &&
     !welcomeHtml.includes('site-frame__welcome-links') && !welcomeHtml.includes('Start exploring') &&
     html.includes('<noscript><nav class="home-accordion__noscript" aria-label="Explore the site">'),
-  'closed homepage should use the selected short introduction, one project link, and no-script library navigation');
+  'closed homepage should use the selected short introduction, the library and direct reporting links, and no-script library navigation');
   [
     ['projects', '/portfolio', 'View all projects'],
     ['games', '/games', 'View all games']
@@ -908,7 +911,7 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
 
   const requiredRoutes = [
     '/portfolio/handwritingRating',
-    '/portfolio/prompt-themes',
+    '/portfolio/retailStore',
     '/portfolio/deliveryTip',
     '/portfolio/babynames',
     '/portfolio/sheetMusicUpscale',
@@ -953,8 +956,8 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
   assert(JSON.stringify(Object.fromEntries(Object.entries(homeLibraryData)
     .map(([id, library]) => [id, library.items?.length || 0]))) === JSON.stringify(expectedLibraryCounts),
   'generated HOME_LIBRARY_DATA should expose all 18 projects, 10 public tools, and 7 games');
-  assert(homeLibraryData.projects.items.find((item) => item.id === 'prompt-themes')?.group === 'Start here',
-    'The personal project library should list Prompt Themes Over Time under Start here');
+  assert(homeLibraryData.projects.items.find((item) => item.id === 'prompt-themes')?.group === 'Data stories',
+    'The personal project library should list Prompt Themes Over Time under Data stories');
   const projectGroupNames = [...new Set(homeLibraryData.projects.items.map((item) => item.group))];
   assert(JSON.stringify(projectGroupNames) === JSON.stringify(['Start here', 'Machine learning', 'Data stories', 'Practical applications']) &&
     JSON.stringify(homeLibraryData.projects.items.filter((item) => item.group === 'Start here').map((item) => item.id)) === JSON.stringify(startHereProjectIds),

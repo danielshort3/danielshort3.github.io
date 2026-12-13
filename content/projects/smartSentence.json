@@ -90,16 +90,16 @@
     "status": "partial",
     "goal": "Retrieve sentences that are semantically relevant to a query when the wording does not match exactly.",
     "dataset": "A fixed Alice’s Adventures in Wonderland corpus from Project Gutenberg.",
-    "split": "I selected 12 questions and target passages before scoring. A different relevant passage could still count as a miss.",
+    "split": "I first defined 12 questions with one target each. A separate AI reviewer graded pooled matches for six more questions without seeing the model names or rankings.",
     "baseline": "TF-IDF ranks passages using weighted word overlap. The comparison used the same queries and source text for both methods.",
     "metrics": [],
-    "decision": "Selected an embedding model by balancing exploratory clustering behavior, model size, and serverless deployment cost.",
+    "decision": "Restore successful hosted retrieval before comparing quality, latency and cost against the local baselines.",
     "limitations": [
-      "The offline comparison does not measure the deployed endpoint’s relevance or cold-start time."
+      "One rater and a small set of authored questions limit generalization. Both hosted requests failed."
     ],
     "evidence": {
-      "label": "Offline passage comparison",
-      "url": "https://github.com/danielshort3/Smart-Sentence-Finder/tree/242632984f9fabb858d226511a33bdcb79437171"
+      "label": "Retrieval and availability checks",
+      "url": "https://github.com/danielshort3/Smart-Sentence-Finder/tree/c5c2eed8d17f2f7180ed8be9f6498d53c01d99ba/evaluation"
     }
   },
   "order": 1,
@@ -111,8 +111,8 @@
   },
   "relatedProjectId": "ask-daniel",
   "decisionBrief": {
-    "finding": "In a 12-question test, a small language model found ten target passages in its first five results. A keyword method found nine.",
-    "decision": "I’d keep keyword search as a fast baseline and test more paraphrases before choosing a model on that one-question difference.",
-    "context": "I defined one target per question and compared MiniLM with TF-IDF on 847 passages. The offline model differs from the one running in the demo."
+    "finding": "MiniLM found a direct answer in the top five on 5 of 6 new questions. Keyword search found one on 4 of 6.",
+    "decision": "Keep both methods in the comparison. The hosted demo failed both checks, so use the offline example below to inspect the results.",
+    "context": "One blinded AI reviewer judged 48 passages. The offline scores cannot tell us how well the hosted Snowflake model performs."
   }
 }
