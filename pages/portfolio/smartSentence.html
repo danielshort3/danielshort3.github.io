@@ -265,9 +265,9 @@
     <section class="project-body project-body--compact">
       <div class="wrapper">
         <section class="project-decision" aria-label="Decision brief">
-      <h2>MiniLM found a direct answer in the top five on 5 of 6 new questions. Keyword search found one on 4 of 6.</h2>
-      <p>Keep both methods in the comparison. The hosted demo failed both checks, so use the offline example below to inspect the results.</p>
-      <p>One blinded AI reviewer judged 48 passages. The offline scores cannot tell us how well the hosted Snowflake model performs.</p>
+      <h2>Hosted search found 17 of 18 target passages in the top five, including 16 in first place.</h2>
+      <p>Keep a keyword fallback. Two requests failed after about two minutes each. A later session returned all 18 rankings.</p>
+      <p>I tested the service on 847 passages from one book. The questions were written for the study. A high hit rate here cannot establish reliability under load.</p>
     </section>
         <section class="project-star" aria-label="STAR summary">
       <dl class="project-star-grid" id="project-result">
@@ -275,8 +275,8 @@
           <dt class="project-star-label">Result</dt>
           <dd class="project-star-value">
             <ul class="project-star-list">
-              <li>The demo returns ranked sentences with a similarity bar for each match.</li>
-              <li>Readers can vary the number of results to inspect near misses alongside the highest-ranked passage.</li>
+              <li>The hosted model returned 17 of 18 target passages in its first five results. The missed passage describes the rabbit blowing a trumpet.</li>
+              <li>The 18 successful requests had a median round-trip time of 563 ms. Two earlier failed requests each took about 120 seconds.</li>
             </ul>
           </dd>
         </div>
@@ -349,18 +349,18 @@
       </details>
     </section>
         <details class="project-methods">
-    <summary>Compare offline searches and inspect the hosted failures</summary>
-    <p>On 12 single-target questions across 847 passages, MiniLM found 10 targets in the top five and TF-IDF found nine (nDCG@5 of 0.744 and 0.596). Their local warm median times were 3.42 ms and 0.29 ms.</p>
-    <p>On six more questions, one blinded AI reviewer graded 48 passages. MiniLM found a direct answer in the top five for five questions and TF-IDF for four. Asked which invader Alice thought brought the mouse to England, MiniLM ranked the passage naming William the Conqueror third. TF-IDF missed it. Only TF-IDF found the answer about the object on the table.</p><p>On December 12, 2026, both attempts to search the hosted Snowflake Arctic service returned HTTP 502 after about 120 seconds. The service reported zero loaded passages. Hosted relevance, successful cold and warm median and p95 latency, and cost per 1,000 requests remain unmeasured.</p>
-    <a href="https://github.com/danielshort3/Smart-Sentence-Finder/tree/c5c2eed8d17f2f7180ed8be9f6498d53c01d99ba/evaluation">Review the method and code on GitHub</a>
+    <summary>How did hosted search compare with two local methods?</summary>
+    <p>On the original 12 questions, hosted Snowflake Arctic found 11 targets in the first five results. MiniLM found 10 and TF-IDF found nine. MiniLM ranked the passage naming William the Conqueror third when asked which invader Alice thought brought the mouse to England. TF-IDF missed it. Their local warm median times were 3.42 ms and 0.29 ms.</p>
+    <p>For six new questions, one blinded AI reviewer graded 58 passages without seeing which method found them. Hosted search found a direct answer in the top five for all six, MiniLM for five and TF-IDF for four. Rank-sensitive nDCG@5 scores were 0.900, 0.652 and 0.516 respectively. These six questions are a small sample.</p><p>On December 12, 2026, two requests returned HTTP 502 after about 120 seconds each. In a later session with the service ready, all 18 searches succeeded. Median round-trip time was 563 ms. The 95th percentile was 847 ms, also the maximum in this sample. A separate probe confirmed home processing. Verified cold-start latency and cost per 1,000 requests remain unmeasured.</p>
+    <a href="https://github.com/danielshort3/Smart-Sentence-Finder/tree/10edbd538f5acdc52e4f51943462c0bdbc7fe6ea/evaluation">Review the method and code on GitHub</a>
   </details><details class="project-methods">
       <summary>Methods and limitations</summary>
 
       <p>A fixed Alice’s Adventures in Wonderland corpus from Project Gutenberg.</p>
-      <p>I first defined 12 questions with one target each. A separate AI reviewer graded pooled matches for six more questions without seeing the model names or rankings.</p>
+      <p>I started with 12 questions and one target per question. On six fresh questions, one blinded AI reviewer graded a pool of 58 passages without model names or ranking positions.</p>
       <p>TF-IDF ranks passages using weighted word overlap. The comparison used the same queries and source text for both methods.</p>
-      <p>Restore successful hosted retrieval before comparing quality, latency and cost against the local baselines.</p>
-      <p>One rater and a small set of authored questions limit generalization. Both hosted requests failed.</p>
+      <p>Keep a fast keyword fallback and compare quality on reader questions before choosing a default.</p>
+      <p>The earlier 502 responses are separate from the later session. The service was ready before timing started. Verified cold starts and actual provider costs require telemetry.</p>
       <p>The live demo uses a fixed Alice in Wonderland corpus and checks endpoint health before enabling queries because cold starts can happen after idle time.</p>
     </details>
         <nav class="project-next-steps" aria-label="Continue exploring">

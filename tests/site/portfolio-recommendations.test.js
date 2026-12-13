@@ -134,8 +134,9 @@ module.exports = function runPortfolioRecommendationTests({ assert }) {
   'The narrow-phone comparison must link both the original change and the test');
   const sentence = read('pages/portfolio/smartSentence.html');
   assert(sentence.includes('blinded AI reviewer') && sentence.includes('HTTP 502') &&
-    sentence.includes('remain unmeasured') && sentence.includes('William the Conqueror'),
-  'The offline example and live failure must stay distinguishable');
+    sentence.includes('remain unmeasured') && sentence.includes('William the Conqueror') &&
+    sentence.includes('17 of 18 target passages') && sentence.includes('563 ms') && sentence.includes('847 ms'),
+  'Keep the local example, hosted failures and successful response times separate');
   const handwriting = readJson('content/projects/handwritingRating.json');
   assert(handwriting.evaluation.metrics.some(metric => metric.label === 'Personal accuracy' && metric.value === '72.73%') &&
     handwriting.decisionBrief.finding.includes('80 of my 110') && handwriting.results.some(line => line.includes('75.56%') && line.includes('batch')),
