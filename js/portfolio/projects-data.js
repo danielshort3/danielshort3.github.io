@@ -610,7 +610,7 @@ window.PROJECTS = [
     },
     "relatedProjectId": "retailStore",
     "decisionBrief": {
-      "finding": "One location accounted for 56.8% of empty-package recovery value and 55.5% of records.",
+      "finding": "Location-03 accounted for 56.8% of empty-package recovery value ($53,537.24 of $94,296.89) and 55.5% of records.",
       "decision": "I’d compare recovery and reporting volume, sales coverage and store traffic before reassigning staff.",
       "context": "These 5,955 records cover seven locations. The amounts are retail prices attached to recovered packages. They cannot establish sales share, theft rates or net loss."
     }
