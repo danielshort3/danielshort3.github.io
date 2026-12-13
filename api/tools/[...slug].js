@@ -53,6 +53,9 @@ module.exports = async (req, res) => {
   if (endpoint === 'transcribe') return handleTranscribe(req, res, rest);
   if (endpoint === 'auth') return handleAuth(req, res, rest);
   if (endpoint === 'aws-status' && rest.length === 0) return handleAwsStatus(req, res);
+  if (endpoint === 'processing-usage' && rest.length === 0) {
+    return require('../_lib/tools-endpoints/processing-usage')(req, res);
+  }
   if (endpoint === 'opencode' && rest.length === 1 && rest[0] === 'launch') {
     return require('../_lib/tools-endpoints/opencode')(req, res);
   }
