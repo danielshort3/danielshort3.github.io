@@ -276,11 +276,53 @@ function matrixFixture(snapshot) {
   return starts;
 }
 
+function processingFixture(checkedAt) {
+  const projects = [
+    ['file-transcriber', 'approval'], ['watermark-remover', 'home-only'], ['opencode', 'home-only'],
+    ['archive', 'aws-only'], ['ask-daniel', 'aws-only'], ['shape', 'aws-only'],
+    ['digit-generator', 'aws-only'], ['handwriting', 'aws-only'], ['minesweeper', 'aws-only'],
+    ['nonogram', 'aws-only'], ['smart-sentence', 'aws-only']
+  ].map(([id, website]) => ({
+    id, website, configured: true, adminOnly: ['file-transcriber', 'watermark-remover', 'opencode', 'archive'].includes(id),
+    mode: 'home-first', state: id === 'ask-daniel' ? 'busy' : 'ready'
+  }));
+  return {
+    state: 'online', checkedAt, projects,
+    chatEvaluation: { time: checkedAt, expectedPageCited: 18, supported: 20, exactRefusals: 4, unsupported: 4, missedDeadline: 1 },
+    history: [{ id: 'ask-daniel', at: checkedAt, outcome: 'busy', ms: 4 }]
+  };
+}
+
+async function expectProcessingLayout(providers) {
+  const rows = providers.locator('.aws-status__projects li');
+  await expect(rows).toHaveCount(11);
+  await expect(rows.first()).toBeVisible();
+  const fits = await providers.evaluate((section) =>
+    [section, ...section.querySelectorAll('summary, ul > li, ol > li')].every((node) => {
+      const box = node.getBoundingClientRect();
+      return box.left >= -1 && box.right <= innerWidth + 1 && node.scrollWidth <= node.clientWidth + 1;
+    }));
+  assert(fits, 'All processing details should fit without horizontal scrolling');
+}
+
 async function unifiedStatusTool({ browser, context, page, base, item, catalog, snapshot, queryCount }) {
   const starts = matrixFixture(snapshot);
   const now = new Date('2026-11-21T11:30:00Z');
+  snapshot.home = processingFixture(now.toISOString());
   await page.clock.setSystemTime(now);
   const dashboard = page.locator('[data-aws-status-part="dashboard"]');
+  const providers = dashboard.locator('[data-aws-status-part="providers"]');
+  const summary = providers.locator('summary');
+  const details = providers.locator('[data-aws-status-part="provider-details"]');
+  const processingUrl = base + '/api/tools/aws-status?view=processing';
+  let processingQueries = 0;
+  let processingAvailable = true;
+  await context.route(url => url.href === processingUrl, route => {
+    processingQueries++;
+    return processingAvailable
+      ? route.fulfill({ json: { ok: true, home: snapshot.home } })
+      : route.fulfill({ status: 503, json: { ok: false } });
+  });
   const transcriber = statusRow(page, 'tool:transcribe');
   const textCompare = statusRow(page, 'tool:text-compare');
   const openPanels = dashboard.locator('.aws-status__period-detail:visible');
@@ -295,6 +337,13 @@ async function unifiedStatusTool({ browser, context, page, base, item, catalog, 
   assert.equal(queryCount(), 0);
   await showStatusAsAdmin(page);
   await expect(dashboard).toBeVisible();
+  if (await providers.count()) {
+    await expect(summary).toContainText('11 of 11 configured');
+    await expect(summary).toContainText('10 ready');
+    await expect(summary).toContainText('3 PC routes');
+    await expect(summary).toContainText('8 AWS only');
+    await expect(details).toBeHidden();
+  }
   await expect(dashboard.getByRole('combobox')).toHaveCount(0);
   await expect(dashboard.getByText('Last 36 hours', { exact: false }).first()).toBeVisible();
   await expect(dashboard.getByText('UTC', { exact: true }).first()).toBeVisible();
@@ -461,6 +510,18 @@ async function unifiedStatusTool({ browser, context, page, base, item, catalog, 
       })).toBe(true);
       await expect(phone).toHaveURL(base + item.route);
     }
+    const phoneProviders = phone.locator('[data-aws-status-part="providers"]');
+    if (await phoneProviders.count()) {
+      const phoneSummary = phoneProviders.locator('summary');
+      await expect(phoneProviders).toHaveJSProperty('open', false);
+      await phoneSummary.tap();
+      for (const width of [320, 390]) {
+        await phone.setViewportSize({ width, height: 780 });
+        await expectProcessingLayout(phoneProviders);
+      }
+      await phoneSummary.tap();
+      await expect(phoneProviders).toHaveJSProperty('open', false);
+    }
     await phoneTool.row.getByRole('link', { name: 'File Transcriber' }).tap();
     await expect(phone).toHaveURL(base + '/tools/transcribe');
   } finally {
@@ -509,12 +570,81 @@ async function unifiedStatusTool({ browser, context, page, base, item, catalog, 
   delete snapshot.homeGpu;
   await refreshSnapshot();
   await expect(transcriber.checks.locator('.aws-status__check-name')).toHaveText(['Browser file queue', 'AWS transcription']);
+  if (await providers.count()) {
+    assert.equal(processingQueries, 0, 'Closed processing details should not poll');
+    await summary.press('Enter');
+    await expectProcessingLayout(providers);
+    const rows = providers.locator('.aws-status__projects li');
+    const row = name => rows.filter({ has: page.getByText(name, { exact: true }) });
+    await expect(rows.locator('strong')).toHaveText([
+      'File Transcriber', 'Watermark Remover', 'OpenCode', 'Conversation Archive', 'Ask Daniel', 'Shape Classifier',
+      'Digit Generator', 'Handwriting Rating', 'Minesweeper', 'Nonogram', 'Smart Sentence Retriever'
+    ]);
+    await expect(row('File Transcriber')).toContainText('AWS by approval');
+    await expect(row('Conversation Archive')).toContainText('Admin only');
+    await expect(row('Shape Classifier')).toContainText('Public');
+    await expect(row('Shape Classifier')).toContainText('AWS only');
+    await expect(row('Shape Classifier').locator('[data-worker-state]')).toHaveAttribute('data-worker-state', 'ready');
+    await expect(row('Ask Daniel').locator('[data-worker-state]')).toHaveAttribute('data-worker-state', 'busy');
+    await expect(details).toContainText('18/20 expected sources cited');
+    await expect(providers.locator('ol')).toContainText('Busy');
+
+    // An open panel refreshes only processing data, leaving the selected history period intact.
+    const historyQueries = queryCount();
+    async function pollProcessing() {
+      await Promise.all([
+        page.waitForResponse(response => response.url() === processingUrl),
+        page.clock.fastForward(30_000)
+      ]);
+      assert.equal(queryCount(), historyQueries);
+      await expect(transcriber.dots.last()).toHaveAttribute('aria-expanded', 'true');
+    }
+    Object.assign(snapshot.home.projects.find(project => project.id === 'ask-daniel'),
+      { website: 'admin', state: 'running', completed: 8, declined: 1 });
+    await pollProcessing();
+    await expect(row('Ask Daniel')).toContainText('Admin pilot');
+    await expect(row('Ask Daniel')).toContainText('8 completed');
+    await expect(summary).toContainText('11 ready');
+    processingAvailable = false;
+    await pollProcessing();
+    await expect(summary).toContainText('Home PC unreachable');
+    await expect(details).not.toContainText('8 completed');
+    await expect(providers.locator('ol')).toHaveCount(0);
+    processingAvailable = true;
+    await pollProcessing();
+    await expect(summary).toContainText('11 ready');
+    await summary.press('Space');
+    await expect(details).toBeHidden();
+    await page.clock.fastForward(31_000);
+    assert.equal(processingQueries, 3, 'Closing the panel stops polling');
+    snapshot.historyUnavailable = true;
+    await refreshSnapshot();
+    await expect(providers).toContainText('AWS history unavailable');
+    delete snapshot.historyUnavailable;
+    snapshot.home = { ...snapshot.home, state: 'unavailable', checkedAt: null };
+    await refreshSnapshot();
+    await summary.press('Enter');
+    await expect(providers).toContainText('Home PC unreachable');
+    await expect(rows.locator('[data-worker-state="unknown"]')).toHaveCount(11);
+    await expect(row('Shape Classifier')).toContainText('AWS only');
+    await expect(details).not.toContainText('expected sources cited');
+    await expect(providers.locator('ol')).toHaveCount(0);
+    await expect(transcriber.dots).toHaveCount(6);
+    delete snapshot.home;
+  }
   await page.evaluate(() => {
     window.fixtureRole = 'guest';
     document.dispatchEvent(new CustomEvent('tools:auth-changed'));
   });
   await expect(dashboard).toBeHidden();
   await expect(openPanels).toHaveCount(0);
+  if (await providers.count()) {
+    await expect(providers.locator('[data-aws-status-part="provider-summary"]')).toBeEmpty();
+    await expect(details).toBeEmpty();
+    await expect(providers).toHaveJSProperty('open', false);
+    await page.clock.fastForward(31_000);
+    assert.equal(processingQueries, 3, 'Signing out stops processing checks');
+  }
   await expect(dashboard.locator('.aws-status__tick')).toHaveCount(0);
   await context.addInitScript(() => { window.fixtureRole = 'admin'; });
   await verifyStatusLinks(page, base, item, snapshot, catalog);

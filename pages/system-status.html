@@ -121,7 +121,7 @@
 })();</script>
   <link rel="stylesheet" href="dist/styles.361d9adc.css">
   <link rel="stylesheet" href="dist/styles-tools.42b20630.css">
-  <link rel="stylesheet" href="css/components/aws-status.css?v=be6254f2ead9">
+  <link rel="stylesheet" href="css/components/aws-status.css?v=60491d9f08e8">
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/svg+xml" href="img/brand/05-ds-favicon-small-icon.svg?v=1fe5b1bd1f72">
   <link rel="icon" type="image/png" sizes="16x16" href="img/ui/logo-16.png?v=c5ae3655697b">
@@ -139,7 +139,7 @@
   <script id="ds-sw-register" defer src="/js/common/service-worker-register.js"></script>
 
 <link rel="stylesheet" href="dist/styles-personal-accordion.8d14026e.css">
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:system-status","path":"/tools/system-status","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.361d9adc.css","/dist/styles-tools.42b20630.css","/css/components/aws-status.css?v=be6254f2ead9","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/dist/site-shell.437ba9bc.js","/js/common/service-worker-register.js","/js/tools/aws-status.js?v=a96c9cadac5e","/dist/site-tools-account.d482d12d.js","/dist/site-consent.79f8b599.js"],"module":"tools:system-status"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:system-status","path":"/tools/system-status","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.361d9adc.css","/dist/styles-tools.42b20630.css","/css/components/aws-status.css?v=60491d9f08e8","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/dist/site-shell.437ba9bc.js","/js/common/service-worker-register.js","/js/tools/aws-status.js?v=168ef40c390e","/dist/site-tools-account.d482d12d.js","/dist/site-consent.79f8b599.js"],"module":"tools:system-status"}</script>
 </head>
 <body data-page="aws-status" class="tools-tool-page site-page personal-accordion-page" data-tools-layout="admin" data-tools-title="System Status" data-tools-eyebrow="Connection and website checks" data-tools-autosave="false" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="tools" data-personal-item="system-status" data-personal-fit="viewport" data-site-route-id="tools:system-status" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="hard" data-personal-chrome="compact" data-site-route-module="tools:system-status">
   <a href="/tools/system-status#main" class="skip-link" data-navigation="hard">Skip to main content</a>
@@ -270,6 +270,11 @@
           </div>
           <p class="aws-status__notice" role="status" data-aws-status-part="notice" hidden></p>
 
+          <details class="aws-status__providers" data-aws-status-part="providers" hidden>
+            <summary>Home processing <span data-aws-status-part="provider-summary"></span></summary>
+            <div data-aws-status-part="provider-details"></div>
+          </details>
+
           <section class="aws-status__readings" data-aws-status-part="readings" aria-labelledby="aws-status-heading" hidden>
             <p class="aws-status__empty" data-aws-status-part="history-empty" hidden>No status history is available yet.</p>
             <div class="aws-status__history" data-aws-status-part="history" hidden>
@@ -311,7 +316,7 @@
       </nav>
     </div>
   </footer>
-  <script defer src="js/tools/aws-status.js?v=a96c9cadac5e"></script>
+  <script defer src="js/tools/aws-status.js?v=168ef40c390e"></script>
   <script defer src="dist/site-tools-account.d482d12d.js"></script>
   <script defer src="dist/site-consent.79f8b599.js"></script>
 </body>
