@@ -29,7 +29,7 @@ function send(req, res, status, data) {
   res.end(req.method === 'HEAD' ? undefined : JSON.stringify(data));
 }
 
-function createArchiveSessionHandler({ env = process.env, provider = awsCredentialsProvider } = {}) {
+function withArchiveAdmin(issue) {
   return async (req, res) => {
     setPrivateArchiveHeaders(res);
     if (req.method !== 'POST') {
@@ -48,10 +48,16 @@ function createArchiveSessionHandler({ env = process.env, provider = awsCredenti
       return send(req, res, 503, { error: 'Account verification is temporarily unavailable.' });
     }
 
+    return issue(req, res);
+  };
+}
+
+function createArchiveSessionHandler({ env = process.env, provider = awsCredentialsProvider } = {}) {
+  return withArchiveAdmin(async (req, res) => {
     const url = getArchiveFunctionOrigin(env);
     const roleArn = String(env.ARCHIVE_READER_INVOKE_ROLE_ARN || '').trim();
     const role = DEDICATED_ROLE.exec(roleArn);
-    if (env.VERCEL_ENV !== 'production' || !url || !role) {
+    if (env.VERCEL_ENV !== 'production' || env.HOME_ARCHIVE_MODE === 'home-only' || !url || !role) {
       return send(req, res, 503, { error: 'Private archive search is unavailable.' });
     }
     try {
@@ -76,8 +82,10 @@ function createArchiveSessionHandler({ env = process.env, provider = awsCredenti
     } catch {
       return send(req, res, 503, { error: 'Private archive search is temporarily unavailable.' });
     }
-  };
+  });
 }
 
 module.exports = createArchiveSessionHandler();
 module.exports.createArchiveSessionHandler = createArchiveSessionHandler;
+module.exports.withArchiveAdmin = withArchiveAdmin;
+module.exports.send = send;

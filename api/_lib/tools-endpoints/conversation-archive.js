@@ -5,6 +5,7 @@ const path = require('node:path');
 const { isToolsAdminClaims } = require('../short-links');
 const { assertSameOriginRequest, authenticateToolsRequest } = require('../tools-auth-session');
 const { getArchiveFunctionOrigin } = require('../archive-reader-origin');
+const { homeArchiveConfig, renderHomeReader } = require('../archive-reader-home');
 const setPrivateArchiveHeaders = require('../archive-reader-headers');
 
 const ASSETS = {
@@ -98,10 +99,14 @@ async function handleConversationArchive(req, res, action) {
       res.setHeader('Location', '/tools/conversation-archive');
       return send(req, res, 302, 'text/plain; charset=utf-8', '');
     }
-    const functionOrigin = getArchiveFunctionOrigin();
-    res.setHeader('Content-Security-Policy', READER_POLICY + "; connect-src 'self'" + (functionOrigin ? ' ' + functionOrigin : '') + ';');
+    const home = homeArchiveConfig();
+    if (!home && process.env.HOME_ARCHIVE_MODE === 'home-only') throw Error('Home search unavailable.');
+    const endpoints = [!home?.homeOnly && getArchiveFunctionOrigin(), home?.endpoint].filter(Boolean);
+    const connectPolicy = "connect-src 'self'" + endpoints.map(url => ' ' + url).join('') + ';';
+    res.setHeader('Content-Security-Policy', READER_POLICY + '; ' + connectPolicy);
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
-    return send(req, res, 200, 'text/html; charset=utf-8', head ? undefined : await readFile(ASSETS.reader));
+    const reader = head ? undefined : await readFile(ASSETS.reader);
+    return send(req, res, 200, 'text/html; charset=utf-8', home && reader ? await renderHomeReader(reader.toString(), home, connectPolicy) : reader);
   } catch {
     res.removeHeader('Content-Disposition');
     return accessResponse(req, res, 503, isPage, { reason: 'The archive reader is temporarily unavailable.' });

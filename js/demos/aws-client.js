@@ -192,6 +192,8 @@
 
   const readJsonResponse = async (url, options = {}) => {
     const res = await fetch(url, options);
+    const provider = res.headers?.get?.('X-Processing-Provider');
+    if (provider === 'home' || provider === 'aws') root.DemoAws.provider = provider === 'home' ? 'Home' : 'AWS';
     const text = await res.text();
     let data = null;
     let parsed = false;
@@ -277,6 +279,7 @@
   };
 
   root.DemoAws = {
+    provider: 'AWS',
     DEFAULT_QUERY_KEYS,
     normalizeBase,
     joinUrl,

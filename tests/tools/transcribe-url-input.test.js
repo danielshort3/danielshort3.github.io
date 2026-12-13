@@ -3,7 +3,8 @@
 const assert = require('node:assert/strict');
 const {
   normalizeYouTubeUrl, normalizePageUrl, normalizePageCandidates,
-  updateLocalSourceMetadata, isRecoverableItem, captureUrlSources
+  updateLocalSourceMetadata, isRecoverableItem, captureUrlSources,
+  approvalKey, quoteMatchesApproval, canOfferAws
 } = require('../../js/tools/whisper-transcribe-monitor');
 
 const canonical = 'https://www.youtube.com/watch?v=BaW_jenozKc';
@@ -103,6 +104,30 @@ assert.equal(isRecoverableItem({ ...pageItem, status: 'failed', runToken: 'never
 assert.equal(isRecoverableItem({ ...pageItem, provider: 'aws', status: 'failed', runToken: 'aws-page-run' }), true);
 assert.equal(isRecoverableItem({ ...urlItem, provider: 'aws', status: 'canceled', quoteToken: 'aws-url-quote', uploadComplete: true }), true);
 assert.equal(isRecoverableItem({ ...urlItem, provider: 'aws', status: 'failed', quoteToken: 'aws-url-quote', uploadComplete: false }), false);
+
+const approvedFile = { ...fileItem, id: 'file-1', provider: 'aws', status: 'ready', billableSeconds: 42,
+  estimatedCostUsd: 0.0168, bytes: 128, fingerprint: 'fixture' };
+const quote = { billableSeconds: 42, estimatedCostUsd: 0.0168 };
+const approval = approvalKey('owner', 'aws', '', [approvedFile]);
+assert.equal(quoteMatchesApproval(approvedFile, { quote, quoteToken: 'signed' }), true);
+assert.equal(quoteMatchesApproval(approvedFile, { quote }), false);
+assert.equal(quoteMatchesApproval(approvedFile, { quote: { ...quote, estimatedCostUsd: 0.02 }, quoteToken: 'signed' }), false);
+assert.equal(quoteMatchesApproval({ ...approvedFile, provider: 'local' }, { quote, quoteToken: 'signed' }), false);
+assert.notEqual(approvalKey('owner', 'local', 'local-worker', [approvedFile]), approval);
+assert.notEqual(approvalKey('other', 'aws', '', [approvedFile]), approval);
+assert.notEqual(approvalKey('owner', 'aws', '', [approvedFile, approvedFile]), approval);
+for (const change of [{ bytes: 129 }, { fingerprint: 'other' }, { estimatedCostUsd: 0.02 },
+  { durationSeconds: 43 }, { preparation: { localJobId: 'new' } }]) {
+  assert.notEqual(approvalKey('owner', 'aws', '', [{ ...approvedFile, ...change }]), approval);
+}
+assert.equal(canOfferAws([approvedFile], false), true);
+for (const active of [{ status: 'uploading' }, { runToken: 'paid' }, { quoteToken: 'reserved' }, { localJobId: 'home' }]) {
+  assert.equal(canOfferAws([{ ...approvedFile, ...active }], true), false);
+}
+const staged = { ...urlItem, status: 'ready', preparation: { media: { bytes: 12345 } } };
+assert.equal(canOfferAws([staged], true), true);
+assert.equal(canOfferAws([staged], false), false);
+assert.equal(canOfferAws([{ ...staged, preparation: null }], true), false);
 
 assert.deepEqual(captureUrlSources([
   fileItem,

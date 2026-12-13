@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { embeddingText, corpusVersion, HOME_EMBED_MODEL, HOME_EMBED_DIMENSIONS } = require('./chatbot-corpus');
 
 const STOPWORDS = new Set([
   'a', 'about', 'after', 'all', 'also', 'am', 'an', 'and', 'any', 'are', 'as', 'at',
@@ -14,6 +15,7 @@ const STOPWORDS = new Set([
   'find', 'looking', 'look', 'learn', 'use', 'using', 'want', 'wants', 'need',
   'needs', 'help', 'helps', 'thing', 'things', 'info', 'information'
 ]);
+const HOME_STOPWORDS = new Set(['us', 'used', 'its', 'much', 'up', 'most', 'more', 'many', 'something', 'some', 'other']);
 const AUDIENCE_TERMS = {
   analytics: ['analytics', 'bi', 'sql', 'tableau', 'dashboard', 'reporting', 'forecast', 'forecasting', 'kpi'],
   'data-science': ['data science', 'machine learning', 'ml', 'model', 'models', 'python', 'nlp', 'rag', 'lora', 'pytorch'],
@@ -119,8 +121,11 @@ function loadKnowledge() {
 
   const parsed = JSON.parse(fs.readFileSync(knowledgePath, 'utf8'));
   const chunks = Array.isArray(parsed.chunks) ? parsed.chunks : [];
+  const documents = chunks.map(embeddingText);
   cachedKnowledge = {
     ...parsed,
+    documents,
+    corpusVersion: corpusVersion(documents),
     chunks: chunks.map((chunk) => ({
       ...chunk,
       _titleText: normalizeText(chunk.title),
@@ -195,7 +200,8 @@ function scoreChunk(chunk, terms, pageContext, message = '', options = {}) {
 
   terms.forEach((term) => {
     if (!term) return;
-    score += Math.min(5, termCount(body, term));
+    const occurrences = termCount(body, term);
+    if (occurrences) score += Math.min(5, occurrences) + (options.rarity?.get(term) || 0);
     if (termCount(title, term)) score += 8;
     if (termCount(keywords, term)) score += 7;
     if (termCount(url, term)) score += 5;
@@ -211,30 +217,62 @@ function scoreChunk(chunk, terms, pageContext, message = '', options = {}) {
   return score;
 }
 
+// Reserve space for alternative pages while retaining a second passage
+// from the leading portfolio project when a local match spans both.
+function selectHomePassages(candidates, maxChunks) {
+  const pages = new Map();
+  const ranked = [];
+  for (const candidate of candidates) {
+    const url = candidate.chunk.url;
+    const count = pages.get(url) || 0;
+    if (count >= (url === candidates[0].chunk.url && url.startsWith('/portfolio/') ? 2 : 1)) continue;
+    ranked.push(candidate);
+    pages.set(url, count + 1);
+    if (ranked.length >= maxChunks) break;
+  }
+  return ranked;
+}
+
 function retrieveKnowledge(message, pageContext = {}, options = {}) {
   const knowledge = loadKnowledge();
-  const terms = tokenize(message);
   const maxChunks = Math.max(1, Math.min(8, Number(options.maxChunks) || 5));
   const minScore = Math.max(1, Number(options.minScore) || 4);
   const audience = normalizeAudience(options.audience || pageContext && pageContext.audience) || inferAudienceFromUrl(pageContext && pageContext.url);
   const queryEmbedding = vectorFromValue(options.queryEmbedding);
-  const canUseEmbedding = Boolean(queryEmbedding && knowledge.chunks.some((chunk) => Array.isArray(chunk._embedding)));
+  // Local scores are over the exact ordered public corpus sent by this build.
+  // Never multiply a Nomic query vector by a Titan document vector.
+  const local = options.homeScores;
+  const useLocal = Boolean(local && local.modelId === HOME_EMBED_MODEL && local.dimensions === HOME_EMBED_DIMENSIONS &&
+    local.version === knowledge.corpusVersion && Array.isArray(local.scores) && local.scores.length === knowledge.chunks.length &&
+    local.scores.every(score => Number.isFinite(score) && Math.abs(score) <= 1.000001));
+  const canUseEmbedding = useLocal || Boolean(queryEmbedding && knowledge.embeddings &&
+    options.embeddingModel === knowledge.embeddings.modelId && queryEmbedding.length === Number(knowledge.embeddings.dimensions) &&
+    knowledge.chunks.some(chunk => chunk._embedding?.length === queryEmbedding.length));
 
-  const ranked = knowledge.chunks
-    .map((chunk) => {
-      const lexicalScore = scoreChunk(chunk, terms, pageContext, message, { audience });
-      const embeddingScore = canUseEmbedding && chunk._embedding
-        ? Math.max(0, dotProduct(queryEmbedding, chunk._embedding))
-        : 0;
-      const score = canUseEmbedding
-        ? lexicalScore + (embeddingScore * 85)
-        : lexicalScore;
+  // The PC uses rare words and page diversity alongside Nomic similarity.
+  // Its offline evaluator can exercise that ranking without model scores.
+  // Keep the website's lexical fallback and Titan ranking independent.
+  const homeRanking = useLocal || options.homeRanking === true;
+  const tokens = tokenize(message);
+  const terms = homeRanking ? tokens.filter(term => !HOME_STOPWORDS.has(term)) : tokens;
+  const rarity = homeRanking ? new Map(terms.map(term => {
+    const count = knowledge.chunks.filter(chunk => termCount(chunk._bodyText, term)).length;
+    return [term, Math.log((1 + knowledge.chunks.length) / (1 + count))];
+  })) : null;
+
+  const candidates = knowledge.chunks
+    .map((chunk, index) => {
+      const lexicalScore = scoreChunk(chunk, terms, pageContext, message, { audience, rarity });
+      const embeddingScore = useLocal
+        ? local.scores[index]
+        : canUseEmbedding && chunk._embedding ? Math.max(0, dotProduct(queryEmbedding, chunk._embedding)) : 0;
+      const score = lexicalScore + 85 * Math.max(0, embeddingScore - (useLocal ? 0.45 : 0));
       return { chunk, score, lexicalScore, embeddingScore };
     })
     .filter((entry) => entry.score > 0 && (!canUseEmbedding || entry.lexicalScore > 0 || entry.embeddingScore >= 0.12))
-    .sort((a, b) => b.score - a.score || String(a.chunk.url).localeCompare(String(b.chunk.url)))
-    .slice(0, maxChunks);
+    .sort((a, b) => b.score - a.score || String(a.chunk.url).localeCompare(String(b.chunk.url)));
 
+  const ranked = homeRanking ? selectHomePassages(candidates, maxChunks) : candidates.slice(0, maxChunks);
   const bestScore = ranked.length ? ranked[0].score : 0;
   const relevant = ranked.filter(entry => entry.score >= Math.min(minScore, bestScore));
   return {
@@ -245,8 +283,8 @@ function retrieveKnowledge(message, pageContext = {}, options = {}) {
     bestEmbeddingScore: ranked.length ? ranked[0].embeddingScore : 0,
     confident: bestScore >= minScore,
     retrievalMode: canUseEmbedding ? 'embedding' : 'lexical',
-    embeddingModel: canUseEmbedding ? String(options.embeddingModel || knowledge.embeddings && knowledge.embeddings.modelId || '') : '',
-    embeddingDimensions: canUseEmbedding ? Number(options.embeddingDimensions || knowledge.embeddings && knowledge.embeddings.dimensions || 0) : 0,
+    embeddingModel: canUseEmbedding ? (useLocal ? local.modelId : options.embeddingModel) : '',
+    embeddingDimensions: canUseEmbedding ? (useLocal ? local.dimensions : queryEmbedding.length) : 0,
     chunks: relevant.map(({ chunk, score, lexicalScore, embeddingScore }) => ({
       ...chunk,
       score,

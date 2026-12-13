@@ -48,6 +48,63 @@ function enabledEnv(overrides = {}){
   };
 }
 
+async function checkProcessingLogs(){
+  const route = require('../../api/_lib/tools-endpoints/transcribe');
+  const { logTranscription } = route._internal;
+  const methods = { info: console.info, warn: console.warn, error: console.error };
+  const previous = process.env.VERCEL;
+  const records = [];
+  const marker = 'private-example-never-log';
+  const started = Date.now() - 10;
+  try {
+    for (const method of Object.keys(methods)) console[method] = value => records.push([method, JSON.parse(value)]);
+    delete process.env.VERCEL;
+    logTranscription('local-ticket', started, 200);
+    assert.strictEqual(records.length, 0);
+    process.env.VERCEL = '1';
+    // Only invalid HTTP methods are dispatched. Never start a real upload.
+    for (const action of ['local-ticket', 'presign', marker]) {
+      const response = createResponse();
+      await route(request('GET', { filename: marker }, { headers: { authorization: marker } }), response, [action]);
+      assert.strictEqual(response.statusCode, action === marker ? 404 : 405);
+    }
+    const sensitive = {
+      jobName: marker, code: marker, token: marker, filename: marker, upstreamStatus: marker,
+      state: marker, ticket: marker, transcript: marker, requestId: marker
+    };
+    logTranscription('local-page-ticket', started, 200, sensitive);
+    logTranscription('local-ticket', started, 403, sensitive);
+    logTranscription('presign', started, 200, sensitive);
+    logTranscription('start', started, 202, sensitive);
+    logTranscription('start', started, 200, { state: 'QUEUED', reused: true });
+    logTranscription('status', started, 200, { state: 'COMPLETED', partial: true, uploadDeleted: true });
+    logTranscription('status', started, 200, { state: 'FAILED' });
+    logTranscription('status', started, 502, { ...sensitive, upstreamStatus: 429 });
+    assert(!JSON.stringify(records).includes(marker));
+    assert.deepStrictEqual(records.map(([, row]) => row.outcome), [
+      'rejected', 'rejected', 'ticket-issued', 'denied', 'upload-authorized',
+      'pending-confirmation', 'reused', 'partial', 'failed', 'unavailable'
+    ]);
+    for (const [, row] of records) {
+      assert.equal(row.provider, row.operation.startsWith('local-') ? 'home' : 'aws');
+      assert.equal(row.project, 'file-transcriber');
+      assert.equal(row.source, 'website');
+      assert.equal(row.event, 'request-finished');
+      assert(Number.isFinite(Date.parse(row.time)) && row.ms >= 0);
+    }
+    assert.deepStrictEqual(records.slice(-3).map(([type]) => type), ['warn', 'error', 'error']);
+    assert.equal(records.at(-1)[1].upstreamStatus, 429);
+    console.info = () => { throw Error('Logging offline'); };
+    const response = createResponse();
+    await route(request('GET'), response, ['local-ticket']);
+    assert.strictEqual(response.statusCode, 405);
+  } finally {
+    Object.assign(console, methods);
+    if (previous === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = previous;
+  }
+}
+
 async function run(){
   const defaults = internal.getLocalTranscribeConfig({
     LOCAL_TRANSCRIBE_SHARED_SECRET: 'x'.repeat(32)
@@ -559,6 +616,7 @@ async function run(){
   assert(routerSource.includes("action === 'local-url-ticket'"));
   assert(routerSource.includes("action === 'local-page-ticket'"));
 
+  await checkProcessingLogs();
   console.log('local-transcribe-api tests passed');
 }
 

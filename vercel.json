@@ -10,7 +10,7 @@
     "api/sentence-demo/**/*.js": { "maxDuration": 150 },
     "api/chatbot.js": { "maxDuration": 60 },
     "api/chatbot-stream.js": { "maxDuration": 60 },
-    "api/tools/**/*.js": { "maxDuration": 60, "includeFiles": "{content/{tools,projects}/*.json,api/_lib/archive-reader/{access.html,tool.html,reader.html,companion.zip}}" }
+    "api/tools/**/*.js": { "maxDuration": 60, "includeFiles": "{content/{tools,projects}/*.json,api/_lib/archive-reader/{access.html,tool.html,reader.html,home.js,companion.zip}}" }
   },
   "cleanUrls": true,
   "trailingSlash": false,
@@ -36,6 +36,7 @@
     {"source":"/tools/conversation-archive.html","destination":"/api/tools/conversation-archive?__archiveReaderPage=1"},
     {"source":"/api/tools/conversation-archive/companion","destination":"/api/tools/conversation-archive%2Fcompanion"},
     {"source":"/api/tools/conversation-archive/cloud/session","destination":"/api/tools/conversation-archive%2Fcloud%2Fsession"},
+    {"source":"/api/tools/conversation-archive/home/session","destination":"/api/tools/conversation-archive%2Fhome%2Fsession"},
     {"source":"/tools/opencode","destination":"/pages/opencode"},
     {"source":"/tools/opencode.html","destination":"/pages/opencode"},
     {"source":"/api/tools/opencode/launch","destination":"/api/tools/opencode%2Flaunch"},

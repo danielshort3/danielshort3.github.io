@@ -130,6 +130,13 @@ class ArchiveTests(unittest.TestCase):
         self.active.assert_not_called()
         self.assertEqual(self.downloaded, ["manifest.json"])
 
+    def test_pinned_failover_rejects_mixed_releases_before_reading_data(self):
+        for action, args in [("library", {}), ("search", {"q": "crocuses"}), ("conversation", {"sid": 1})]:
+            result = app.handler(event(action, snapshot="0" * 24, **args), None)
+            self.assertEqual(result["statusCode"], 409)
+        self.assertEqual(self.downloaded, ["manifest.json"])
+        self.assertEqual(self.send("status", snapshot=self.snapshot.identity), self.send("status"))
+
     def test_metadata_files_scope_and_lazy_assets(self):
         status = self.send("status")
         self.assertTrue(status["ready"] and status["lexical"])
