@@ -714,7 +714,7 @@ async function findEvidence(message, pageContext, history, followupContext, sign
   const route = home.mode('ask-daniel', admin);
   const mode = !admin && route === 'home-first' && !home.inRollout('ask-daniel', actor) ? 'aws-only' : route;
   const config = embeddingConfigForKnowledge(knowledge);
-  let awsReason = mode !== 'aws-only' ? 'fallback' : route !== 'aws-only' ? 'rollout'
+  let awsReason = mode !== 'aws-only' ? 'unavailable' : route !== 'aws-only' ? 'rollout'
     : home.mode('ask-daniel', true) !== 'aws-only' ? 'pilot' : 'aws-only';
   let homeUnavailable = mode === 'aws-only';
   if (mode !== 'aws-only' && config.enabled) {
@@ -726,7 +726,10 @@ async function findEvidence(message, pageContext, history, followupContext, sign
         operation: 'embed',
         trace,
         admin,
-        onRoute: event => { homeOnly ||= event.homeOnly === true; },
+        onRoute: event => {
+          homeOnly ||= event.homeOnly === true;
+          if (event.provider === 'aws') awsReason = event.reason;
+        },
         payload: { query, documents: knowledge.documents, version: knowledge.corpusVersion },
         signal,
         timeoutMs: 1600
@@ -742,7 +745,8 @@ async function findEvidence(message, pageContext, history, followupContext, sign
       awsReason = 'insufficient-evidence';
       trace.log('embed', 'fallback-eligible', 'home', awsReason);
     } else if (homeScores) {
-      trace.log('embed', 'response-invalid', 'home', 'invalid-index');
+      awsReason = 'invalid-index';
+      trace.log('embed', 'response-invalid', 'home', awsReason);
     }
     if (homeOnly) {
       if (config.required) throw new Error('Local embeddings unavailable');
@@ -777,6 +781,14 @@ async function safeRecordChatbotLog(req, input) {
     try { console.warn('Chatbot log failed'); } catch {}
     return '';
   }
+}
+
+async function logGeneratedAnswer(retrieval, response, signal, input) {
+  const logId = safeRecordChatbotLog(input.req, input);
+  if (!signal.aborted && input.status === 'answered' && response.answer?.trim()) {
+    await retrieval.trace.recordInference(response.local ? 'home' : 'aws', response.local ? 'direct' : response.routeReason);
+  }
+  return logId;
 }
 
 function buildContext(chunks) {
@@ -922,6 +934,7 @@ async function generateAnswer(message, retrieval, pageContext, history, followup
     maxTokens: Math.max(120, Math.min(900, Number(process.env.CHATBOT_MAX_OUTPUT_TOKENS) || 180))
   };
   const mode = home.mode('ask-daniel', retrieval.admin);
+  let reason = retrieval.awsReason || (mode === 'aws-only' ? 'aws-only' : 'unavailable');
   if (mode !== 'aws-only' && !retrieval.homeUnavailable) {
     const result = await home.invoke({
       project: 'ask-daniel',
@@ -929,6 +942,7 @@ async function generateAnswer(message, retrieval, pageContext, history, followup
       trace,
       admin: retrieval.admin,
       homeOnly: retrieval.homeOnly,
+      onRoute: event => { if (event.provider === 'aws') reason = event.reason; },
       payload,
       signal,
       timeoutMs: 20000,
@@ -945,7 +959,6 @@ async function generateAnswer(message, retrieval, pageContext, history, followup
   }
   signal?.throwIfAborted();
   if (mode === 'home-only' || retrieval.homeOnly) throw new Error('Local chat unavailable');
-  const reason = retrieval.awsReason || (mode === 'aws-only' ? 'aws-only' : 'fallback');
   const startedAt = Date.now();
   let first = true;
   const tokenHandler = onToken && ((token) => {
@@ -953,7 +966,8 @@ async function generateAnswer(message, retrieval, pageContext, history, followup
     first = false;
     onToken(token);
   });
-  return trace.runAws('chat', reason, signal, () => callBedrock(payload, signal, tokenHandler));
+  const result = await trace.runAws('chat', reason, signal, () => callBedrock(payload, signal, tokenHandler));
+  return { ...result, routeReason: reason };
 }
 
 function followupSystemPrompt() {
@@ -1371,7 +1385,7 @@ async function streamModelAnswer(req, res, input) {
       model: modelResponse.modelId,
       limits: rateLimit.counts || null
     }, message, answer, retrieval, pageContext, history, followupContext, modelResponse, signal);
-    const logId = await safeRecordChatbotLog(req, {
+    const logId = await logGeneratedAnswer(retrieval, modelResponse, signal, {
       req,
       status: grounded.sources.length ? 'answered' : 'low_confidence',
       actorHash: rateLimit.actorHash,
@@ -1651,7 +1665,7 @@ module.exports = async (req, res) => {
       model: modelResponse.modelId,
       limits: rateLimit.counts || null
     }, message, answer, retrieval, pageContext, history, followupContext, modelResponse, signal);
-    const logId = await safeRecordChatbotLog(req, {
+    const logId = await logGeneratedAnswer(retrieval, modelResponse, signal, {
       req,
       status: grounded.sources.length ? 'answered' : 'low_confidence',
       actorHash: rateLimit.actorHash,

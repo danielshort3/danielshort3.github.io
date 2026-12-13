@@ -277,6 +277,7 @@ function matrixFixture(snapshot) {
 }
 
 function processingFixture(checkedAt) {
+  const day = ago => new Date(Date.parse(checkedAt) - ago * 86400000).toISOString().slice(0, 10);
   const projects = [
     ['file-transcriber', 'approval'], ['watermark-remover', 'home-only'], ['opencode', 'home-only'],
     ['archive', 'aws-only'], ['ask-daniel', 'aws-only'], ['shape', 'aws-only'],
@@ -288,9 +289,36 @@ function processingFixture(checkedAt) {
   }));
   return {
     state: 'online', checkedAt, projects,
+    usage: {
+      checkedAt,
+      rows: [
+        { day: day(0), project: 'ask-daniel', home: 3, aws: { busy: 1, timeout: 1 } },
+        { day: day(6), project: 'ask-daniel', home: 2, aws: { busy: 3 } },
+        { day: day(7), project: 'ask-daniel', home: 1, aws: { timeout: 4 } },
+        { day: day(29), project: 'ask-daniel', home: 2, aws: { busy: 3 } },
+        { day: day(0), project: 'shape', home: 4, aws: { timeout: 1 } }
+      ]
+    },
     chatEvaluation: { time: checkedAt, expectedPageCited: 18, supported: 20, exactRefusals: 4, unsupported: 4, missedDeadline: 1 },
     history: [{ id: 'ask-daniel', at: checkedAt, outcome: 'busy', ms: 4 }]
   };
+}
+
+async function expectUsagePeriod(providers, days) {
+  const periods = { 1: 'Today', 7: '7 days', 30: '30 days' };
+  const buttons = providers.locator('button[data-usage-days]');
+  await expect(buttons).toHaveCount(3);
+  const active = providers.getByRole('button', { name: periods[days], exact: true });
+  await expect(active).toHaveAttribute('data-usage-days', String(days));
+  await expect(active).toHaveAttribute('aria-pressed', 'true');
+  await expect(providers.locator('button[data-usage-days][aria-pressed="false"]')).toHaveCount(2);
+  const ask = providers.locator('.aws-status__projects li').filter({ hasText: 'Ask Daniel' });
+  const usage = ask.locator('.aws-status__usage');
+  const [pc, aws] = { 1: ['3 (60%)', '2 (40%)'], 7: ['5 (50%)', '5 (50%)'], 30: ['8 (40%)', '12 (60%)'] }[days];
+  await expect(usage).toContainText('PC ' + pc);
+  await expect(usage).toContainText('AWS ' + aws);
+  await expect(ask.locator('.aws-status__reasons')).toContainText('PC busy');
+  await expect(ask.locator('.aws-status__reasons')).toContainText('PC timed out');
 }
 
 async function expectProcessingLayout(providers) {
@@ -298,7 +326,7 @@ async function expectProcessingLayout(providers) {
   await expect(rows).toHaveCount(11);
   await expect(rows.first()).toBeVisible();
   const fits = await providers.evaluate((section) =>
-    [section, ...section.querySelectorAll('summary, ul > li, ol > li')].every((node) => {
+    [section, ...section.querySelectorAll('summary, button[data-usage-days], ul > li, ol > li')].every((node) => {
       const box = node.getBoundingClientRect();
       return box.left >= -1 && box.right <= innerWidth + 1 && node.scrollWidth <= node.clientWidth + 1;
     }));
@@ -517,6 +545,8 @@ async function unifiedStatusTool({ browser, context, page, base, item, catalog, 
       await phoneSummary.tap();
       for (const width of [320, 390]) {
         await phone.setViewportSize({ width, height: 780 });
+        await phoneProviders.getByRole('button', { name: width === 320 ? 'Today' : '30 days', exact: true }).tap();
+        await expectUsagePeriod(phoneProviders, width === 320 ? 1 : 30);
         await expectProcessingLayout(phoneProviders);
       }
       await phoneSummary.tap();
@@ -576,7 +606,7 @@ async function unifiedStatusTool({ browser, context, page, base, item, catalog, 
     await expectProcessingLayout(providers);
     const rows = providers.locator('.aws-status__projects li');
     const row = name => rows.filter({ has: page.getByText(name, { exact: true }) });
-    await expect(rows.locator('strong')).toHaveText([
+    await expect(rows.locator('.aws-status__project-name strong')).toHaveText([
       'File Transcriber', 'Watermark Remover', 'OpenCode', 'Conversation Archive', 'Ask Daniel', 'Shape Classifier',
       'Digit Generator', 'Handwriting Rating', 'Minesweeper', 'Nonogram', 'Smart Sentence Retriever'
     ]);
@@ -588,6 +618,16 @@ async function unifiedStatusTool({ browser, context, page, base, item, catalog, 
     await expect(row('Ask Daniel').locator('[data-worker-state]')).toHaveAttribute('data-worker-state', 'busy');
     await expect(details).toContainText('18/20 expected sources cited');
     await expect(providers.locator('ol')).toContainText('Busy');
+    await expectUsagePeriod(providers, 7);
+    await expect(row('Conversation Archive').locator('.aws-status__usage')).toContainText('No activity');
+    const shapeUsage = row('Shape Classifier').locator('.aws-status__usage');
+    await expect(shapeUsage).toContainText('PC 4 (80%)');
+    await expect(shapeUsage).toContainText('AWS 1 (20%)');
+    await providers.getByRole('button', { name: '30 days', exact: true }).click();
+    await expectUsagePeriod(providers, 30);
+    await providers.getByRole('button', { name: 'Today', exact: true }).click();
+    await expectUsagePeriod(providers, 1);
+    assert.equal(processingQueries, 0, 'Changing usage periods should use the existing daily counts');
 
     // An open panel refreshes only processing data, leaving the selected history period intact.
     const historyQueries = queryCount();
@@ -601,14 +641,17 @@ async function unifiedStatusTool({ browser, context, page, base, item, catalog, 
     }
     Object.assign(snapshot.home.projects.find(project => project.id === 'ask-daniel'),
       { website: 'admin', state: 'running', completed: 8, declined: 1 });
+    snapshot.home.usage.rows.find(row => row.project === 'shape').home = 9;
     await pollProcessing();
     await expect(row('Ask Daniel')).toContainText('Admin pilot');
-    await expect(row('Ask Daniel')).toContainText('8 completed');
+    await expect(shapeUsage).toContainText('PC 9 (90%)');
+    await expect(shapeUsage).toContainText('AWS 1 (10%)');
+    // Lifetime completions, declines and recent request history are separate from provider totals.
+    await expectUsagePeriod(providers, 1);
     await expect(summary).toContainText('11 ready');
     processingAvailable = false;
     await pollProcessing();
     await expect(summary).toContainText('Home PC unreachable');
-    await expect(details).not.toContainText('8 completed');
     await expect(providers.locator('ol')).toHaveCount(0);
     processingAvailable = true;
     for (const project of snapshot.home.projects) {
@@ -622,6 +665,7 @@ async function unifiedStatusTool({ browser, context, page, base, item, catalog, 
     await expect(row('File Transcriber')).toContainText('AWS by approval');
     await expect(row('OpenCode')).toContainText('PC only');
     await expect(row('Watermark Remover')).toContainText('PC only');
+    await expectUsagePeriod(providers, 1);
     await expectProcessingLayout(providers);
     await summary.press('Space');
     await expect(details).toBeHidden();
@@ -637,9 +681,21 @@ async function unifiedStatusTool({ browser, context, page, base, item, catalog, 
     await expect(providers).toContainText('Home PC unreachable');
     await expect(rows.locator('[data-worker-state="unknown"]')).toHaveCount(11);
     await expect(row('Shape Classifier')).toContainText('PC first, AWS backup');
+    await expectUsagePeriod(providers, 1);
+    await providers.getByRole('button', { name: '7 days', exact: true }).click();
+    await expectUsagePeriod(providers, 7);
     await expect(details).not.toContainText('expected sources cited');
     await expect(providers.locator('ol')).toHaveCount(0);
     await expect(transcriber.dots).toHaveCount(6);
+    snapshot.home.usage.rows = [];
+    await refreshSnapshot();
+    await expect(row('Ask Daniel').locator('.aws-status__usage')).toContainText('No activity');
+    await expect(shapeUsage).toContainText('No activity');
+    snapshot.home.usage = null;
+    await refreshSnapshot();
+    await expect(row('Ask Daniel').locator('.aws-status__usage')).toContainText('Unavailable');
+    await expect(shapeUsage).toContainText('Unavailable');
+    await expect(details).not.toContainText('PC timed out');
     delete snapshot.home;
   }
   await page.evaluate(() => {

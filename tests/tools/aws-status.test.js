@@ -51,7 +51,7 @@ function createRequestHandler(t, options) {
     if (secret === undefined) delete process.env.TOOLS_SESSION_SECRETS;
     else process.env.TOOLS_SESSION_SECRETS = secret;
   });
-  const handler = createAwsStatusHandler({ readHome: () => null, ...options });
+  const handler = createAwsStatusHandler({ readHome: () => null, readUsage: () => null, ...options });
   return async ({ claims, method = 'GET', headers = {}, query = {} } = {}) => {
     const responseHeaders = {};
     let body;
@@ -194,6 +194,68 @@ test('home and AWS status fail independently and disclose no upstream exceptions
   assert.equal(local.body.home.state, 'paused');
   assert.equal(local.body.home.history.length, 12);
   assert(!JSON.stringify([cloud.body, local.body]).includes('private-upstream'));
+});
+
+test('only administrators can read processing totals, including when the PC and history are offline', async t => {
+  const usage = { checkedAt: CHECKED_AT, rows: [{ day: '2026-11-11', project: 'shape', home: 7, aws: { busy: 3 } }] };
+  const query = { view: 'processing' };
+  let usageReads = 0;
+  let historyReads = 0;
+  const request = createRequestHandler(t, {
+    readStatus() { historyReads++; throw new Error('private-aws-failure'); },
+    readHome() { throw new Error('private-gateway-failure'); },
+    async readUsage() {
+      usageReads++;
+      await new Promise(resolve => setImmediate(resolve));
+      return usage;
+    }
+  });
+  for (const view of [{}, query]) {
+    assert.equal((await request({ query: view })).status, 401);
+    assert.equal((await request({ query: view, claims: { sub: 'visitor' } })).status, 403);
+    assert.equal((await request({ query: view, claims: adminClaims, method: 'POST' })).status, 405);
+    assert.equal((await request({ query: view, claims: adminClaims, headers: { 'sec-fetch-site': 'cross-site' } })).status, 403);
+  }
+  assert.equal(usageReads, 0);
+  const [first, second] = await Promise.all([
+    request({ claims: adminClaims, query }), request({ claims: adminClaims, query })
+  ]);
+  assert.equal(usageReads, 1);
+  assert.equal(historyReads, 0);
+  assert.deepEqual(first.body.home.usage, usage);
+  assert.deepEqual(second.body.home.usage, usage);
+  const full = await request({ claims: adminClaims });
+  assert.equal(full.status, 200);
+  assert.equal(full.body.historyUnavailable, true);
+  assert.deepEqual(full.body.home.usage, usage);
+  assert(!JSON.stringify(full.body).includes('private-'));
+  assert.equal(usageReads, 2);
+  assert.equal(historyReads, 1);
+});
+
+test('a usage read failure preserves live PC readings and history, then independently recovers', async t => {
+  const usage = { checkedAt: CHECKED_AT, rows: [] };
+  let reads = 0;
+  const request = createRequestHandler(t, {
+    readStatus: () => SNAPSHOT,
+    readHome: () => ({
+      updated: Date.now(), paused: false, projects: { shape: { mode: 'home-first', state: 'ready' } }
+    }),
+    readUsage() {
+      if (++reads === 1) throw new Error('private-table-error');
+      return usage;
+    }
+  });
+  const first = await request({ claims: adminClaims });
+  assert.equal(first.status, 200);
+  assert.equal(first.body.checkedAt, CHECKED_AT);
+  assert.equal(first.body.home.state, 'online');
+  assert.equal(first.body.home.usage, null);
+  assert(!JSON.stringify(first.body).includes('private-table-error'));
+  const next = await request({ claims: adminClaims });
+  assert.equal(next.body.cached, true);
+  assert.deepEqual(next.body.home.usage, usage);
+  assert.equal(reads, 2);
 });
 
 test('live status refresh is admin-only, limits archive data and never refetches history', async t => {
@@ -646,7 +708,9 @@ test('invalid and failed sources never appear as all-clear status', async (t) =>
   assert(result.body.catalog.every((item) => item.state === 'unknown' && item.lastChecked === null));
   assert.equal(result.body.checkedAt, null);
 
-  const missing = createAwsStatusHandler({ readStatus: () => { throw new Error('private role ARN'); }, readHome: () => null });
+  const missing = createAwsStatusHandler({
+    readStatus: () => { throw new Error('private role ARN'); }, readHome: () => null, readUsage: () => null
+  });
   let body;
   const response = { setHeader() {}, end: (value) => { body = JSON.parse(value); } };
   const cookie = `${COOKIE_NAME}=${createSessionFromClaims(adminClaims).value}`;

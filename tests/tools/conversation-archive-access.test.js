@@ -174,6 +174,7 @@ test('the configured private reader allows only the archive path and never embed
     assert.equal(embedded[1].match(/connect-src [^;]+;/)[0], policy.match(/connect-src [^;]+;/)[0]);
     assert.ok(!reader.body.includes(env.HOME_ARCHIVE_SECRET));
     assert.ok(reader.body.includes('await invokeArchive(action,args,signal)'));
+    assert.ok(reader.body.includes('if(!more&&!restoring){if(cloudMode)reportArchiveSearch(data);'));
     assert.ok(reader.body.includes('Search private conversations'));
     const script = reader.body.match(/<script[^>]*>([\s\S]*?)<\/script>/)[1];
     assert.doesNotThrow(() => new vm.Script(script));

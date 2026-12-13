@@ -27,6 +27,69 @@
     ['digit-generator', 'Digit Generator'], ['handwriting', 'Handwriting Rating'],
     ['shape', 'Shape Classifier'], ['smart-sentence', 'Smart Sentence Retriever']
   ]);
+  const AWS_REASONS = new Map([
+    ['busy', 'PC busy'], ['offline', 'PC unreachable'], ['unavailable', 'Worker unavailable'],
+    ['disabled', 'Worker disabled'], ['paused', 'PC paused'], ['stopped', 'Worker stopped'],
+    ['timeout', 'PC timed out'], ['connect-timeout', 'Connection timed out'],
+    ['first-token-timeout', 'Slow first token'], ['circuit-open', 'Retry paused after failures'],
+    ['configuration', 'PC setup missing'], ['invalid-response', 'Invalid PC response'],
+    ['invalid-index', 'Index mismatch'], ['insufficient-evidence', 'Weak search matches'],
+    ['aws-only', 'AWS selected'], ['direct', 'Direct to AWS'], ['approved', 'AWS approved'],
+    ['rollout', 'Outside rollout'], ['pilot', 'Outside admin pilot']
+  ]);
+  const USAGE_UNITS = new Map([
+    ['ask-daniel', 'answers'], ['archive', 'searches'], ['file-transcriber', 'job starts'],
+    ['opencode', 'launch approvals'], ['watermark-remover', 'launch approvals']
+  ]);
+  const shareFormat = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 });
+
+  function usageByProject(usage, days) {
+    if (!hasTimestamp(usage?.checkedAt) || !Array.isArray(usage.rows)) return null;
+    const now = Date.parse(usage.checkedAt);
+    const first = new Date(now - (days - 1) * 24 * HOUR_MS).toISOString().slice(0, 10);
+    const last = new Date(now).toISOString().slice(0, 10);
+    const counts = new Map();
+    for (const row of usage.rows) {
+      if (!HOME_PROJECTS.has(row?.project) || typeof row.day !== 'string' || row.day < first || row.day > last) continue;
+      const item = counts.get(row.project) || { home: 0, aws: 0, reasons: new Map() };
+      if (Number.isSafeInteger(row.home) && row.home > 0) item.home += row.home;
+      for (const [key, count] of Object.entries(row.aws || {})) {
+        if (!AWS_REASONS.has(key) || !Number.isSafeInteger(count) || count < 1) continue;
+        item.aws += count;
+        item.reasons.set(key, (item.reasons.get(key) || 0) + count);
+      }
+      counts.set(row.project, item);
+    }
+    return counts;
+  }
+
+  function renderUsage(cell, reasons, counts, project) {
+    cell.replaceChildren();
+    reasons.replaceChildren();
+    const value = counts?.get(project.id);
+    const total = value && value.home + value.aws;
+    if (!total) {
+      cell.append(element('span', counts ? 'No activity' : 'Unavailable', 'aws-status__quiet'));
+      reasons.append(element('span', '—', 'aws-status__quiet'));
+      return;
+    }
+    const label = (provider, count) => provider + ' ' + count.toLocaleString() + ' (' + shareFormat.format(count / total) + ')';
+    const meter = element('progress');
+    meter.setAttribute('aria-hidden', 'true');
+    meter.max = total;
+    meter.value = value.home;
+    cell.append(element('span', label('PC', value.home)), element('span', label('AWS', value.aws)), meter);
+    if (value.aws) {
+      reasons.append(element('span', 'Why AWS ', 'aws-status__why'));
+      for (const [key, count] of [...value.reasons].sort((a, b) => b[1] - a[1])) {
+        const entry = element('span', AWS_REASONS.get(key));
+        entry.append(element('b', count.toLocaleString()));
+        reasons.append(entry);
+      }
+    } else {
+      reasons.append(element('span', project.website === 'home-only' ? 'PC only' : 'No AWS use', 'aws-status__quiet'));
+    }
+  }
   const HOME_LABELS = new Map([
     ['ready', 'Ready'], ['running', 'Processing'], ['warming', 'Starting'], ['paused', 'Paused'],
     ['disabled', 'Disabled'], ['stopped', 'Stopped'], ['busy', 'Busy'], ['unavailable', 'Unavailable'],
@@ -278,6 +341,7 @@
     let providerRequest = null;
     let providerTimer;
     let providerUpdated = 0;
+    let usageDays = 7;
 
     function setNotice(message) {
       notice.textContent = message;
@@ -304,6 +368,7 @@
     function clearStatus() {
       stopProviderChecks();
       providerUpdated = 0;
+      usageDays = 7;
       request?.abort();
       request = null;
       snapshot = null;
@@ -591,6 +656,7 @@
     }
 
     function renderProviders(home, historyAvailable) {
+      const focusedRange = providerDetails.contains(document.activeElement) && document.activeElement.dataset.usageDays;
       providerUpdated = Date.now();
       providers.hidden = !home;
       providerSummary.replaceChildren();
@@ -624,7 +690,35 @@
       checked.append('Manage workers from the Windows tray.');
       providerDetails.append(checked);
       if (!projects.length) return;
-      const columns = ['Project', 'PC status', 'Website route', 'Access'];
+      const toolbar = element('div', '', 'aws-status__usage-toolbar');
+      const title = element('h3', 'Website usage');
+      const periods = element('div', '', 'aws-status__usage-periods');
+      periods.setAttribute('role', 'group');
+      periods.setAttribute('aria-label', 'Usage period in UTC');
+      const usageCells = [];
+      function updateUsage() {
+        const totals = usageByProject(home.usage, usageDays);
+        for (const button of periods.children) {
+          button.setAttribute('aria-pressed', String(Number(button.dataset.usageDays) === usageDays));
+        }
+        for (const { cell, reasons, project } of usageCells) renderUsage(cell, reasons, totals, project);
+      }
+      for (const days of [1, 7, 30]) {
+        const button = element('button', days === 1 ? 'Today' : days + ' days');
+        button.type = 'button';
+        button.dataset.usageDays = String(days);
+        button.addEventListener('click', () => {
+          usageDays = days;
+          updateUsage();
+        });
+        periods.append(button);
+      }
+      toolbar.append(title, periods);
+      const description = home.usage
+        ? 'UTC days including today. Counts start when tracking began and exclude health checks and local tests. Approved AWS jobs are listed separately from automatic fallbacks.'
+        : 'Usage is unavailable. PC logs and website routing are shown separately.';
+      providerDetails.append(toolbar, element('p', description, 'aws-status__usage-note'));
+      const columns = ['Project', 'PC status', 'Website route', 'PC and AWS share', 'Why AWS'];
       const header = element('div', '', 'aws-status__project-head');
       header.setAttribute('aria-hidden', 'true');
       for (const title of columns) header.append(element('span', title));
@@ -639,10 +733,16 @@
         const website = ROUTES.get(project.website) || 'Unknown';
         const route = element('span', website, 'aws-status__project-route');
         const audience = element('span', project.adminOnly ? 'Admin only' : 'Public', 'aws-status__project-access');
-        [state, route, audience].forEach((cell, i) => cell.prepend(element('span', columns[i + 1] + ' ', 'visually-hidden')));
-        row.append(element('strong', HOME_PROJECTS.get(project.id)), state, route, audience);
+        const name = element('div', '', 'aws-status__project-name');
+        audience.append(' · ' + (USAGE_UNITS.get(project.id) || 'requests'));
+        name.append(element('strong', HOME_PROJECTS.get(project.id)), audience);
+        const cell = element('div', '', 'aws-status__usage');
+        const reasons = element('div', '', 'aws-status__reasons');
+        usageCells.push({ cell, reasons, project });
+        [state, route].forEach((part, i) => part.prepend(element('span', columns[i + 1] + ' ', 'visually-hidden')));
+        row.append(name, state, route, cell, reasons);
         if (live && (project.completed > 0 || project.declined > 0)) {
-          const activity = element('small', `${project.completed ?? '—'} completed · ${project.declined ?? '—'} declined`);
+          const activity = element('small', `PC log including tests · ${project.completed ?? '—'} completed · ${project.declined ?? '—'} declined`);
           if (hasTimestamp(project.lastSuccess)) activity.append(' · Last success ', timeLabel(project.lastSuccess));
           if (HOME_LABELS.has(project.lastReason)) activity.append(' · Last decline · ' + HOME_LABELS.get(project.lastReason));
           row.append(activity);
@@ -653,6 +753,10 @@
         list.append(row);
       }
       providerDetails.append(header, list);
+      updateUsage();
+      if (focusedRange) {
+        Array.from(periods.children).find(button => button.dataset.usageDays === focusedRange)?.focus({ preventScroll: true });
+      }
       const trial = home.chatEvaluation;
       if (live && trial && hasTimestamp(trial.time)) {
         const note = element('p', 'Ask Daniel test · ');
@@ -677,7 +781,7 @@
         providerDetails.append(element('p', 'No home requests recorded yet.'));
         return;
       }
-      providerDetails.append(element('p', 'Counts and recent requests include local tests. When the PC declines a request, check the website logs to see whether AWS handled it.'), historyList);
+      providerDetails.append(element('p', 'This PC log includes local tests. A decline shows what happened on the PC. Website usage above counts the service that handled each request.'), historyList);
     }
 
     function selectedDetails(detail) {

@@ -9,6 +9,7 @@ const { assertSameOriginRequest, authenticateToolsRequest } = require('../tools-
 const { loadStatusCatalog } = require('../aws-status-catalog');
 const { sanitizeSnapshot } = require('../aws-status-snapshot');
 const home = require('../home-processing');
+const usageStore = require('../processing-usage');
 const { getLocalTranscribeConfig } = require('../local-transcribe')._internal;
 const { getWorkerOrigin } = require('./watermark-remover');
 
@@ -18,8 +19,7 @@ const MAX_PAYLOAD_BYTES = 448 * 1024;
 // The private tools participate in status reporting only. They must never be
 // added to the public gateway's inference allowlist.
 const PRIVATE_IDS = new Set(['file-transcriber', 'watermark-remover', 'opencode', 'archive']);
-const HOME_IDS = new Set([...PRIVATE_IDS, 'ask-daniel', 'shape', 'digit-generator',
-  'handwriting', 'minesweeper', 'nonogram', 'smart-sentence']);
+const HOME_IDS = new Set(usageStore.PROJECTS);
 const MODES = new Set(['home-first', 'home-only', 'aws-only']);
 const DECLINES = new Set(['busy', 'disabled', 'paused', 'stopped', 'unavailable']);
 const HOME_STATES = new Set([...DECLINES, 'ready', 'running', 'warming', 'diagnostic', 'unknown']);
@@ -53,7 +53,7 @@ function websiteRoute(id) {
   return mode;
 }
 
-function overview(gateway) {
+function overview(gateway, usage) {
   const readings = new Map(gateway?.projects.map(row => [row.id, row]));
   const projects = Array.from(HOME_IDS, id => ({
     id, website: websiteRoute(id), adminOnly: PRIVATE_IDS.has(id),
@@ -62,7 +62,7 @@ function overview(gateway) {
   return {
     state: gateway?.state || (home.mode('system') === 'aws-only' ? 'unconfigured' : 'unavailable'),
     checkedAt: gateway?.checkedAt || null,
-    projects, history: gateway?.history || [], chatEvaluation: gateway?.chatEvaluation || null
+    projects, usage, history: gateway?.history || [], chatEvaluation: gateway?.chatEvaluation || null
   };
 }
 
@@ -142,10 +142,13 @@ async function readAwsStatus() {
   }
 }
 
-function createAwsStatusHandler({ readStatus = readAwsStatus, readHome = readHomeStatus } = {}) {
+function createAwsStatusHandler({
+  readStatus = readAwsStatus, readHome = readHomeStatus, readUsage = usageStore.readUsage
+} = {}) {
   let cached;
   let pending;
   let pendingHome;
+  let pendingUsage;
   let catalog;
 
   async function history() {
@@ -188,16 +191,19 @@ function createAwsStatusHandler({ readStatus = readAwsStatus, readHome = readHom
     // verified administrators can start or join either in-flight request.
     pendingHome ||= Promise.resolve().then(readHome).then(sanitizeHome)
       .catch(() => null).finally(() => { pendingHome = undefined; });
+    pendingUsage ||= Promise.resolve().then(readUsage)
+      .catch(() => null).finally(() => { pendingUsage = undefined; });
     if (req.query?.view === 'processing') {
-      return sendJson(res, 200, { ok: true, home: overview(await pendingHome) });
+      const [gateway, usage] = await Promise.all([pendingHome, pendingUsage]);
+      return sendJson(res, 200, { ok: true, home: overview(gateway, usage) });
     }
-    const [snapshot, gateway] = await Promise.all([history().catch(() => null), pendingHome]);
-    if (!snapshot && !gateway) {
+    const [snapshot, gateway, usage] = await Promise.all([history().catch(() => null), pendingHome, pendingUsage]);
+    if (!snapshot && !gateway && !usage) {
       return sendJson(res, 503, { ok: false, error: 'System status is temporarily unavailable.' });
     }
     return sendJson(res, 200, {
       ...(snapshot || { ok: true, historyUnavailable: true }),
-      home: overview(gateway)
+      home: overview(gateway, usage)
     });
   };
 }

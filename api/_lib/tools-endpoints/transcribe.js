@@ -26,8 +26,9 @@ const {
 } = require('@aws-sdk/client-transcribe');
 const { resolveAwsCredentials } = require('../aws-credentials');
 const { readJson, sendJson } = require('../tools-api');
-const { authenticateToolsRequest } = require('../tools-auth-session');
+const { assertSameOriginRequest, authenticateToolsRequest } = require('../tools-auth-session');
 const handleLocalTranscribe = require('../local-transcribe');
+const usage = require('../processing-usage');
 const {
   RUN_STATE,
   deleteTranscriptHistoryMetadata,
@@ -1006,6 +1007,61 @@ async function handlePresign(req, res){
   }
 }
 
+// File jobs are counted at acceptance. The signed AWS job name and opaque PC
+// job ID let the usage store deduplicate retries without storing either value.
+async function recordAcceptedTranscription(provider, eventId){
+  try {
+    await usage.recordUsage({
+      project: 'file-transcriber', provider, reason: provider === 'aws' ? 'approved' : 'direct', eventId
+    });
+  } catch { /* A counter failure must never retry an upload or a paid start. */ }
+}
+
+async function confirmAwsStart(job){
+  try {
+    await markJobCreated(job);
+  } finally {
+    // AWS accepted this job even if the separate reservation update failed.
+    await recordAcceptedTranscription('aws', job.jobName);
+  }
+}
+
+// The PC receives the media directly. Its signed-in administrator's browser
+// reports an accepted start without sending a worker credential or file details.
+async function handleLocalAccepted(req, res){
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    return sendJson(res, 405, { ok: false, error: 'Method not allowed.' });
+  }
+  const site = req.headers?.['sec-fetch-site'];
+  if (site && site !== 'same-origin') return sendJson(res, 403, { ok: false, error: 'Same-origin request required.' });
+  let claims;
+  try {
+    assertSameOriginRequest(req);
+    ({ claims } = await authenticateToolsRequest(req, { allowBearer: true }));
+  } catch (error) {
+    if (error.code === 'AUTH_ORIGIN_MISMATCH') {
+      return sendJson(res, 403, { ok: false, error: 'Same-origin request required.' });
+    }
+    return sendJson(res, 401, { ok: false, error: 'Sign in before transcribing files.' });
+  }
+  const { getLocalTranscribeConfig, isAdminClaims } = handleLocalTranscribe._internal;
+  const config = getLocalTranscribeConfig();
+  if (!claims?.sub || !isAdminClaims(claims, config)) {
+    return sendJson(res, 403, { ok: false, error: 'Administrator access required.' });
+  }
+  if (!config.configured) return sendJson(res, 503, { ok: false, error: 'Home GPU is not configured.' });
+  if (String(req.headers?.['content-type'] || '').split(';')[0].trim().toLowerCase() !== 'application/json') {
+    return sendJson(res, 415, { ok: false, error: 'JSON required.' });
+  }
+  const body = await readJson(req, { maxBytes: 96 }).catch(() => null);
+  if (typeof body?.jobId !== 'string' || !/^[a-f0-9]{32}$/.test(body.jobId) || Object.keys(body).length !== 1) {
+    return sendJson(res, 400, { ok: false, error: 'Invalid local job receipt.' });
+  }
+  await recordAcceptedTranscription('home', body.jobId);
+  return sendJson(res, 200, { ok: true });
+}
+
 async function handleStart(req, res){
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
@@ -1145,7 +1201,7 @@ async function handleStart(req, res){
     try {
       const existingJob = await getExistingTranscriptionJob(transcribe, jobName);
       if (existingJob && transcriptionJobMatches(existingJob, jobName, config, quote)) {
-        await markJobCreated({ config, sub: user.sub, jobName, quoteHash });
+        await confirmAwsStart({ config, sub: user.sub, jobName, quoteHash });
         sendStartResult(
           res,
           runToken,
@@ -1179,7 +1235,7 @@ async function handleStart(req, res){
       ]
     }));
     try {
-      await markJobCreated({ config, sub: user.sub, jobName, quoteHash });
+      await confirmAwsStart({ config, sub: user.sub, jobName, quoteHash });
     } catch {
       sendPendingConfirmation(
         res,
@@ -1206,7 +1262,7 @@ async function handleStart(req, res){
         return;
       }
       try {
-        await markJobCreated({ config, sub: user.sub, jobName, quoteHash });
+        await confirmAwsStart({ config, sub: user.sub, jobName, quoteHash });
       } catch {
         sendPendingConfirmation(
           res,
@@ -1614,7 +1670,14 @@ async function handleStatus(req, res){
   }
 
   try {
-    await markJobCreated({ config, sub: user.sub, jobName: run.jobName, quoteHash });
+    await markJobCreated({
+      config, sub: user.sub, jobName: run.jobName, quoteHash,
+      onFirstConfirmation: () => {
+        if (transcriptionJobMatches(job, run.jobName, config, run)) {
+          return recordAcceptedTranscription('aws', run.jobName);
+        }
+      }
+    });
   } catch {
     sendJson(res, 503, { ok: false, error: 'Unable to confirm the transcription usage lease. Retry this request.' });
     return;
@@ -1753,6 +1816,7 @@ async function handleStatus(req, res){
 
 async function dispatchTranscribe(req, res, action){
   if (action === 'config' || !action) return handleConfig(req, res);
+  if (action === 'local-accepted') return handleLocalAccepted(req, res);
   if (action === 'local-config') return handleLocalTranscribe(req, res, 'config');
   if (action === 'local-ticket') return handleLocalTranscribe(req, res, 'ticket');
   if (action === 'local-url-ticket') return handleLocalTranscribe(req, res, 'url-ticket');
@@ -1767,6 +1831,9 @@ async function dispatchTranscribe(req, res, action){
 
 const handleTranscribe = async (req, res, segments = []) => {
   const action = String(Array.isArray(segments) ? segments[0] : '').trim().toLowerCase();
+  if (action === 'local-accepted' && segments.length !== 1) {
+    return sendJson(res, 404, { ok: false, error: 'Not Found' });
+  }
   const started = Date.now();
   let statusCode = 500;
   try {

@@ -25,6 +25,7 @@ async function request(cookie, origin = site, method = 'POST', url = endpoint) {
 }
 
 test('OpenCode signs canonical, short-lived launch tickets for the existing administrator roles', async t => {
+  t.mock.method(require('../../api/_lib/processing-usage'), 'recordUsage', async () => true);
   const keys = ['OPENCODE_LAUNCH_SECRET', 'TOOLS_SESSION_SECRETS', 'TOOLS_ADMIN_GROUPS', 'TOOLS_ADMIN_EMAILS'];
   const original = keys.map(key => process.env[key]);
   t.after(() => keys.forEach((key, i) => {

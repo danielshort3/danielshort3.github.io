@@ -106,7 +106,8 @@ async function handleConversationArchive(req, res, action) {
     res.setHeader('Content-Security-Policy', READER_POLICY + '; ' + connectPolicy);
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
     const reader = head ? undefined : await readFile(ASSETS.reader);
-    return send(req, res, 200, 'text/html; charset=utf-8', home && reader ? await renderHomeReader(reader.toString(), home, connectPolicy) : reader);
+    const instrument = home || (process.env.VERCEL_ENV === 'production' && endpoints.length);
+    return send(req, res, 200, 'text/html; charset=utf-8', instrument && reader ? await renderHomeReader(reader.toString(), home, connectPolicy) : reader);
   } catch {
     res.removeHeader('Content-Disposition');
     return accessResponse(req, res, 503, isPage, { reason: 'The archive reader is temporarily unavailable.' });

@@ -51,6 +51,16 @@ function unavailable(reason) {
 function createTrace(project) {
   const id = crypto.randomBytes(16).toString('hex');
   const origin = Date.now();
+  let counted = false;
+  // A request may call multiple providers or stream many tokens. Only the
+  // endpoint knows when it has one complete, usable answer for the visitor.
+  async function recordInference(provider, reason) {
+    if (counted || process.env.VERCEL_ENV !== 'production' || process.env.HOME_PROCESSING_DIAGNOSTIC === '1') return;
+    counted = true;
+    try {
+      await require('./processing-usage').recordUsage({ project, provider, reason, eventId: id });
+    } catch { /* A failed usage write must never change or repeat the inference. */ }
+  }
   function log(operation, event, provider, reason, since = origin, statusCode) {
     if ((!process.env.VERCEL && process.env.HOME_PROCESSING_LOGS !== '1') ||
         project === 'system' || !(protocol.supported(project, operation) ||
@@ -89,7 +99,7 @@ function createTrace(project) {
       throw err;
     }
   }
-  return { id, log, runAws };
+  return { id, log, runAws, recordInference };
 }
 
 // Each warm serverless instance has its own circuit. Allow one recovery request at a time.

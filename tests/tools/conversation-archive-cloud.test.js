@@ -5,6 +5,7 @@ const { randomBytes, createHmac } = require('node:crypto');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const { createTicketHandler, homeArchiveConfig } = require('../../api/_lib/archive-reader-home');
+const { createUsageHandler } = require('../../api/_lib/archive-reader-usage');
 const { test } = require('node:test');
 const { awsCredentialsProvider } = require('@vercel/oidc-aws-credentials-provider');
 const route = require('../../api/tools/[...slug]');
@@ -23,8 +24,8 @@ function cookie(group) {
   return COOKIE_NAME + '=' + createSessionFromClaims({ sub: 'archive-test', 'cognito:groups': [group] }).value;
 }
 
-async function request(handler, { method = 'POST', session, headers, slug = ['conversation-archive', 'cloud', 'session'] } = {}) {
-  const req = { method, url: '/api/tools/conversation-archive/cloud/session', query: { slug },
+async function request(handler, { method = 'POST', session, headers, body, slug = ['conversation-archive', 'cloud', 'session'] } = {}) {
+  const req = { method, url: '/api/tools/conversation-archive/cloud/session', query: { slug }, body,
     headers: { host: 'www.danielshort.me', origin, 'sec-fetch-site': 'same-origin', 'x-forwarded-proto': 'https', cookie: session, ...headers } };
   const res = { headers: {}, setHeader(k, v) { this.headers[k.toLowerCase()] = v; }, end(body) { this.body = body; } };
   await handler(req, res);
@@ -132,6 +133,7 @@ test('failed issuance, long-lived and incomplete credentials never reach the bro
 });
 
 test('only the session route exists on the website for cloud search', async () => {
+  assert.equal((await request(route, { slug: 'conversation-archive%2Fhome%2Fusage' })).statusCode, 401);
   assert.equal((await request(route, { slug: 'conversation-archive%2Fhome%2Fsession' })).statusCode, 401);
   assert.equal((await request(route, { slug: ['conversation-archive/cloud/session'] })).statusCode, 401);
   assert.equal((await request(route, { slug: 'conversation-archive%2Fcloud%2Fsession' })).statusCode, 401);
@@ -144,6 +146,102 @@ test('only the session route exists on the website for cloud search', async () =
 });
 
 const homeEnv = { ...production, HOME_ARCHIVE_SECRET: randomBytes(32).toString('hex'), HOME_ARCHIVE_IDENTITY: 'b'.repeat(24) };
+test('usage requires an admin and a signed, short-lived receipt bound to that session', async t => {
+  const events = [];
+  const usage = createUsageHandler({ env: homeEnv, record: async event => events.push(event) });
+  const session = cookie('admin');
+  const issue = async kind => JSON.parse((await request(createTicketHandler(homeEnv), {
+    session, headers: { 'x-archive-usage': kind }, body: {}
+  })).body);
+  const { receipt } = await issue('search');
+  assert.ok(receipt);
+  const body = { receipt, provider: 'home', reason: 'direct' };
+  const headers = { 'content-type': 'application/json' };
+  const send = options => request(usage, { session, headers, body, ...options });
+  for (const [overrides, code] of [
+    [{ session: undefined }, 401], [{ session: cookie('member') }, 403], [{ session: cookie('admin') }, 403],
+    [{ method: 'GET' }, 405], [{ headers: { ...headers, origin: 'https://invalid.example' } }, 403],
+    [{ headers: { ...headers, 'sec-fetch-site': 'cross-site' } }, 403], [{ headers: {} }, 415],
+    [{ body: { ...body, query: 'private' } }, 400], [{ body: { ...body, reason: 'private' } }, 400],
+    [{ body: { ...body, provider: 'aws' } }, 400], [{ body: { ...body, provider: 'external' } }, 400],
+    [{ body: { ...body, receipt: receipt.slice(0, -64) + '0'.repeat(64) } }, 403],
+    [{ body: { ...body, query: 'X'.repeat(400) } }, 413]
+  ]) assert.equal((await send(overrides)).statusCode, code);
+  assert.equal(events.length, 0);
+  await Promise.all([send(), send()]);
+  await send({ body: { ...body, provider: 'aws', reason: 'offline' } });
+  assert.deepEqual(events, [{ project: 'archive', provider: 'home', reason: 'direct', eventId: receipt.split('.')[2] }]);
+  const aws = await issue('aws');
+  assert.deepEqual(Object.keys(aws), ['receipt']);
+  assert.equal((await send({ body: { ...body, receipt: aws.receipt } })).statusCode, 403);
+  const fallback = { provider: 'aws', reason: 'circuit-open', receipt: aws.receipt };
+  assert.equal((await send({ body: fallback })).statusCode, 200);
+  assert.equal(events.length, 2);
+  const failing = createUsageHandler({ env: homeEnv, record: async () => { throw Error('private'); } });
+  assert.equal((await request(failing, { session, headers, body })).statusCode, 200);
+  const expired = await issue('search');
+  const future = Date.now() + 181000;
+  t.mock.method(Date, 'now', () => future);
+  assert.equal((await send({ body: { ...body, receipt: expired.receipt } })).statusCode, 403);
+  assert.equal(events.length, 2);
+});
+
+test('only delivered initial searches report a provider once, without private request or result fields', async () => {
+  const reports = [];
+  let available = true;
+  const reader = {
+    homeArchive: homeArchiveConfig(homeEnv),
+    async cloudJson(url, options) {
+      if (url.startsWith('/api/')) {
+        assert.equal(options.body, '{}');
+        return { response: { ok: true }, data: {
+          ticket: 'grant.' + 'b'.repeat(64), receipt: 'fixture', identity: homeEnv.HOME_ARCHIVE_IDENTITY
+        } };
+      }
+      return {
+        response: { ok: available, status: available ? 200 : 503, headers: new Headers() },
+        data: { snapshot: homeEnv.HOME_ARCHIVE_IDENTITY, result: { hits: ['private answer'] } }
+      };
+    },
+    async invokeCloud() { return { hits: [] }; },
+    async fetch(url, options) {
+      if (url.endsWith('/session')) {
+        assert.equal(options.body, '{}');
+        return { ok: true, json: () => ({ receipt: 'fallback' }) };
+      }
+      assert.equal(url, '/api/tools/conversation-archive/home/usage');
+      reports.push(JSON.parse(options.body));
+      throw Error('network unavailable');
+    }
+  };
+  vm.runInNewContext(fs.readFileSync(require.resolve('../../api/_lib/archive-reader/home.js'), 'utf8'), reader);
+  const requestAction = (action, offset = 0) =>
+    reader.invokeArchive(action, { offset, q: 'private search' }, new AbortController().signal);
+  for (const action of ['status', 'warmup', 'library', 'context', 'coverage', 'conversation', 'messageMatches']) {
+    await reader.reportArchiveSearch(await requestAction(action));
+  }
+  await reader.reportArchiveSearch(await requestAction('search', 20));
+  await requestAction('search'); // abandoned before rendering
+  assert.deepEqual(reports, []);
+  const local = await requestAction('search');
+  available = false;
+  const backup = await requestAction('search');
+  await reader.reportArchiveSearch(local);
+  await reader.reportArchiveSearch(local);
+  await reader.reportArchiveSearch(backup);
+  await reader.reportArchiveSearch(await requestAction('search'));
+  await reader.reportArchiveSearch(await requestAction('search'));
+  reader.homeArchive = null;
+  await reader.reportArchiveSearch(await requestAction('search'));
+  assert.deepEqual(reports, [
+    { provider: 'home', reason: 'direct', receipt: 'fixture' },
+    { provider: 'aws', reason: 'unavailable', receipt: 'fixture' },
+    { provider: 'aws', reason: 'unavailable', receipt: 'fixture' },
+    { provider: 'aws', reason: 'circuit-open', receipt: 'fallback' },
+    { provider: 'aws', reason: 'aws-only', receipt: 'fallback' }
+  ]);
+});
+
 test('home search issues independent short-lived signed grants only to production administrators', async () => {
   const handler = createTicketHandler(homeEnv);
   const session = cookie('admin');

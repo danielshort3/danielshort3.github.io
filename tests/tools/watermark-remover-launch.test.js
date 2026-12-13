@@ -30,6 +30,7 @@ function request({ method = 'POST', origin = SITE_ORIGIN, cookie = '', bearer = 
 }
 
 function configureEnvironment(t, configured) {
+  t.mock.method(require('../../api/_lib/processing-usage'), 'recordUsage', async () => true);
   const original = Object.fromEntries(Object.keys(configured).map((key) => [key, process.env[key]]));
   t.after(() => {
     for (const [key, value] of Object.entries(original)) {

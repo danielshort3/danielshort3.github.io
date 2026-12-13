@@ -531,7 +531,7 @@ async function reserveRun({ config, sub, jobName, quoteHash, costUsd, quotedCost
   return classifyReservationFailure({ config, sub, jobName, quoteHash, day, costMicros });
 }
 
-async function markJobCreated({ config, sub, jobName, quoteHash }){
+async function markJobCreated({ config, sub, jobName, quoteHash, onFirstConfirmation }){
   if (!isEnabled(config)) return null;
   const client = getClient(config);
   const now = Math.floor(Date.now() / 1000);
@@ -574,6 +574,11 @@ async function markJobCreated({ config, sub, jobName, quoteHash }){
     return existing;
   }
 
+  // A later status check may be the first proof that an uncertain start was
+  // accepted. Running lease renewals and terminal reads never trigger this.
+  if (currentState === RUN_STATE.RESERVED && updated?.state === RUN_STATE.RUNNING && onFirstConfirmation) {
+    try { await onFirstConfirmation(); } catch { /* Usage reporting cannot interfere with lease renewal. */ }
+  }
   const slotNumber = Number(updated?.slotNumber);
   if (Number.isInteger(slotNumber) && slotNumber > 0) {
     try {

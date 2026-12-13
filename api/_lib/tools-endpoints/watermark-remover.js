@@ -4,6 +4,7 @@ const { createHmac, randomBytes } = require('node:crypto');
 const { isToolsAdminClaims } = require('../short-links');
 const { sendJson } = require('../tools-api');
 const { assertSameOriginRequest, authenticateToolsRequest } = require('../tools-auth-session');
+const usage = require('../processing-usage');
 
 const FUNNEL_ORIGIN = 'https://daniel-pc.tail9686c5.ts.net:8443';
 const LAUNCH_PATH = '/home-tools/watermark/session';
@@ -53,6 +54,7 @@ async function handleWatermarkRemover(req, res) {
   }
 
   const now = Math.floor(Date.now() / 1000);
+  const jti = randomBytes(16).toString('base64url');
   const payload = Buffer.from(JSON.stringify({
     v: 1,
     aud: 'home-gpu-watermark',
@@ -60,9 +62,15 @@ async function handleWatermarkRemover(req, res) {
     origin: siteOrigin,
     iat: now,
     exp: now + TICKET_TTL_SECONDS,
-    jti: randomBytes(16).toString('base64url')
+    jti
   }), 'utf8').toString('base64url');
   const signature = createHmac('sha256', secret).update(payload, 'ascii').digest('base64url');
+  // Only the PC sees redemption and any subsequent image jobs.
+  try {
+    await usage.recordUsage({
+      project: 'watermark-remover', provider: 'home', reason: 'direct', eventId: jti
+    });
+  } catch { /* The signed launch remains valid if usage storage is unavailable. */ }
   return sendJson(res, 200, { ok: true, launchUrl: `${workerOrigin}${LAUNCH_PATH}`, ticket: `${payload}.${signature}` });
 }
 
