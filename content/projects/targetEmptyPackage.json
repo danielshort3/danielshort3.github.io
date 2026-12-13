@@ -1,8 +1,8 @@
 {
   "id": "targetEmptyPackage",
   "title": "Empty-Package Shrink Dashboard",
-  "subtitle": "Locate retail shrink hotspots and compare trends over time.",
-  "outcomeIntro": "I used recovered empty packages to identify the stores and departments driving the most recorded losses.",
+  "subtitle": "Compare the number of empty packages with the retail value they represent.",
+  "outcomeIntro": "I wanted to know where to start reviewing empty-package recoveries.",
   "metaDescription": "Explore an anonymized retail shrink dashboard that compares empty-package incident counts, retail value, locations, and trends over time.",
   "image": "img/projects/targetEmptyPackage.png",
   "iconImage": "img/projects/icons/targetEmptyPackage.png",
@@ -48,7 +48,7 @@
     "type": "iframe",
     "url": "target-empty-package-demo.html",
     "heading": "Empty-package Recoveries",
-    "description": "Explore anonymized recovery records by location, department, and time."
+    "description": "Compare how often empty packages were recorded and how much the products retailed for. The records cannot establish net losses."
   },
   "demoInstructions": {
     "lead": "Start with recorded retail value, incidents, average record value, and quarter change, then explore the trend and breakdowns.",
@@ -62,18 +62,16 @@
   "role": [
     "Built the Excel dashboard workflow (cleanup, drill-downs, and reporting)."
   ],
-  "notes": "Employee and location identifiers are anonymized; the dashboard compares both incident count and retail value so hotspots are not judged by volume alone.",
-  "problem": "Empty-package shrink was growing, and leaders needed a single view of trends, hotspots, and forecasted risk across locations and departments.",
-  "task": "Create a reusable Excel dashboard for locating empty-package shrink hotspots and comparing trends and forecasted risk.",
+  "notes": "The archive runs from January 31, 2021 through June 30, 2023. Reporting intensity and store traffic can affect counts. The first quarter is incomplete.",
+  "problem": "A site with frequent empty-package recoveries could have higher sales, more thorough reporting or a different product mix.",
+  "task": "Compare counts and retail value across locations and departments to choose where to investigate first.",
   "actions": [
-    "Cleaned and anonymized 2021-2023 loss-prevention records into a dashboard-ready dataset.",
-    "Built Excel drill-downs for location, department, associate, recovery location, date range, incident count, and retail value.",
-    "Added trend and forecasting views so stakeholders could spot acceleration, not just historical totals."
+    "Cleaned and anonymized recovery records from January 2021 through June 2023.",
+    "Built an Excel dashboard with filters for location, department and date, and reproduced the comparisons in a browser view."
   ],
   "results": [
-    "Identified a small set of locations, departments, and recovery paths driving disproportionate shrink.",
-    "Made growth periods and hotspots visible enough for targeted review instead of broad manual scanning.",
-    "Created a reusable BI workflow that can be refreshed and extended with anomaly alerts."
+    "Location-03 accounted for 3,307 of 5,955 records (55.5%) and 56.8% of total recorded retail value.",
+    "Location-02 was second at $26,582.12 across 1,673 records. Both measures point to the same first review."
   ],
   "order": 6,
   "mobilePreview": {
@@ -82,5 +80,10 @@
     "height": 800,
     "alt": "Empty-package recoveries dashboard showing the quarterly trend and recorded retail value by location."
   },
-  "relatedProjectId": "retailStore"
+  "relatedProjectId": "retailStore",
+  "decisionBrief": {
+    "finding": "Location-03 accounted for $53,537.24 of $94,296.89 in recorded retail value, or 56.8%.",
+    "decision": "I’d start by checking recovery and reporting practices there, then compare locations using equivalent sales and coverage periods.",
+    "context": "I grouped 5,955 anonymized records across seven locations. A recovered package records an observation. Its retail price alone cannot establish theft or net loss."
+  }
 }

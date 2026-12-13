@@ -3,6 +3,53 @@
    8.  PROJECT CARDS
    ─────────────────────────────────────────────────────────── */
 @layer components {
+  /* A short, readable finding before the work product and technical detail. */
+  .project-page .project-decision {
+    grid-column: 1 / -1;
+    min-width: 0;
+    padding: clamp(14px, 2vw, 22px) clamp(16px, 2.5vw, 28px);
+    border-inline-start: 4px solid var(--accent, #005fed);
+    background: #f2f7fe;
+    color: #102e4b;
+    border-radius: 0 10px 10px 0;
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+  .project-page .project-decision h2 {
+    font-size: clamp(1.1rem, 1rem + .6vw, 1.45rem);
+    letter-spacing: -.02em;
+    line-height: 1.25;
+    text-wrap: pretty;
+    color: inherit;
+    margin: 0;
+  }
+  .project-page .project-decision p {
+    max-width: 80ch;
+    margin: .5rem 0 0;
+    line-height: 1.48;
+    font-size: 1rem;
+    color: inherit;
+  }
+  .project-page .project-decision p + p {
+    font-size: .9375rem;
+    color: #37536d;
+  }
+  .project-page .project-methods {
+    min-width: 0;
+    padding: 1rem 1.25rem;
+    border-block: 1px solid #d4dfec;
+    color: #102e4b;
+    overflow-wrap: anywhere;
+  }
+  .project-page .project-methods summary {
+    cursor: pointer;
+    color: #004ebf;
+    font-weight: 650;
+    padding-block: .35rem;
+  }
+  .project-page .project-methods p { margin: .7rem 0; line-height: 1.55; }
+  .project-page .project-methods ul { padding-inline-start: 1.2rem; }
+
   @keyframes rippleFade{
     0%{opacity:0;transform:translateY(12px) scale(.98);}
     100%{opacity:1;transform:none;}

@@ -71,13 +71,13 @@
   "personalStory": {
     "why": "I wanted to generate new handwritten digits instead of only recognizing them.",
     "surprise": "A smooth latent space made generation fast, but MNIST’s narrow style limits how representative the samples are of real handwriting.",
-    "next": "I’d compare latent sizes and add explicit fidelity and diversity evaluation before calling one model better."
+    "next": "I’d compare several latent sizes against human ratings of how easy each sample is to recognize."
   },
   "evaluation": {
     "status": "partial",
     "goal": "Generate plausible MNIST-style digits by sampling a learned variational latent space.",
-    "dataset": "MNIST: 60,000 training digits and 10,000 test digits.",
-    "split": "The standard MNIST train and test datasets were used; the test loss also selected the saved checkpoint.",
+    "dataset": "MNIST provides 60,000 training digits and 10,000 test digits.",
+    "split": "I used the standard training and test partitions and checked test loss throughout training.",
     "baseline": "Epoch 1 test loss was 107.9880 using the notebook’s binary-cross-entropy plus KL-divergence objective.",
     "metrics": [
       {
@@ -88,21 +88,26 @@
     ],
     "decision": "Saved the checkpoint with the lowest recorded test loss for the interactive generator.",
     "limitations": [
-      "The test set was used for checkpoint selection, so it is not an untouched final holdout.",
-      "No FID-style, classifier-based, diversity, or human-quality benchmark is published; generated samples remain a qualitative result."
+      "Checkpoint selection reused test images.",
+      "The original study did not measure whether people could recognize each generated digit or how often samples repeated."
     ],
     "evidence": {
-      "label": "Training notebook",
-      "url": "https://danielshort-public-documents-886623862678-us-east-2.s3.us-east-2.amazonaws.com/documents/Project_9.ipynb"
+      "label": "Reconstruction and variation study",
+      "url": "https://github.com/danielshort3/Handwritten-Digit-Generator/tree/f3bf14eac365101c6bbaea5e265b76242e27b3b8"
     }
   },
   "order": 8,
-  "notes": "Trained on MNIST; generated samples reflect that digit domain rather than real handwriting diversity.",
+  "notes": "MNIST captures a narrow range of handwritten digits. Its examples cannot represent every writing style.",
   "mobilePreview": {
     "image": "img/projects/digitGenerator-workspace-preview.webp",
     "width": 1200,
     "height": 1404,
     "alt": "Current Digit Generator workspace with Regenerate controls, a six-by-six grid of recorded digit samples, and advanced settings below."
   },
-  "relatedProjectId": "handwritingRating"
+  "relatedProjectId": "handwritingRating",
+  "decisionBrief": {
+    "finding": "My model reconstructed handwritten digits more closely than a simple average image, but the generated digits varied less than real samples.",
+    "decision": "I’d compare grids at the same random seed and look for repeated or hard-to-read digits before selecting a generator.",
+    "context": "I trained a variational autoencoder on MNIST and checked 5,000 pairs of images for pixel differences. That measure alone cannot tell us how recognizable a digit is."
+  }
 }

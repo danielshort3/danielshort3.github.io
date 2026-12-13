@@ -18,11 +18,15 @@ async function settle(page) {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 }
 
-async function checkEvidenceAbsent(page) {
-  assert.equal(await page.locator('.project-evidence, .project-evidence-details').count(), 0,
-    'Disabled evidence sections and disclosures must be absent, not merely collapsed');
-  assert.equal(await page.getByText('Evidence & limitations', { exact: true }).count(), 0,
-    'The evidence disclosure label must not remain visible');
+async function checkProjectEvidence(page) {
+  const decision = page.getByRole('region', { name: 'Decision brief', exact: true });
+  assert(await decision.getByRole('heading', { level: 2 }).isVisible(), 'The finding should be visible without opening a disclosure');
+  assert.equal(await decision.locator('p').count(), 2, 'Decision and context accompany each finding');
+  const methods = page.locator('.project-methods').filter({ has: page.locator('summary', { hasText: /^Methods and limitations$/ }) });
+  assert.equal(await methods.getAttribute('open'), null);
+  await methods.locator('summary').click();
+  assert(await methods.locator('li').first().isVisible(), 'Recognition and generation projects publish measurements');
+  await methods.locator('summary').click();
   assert(await page.locator('.project-star').isVisible(), 'The STAR summary must remain available');
   const layout = await page.evaluate(() => {
     const star = document.querySelector('.project-star');
@@ -100,8 +104,8 @@ async function checkViewport({ browser, base, artifactDir }, viewport) {
     stage = 'resource link semantics';
     await checkResourceLinks(page);
 
-    stage = 'disabled evidence';
-    await checkEvidenceAbsent(page);
+    stage = 'project evidence';
+    await checkProjectEvidence(page);
     assert.equal(await page.locator('.project-demo-header').count(), 0, 'Drawing projects use the page masthead without a duplicate demo heading');
     await page.locator('[data-page-masthead]').scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(artifactDir, `project-content-${name}.png`) });
@@ -113,7 +117,7 @@ async function checkViewport({ browser, base, artifactDir }, viewport) {
     const modal = page.locator('#contact-modal.active');
     await modal.waitFor();
     const message = modal.locator('#contact-message');
-    assert.match(await message.inputValue(), /^Hi Daniel, I have a question about Handwriting Legibility Scoring:/);
+    assert.match(await message.inputValue(), /^Hi Daniel, I have a question about Handwritten Digit Recognition:/);
     const draft = 'Browser verification draft: keep this text. Do not send.';
     await message.fill(draft);
     await modal.getByRole('button', { name: 'Close dialog', exact: true }).click();
@@ -133,7 +137,7 @@ async function checkViewport({ browser, base, artifactDir }, viewport) {
     await page.waitForURL(`${base}/portfolio/digitGenerator`);
     await settle(page);
     assert.equal(await page.locator('h1:visible').innerText(), 'Synthetic Digit Generator');
-    await checkEvidenceAbsent(page);
+    await checkProjectEvidence(page);
 
     if (name === 'desktop') {
       stage = 'complete published project cycle';
@@ -156,7 +160,7 @@ async function checkViewport({ browser, base, artifactDir }, viewport) {
     }
     assert.equal(submissions, 0, 'No contact request may be sent during verification');
     assert.deepEqual(errors, [], 'Project content interactions must not produce page errors');
-    console.log(`Project content passed: ${name}, evidence absent, contact prefill/draft preservation, related navigation${name === 'desktop' ? ', complete project cycle' : ''}.`);
+    console.log(`Project content passed: ${name}, decision brief and methods, contact prefill/draft preservation, related navigation${name === 'desktop' ? ', complete project cycle' : ''}.`);
   } catch (error) {
     const screenshot = path.join(artifactDir, `project-content-${name}-failure.png`);
     await page.screenshot({ path: screenshot }).catch(() => {});

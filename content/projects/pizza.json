@@ -2,7 +2,7 @@
   "id": "pizza",
   "title": "Pizza Tips Regression Modeling",
   "subtitle": "Explore which delivery and weather factors are associated with larger tips.",
-  "outcomeIntro": "Order value was the strongest predictor of tip size in my pizza delivery records.",
+  "outcomeIntro": "Larger orders tended to bring larger tips in my delivery records.",
   "metaDescription": "Explore regression models of delivery tips using delivery records and weather data, with methods, findings, and limits on interpretation.",
   "image": "img/projects/pizza.png",
   "iconImage": "img/projects/icons/pizza.png",
@@ -41,6 +41,18 @@
       "icon": "img/icons/excel-icon.png",
       "url": "documents/Project_1.xlsx",
       "label": "Excel"
+    },
+    {
+      "label": "Browser model coefficients and fit",
+      "url": "/js/demos/pizza-tips-model.js"
+    },
+    {
+      "label": "Later-order comparison code on GitHub",
+      "url": "https://github.com/danielshort3/danielshort3.github.io/blob/main/tests/site/delivery-workbook.py"
+    },
+    {
+      "label": "Delivery records for the later-order comparison (Excel)",
+      "url": "documents/Project_11.xlsx"
     }
   ],
   "embed": {
@@ -58,24 +70,31 @@
       "Select “Reset” to return to the computed example."
     ]
   },
-  "problem": "Tips varied a lot by neighborhood and housing type. I wanted to see what actually drives them.",
+  "problem": "How much of the variation in tips could I explain with order value, delivery time and weather?",
   "task": "Test which recorded delivery and weather factors are associated with tip size using regression analysis.",
   "actions": [
-    "Merged 1,251 delivery tickets with NOAA weather, then cleaned the data in Power Query.",
-    "Ran a multiple regression in Excel: Tip = f(cost, delivery time, rain, max/min temperature)."
+    "Combined my delivery records with NOAA weather observations and cleaned the data in Power Query.",
+    "Fit a multiple regression in Excel using order cost, delivery duration, rainfall and daily high and low temperatures. Compared housing groups separately.",
+    "Built a separate browser estimator using order and location information. It models the logarithm of one plus the tip."
   ],
   "results": [
-    "Order cost was the strongest predictor of tip size in the regression.",
-    "Housing type (apartment vs. house) showed a statistically significant difference in this sample.",
-    "Weather and delivery time didn’t show a meaningful effect on tip size."
+    "Order cost had the strongest association with tip size in the Excel regression. Weather and delivery duration showed little evidence of a relationship in this sample.",
+    "House and apartment tips differed in a separate group comparison. Many factors could explain the difference.",
+    "The browser model’s in-sample R² was 0.302 for log-transformed tip dollars and 0.076 for log-transformed tip percentage.",
+    "In a separate check, I fit a straight line using order cost alone on the first 148 workdays (1,000 deliveries). On the final 38 workdays (251 deliveries), mean absolute error was $2.61. Using the earlier median tip of $6 gave $3.06. This historical comparison leaves the browser model’s future accuracy open."
   ],
   "order": 12,
-  "notes": "Delivery records were joined to NOAA daily weather; missing distance and time-of-day controls limit causal interpretation.",
+  "notes": "The web estimator fits a separate model for tip percentage. Its intervals use training residuals. Their coverage on future deliveries has not been tested.",
   "mobilePreview": {
     "image": "img/projects/pizza-preview.webp",
     "width": 1280,
     "height": 800,
     "alt": "Pizza Tip Estimator showing an example order, estimated tip, and delivery controls."
   },
-  "relatedProjectId": "pizzaDashboard"
+  "relatedProjectId": "pizzaDashboard",
+  "decisionBrief": {
+    "finding": "Order value was the strongest predictor in my Excel analysis. The separate browser model explained about 30% of the variation in log-transformed tips.",
+    "decision": "I’d use the estimate to compare example orders. It leaves considerable uncertainty about any individual tip.",
+    "context": "I joined 1,251 deliveries to weather data. The browser model’s fit is measured on the same orders used for training, so its accuracy on future orders is unknown."
+  }
 }

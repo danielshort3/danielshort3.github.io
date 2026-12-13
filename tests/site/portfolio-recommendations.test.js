@@ -62,14 +62,14 @@ module.exports = function runPortfolioRecommendationTests({ assert }) {
 
   const storyIds = ['retailStore', 'ask-daniel', 'digitGenerator', 'smartSentence', 'website'];
   const evaluationStatuses = {
-    'ask-daniel': 'not-benchmarked',
+    'ask-daniel': 'partial',
     covidAnalysis: 'measured',
     digitGenerator: 'partial',
     handwritingRating: 'measured',
-    nonogram: 'not-benchmarked',
-    shapeClassifier: 'not-benchmarked',
+    nonogram: 'measured',
+    shapeClassifier: 'partial',
     sheetMusicUpscale: 'partial',
-    smartSentence: 'not-benchmarked',
+    smartSentence: 'partial',
   };
 
   storyIds.forEach((id) => {
@@ -104,20 +104,36 @@ module.exports = function runPortfolioRecommendationTests({ assert }) {
     );
   });
 
+  const selection = ['handwritingRating', 'prompt-themes', 'deliveryTip'];
+  const cards = personal.page.sections.find(section => section.type === 'home-accordion')
+    .props.categories.find(category => category.id === 'projects').items;
+  for (const ids of [cards.map(item => item.id), personal.featuredProjectIds, personal.projectLibrary.startHereProjectIds,
+    readJson('content/site/navigation.json').portfolio.featuredProjectIds]) {
+    assert(JSON.stringify(ids) === JSON.stringify(selection), 'Homepage, navigation and library should present the same selected projects in order');
+  }
+  for (const item of cards) {
+    const project = readJson(`content/projects/${item.id}.json`);
+    assert(item.title === project.title && item.href === `/portfolio/${project.id}` && item.iconImage === project.iconImage,
+      `${item.id} preview should match its canonical project`);
+  }
+
   const covid = readJson('content/projects/covidAnalysis.json');
-  const covidResources = JSON.stringify(covid.resources);
-  assert(
-    covidResources.includes('https://github.com/danielshort3/Covid-Analysis/blob/main/covid_analysis.ipynb') &&
-      !covidResources.includes('documents/Project_6.pdf') &&
-      !covidResources.includes('documents/Project_6.ipynb'),
-    'COVID resources should point to the current XGBoost notebook instead of stale local artifacts',
-  );
-  assert(
-    covid.evaluation.metrics.some((metric) => metric.label === 'AUROC' && metric.value === '0.606') &&
-      covid.evaluation.metrics.some((metric) => metric.label === 'PR-AUC' && metric.value === '0.060') &&
-      covid.evaluation.metrics.some((metric) => metric.label === 'Recall at 75% precision' && metric.value === '0.000'),
-    'COVID evaluation should publish the weak measured results without hiding the target failure',
-  );
+  const evaluationSource = 'https://github.com/danielshort3/Covid-Analysis/blob/1137f1876321ebe04267d593274ccb846b9ffd65/';
+  for (const file of ['covid_analysis.ipynb', 'results/evaluation.json', 'results/test-predictions.csv']) {
+    assert(covid.resources.some(resource => resource.url === evaluationSource + file), `ICU evidence must link to the tested version of ${file}`);
+  }
+  assert(covid.evaluation.metrics.some(metric => metric.label === 'XGBoost recall' && metric.value === '9.4%') &&
+    covid.evaluation.metrics.some(metric => metric.label === 'Early warnings' && metric.value === '3 of 214') &&
+    covid.evaluation.baseline.includes('94 of 308') && covid.decisionBrief.context.includes('889 of 18,630'),
+  'The ICU comparison must retain the corrected labels, baseline and early-warning denominator');
+  const handwriting = readJson('content/projects/handwritingRating.json');
+  assert(handwriting.evaluation.metrics.some(metric => metric.label === 'Personal accuracy' && metric.value === '72.73%') &&
+    handwriting.decisionBrief.finding.includes('80 of my 110') && handwriting.results.some(line => line.includes('75.56%') && line.includes('batch')),
+  'Handwriting recognition should distinguish per-image checkpoint results from the earlier notebook batch average');
+  const delivery = readJson('content/projects/deliveryTip.json');
+  assert(!/per hour|hourly/i.test(JSON.stringify(delivery)) && delivery.decisionBrief.finding.includes('$51.72') &&
+    delivery.decisionBrief.finding.includes('$8.07') && delivery.evaluation.dataset.includes('186 dates'),
+  'Delivery records support comparisons by night and ticket with separate denominators');
 
   const publicProofText = [
     read('content/audiences/personal.json'),

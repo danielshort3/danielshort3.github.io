@@ -1,7 +1,7 @@
 {
   "id": "prompt-themes",
   "title": "Prompt Themes Over Time",
-  "subtitle": "Explore how four years of ChatGPT prompts moved among 12 themes.",
+  "subtitle": "See how tourism grew from 0.3% to 22.8% of my prompts across comparable months.",
   "outcomeIntro": "I grouped my ChatGPT prompts by meaning to see which subjects I kept returning to.",
   "metaDescription": "See how tourism grew as a share of Daniel Short’s ChatGPT prompts from 2023 to 2026, then explore daily patterns across 12 themes.",
   "image": "img/projects/prompt-themes.png",
@@ -9,9 +9,17 @@
   "imageWidth": 1024,
   "imageHeight": 1024,
   "iconImage": "img/projects/icons/prompt-themes.png",
-  "tools": ["JavaScript"],
-  "concepts": ["Analytics", "Semantic Embeddings", "Data Visualization"],
-  "audiences": ["personal"],
+  "tools": [
+    "JavaScript"
+  ],
+  "concepts": [
+    "Analytics",
+    "Semantic Embeddings",
+    "Data Visualization"
+  ],
+  "audiences": [
+    "personal"
+  ],
   "embed": {
     "type": "iframe",
     "url": "/prompt-themes-demo?day=2026-05-04&theme=tourism",
@@ -37,7 +45,12 @@
     "Tourism grew to nearly a quarter of my prompts."
   ],
   "promptStory": {
-    "years": [2023, 2024, 2025, 2026],
+    "years": [
+      2023,
+      2024,
+      2025,
+      2026
+    ],
     "thumbnail": "img/projects/prompt-themes-may-04.png"
   },
   "resources": [
@@ -51,5 +64,11 @@
       "label": "Explorer source code (JavaScript)"
     }
   ],
-  "order": 19
+  "order": 19,
+  "decisionBrief": {
+    "finding": "Tourism rose from 27 of 7,883 prompts in 2023 to 1,297 of 5,680 in 2026, comparing January through November.",
+    "decision": "I compared shares alongside counts so a busy year of chatting wouldn’t hide a change in what I asked about.",
+    "context": "I grouped prompts locally into 12 themes and published only aggregate counts. These labels describe one person’s questions and can miss ambiguous topics."
+  },
+  "notes": "The daily archive covers December 10, 2022 through December 3, 2026. I compared January through November each year. Among strong matches alone, tourism still rose from 8 of 4,934 prompts (0.2%) in 2023 to 583 of 2,685 (21.7%) in 2026. This checks sensitivity to borderline assignments. Label accuracy would require an independent review."
 }

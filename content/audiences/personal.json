@@ -14,8 +14,8 @@
     {
       "id": "handwritingRating",
       "label": "Featured project",
-      "title": "Handwriting Legibility Scoring",
-      "description": "Try a handwriting demo and explore how confidently a model recognizes handwritten digits.",
+      "title": "Handwritten Digit Recognition",
+      "description": "Try a digit classifier and see why it missed all 11 of my nines.",
       "href": "/portfolio/handwritingRating",
       "icon": "pencil",
       "accent": "#005fed",
@@ -35,19 +35,17 @@
     }
   ],
   "featuredProjectIds": [
-    "retailStore",
-    "ask-daniel",
-    "digitGenerator",
-    "smartSentence",
-    "website"
+    "handwritingRating",
+    "prompt-themes",
+    "deliveryTip"
   ],
   "portfolioTitle": "Project Library",
   "portfolioDescription": "AI and analytics projects that explore real-world questions and solve everyday problems.",
   "projectLibrary": {
     "startHereProjectIds": [
-      "sheetMusicUpscale",
       "handwritingRating",
-      "babynames"
+      "prompt-themes",
+      "deliveryTip"
     ]
   },
   "brandNavPrimary": "Projects, Tools, and Games",
@@ -107,7 +105,10 @@
           "welcome": {
             "title": "Daniel Short",
             "summary": "I build tools, explore data, and make games.",
-            "browseLink": { "label": "Browse all projects", "href": "/portfolio" }
+            "browseLink": {
+              "label": "Browse all projects",
+              "href": "/portfolio"
+            }
           },
           "categories": [
             {
@@ -352,21 +353,10 @@
               "lead": "A few projects that started with a real question, curiosity, or problem I wanted to solve.",
               "items": [
                 {
-                  "id": "sheetMusicUpscale",
-                  "title": "Sheet Music Watermark Removal & Upscale",
-                  "summary": "I wanted cleaner, more readable sheet music, so I built a pipeline to remove watermarks and upscale low-resolution scans.",
-                  "compactSummary": "I built this to make my scanned sheet music easier to read.",
-                  "href": "/portfolio/sheetMusicUpscale",
-                  "iconImage": "img/projects/icons/sheetMusicUpscale.png",
-                  "contentType": "project",
-                  "contentId": "sheetMusicUpscale",
-                  "resourceType": "case_study"
-                },
-                {
                   "id": "handwritingRating",
-                  "title": "Handwriting Legibility Scoring",
-                  "summary": "My wife said my handwriting was hard to read, so I explored whether a model could recognize my handwritten digits.",
-                  "compactSummary": "My wife found my handwriting hard to read. Could a model read my digits?",
+                  "title": "Handwritten Digit Recognition",
+                  "summary": "My wife says my handwriting is hard to read. A model that scored 99.08% on MNIST missed every one of my nines.",
+                  "compactSummary": "My digit classifier missed all 11 of my nines. Try yours.",
                   "href": "/portfolio/handwritingRating",
                   "iconImage": "img/projects/icons/handwritingRating.png",
                   "contentType": "project",
@@ -374,14 +364,25 @@
                   "resourceType": "case_study"
                 },
                 {
-                  "id": "babynames",
-                  "title": "Baby Name Predictor",
-                  "summary": "I built a recommendation model to learn my wife’s taste and help us narrow the list when naming our child.",
-                  "compactSummary": "I built this to help my wife and me choose a name for our child.",
-                  "href": "/portfolio/babynames",
-                  "iconImage": "img/projects/icons/babynames.png",
+                  "id": "prompt-themes",
+                  "title": "Prompt Themes Over Time",
+                  "summary": "I grouped four years of my ChatGPT questions into 12 themes. Tourism grew from 0.3% to 22.8% of my prompts.",
+                  "compactSummary": "Tourism grew from 0.3% to 22.8% of my prompts.",
+                  "href": "/portfolio/prompt-themes",
+                  "iconImage": "img/projects/icons/prompt-themes.png",
                   "contentType": "project",
-                  "contentId": "babynames",
+                  "contentId": "prompt-themes",
+                  "resourceType": "case_study"
+                },
+                {
+                  "id": "deliveryTip",
+                  "title": "Pizza Tips by Weekday",
+                  "summary": "I compared 1,251 pizza deliveries. Fridays led in tips per night, but Wednesdays led per delivery.",
+                  "compactSummary": "Friday led in nightly tips. Wednesday led per delivery.",
+                  "href": "/portfolio/deliveryTip",
+                  "iconImage": "img/projects/icons/deliveryTip.png",
+                  "contentType": "project",
+                  "contentId": "deliveryTip",
                   "resourceType": "case_study"
                 }
               ],

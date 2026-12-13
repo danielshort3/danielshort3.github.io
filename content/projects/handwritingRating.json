@@ -1,9 +1,9 @@
 {
   "id": "handwritingRating",
-  "title": "Handwriting Legibility Scoring",
-  "subtitle": "Explore how confidently a model recognizes your handwritten digits.",
-  "outcomeIntro": "The model recognized 76% of my handwritten digit samples.",
-  "metaDescription": "Try a handwritten-digit recognition demo and compare MNIST results with a small personal handwriting sample. Review the methods and limitations.",
+  "title": "Handwritten Digit Recognition",
+  "subtitle": "Draw a digit and see why my nines fooled a model that scored 99.08% on MNIST.",
+  "outcomeIntro": "My wife says my handwriting is hard to read. I tested a digit classifier on 110 samples of my own.",
+  "metaDescription": "Try a handwritten digit classifier and compare 9,908 correct MNIST predictions with 80 of 110 on my own writing. See which digits it missed.",
   "image": "img/projects/handwritingRating.png",
   "iconImage": "img/projects/icons/handwritingRating.png",
   "imageWidth": 1138,
@@ -38,25 +38,29 @@
     {
       "icon": "img/icons/pdf-icon.png",
       "url": "https://danielshort-public-documents-886623862678-us-east-2.s3.us-east-2.amazonaws.com/documents/Project_8.pdf",
-      "label": "PDF"
+      "label": "Original project report"
     },
     {
       "icon": "img/icons/jupyter-icon.png",
       "url": "https://danielshort-public-documents-886623862678-us-east-2.s3.us-east-2.amazonaws.com/documents/Project_8.ipynb",
-      "label": "Notebook"
+      "label": "Original notebook (batch averages)"
     },
     {
       "icon": "img/icons/website-icon.png",
       "url": "https://www.tensorflow.org/datasets/catalog/mnist",
       "label": "MNIST Dataset",
       "type": "data"
+    },
+    {
+      "label": "Saved model weights",
+      "url": "https://github.com/danielshort3/Handwriting-Rating/blob/c3bc4192bb74bce050d32f8dfbbfd2330c69f4b9/models/model_3.pth"
     }
   ],
   "embed": {
     "type": "iframe",
     "url": "handwriting-rating-demo.html",
-    "heading": "Handwriting Rating",
-    "description": "Draw a digit to see how the model recognizes it."
+    "heading": "Handwritten digit recognition",
+    "description": "Draw a digit to compare the model’s ten scores."
   },
   "demoInstructions": {
     "lead": "Draw a digit (0-9) or load a sample, then compare the model's guesses.",
@@ -67,53 +71,63 @@
       "Select Clear to draw another digit."
     ]
   },
-  "problem": "My wife says my handwriting is hard to read. I wanted an objective score.",
-  "task": "Build a handwritten-digit recognition model and use its confidence to explore legibility scoring.",
+  "problem": "Would a classifier that performed well on the standard MNIST image collection recognize digits written by me?",
+  "task": "Compare recognition on MNIST and my own samples, then look for systematic errors.",
   "actions": [
-    "Built three digit-recognition models, moving from a simple baseline to a CNN.",
-    "Trained on MNIST (60,000 digits) and selected the best model.",
-    "Deployed it behind a serverless scoring API for the live demo."
+    "Trained three models on 60,000 MNIST digits and compared their scores on the same 10,000 test images.",
+    "Resized my digits to 28 × 28 pixels, converted them to grayscale and inverted the tones. I scored the saved model on 11 examples of each digit, counting each image once.",
+    "Built a drawing demo that shows all ten scores so a confident mistake is easy to spot."
   ],
   "results": [
-    "The best model reached ~99% test accuracy on MNIST (see notebook).",
-    "On a small personal handwriting set, accuracy was ~75.6% (not a benchmark; see notebook).",
-    "My wife was right."
+    "The saved model scored 99.08% on MNIST and 72.73% on my samples. It read eight of my nines as eights and three as ones.",
+    "The original project notebook reports 75.56% on my writing. It averages four batch scores equally, giving the last 14 images the same weight as each group of 32. The saved model was evaluated separately, so the two figures describe different runs.",
+    "Digit recognition tells me which marks confuse this classifier. I still need a human to judge whether my handwriting is easy to read."
   ],
   "evaluation": {
     "status": "measured",
-    "goal": "Recognize handwritten digits and use model confidence as one input to a legibility score.",
-    "dataset": "MNIST plus a small personal handwriting set used only as a domain-shift check.",
-    "split": "Standard MNIST training and test datasets: 60,000 training digits and 10,000 test digits.",
-    "baseline": "The first model reached 92.302% accuracy on the MNIST test set.",
+    "goal": "Measure how the same saved weights classify benchmark digits and one writer’s samples.",
+    "dataset": "MNIST and 110 images of my digits, with 11 images per class.",
+    "split": "60,000 MNIST training images and 10,000 test images. The test set informed model selection. The personal images were a separate check.",
+    "baseline": "The linear model in the original notebook averaged 92.30% across MNIST test batches.",
     "metrics": [
       {
-        "label": "Best MNIST test accuracy",
-        "value": "98.952%",
-        "context": "Model v3, selected from the three notebook architectures."
+        "label": "MNIST accuracy",
+        "value": "99.08%",
+        "context": "9,908 correct out of 10,000 images with the saved weights."
       },
       {
-        "label": "Personal handwriting accuracy",
-        "value": "75.56%",
-        "context": "Small custom set; included as a domain-shift check, not a benchmark."
+        "label": "Personal accuracy",
+        "value": "72.73%",
+        "context": "80 correct out of 110 images using those same weights."
+      },
+      {
+        "label": "Nines recognized",
+        "value": "0 of 11",
+        "context": "Nines accounted for 11 of the 30 personal errors."
       }
     ],
-    "decision": "Selected model v3 because it produced the highest recorded MNIST test accuracy.",
+    "decision": "Keep the demo focused on digit recognition. Check new writers before estimating how well it generalizes.",
     "limitations": [
-      "MNIST is a narrow digit-recognition dataset and does not represent general handwriting legibility.",
-      "The custom handwriting sample is small and its size is not documented in the published result."
+      "One person wrote all 110 samples. Image preparation and writing style may both affect the result.",
+      "The original notebook’s 75.56% is an unweighted average of batch scores from another run."
     ],
     "evidence": {
-      "label": "Evaluation notebook",
-      "url": "https://danielshort-public-documents-886623862678-us-east-2.s3.us-east-2.amazonaws.com/documents/Project_8.ipynb"
+      "label": "Saved model weights",
+      "url": "https://github.com/danielshort3/Handwriting-Rating/blob/c3bc4192bb74bce050d32f8dfbbfd2330c69f4b9/models/model_3.pth"
     }
   },
   "order": 7,
-  "notes": "MNIST is the training baseline; the personal handwriting scores are a domain-shift check, not a full handwriting benchmark.",
+  "notes": "These are offline evaluations. The drawing demo accepts new inputs and cannot measure how easily people read someone’s writing.",
   "mobilePreview": {
     "image": "img/projects/handwritingRating-workspace-preview.webp",
     "width": 1280,
     "height": 976,
     "alt": "Close-up preview of a handwritten six on the black drawing canvas with the Rate digit button below."
   },
-  "relatedProjectId": "shapeClassifier"
+  "relatedProjectId": "shapeClassifier",
+  "decisionBrief": {
+    "finding": "The saved model recognized 9,908 of 10,000 MNIST digits but only 80 of my 110 samples. It missed all 11 of my nines.",
+    "decision": "I’d test more writers and capture conditions before using this model outside the demo.",
+    "context": "I compared three PyTorch models and checked errors digit by digit. One writer can expose a failure without telling us how often it happens to others."
+  }
 }

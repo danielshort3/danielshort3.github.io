@@ -62,30 +62,35 @@
     "I designed the chat so readers can follow a source, ask another question, or see when the site has too little information to answer."
   ],
   "results": [
-    "A visitor can ask what I learned from delivery tips, open the underlying project, and read how I reached the finding.",
+    "A question about Friday tips surfaced the workbook page among the top five passages. Checking only the first match would have missed it.",
     "Publishing a change rebuilds the source index alongside the website. Updating a project does not require editing a second set of chatbot answers."
   ],
   "personalStory": {
     "why": "I wanted someone who remembered the story behind a project to be able to find it, even if they had forgotten its name.",
     "surprise": "A link to the original project lets readers check details that a short answer leaves out.",
-    "next": "I’d test the assistant with questions that visitors phrase in their own words and check whether each linked page supports the answer."
+    "next": "I’d ask independent readers for new questions and check the answers and citations separately."
   },
   "evaluation": {
-    "status": "not-benchmarked",
+    "status": "partial",
     "goal": "Help a reader find and verify an answer in the published website.",
-    "dataset": "Public pages and project descriptions from danielshort.me, indexed at build time.",
-    "split": "There is no published held-out set of visitor questions.",
-    "baseline": "A reader can use the website’s search to find the original page directly. I haven’t published a measured comparison.",
+    "dataset": "Fifteen factual questions with expected public passages and ten unsupported questions, including five about details missing from otherwise relevant pages.",
+    "split": "I wrote the cases for an offline check using keyword search. They contain no visitor messages.",
+    "baseline": "I compared the first passage with up to five passages that fit the answer context. Each match required both the expected URL and the requested fact in the same passage.",
     "metrics": [],
-    "decision": "Show the supporting links in the conversation so readers can inspect them.",
+    "decision": "Keep multiple sources available and test more questions about missing details before relying on the confidence threshold.",
     "limitations": [
-      "A page can be relevant without supporting every detail in an answer. I haven’t published a citation-accuracy rate."
+      "The test exercises local search and the early decision to decline a question. It leaves optional embeddings, conversation history and generated answers untested."
     ],
     "evidence": {
-      "label": "Website source index",
-      "url": "https://github.com/danielshort3/danielshort3.github.io/blob/main/build/generate-chatbot-knowledge.js"
+      "label": "Offline evaluation and architecture",
+      "url": "https://github.com/danielshort3/danielshort3.github.io/blob/main/docs/ASK_DANIEL_EVALUATION.md"
     }
   },
   "order": 2,
-  "relatedProjectId": "smartSentence"
+  "relatedProjectId": "smartSentence",
+  "decisionBrief": {
+    "finding": "A question about my instrument found the right biography. A separate question about a missing detail passed the same confidence check.",
+    "decision": "I’d keep several passages and check for the requested fact before treating a related page as evidence.",
+    "context": "I connected a public search index to Amazon Bedrock. My 25-question test covers keyword retrieval and early declines. It cannot tell me whether a generated answer is accurate."
+  }
 }

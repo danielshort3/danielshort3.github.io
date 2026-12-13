@@ -2,7 +2,7 @@
   "id": "sheetMusicUpscale",
   "title": "Sheet Music Watermark Removal & Upscale",
   "subtitle": "Restore sheet-music scans and make small notation easier to read.",
-  "outcomeIntro": "I restored scanned sheet music so the notes are easier to read.",
+  "outcomeIntro": "As a horn player, I wanted to see whether cleaning up a scan would help me read the part.",
   "metaDescription": "Compare original, restored, and upscaled sheet-music scans. Explore the U-Net and VDSR workflow, project code, and evaluation limitations.",
   "image": "img/projects/sheetMusicUpscale.png",
   "iconImage": "img/projects/icons/sheetMusicUpscale.png",
@@ -127,7 +127,8 @@
     "Wrapped it in a simple GUI so I could run the full pipeline."
   ],
   "results": [
-    "Typical runs produce cleaner, more readable output in seconds per page (hardware- and batch-dependent)."
+    "The example retains its original dimensions during cleanup. The final step increases each dimension by about 2.8 times.",
+    "The comparison shows the same measure at all three stages so I can inspect small marks directly."
   ],
   "evaluation": {
     "status": "partial",
@@ -148,5 +149,10 @@
   },
   "order": 9,
   "notes": "Designed for low-resolution, watermarked page images; output quality depends on scan quality and staff-line preservation.",
-  "relatedProjectId": "handwritingRating"
+  "relatedProjectId": "handwritingRating",
+  "decisionBrief": {
+    "finding": "The preview follows one page from 612 × 792 pixels to 1,700 × 2,200, with an intermediate view after watermark removal.",
+    "decision": "I’d check noteheads and staff lines against the original before using a restored part in rehearsal.",
+    "context": "I combined a U-Net cleanup model with a super-resolution model. The aligned comparison lets me spot individual changes, but one page cannot establish how often notation survives."
+  }
 }

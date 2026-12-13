@@ -39,8 +39,8 @@
     "Added Google Analytics 4, structured data, and lazy loading for heavy assets."
   ],
   "results": [
-    "Optimized for fast, mobile-friendly pages with a hashed CSS bundle, lazy-loaded media, and minimal JavaScript.",
-    "Makes projects easy to share with clean URLs, social previews, and a searchable portfolio."
+    "The same project records supply the library, individual case studies and search descriptions.",
+    "Every public project can be reached through a direct link or by following the next-project navigation."
   ],
   "personalStory": {
     "why": "I wanted one fast, mobile-friendly place where projects, tools, games, and professional work were easy to understand and share.",
@@ -50,5 +50,10 @@
   "order": 17,
   "notes": "Project pages are generated from structured content with canonical metadata and sitemap updates, so portfolio changes stay consistent across the site.",
   "imageAlt": "Daniel Short homepage with all five colored navigation tabs fully collapsed.",
-  "relatedProjectId": "smartSentence"
+  "relatedProjectId": "smartSentence",
+  "decisionBrief": {
+    "finding": "The public library brings together 18 projects, 10 tools and seven games. Each project has its own shareable address.",
+    "decision": "I kept the homepage to three project picks and grouped the full collection by subject so readers can choose where to start.",
+    "context": "I generate pages and search metadata from the same records. Automated checks catch missing links and inconsistent text, but they cannot tell me how easily a visitor found something."
+  }
 }

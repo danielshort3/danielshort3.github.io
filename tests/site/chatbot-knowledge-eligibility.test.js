@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { buildKnowledge, hasIndexableContent } = require('../../build/generate-chatbot-knowledge');
+const { assertCurrentIndex } = require('./chatbot-retrieval-evaluation.test');
 
 assert.equal(hasIndexableContent(
   'Ocean Wave Simulator',
@@ -61,17 +62,23 @@ try {
   publish('pages/portfolio/experiment.html', page('The published sample uses blue-lantern.'));
   rebuild();
   assert.equal(query('blue-lantern').source, '/portfolio/experiment');
+  const assertStale = () => {
+    const previous = JSON.parse(fs.readFileSync(path.join(fixture, 'dist/chatbot-knowledge.json'), 'utf8'));
+    assert.throws(() => assertCurrentIndex(previous, buildKnowledge(fixture), 'fixture'), /differs from the rendered public pages/);
+  };
   publish('pages/portfolio/experiment.html', page('The published sample now uses green-compass.'));
+  assertStale();
   rebuild();
   const changed = query('green-compass');
   assert.equal(changed.source, '/portfolio/experiment');
   assert.match(changed.text, /green-compass/);
   assert.equal(query('blue-lantern').source, undefined, 'Superseded facts must leave retrieval on the next build.');
   fs.unlinkSync(path.join(fixture, 'pages/portfolio/experiment.html'));
+  assertStale();
   rebuild();
   assert.equal(query('green-compass').source, undefined, 'Removed pages must leave retrieval.');
   assert.equal(query('private-filing-zircon').source, undefined);
 } finally {
   fs.rmSync(fixture, { recursive: true, force: true });
 }
-console.log('Chatbot knowledge passed public-page eligibility, About citations, source edits, removal, and hidden-data exclusions.');
+console.log('Chatbot knowledge passed public-page eligibility, About citations, stale index detection, source edits, removal, and hidden-data exclusions.');

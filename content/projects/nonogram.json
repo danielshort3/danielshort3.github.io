@@ -1,9 +1,9 @@
 {
   "id": "nonogram",
   "title": "Nonogram Solver",
-  "subtitle": "Watch a trained agent work through a five-by-five picture puzzle.",
-  "outcomeIntro": "I trained an agent to solve 5 × 5 picture puzzles one move at a time.",
-  "metaDescription": "Watch a trained agent solve five-by-five Nonogram puzzles and explore the reinforcement-learning approach, demo, and evaluation limitations.",
+  "subtitle": "Test a puzzle agent against a solver that reasons from row and column clues.",
+  "outcomeIntro": "I trained an agent to tackle a 5 × 5 picture puzzle one move at a time.",
+  "metaDescription": "Compare a trained puzzle agent with logical deductions on 1,000 generated 5 × 5 Nonograms. Watch an attempt and check the answer key.",
   "image": "img/projects/nonogram.png",
   "iconImage": "img/projects/icons/nonogram.png",
   "imageWidth": 1228,
@@ -48,10 +48,10 @@
     "type": "iframe",
     "url": "nonogram-demo.html",
     "heading": "Nonogram Solver",
-    "description": "Watch an AI agent reveal a 5 × 5 picture from its row and column clues."
+    "description": "Watch an agent attempt a 5 × 5 puzzle using the row and column clues."
   },
   "demoInstructions": {
-    "lead": "Generate a new Nonogram puzzle, then watch the agent solve it step-by-step.",
+    "lead": "Generate a new Nonogram puzzle, then watch the agent attempt it step by step.",
     "bullets": [
       "Click “New Puzzle” to generate a board.",
       "Once it’s ready, the button switches to “Solve With AI”. Click it to start solving.",
@@ -66,32 +66,48 @@
     "Shaped rewards around unique guesses, row/column completions, and full-board solves to guide exploration."
   ],
   "results": [
-    "Evaluated on generated 5x5 boards, but the published materials do not yet include a reproducible held-out solve-rate result."
+    "The demo shows individual moves and lets you compare the board with the answer key.",
+    "In a separate test, I kept every committed move and counted only completely correct boards. A partial row earned no credit."
   ],
   "evaluation": {
-    "status": "not-benchmarked",
+    "status": "measured",
     "goal": "Measure whether the learned policy can complete unseen generated 5x5 Nonogram boards.",
-    "dataset": "Generated 5x5 Nonogram puzzles.",
-    "split": "The project references held-out boards, but split sizes, seeds, and a reproducible evaluation set are not published.",
-    "baseline": "No rule-based, search-based, or random-policy baseline is published.",
-    "metrics": [],
-    "decision": "Retained the hybrid CNN and Transformer policy for the live step-by-step solver demonstration.",
+    "dataset": "1,000 distinct generated 5 × 5 boards, each with a unique solution.",
+    "split": "The test scored the saved policy without answer feedback. Training board identities were unavailable for an overlap check.",
+    "baseline": "The comparison solver used only deductions from the row and column clues.",
+    "metrics": [
+      {
+        "label": "Saved agent",
+        "value": "0 of 1,000",
+        "context": "Every committed move stayed on the board."
+      },
+      {
+        "label": "Logical deductions",
+        "value": "986 of 1,000",
+        "context": "Solved without guessing."
+      }
+    ],
+    "decision": "Use the agent to study mistakes. Use deductions first for a reliable solver.",
     "limitations": [
-      "A held-out solve rate with board count, seed, and confidence interval has not been published.",
-      "Results on generated 5x5 boards do not establish performance on larger or human-authored puzzles."
+      "The result applies to small generated boards with unique solutions. Larger and hand-authored puzzles require their own tests."
     ],
     "evidence": {
-      "label": "Project repository",
-      "url": "https://github.com/danielshort3/Nonogram-Solver"
+      "label": "Saved policy and evaluation",
+      "url": "https://github.com/danielshort3/Nonogram-Solver/tree/7ba40b1cbbcdd69a0d9eb41d5b5c0c010865dd25"
     }
   },
   "order": 15,
-  "notes": "The solver focuses on generated 5x5 puzzles; scaling to larger puzzles would need curriculum learning or search.",
+  "notes": "A correct move and a completely solved board answer different evaluation questions.",
   "mobilePreview": {
     "image": "img/projects/nonogram-preview.webp",
     "width": 1280,
     "height": 800,
     "alt": "Nonogram Solver showing a completed five-by-five puzzle, its clues, and the solver accuracy."
   },
-  "relatedProjectId": "digitGenerator"
+  "relatedProjectId": "digitGenerator",
+  "decisionBrief": {
+    "finding": "On 1,000 puzzles, logical deductions solved 986. My trained agent solved none when it had to commit to each move without seeing the answers.",
+    "decision": "I’d start with row and column deductions and use exact search on the 14 remaining puzzles.",
+    "context": "I trained a reinforcement learning agent for boards with 25 cells. I couldn’t check whether any evaluation boards had appeared in training because I hadn’t logged those grids."
+  }
 }

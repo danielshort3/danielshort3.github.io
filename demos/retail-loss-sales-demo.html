@@ -524,6 +524,12 @@
       .retail-workspace .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .retail-workspace .kpi-card:first-child { grid-column: 1 / -1; }
       .retail-workspace .chart-wrap { height: 210px; }
+      .retail-workspace .table-row { grid-template-columns: minmax(0, 1fr) auto; }
+      .retail-workspace .table-row > :nth-child(2) { grid-row: 2; }
+      .retail-workspace .table-row > :last-child { grid-row: 1 / 3; grid-column: 2; align-self: center; }
+    }
+    @media (max-width: 340px) {
+      .retail-workspace .kpi-grid { grid-template-columns: minmax(0, 1fr); }
     }
   </style>
   <script defer src="dist/site-consent.79f8b599.js"></script>
@@ -539,7 +545,7 @@
     <header class="card-header demo-surface-header">
       <div class="header-copy">
         <h1 class="title">Store loss and sales</h1>
-        <p class="subtitle">Explore monthly sales, compare incident hotspots, and follow shrink trends.</p>
+        <p class="subtitle">Sales cover one store. The incident and inventory summaries cover different groups and time periods.</p>
       </div>
       <div class="demo-scope-controls">
         <span class="pill" id="date-range-pill">Loading dates</span>
@@ -563,13 +569,13 @@
         </div>
         <div class="kpi-grid">
           <div class="kpi-card is-accent" data-kpi="sales">
-            <div class="kpi-label">Store sales (YTD)</div>
+            <div class="kpi-label">Store sales to date</div>
             <div class="kpi-value" id="kpi-sales">--</div>
             <div class="kpi-sub" id="kpi-sales-sub">--</div>
           </div>
 
           <div class="kpi-card" data-kpi="incidents">
-            <div class="kpi-label">Incidents (latest year)</div>
+            <div class="kpi-label">Reported incidents</div>
             <div class="kpi-value" id="kpi-incidents">--</div>
             <div class="kpi-sub" id="kpi-incidents-sub">--</div>
           </div>
@@ -634,7 +640,7 @@
               <div class="table-row table-header">
                 <div>Store</div>
                 <div>Region</div>
-                <div>Avg Value</div>
+                <div>Incidents</div>
               </div>
             </div>
             <div class="panel-title">
@@ -691,9 +697,9 @@
         <summary>Additional sales and recovery metrics</summary>
         <div class="demo-disclosure-content kpi-grid">
           <div class="kpi-card" data-kpi="boycott">
-            <div class="kpi-label">Boycott YoY (May–Jul 2023)</div>
+            <div class="kpi-label">Sales change (May–Jul 2023)</div>
             <div class="kpi-breakout" id="kpi-boycott">--</div>
-            <div class="kpi-sub">Compared to 2022</div>
+            <div class="kpi-sub">Compared with 2022. July 2023 covers only part of the month.</div>
           </div>
           <div class="kpi-card" data-kpi="empty-package">
             <div class="kpi-label">Empty-package value</div>
@@ -705,7 +711,7 @@
       <details class="demo-disclosure dashboard-method">
         <summary>Data and method</summary>
         <div class="demo-disclosure-content">
-          <p class="empty-note">All identifiers are anonymized. Sales, incidents, and inventory shrink cover their labeled reporting periods; compare each measure within its own chart.</p>
+          <p class="empty-note">Store identifiers are anonymized. The incident summary covers February, March, May and June 2023. Compare stores by count or proven theft value. The single-store sales series cannot supply a common denominator. Region filters apply to the incident chart and store table.</p>
         </div>
       </details>
     </main>
@@ -812,7 +818,7 @@
     function formatMonthLabel(value) {
       const date = parseIsoMonth(value);
       if (!date) return value;
-      return date.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
+      return date.toLocaleDateString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" });
     }
 
     function buildMonthlySeries(weekly, metricKey) {
@@ -867,7 +873,7 @@
       const salesYear = getSalesYear(data.sales);
       const ytdSales = calcSalesYtd(data.sales, salesYear);
       DOM.kpiSales.textContent = formatCurrency(ytdSales, 0);
-      DOM.kpiSalesSub.textContent = `Store ${data.meta.salesStore} in ${salesYear}`;
+      DOM.kpiSalesSub.textContent = `${data.meta.salesStore} · Jan–Jul ${salesYear} (partial July)`;
 
       DOM.kpiBoycott.innerHTML = data.sales.boycott.map((item) => {
         const pct = formatPercent(item.pct, 1);
@@ -876,13 +882,13 @@
 
       const incidentTotal = sumBy(data.incidents.stores, "incidents");
       DOM.kpiIncidents.textContent = formatNumber(Math.round(incidentTotal));
-      DOM.kpiIncidentsSub.textContent = `${data.incidents.year} total incidents`;
+      DOM.kpiIncidentsSub.textContent = `${formatNumber(data.incidents.stores.length)} stores · Feb, Mar, May, Jun ${data.incidents.year}`;
 
       const shrinkYear = getLatestYear(data.inventory.years, "year");
       const shrinkItem = data.inventory.years.find((item) => item.year === shrinkYear);
       const shrinkPct = shrinkItem ? shrinkItem.avgShortagePercent * 100 : 0;
       DOM.kpiShrink.textContent = `${shrinkPct.toFixed(2)}%`;
-      DOM.kpiShrinkSub.textContent = `Average in ${shrinkYear}`;
+      DOM.kpiShrinkSub.textContent = `Inventory reports · ${shrinkYear}`;
 
       const emptyTotal = calcEmptyTotal(data.emptyPackages);
       DOM.kpiEmpty.textContent = formatCurrency(emptyTotal, 0);
@@ -923,19 +929,19 @@
     function renderIncidentTable(stores, metricKey) {
       const top = stores.slice(0, 6);
       const rows = top.map((item) => {
-        const avgValue = formatCurrency(item.avgValue || 0, 0);
+        const amount = metricKey === "proven" ? formatCurrency(item.proven, 2) : formatNumber(item.incidents);
         return `
           <div class="table-row">
             <div>${item.store}</div>
             <div>${item.region || "Unknown"}</div>
-            <div>${avgValue}</div>
+            <div>${amount}</div>
           </div>`;
       }).join("");
       DOM.incidentTable.innerHTML = `
         <div class="table-row table-header">
           <div>Store</div>
           <div>Region</div>
-          <div>Avg Value</div>
+          <div>${metricKey === "proven" ? "Proven $" : "Incidents"}</div>
         </div>
         ${rows}`;
       const label = metricKey === "proven" ? "Top by proven value" : "Top by incidents";
@@ -1155,7 +1161,7 @@
               tooltip: {
                 callbacks: {
                   label: (context) => metricKey === "proven"
-                    ? formatCurrency(context.parsed.x || 0, 0)
+                    ? formatCurrency(context.parsed.x || 0, 2)
                     : formatNumber(context.parsed.x || 0)
                 }
               }
@@ -1169,7 +1175,7 @@
           ? `$${(value / 1000000).toFixed(1)}M`
           : value;
         charts.incidents.options.plugins.tooltip.callbacks.label = (context) => metricKey === "proven"
-          ? formatCurrency(context.parsed.x || 0, 0)
+          ? formatCurrency(context.parsed.x || 0, 2)
           : formatNumber(context.parsed.x || 0);
         charts.incidents.update();
       }

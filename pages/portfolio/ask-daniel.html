@@ -121,8 +121,8 @@
     root.className = (root.className || '').replace(/\bno-js\b/g, '').trim();
   } catch (_) {}
 })();</script>
-  <link rel="stylesheet" href="dist/styles.77f77e31.css">
-  <link rel="stylesheet" href="css/components/project-page.css?v=4697304ffc70">
+  <link rel="stylesheet" href="dist/styles.361d9adc.css">
+  <link rel="stylesheet" href="css/components/project-page.css?v=bede7076fc44">
   <!-- Legacy source reference retained for tooling: css/components/project-page.css -->
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/svg+xml" href="img/brand/05-ds-favicon-small-icon.svg?v=1fe5b1bd1f72">
@@ -143,12 +143,12 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:image:type" content="image/png">
   <meta name="twitter:creator" content="@danielshort3">
-  <script defer src="dist/site-shell.d7cd8040.js" blocking="render"></script>
+  <script defer src="dist/site-shell.437ba9bc.js" blocking="render"></script>
   <link rel="stylesheet" href="dist/styles-personal-accordion.8d14026e.css">
   <script type="application/ld+json" id="site-jsonld">
     {"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.danielshort.me/#website","url":"https://www.danielshort.me/","name":"Daniel Short","publisher":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US"},{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/","image":"https://www.danielshort.me/img/hero/head-avatar-384.jpg","sameAs":["https://github.com/danielshort3"]},{"@type":"WebPage","@id":"https://www.danielshort.me/portfolio/ask-daniel#webpage","url":"https://www.danielshort.me/portfolio/ask-daniel","name":"Ask Daniel | Daniel Short","description":"Ask Daniel Short’s website assistant about his projects and public background. Follow the supporting pages and see how the sources update with each site build.","isPartOf":{"@id":"https://www.danielshort.me/#website"},"about":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US","primaryImageOfPage":{"@type":"ImageObject","url":"https://www.danielshort.me/img/projects/ask-daniel.png"},"mainEntity":{"@id":"https://www.danielshort.me/portfolio/ask-daniel#project"},"breadcrumb":{"@id":"https://www.danielshort.me/portfolio/ask-daniel#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://www.danielshort.me/portfolio/ask-daniel#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.danielshort.me/"},{"@type":"ListItem","position":2,"name":"Portfolio","item":"https://www.danielshort.me/portfolio"},{"@type":"ListItem","position":3,"name":"Ask Daniel","item":"https://www.danielshort.me/portfolio/ask-daniel"}]}]}
   </script>
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"projects:ask-daniel","path":"/portfolio/ask-daniel","category":"projects","view":"detail","navigation":"soft","styles":["/dist/styles.77f77e31.css","/css/components/project-page.css?v=4697304ffc70","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/dist/site-shell.d7cd8040.js","/dist/site-consent.79f8b599.js"],"module":"page:content"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"projects:ask-daniel","path":"/portfolio/ask-daniel","category":"projects","view":"detail","navigation":"soft","styles":["/dist/styles.361d9adc.css","/css/components/project-page.css?v=bede7076fc44","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/dist/site-shell.437ba9bc.js","/dist/site-consent.79f8b599.js"],"module":"page:content"}</script>
 </head>
 <body data-page="project" class="project-page project-page--compact personal-accordion-page" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="projects" data-personal-item="ask-daniel" data-personal-fit="viewport" data-site-route-id="projects:ask-daniel" data-site-route-category="projects" data-site-route-view="detail" data-site-route-navigation="soft" data-personal-chrome="compact" data-site-route-module="page:content">
   <a href="/portfolio/ask-daniel#main" class="skip-link">Skip to main content</a>
@@ -272,13 +272,18 @@
 
     <section class="project-body project-body--compact">
       <div class="wrapper">
+        <section class="project-decision" aria-label="Decision brief">
+      <h2>A question about my instrument found the right biography. A separate question about a missing detail passed the same confidence check.</h2>
+      <p>I’d keep several passages and check for the requested fact before treating a related page as evidence.</p>
+      <p>I connected a public search index to Amazon Bedrock. My 25-question test covers keyword retrieval and early declines. It cannot tell me whether a generated answer is accurate.</p>
+    </section>
         <section class="project-star" aria-label="STAR summary">
       <dl class="project-star-grid" id="project-result">
         <div class="project-star-row">
           <dt class="project-star-label">Result</dt>
           <dd class="project-star-value">
             <ul class="project-star-list">
-              <li>A visitor can ask what I learned from delivery tips, open the underlying project, and read how I reached the finding.</li>
+              <li>A question about Friday tips surfaced the workbook page among the top five passages. Checking only the first match would have missed it.</li>
               <li>Publishing a change rebuilds the source index alongside the website. Updating a project does not require editing a second set of chatbot answers.</li>
             </ul>
           </dd>
@@ -329,6 +334,20 @@
       </ul>
       </div>
     </section>
+        <details class="project-methods">
+    <summary>Does the search find evidence or decline a question?</summary>
+    <p>I tested local keyword retrieval on 15 questions with known answers. The expected source and fact ranked first for 12 and appeared in the first five for 14. The confidence check declined only five of ten unsupported questions.</p>
+    <p>I would improve rejection of unsupported questions before relying on automatic answers. This check uses authored prompts and measures retrieval and the local gate. It does not assess a cloud model’s responses.</p>
+    <a href="https://github.com/danielshort3/danielshort3.github.io/blob/572fd16bf040557f8bc3c2c130e9e32c8c4548d2/docs/ASK_DANIEL_EVALUATION.md">Review the method and code on GitHub</a>
+  </details><details class="project-methods">
+      <summary>Methods and limitations</summary>
+
+      <p>Fifteen factual questions with expected public passages and ten unsupported questions, including five about details missing from otherwise relevant pages.</p>
+      <p>I wrote the cases for an offline check using keyword search. They contain no visitor messages.</p>
+      <p>I compared the first passage with up to five passages that fit the answer context. Each match required both the expected URL and the requested fact in the same passage.</p>
+      <p>Keep multiple sources available and test more questions about missing details before relying on the confidence threshold.</p>
+      <p>The test exercises local search and the early decision to decline a question. It leaves optional embeddings, conversation history and generated answers untested.</p>
+    </details>
         <nav class="project-next-steps" aria-label="Continue exploring">
       <a class="project-next-link" href="/portfolio/shapeClassifier" data-content-open="true" data-content-id="shapeClassifier" data-content-type="project" data-resource-type="case_study" data-source-surface="project_next"><span>Explore next</span><strong>Shape Classifier Demo <svg class="site-direction-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg></strong></a>
       <a class="project-all-link" href="/portfolio">All projects</a>

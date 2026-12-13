@@ -2,11 +2,11 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://www.danielshort.me/</loc>
-    <lastmod>2026-11-19</lastmod>
+    <lastmod>2026-12-06</lastmod>
   </url>
   <url>
     <loc>https://www.danielshort.me/portfolio</loc>
-    <lastmod>2026-12-07</lastmod>
+    <lastmod>2026-12-12</lastmod>
   </url>
   <url>
     <loc>https://www.danielshort.me/games</loc>
@@ -22,7 +22,7 @@
   </url>
   <url>
     <loc>https://www.danielshort.me/tools</loc>
-    <lastmod>2026-12-05</lastmod>
+    <lastmod>2026-12-12</lastmod>
   </url>
   <url>
     <loc>https://www.danielshort.me/privacy</loc>
@@ -35,7 +35,7 @@
 
   <url>
     <loc>https://www.danielshort.me/games/stellar-dogfight</loc>
-    <lastmod>2026-12-12</lastmod>
+    <lastmod>2026-11-20</lastmod>
   </url>
   <url>
     <loc>https://www.danielshort.me/games/ocean-wave-simulation</loc>
@@ -43,11 +43,11 @@
   </url>
   <url>
     <loc>https://www.danielshort.me/games/roulette</loc>
-    <lastmod>2026-12-12</lastmod>
+    <lastmod>2026-11-20</lastmod>
   </url>
   <url>
     <loc>https://www.danielshort.me/games/probability-engine</loc>
-    <lastmod>2026-12-12</lastmod>
+    <lastmod>2026-11-20</lastmod>
   </url>
   <url>
     <loc>https://www.danielshort.me/games/stormbreak</loc>
@@ -60,31 +60,31 @@
 
   <url>
     <loc>https://www.danielshort.me/tools/background-remover</loc>
-    <lastmod>2026-12-12</lastmod>
+    <lastmod>2026-09-10</lastmod>
   </url>
   <url>
     <loc>https://www.danielshort.me/tools/image-optimizer</loc>
-    <lastmod>2026-12-12</lastmod>
+    <lastmod>2026-09-10</lastmod>
   </url>
   <url>
     <loc>https://www.danielshort.me/tools/nbsp-cleaner</loc>
-    <lastmod>2026-12-12</lastmod>
+    <lastmod>2026-09-10</lastmod>
   </url>
   <url>
     <loc>https://www.danielshort.me/tools/oxford-comma-checker</loc>
-    <lastmod>2026-12-12</lastmod>
+    <lastmod>2026-09-10</lastmod>
   </url>
   <url>
     <loc>https://www.danielshort.me/tools/point-of-view-checker</loc>
-    <lastmod>2026-12-12</lastmod>
+    <lastmod>2026-09-10</lastmod>
   </url>
   <url>
     <loc>https://www.danielshort.me/tools/qr-code-generator</loc>
-    <lastmod>2026-12-12</lastmod>
+    <lastmod>2026-09-10</lastmod>
   </url>
   <url>
     <loc>https://www.danielshort.me/tools/screen-recorder</loc>
-    <lastmod>2026-12-12</lastmod>
+    <lastmod>2026-09-10</lastmod>
   </url>
   <url>
     <loc>https://www.danielshort.me/tools/text-compare</loc>
@@ -96,7 +96,7 @@
   </url>
   <url>
     <loc>https://www.danielshort.me/tools/word-frequency</loc>
-    <lastmod>2026-12-12</lastmod>
+    <lastmod>2026-09-10</lastmod>
   </url>
 
   <url>
@@ -105,7 +105,7 @@
   </url>
   <url>
     <loc>https://www.danielshort.me/portfolio/ask-daniel</loc>
-    <lastmod>2026-12-07</lastmod>
+    <lastmod>2026-12-12</lastmod>
   </url>
   <url>
     <loc>https://www.danielshort.me/portfolio/shapeClassifier</loc>
@@ -129,7 +129,7 @@
   </url>
   <url>
     <loc>https://www.danielshort.me/portfolio/digitGenerator</loc>
-    <lastmod>2026-11-20</lastmod>
+    <lastmod>2026-12-12</lastmod>
   </url>
   <url>
     <loc>https://www.danielshort.me/portfolio/sheetMusicUpscale</loc>
@@ -145,7 +145,7 @@
   </url>
   <url>
     <loc>https://www.danielshort.me/portfolio/pizza</loc>
-    <lastmod>2026-11-27</lastmod>
+    <lastmod>2026-12-12</lastmod>
   </url>
   <url>
     <loc>https://www.danielshort.me/portfolio/babynames</loc>
@@ -157,7 +157,7 @@
   </url>
   <url>
     <loc>https://www.danielshort.me/portfolio/nonogram</loc>
-    <lastmod>2026-11-20</lastmod>
+    <lastmod>2026-12-12</lastmod>
   </url>
   <url>
     <loc>https://www.danielshort.me/portfolio/website</loc>
@@ -169,6 +169,6 @@
   </url>
   <url>
     <loc>https://www.danielshort.me/portfolio/prompt-themes</loc>
-    <lastmod>2026-12-05</lastmod>
+    <lastmod>2026-12-12</lastmod>
   </url>
 </urlset>

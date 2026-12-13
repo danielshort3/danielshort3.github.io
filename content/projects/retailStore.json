@@ -1,9 +1,9 @@
 {
   "id": "retailStore",
   "title": "Store-Level Loss & Sales ETL",
-  "subtitle": "Bring store data together to spot unusual loss and sales patterns.",
-  "outcomeIntro": "I combined sales and loss records so investigators could narrow their review to a few store-level hotspots.",
-  "metaDescription": "Explore a retail loss and sales data pipeline with an interactive dashboard for comparing stores, spotting unusual patterns, and planning investigations.",
+  "subtitle": "See why ranking stores by incident count and theft value points to different stores.",
+  "outcomeIntro": "I built a retail dashboard to decide which stores to review first.",
+  "metaDescription": "Compare retail incident counts and proven theft value across 2,016 stores. See why single-store sales and inventory shrink need separate context.",
   "image": "img/projects/retailStore.png",
   "iconImage": "img/projects/icons/retailStore.png",
   "imageWidth": 1410,
@@ -43,16 +43,21 @@
       "icon": "img/icons/website-icon.png",
       "url": "https://www.danielshort.me/retail-loss-sales-demo",
       "label": "Live Demo"
+    },
+    {
+      "type": "data",
+      "url": "/demos/data/retail-loss-sales/data.json",
+      "label": "Anonymized dashboard totals (JSON)"
     }
   ],
   "embed": {
     "type": "iframe",
     "url": "retail-loss-sales-demo.html",
     "heading": "Store Loss and Sales",
-    "description": "Explore monthly sales, compare incident hotspots, and follow shrink trends."
+    "description": "Switch between incident count and proven theft value. Sales and inventory cover different populations and dates."
   },
   "demoInstructions": {
-    "lead": "Start with sales, incident count, and shrink summaries; each metric shows its own source period and population.",
+    "lead": "Compare stores by incident count, then select Proven $ to see how the ranking changes.",
     "bullets": [
       "Pick a region to filter the incident chart; the summary statistics retain their stated source populations.",
       "Switch sales metrics (Total, Online, Drive-up) to change the sales view.",
@@ -63,24 +68,22 @@
   "role": [
     "Led the analysis: SQL modeling/ETL, anomaly detection, and reporting."
   ],
-  "notes": "Store, state, and employee identifiers are anonymized; risk rankings normalize incident signals with sales context so high-volume stores are not treated as high-risk by volume alone.",
-  "problem": "Leaders needed one reliable way to compare security incidents, theft hotspots, and sales signals without stitching together separate reports.",
-  "task": "Unify incident, sales, and HR data into consistent reporting that highlights unusual patterns and supports investigation planning.",
+  "notes": "In my retail role, I supported investigations and redesigned reporting workflows. That workplace experience motivated the project. This dashboard cannot measure the impact of those changes.",
+  "problem": "The store with the most reports might need staffing help. Another store could have fewer reports but more dollars at stake.",
+  "task": "Separate workload from financial exposure and show which stores and dates each measure covers.",
   "actions": [
-    "Modeled incident, sales, and HR data in SQL so stores, regions, time periods, and risk measures use consistent definitions.",
-    "Built Python reporting views that separate frequency, severity, and sales context for faster investigation planning.",
-    "Used anomaly detection to flag outlier stores, regions, and associate patterns for review."
+    "Grouped anonymized incident records by store and compared incident counts with proven theft dollars.",
+    "Built separate sales and inventory views, keeping their source periods and store populations visible.",
+    "Added a region filter and a metric switch to check whether the same stores lead each ranking."
   ],
   "results": [
-    "In my retail role, inventory loss fell by 24% and theft reporting improved by 57.6%. I supported investigations and redesigned the reporting dashboards and workflows.",
-    "The public notebook compares security incidents by store format and recorded theft by state. The dashboard lets you explore sales and incident trends.",
-    "Narrowed broad incident data into a short, explainable list of hotspots worth investigating.",
-    "Kept identifiers anonymized so the case study can show the workflow without exposing people or locations."
+    "The 2023 incident summary totals 883,105 incidents across four reported months. Store_1869 led in volume and Store_2017 in proven theft value.",
+    "The weekly sales series is for Store_8353. Dividing other stores’ losses by these sales would give a misleading rate."
   ],
   "personalStory": {
     "why": "I wanted to turn scattered incident and sales data into a short, explainable list of stores worth investigating.",
-    "surprise": "Raw incident volume was misleading; sales context and normalization changed which stores looked genuinely unusual.",
-    "next": "I’d calibrate alert thresholds against reviewed cases and add drift monitoring so the ranking stays useful over time."
+    "surprise": "The busiest store and the store with the largest dollar total were different. A single sales series could not explain that difference.",
+    "next": "I’d collect matching store-month sales and foot traffic before comparing rates."
   },
   "order": 11,
   "mobilePreview": {
@@ -89,5 +92,10 @@
     "height": 800,
     "alt": "Store loss and sales dashboard showing summary metrics and its monthly sales trend."
   },
-  "relatedProjectId": "targetEmptyPackage"
+  "relatedProjectId": "targetEmptyPackage",
+  "decisionBrief": {
+    "finding": "Store_1869 led with 5,233 incidents. Store_2017 led in proven theft value at $707,513.11 across 2,086 incidents.",
+    "decision": "I’d review Store_1869 for workload and Store_2017 for high-value cases. The sales series covers one store, so it cannot normalize the rankings.",
+    "context": "I built separate SQL and Python summaries for incidents, sales and inventory. The incident comparison covers 2,016 stores in February, March, May and June 2023."
+  }
 }
