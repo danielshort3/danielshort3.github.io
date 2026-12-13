@@ -91,17 +91,22 @@ test('browser credentials, wrong keys, malformed headers and excessive clock dri
   assert.equal((await call(feed)).statusCode, 200);
 });
 
-test('a valid signature cannot be used with parameters, path aliases or bodies', async () => {
-  let calls = 0;
-  const feed = handler({ readUsage: () => { calls++; return USAGE; } });
+test('routing metadata and extra inputs cannot alter the fixed read or the signed result', async () => {
   for (const overrides of [
-    { url: URL + '?action=stop' }, { url: '/api/tools/other' }, { query: { action: 'stop' } },
-    { query: { slug: ['processing-usage', 'stop'] } }, { body: {} }, { body: '1' },
-    { headers: { ...headers(), 'content-length': '1' } }, { headers: { ...headers(), 'transfer-encoding': 'chunked' } }
+    { url: '/api/tools/[...slug]?slug=processing-usage', query: { slug: 'processing-usage' }, body: {} },
+    { url: URL + '?slug=processing-usage', query: { slug: ['processing-usage'] }, body: Buffer.alloc(0) },
+    { url: URL + '?action=stop', query: { action: 'stop' }, body: { project: 'archive', action: 'stop' } },
+    { headers: { ...headers(), 'transfer-encoding': 'chunked' } }
   ]) {
-    assert.equal((await call(feed, overrides)).statusCode, 400);
+    const feed = handler({ readUsage: (...args) => {
+      assert.deepEqual(args, []);
+      return USAGE;
+    } });
+    const result = await call(feed, overrides);
+    assert.equal(result.statusCode, 200);
+    assert.deepEqual(JSON.parse(result.body), USAGE);
   }
-  assert.equal(calls, 0);
+  assert.equal((await call(tools, { query: { slug: ['processing-usage', 'stop'] } })).statusCode, 404);
 });
 
 test('replays are blocked before awaiting I/O through both ends of the clock window', async () => {

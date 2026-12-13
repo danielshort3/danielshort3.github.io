@@ -15,17 +15,6 @@ function sign(secret, ...fields) {
   return createHmac('sha256', secret).update([VERSION, ...fields].join('\n'), 'utf8').digest('hex');
 }
 
-function isEmptyGet(req) {
-  // Vercel adds the route parameter to req.query even on a query-free URL.
-  const { headers, query = {}, body } = req;
-  const slug = Array.isArray(query.slug) && query.slug.length === 1 ? query.slug[0] : query.slug;
-  return req.url === PATH && Object.keys(query).every(key => key === 'slug') &&
-    (slug === undefined || slug === 'processing-usage') &&
-    headers['transfer-encoding'] === undefined &&
-    (headers['content-length'] === undefined || headers['content-length'] === '0') &&
-    (body == null || body === '' || (Buffer.isBuffer(body) && !body.length));
-}
-
 function createProcessingUsageHandler({ env = process.env, now = Date.now, readUsage = readDailyCounts } = {}) {
   // Per-instance replay protection. Even a request dated 60 seconds ahead
   // must expire before we forget its nonce. Only authenticated requests enter.
@@ -47,7 +36,9 @@ function createProcessingUsageHandler({ env = process.env, now = Date.now, readU
         !timingSafeEqual(Buffer.from(signature), Buffer.from(sign(secret, 'GET', PATH, time, nonce)))) {
       return sendJson(res, 401, { ok: false });
     }
-    if (!isEmptyGet(req)) return sendJson(res, 400, { ok: false });
+    // The Tools router already matched the single processing-usage segment.
+    // Vercel may rewrite the URL, query and empty body before dispatch. Sign
+    // the canonical route and never forward request data into the fixed read.
     for (const [key, expiry] of seen) {
       if (expiry >= seconds) break;
       seen.delete(key);
