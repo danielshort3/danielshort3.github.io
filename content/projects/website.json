@@ -1,8 +1,8 @@
 {
   "id": "website",
   "title": "danielshort.me",
-  "subtitle": "A home for practical tools, personal projects, and browser experiments.",
-  "outcomeIntro": "I built this site to keep my projects, tools, and games easy to find and share.",
+  "subtitle": "How a narrow phone test caught a layout regression before release.",
+  "outcomeIntro": "I built this portfolio and test its interactive tools at the sizes people use them.",
   "metaDescription": "Explore how Daniel Short built this portfolio with practical browser tools, a searchable project library, shared navigation, and generated pages.",
   "image": "img/projects/website.png",
   "iconImage": "img/projects/icons/website.png",
@@ -32,28 +32,28 @@
       "label": "Live Site"
     }
   ],
-  "problem": "I needed a fast site to show my work, especially on mobile.",
-  "task": "Build a fast, mobile-friendly portfolio that makes projects easy to find, explore, and share.",
+  "problem": "When I expanded the drawing instructions, the scoring button almost touched the bottom of a small phone screen.",
+  "task": "Keep the instructions, drawing area and scoring button visible without scrolling.",
   "actions": [
-    "Built a static site and generated portfolio pages from structured project content.",
-    "Added Google Analytics 4, structured data, and lazy loading for heavy assets."
+    "I ran the digit demo at 320 × 740 CSS pixels and measured the bottom of the button before scrolling.",
+    "I shortened the instructions and reran the same check without shrinking the drawing pad."
   ],
   "results": [
-    "The same project records supply the library, individual case studies and search descriptions.",
-    "Every public project can be reached through a direct link or by following the next-project navigation."
+    "The button moved up by 23 pixels. The gap below it increased from 3 to 26 pixels.",
+    "The browser test still checks the bottom edge on every run at this size."
   ],
   "personalStory": {
     "why": "I wanted one fast, mobile-friendly place where projects, tools, games, and professional work were easy to understand and share.",
-    "surprise": "Keeping content, generated pages, clean routes, and deployment output synchronized became as important as the visual design.",
+    "surprise": "The pad itself still fit. One extra line of copy used almost all the space below the button.",
     "next": "I’d keep improving mobile loading and test the custom navigation with screen-reader users."
   },
   "order": 17,
   "notes": "Project pages are generated from structured content with canonical metadata and sitemap updates, so portfolio changes stay consistent across the site.",
   "imageAlt": "Daniel Short homepage with all five colored navigation tabs fully collapsed.",
-  "relatedProjectId": "smartSentence",
+  "relatedProjectId": "handwritingRating",
   "decisionBrief": {
-    "finding": "The public library brings together 18 projects, 10 tools and seven games. Each project has its own shareable address.",
-    "decision": "I kept the homepage to three project picks and grouped the full collection by subject so readers can choose where to start.",
-    "context": "I generate pages and search metadata from the same records. Automated checks catch missing links and inconsistent text, but they cannot tell me how easily a visitor found something."
+    "finding": "At 320 × 740, the digit demo left just 3 pixels below “Rate digit.” My browser test requires at least 8 pixels.",
+    "decision": "I shortened the instructions by one line. That left 26 pixels of space and kept the full drawing area.",
+    "context": "This is a layout measurement before release. I haven’t measured whether more people completed the demo."
   }
 }

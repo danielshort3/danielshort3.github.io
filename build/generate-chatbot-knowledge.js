@@ -450,7 +450,9 @@ function buildKnowledge(siteRoot = root) {
 
   files.forEach((absPath) => {
     const sourcePath = relFromRoot(siteRoot, absPath);
-    if (sourcePath.startsWith('pages/professional/')) return;
+    // copy-to-public serves /contact from pages/contact.html. The root mirror
+    // is refreshed after indexing and may still contain a previous revision.
+    if (sourcePath === 'contact.html' || sourcePath.startsWith('pages/professional/')) return;
     let html = '';
     try {
       html = fs.readFileSync(absPath, 'utf8');

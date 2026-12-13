@@ -78,28 +78,28 @@
     "Built a serverless search that ranks sentences by cosine similarity to the query and shows a warm-up message while the service starts."
   ],
   "results": [
-    "The demo returns ranked sentences with a similarity bar for each match.",
-    "Readers can vary the number of results to inspect near misses alongside the highest-ranked passage."
+    "The hosted model returned 17 of 18 target passages in its first five results. The missed passage describes the rabbit blowing a trumpet.",
+    "The 18 successful requests had a median round-trip time of 563 ms. Two earlier failed requests each took about 120 seconds."
   ],
   "personalStory": {
     "why": "I wanted to find sentences by meaning when the query and source use different words.",
     "surprise": "A model that grouped similar passages together could still miss the sentence that answered my question.",
-    "next": "I’d compare the deployed endpoint with the smaller offline model on the same questions and time both warm and cold requests."
+    "next": "I’d test questions from readers, measure confirmed cold starts and compare total serving costs on the same workload."
   },
   "evaluation": {
     "status": "partial",
     "goal": "Retrieve sentences that are semantically relevant to a query when the wording does not match exactly.",
     "dataset": "A fixed Alice’s Adventures in Wonderland corpus from Project Gutenberg.",
-    "split": "I selected 12 questions and target passages before scoring. A different relevant passage could still count as a miss.",
+    "split": "I started with 12 questions and one target per question. On six fresh questions, one blinded AI reviewer graded a pool of 58 passages without model names or ranking positions.",
     "baseline": "TF-IDF ranks passages using weighted word overlap. The comparison used the same queries and source text for both methods.",
     "metrics": [],
-    "decision": "Selected an embedding model by balancing exploratory clustering behavior, model size, and serverless deployment cost.",
+    "decision": "Keep a fast keyword fallback and compare quality on reader questions before choosing a default.",
     "limitations": [
-      "The offline comparison does not measure the deployed endpoint’s relevance or cold-start time."
+      "The earlier 502 responses are separate from the later session. The service was ready before timing started. Verified cold starts and actual provider costs require telemetry."
     ],
     "evidence": {
-      "label": "Offline passage comparison",
-      "url": "https://github.com/danielshort3/Smart-Sentence-Finder/tree/242632984f9fabb858d226511a33bdcb79437171"
+      "label": "Retrieval and availability checks",
+      "url": "https://github.com/danielshort3/Smart-Sentence-Finder/tree/10edbd538f5acdc52e4f51943462c0bdbc7fe6ea/evaluation"
     }
   },
   "order": 1,
@@ -111,8 +111,8 @@
   },
   "relatedProjectId": "ask-daniel",
   "decisionBrief": {
-    "finding": "In a 12-question test, a small language model found ten target passages in its first five results. A keyword method found nine.",
-    "decision": "I’d keep keyword search as a fast baseline and test more paraphrases before choosing a model on that one-question difference.",
-    "context": "I defined one target per question and compared MiniLM with TF-IDF on 847 passages. The offline model differs from the one running in the demo."
+    "finding": "Hosted search found 17 of 18 target passages in the top five, including 16 in first place.",
+    "decision": "Keep a keyword fallback. Two requests failed after about two minutes each. A later session returned all 18 rankings.",
+    "context": "I tested the service on 847 passages from one book. The questions were written for the study. A high hit rate here cannot establish reliability under load."
   }
 }

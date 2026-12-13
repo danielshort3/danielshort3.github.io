@@ -2,7 +2,7 @@
   "id": "covidAnalysis",
   "title": "Seven-Day ICU Occupancy Forecasting",
   "subtitle": "A simple occupancy rule caught more high-occupancy days than my XGBoost model.",
-  "outcomeIntro": "Could I flag a state’s ICU capacity problem before reported occupancy reached 90%?",
+  "outcomeIntro": "I audited an ICU forecast after finding that its labels crossed state boundaries.",
   "metaDescription": "Compare XGBoost and a simple ICU occupancy rule on 15,930 state-days. Review the label correction, missed warnings and archived map.",
   "image": "img/projects/covidAnalysis.png",
   "iconImage": "img/projects/icons/covidAnalysis.png",
@@ -74,7 +74,7 @@
     "Compared the frozen model with a rule that flags dates when occupancy is already at least 90%."
   ],
   "results": [
-    "Across 15,930 test state-days, the simple rule made 119 alerts with 25 false alarms. All 29 XGBoost alerts were correct, but the model missed 279 positives.",
+    "Of 308 test state-days followed by high ICU occupancy, the simple rule flagged 94 and XGBoost flagged 29. The rule produced 25 false alarms and XGBoost produced none.",
     "Among the 214 positive state-days that started below 90%, XGBoost identified only three. The other 26 model alerts occurred when occupancy was already high."
   ],
   "evaluation": {
@@ -129,8 +129,8 @@
   },
   "relatedProjectId": "retailStore",
   "decisionBrief": {
-    "finding": "Of 308 state-days followed by high occupancy, the simple rule flagged 94 and XGBoost flagged 29. Only three model alerts came before occupancy reached 90%.",
-    "decision": "I would keep the simple rule as a benchmark. Both methods miss too many early warnings for operational use.",
+    "finding": "All three early XGBoost alerts pointed to the same event. The model warned of just 1 of 25 qualifying crossings of 90% occupancy.",
+    "decision": "I would withhold the model. A seven-day trend missed all 25 crossings, so switching to that rule would not solve the problem.",
     "context": "I rebuilt seven-day labels within each state and corrected 889 of 18,630 comparable labels. Revised historical reports can differ from what was available on the day."
   }
 }

@@ -172,7 +172,7 @@
     "label": "danielshort.me",
     "path": "/portfolio/website",
     "group": "Portfolio",
-    "description": "I built this site to keep my projects, tools, and games easy to find and share.",
+    "description": "I built this portfolio and test its interactive tools at the sizes people use them.",
     "preview": "/img/resume-previews/96720c666e307ce461fc.webp"
   },
   {
@@ -243,7 +243,7 @@
     "label": "Seven-Day ICU Occupancy Forecasting",
     "path": "/portfolio/covidAnalysis",
     "group": "Portfolio",
-    "description": "Could I flag a state’s ICU capacity problem before reported occupancy reached 90%?",
+    "description": "I audited an ICU forecast after finding that its labels crossed state boundaries.",
     "preview": "/img/resume-previews/05b0e06db6e31acdb026.webp"
   },
   {

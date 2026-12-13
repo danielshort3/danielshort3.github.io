@@ -1,11 +1,17 @@
 'use strict';
 
-const { test } = require('node:test');
+const { after, test } = require('node:test');
 const assert = require('node:assert/strict');
 const { randomBytes } = require('node:crypto');
 const { S3Client } = require('@aws-sdk/client-s3');
 const { TranscribeClient } = require('@aws-sdk/client-transcribe');
 const { DynamoDBDocumentClient } = require('@aws-sdk/lib-dynamodb');
+// The local transcription handler captures the environment object at import.
+// Keep it isolated and populate that same object for each request fixture.
+const originalEnvironment = process.env;
+const fixtureEnvironment = {};
+process.env = fixtureEnvironment;
+after(() => { process.env = originalEnvironment; });
 const route = require('../../api/tools/[...slug]');
 const usage = require('../../api/_lib/processing-usage');
 const { COOKIE_NAME, createSessionFromClaims } = require('../../api/_lib/tools-auth-session');
@@ -16,17 +22,18 @@ const fixtureFile = {
 };
 
 function fixture(t){
-  const env = process.env;
   const key = () => randomBytes(32).toString('base64url');
-  process.env = {
+  Object.assign(fixtureEnvironment, {
     NODE_ENV: 'test', TOOLS_SESSION_SECRETS: key(), TOOLS_ADMIN_GROUPS: 'admin',
     HOME_GPU_WATERMARK_SECRET: key(), HOME_GPU_WATERMARK_ORIGIN: 'https://daniel-pc.tail9686c5.ts.net:8443',
     OPENCODE_LAUNCH_SECRET: key(), LOCAL_TRANSCRIBE_SHARED_SECRET: key(),
     AWS_AUTH_MODE: 'static', AWS_REGION: 'us-east-2', TRANSCRIBE_AWS_ACCESS_KEY_ID: 'fixture',
     TRANSCRIBE_AWS_SECRET_ACCESS_KEY: 'fixture', TRANSCRIBE_UPLOAD_BUCKET: 'fixture-bucket',
     TRANSCRIBE_SIGNING_SECRET: key(), TRANSCRIBE_DDB_TABLE: 'fixture-table'
-  };
-  t.after(() => { process.env = env; });
+  });
+  t.after(() => {
+    for (const name of Object.keys(fixtureEnvironment)) delete fixtureEnvironment[name];
+  });
   const cookie = groups => COOKIE_NAME + '=' + createSessionFromClaims({
     sub: 'fixture-owner', 'cognito:groups': groups
   }).value;

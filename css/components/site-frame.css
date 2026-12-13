@@ -486,10 +486,10 @@
   }
   .site-frame__welcome-name { display: block; }
   :is(.site-frame, .home-accordion__welcome) .site-frame__welcome-summary {
-    max-width: 20.5ch;
+    max-width: 34ch;
     margin: 0;
     color: #091f3b;
-    font-size: clamp(1.25rem, 1.85vw, 1.625rem);
+    font-size: clamp(1.125rem, 1.6vw, 1.375rem);
     line-height: 1.35;
     letter-spacing: -.02em;
     text-wrap: pretty;
@@ -512,13 +512,29 @@
     font-weight: 700;
     line-height: 1.5;
   }
+  .site-frame__welcome-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 18px;
+    margin-top: 14px;
+  }
+  .site-frame__welcome-report {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--category-projects, #005fed);
+    font-size: .875rem;
+    font-weight: 700;
+    text-underline-offset: .2em;
+  }
   .site-frame__welcome-browse {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
     min-height: 44px;
-    margin-top: 20px;
+    margin-top: 0;
     padding: 9px 14px;
     border: 2px solid var(--category-projects, #005fed);
     border-radius: var(--radius-control, 8px);
@@ -599,7 +615,7 @@
     :is(.site-frame, .home-accordion__welcome) .site-frame__welcome-eyebrow { margin-bottom: 14px; }
     .site-frame__welcome-title { font-size: clamp(2rem, 10.8vw, 2.75rem); margin-bottom: 18px; }
     .site-frame__welcome-name { display: inline; }
-    :is(.site-frame, .home-accordion__welcome) .site-frame__welcome-summary { max-width: 20.5ch; font-size: 1.25rem; }
+    :is(.site-frame, .home-accordion__welcome) .site-frame__welcome-summary { max-width: 34ch; font-size: 1rem; }
     :is(.site-frame, .home-accordion__welcome) .site-frame__welcome-hint { margin-top: 22px; padding-top: 18px; font-size: .875rem; }
     .site-frame.site-frame[data-frame-view="closed"] .site-frame__stage {
       flex: 0 0 auto;
@@ -644,12 +660,12 @@
   @media (max-width: 600px) {
     body[data-page="home"] .site-frame[data-frame-view="closed"] .site-frame__welcome,
     body[data-page="home"] .home-accordion__welcome {
-      padding: clamp(48px, 9.5svh, 80px) clamp(24px, 10vw, 40px) 18px;
+      padding: clamp(16px, 4svh, 40px) clamp(20px, 7vw, 36px) 12px;
     }
     body[data-page="home"] .site-frame__welcome-detail { margin-top: 10px; }
     body[data-page="home"] .site-frame__welcome-browse {
-      margin-top: 18px;
-      padding-block: 12px;
+      margin-top: 0;
+      padding-block: 8px;
       font-size: .9rem;
     }
   }

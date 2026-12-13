@@ -246,7 +246,8 @@
     familyName.textContent = 'Short';
     title.append(givenName, ' ', familyName);
     const summary = make('p', 'site-frame__welcome-summary');
-    summary.textContent = 'I build tools, explore data, and make games.';
+    const config = window.getSiteAudienceConfig?.('personal')?.welcome;
+    summary.textContent = config?.summary || 'I build tools, explore data, and make games.';
     const browse = make('a', 'site-frame__welcome-browse');
     browse.href = window.getSiteAudienceConfig?.('personal')?.portfolioPath || '/portfolio';
     browse.textContent = 'Browse all projects ';
@@ -254,7 +255,15 @@
     arrow.setAttribute('aria-hidden', 'true');
     arrow.innerHTML = '<svg class="site-direction-arrow" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M2.5 9h10V4l9 8-9 8v-5h-10z"></path></svg>';
     browse.append(arrow);
-    welcome.append(title, summary, browse);
+    const actions = make('div', 'site-frame__welcome-actions');
+    actions.append(browse);
+    if (config?.reportingLink?.href && config.reportingLink.label) {
+      const report = make('a', 'site-frame__welcome-report');
+      report.href = config.reportingLink.href;
+      report.textContent = config.reportingLink.label;
+      actions.append(report);
+    }
+    welcome.append(title, summary, actions);
     stage = make('div', 'site-frame__stage', 'data-site-frame-stage');
     panel = make('div', 'site-frame__panel', 'data-site-route-panel');
     slot = make('div', 'site-frame__slot', 'data-site-frame-slot');

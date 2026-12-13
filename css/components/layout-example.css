@@ -1,0 +1,27 @@
+@layer components {
+  .layout-example {
+    max-width: 52rem;
+    margin: 1.5rem auto;
+    padding-inline: 1rem;
+    line-height: 1.55;
+  }
+  .layout-example__pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+    gap: 1rem;
+    margin-block: 1rem;
+  }
+  .layout-example__pair figure {
+    margin: 0;
+    text-align: center;
+    font-weight: 600;
+  }
+  .layout-example__pair svg {
+    width: min(100%, 320px);
+    height: auto;
+  }
+  .layout-example a {
+    text-decoration: underline;
+    text-underline-offset: .2em;
+  }
+}

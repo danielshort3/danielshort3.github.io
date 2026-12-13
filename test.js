@@ -1212,14 +1212,15 @@ try {
 
     const contactPageHtml = readFile('pages/contact.html');
     assert(contactPageHtml.includes('id="contact-options"') &&
-           (contactPageHtml.match(/class="contact-card"/g) || []).length === 2 &&
+           (contactPageHtml.match(/class="contact-card"/g) || []).length === 3 &&
            (contactPageHtml.match(/id="contact-form"/g) || []).length === 1 &&
            contactPageHtml.includes('data-contact-inline') &&
            !contactPageHtml.includes('id="contact-modal"') &&
            contactPageHtml.includes('Delta, Colorado'),
-      'contact page should expose one inline form plus email and GitHub contact options');
-    assert(!/linkedin/i.test(contactPageHtml),
-      'contact page should omit the disabled LinkedIn profile');
+      'contact page should expose one inline form plus email, GitHub and LinkedIn contact options');
+    const contactProfile = 'https://www.linkedin.com/in/danielshort3';
+    assert(contactPageHtml.includes('href="' + contactProfile + '"'),
+      'contact page should link to the professional profile');
     assert(contactPageHtml.includes('class="contact-location"') &&
            contactPageHtml.includes('Open in Maps') &&
            /href="https:\/\/www\.google\.com\/maps\/search\/\?api=1&amp;query=Delta%2C%20CO"/.test(contactPageHtml) &&
@@ -1229,7 +1230,7 @@ try {
     assert(!/maps\/embed\/v1\/place\?[^"\s]*key=/i.test(contactPageHtml),
       'generated contact source should not commit a Google Maps API key');
 
-    const retiredSocialProfilePattern = /linkedin(?:\.com)?/i;
+    const socialProfilePattern = /linkedin(?:\.com)?/i;
     [
       'content/site/settings.json',
       'content/site/navigation.json',
@@ -1242,16 +1243,23 @@ try {
       'api/chatbot.js',
       'api/_lib/chatbot-knowledge.js'
     ].forEach((file) => {
-      assert(!retiredSocialProfilePattern.test(readFile(file)),
-        `${file} should omit the disabled LinkedIn profile and related copy`);
+      assert(!socialProfilePattern.test(readFile(file)),
+        `${file} should omit the contact-only LinkedIn profile and related copy`);
     });
     const renderedHtmlFiles = [
       ...fs.readdirSync('.').filter((name) => name.endsWith('.html')),
       ...listFilesRecursive('pages').filter((name) => name.endsWith('.html'))
     ];
     renderedHtmlFiles.forEach((file) => {
-      assert(!retiredSocialProfilePattern.test(readFile(file)),
-        `${file} should not render LinkedIn anywhere on the website`);
+      const html = readFile(file);
+      if (['index.html', 'contact.html', 'pages/contact.html'].includes(file.replaceAll('\\', '/'))) {
+        const profiles = [...html.matchAll(/href="([^"]*linkedin\.com[^"]*)"/gi)];
+        assert(profiles.length === 1 && profiles[0][1] === contactProfile,
+          `${file} should offer exactly one LinkedIn contact link`);
+      } else {
+        assert(!socialProfilePattern.test(html),
+          `${file} should keep LinkedIn limited to the contact panel and page`);
+      }
     });
 
     const titleConventionPages = [
@@ -40727,7 +40735,7 @@ try {
     const footerCss = fs.readFileSync('css/layout/footer.css', 'utf8');
     const footerMarkup = footerTemplate.match(/<footer\b[\s\S]*?<\/footer>/i)?.[0] || '';
     assert(footerMarkup && !/linkedin/i.test(footerTemplate),
-      'personal footer should omit the disabled LinkedIn profile');
+      'personal footer should omit the contact-only LinkedIn profile');
     assert(headerTemplate.includes('class="brand-logo"'), 'nav markup missing brand-logo');
     assert(headerTemplate.includes('img/brand/00-ds-logo-master-full-color.svg'), 'nav should use approved DS brand logo asset');
     assert(!headerTemplate.includes('ds-decision-path-logo'), 'nav should not use the retired decision-path logo');

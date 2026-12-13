@@ -121,7 +121,7 @@
     root.className = (root.className || '').replace(/\bno-js\b/g, '').trim();
   } catch (_) {}
 })();</script>
-  <link rel="stylesheet" href="dist/styles.361d9adc.css">
+  <link rel="stylesheet" href="dist/styles.e97aa35b.css">
   <link rel="stylesheet" href="css/components/project-page.css?v=bede7076fc44">
   <!-- Legacy source reference retained for tooling: css/components/project-page.css -->
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
@@ -143,12 +143,12 @@
   <meta property="og:locale" content="en_US">
   <meta property="og:image:type" content="image/png">
   <meta name="twitter:creator" content="@danielshort3">
-  <script defer src="dist/site-shell.437ba9bc.js" blocking="render"></script>
+  <script defer src="dist/site-shell.a98ffe67.js" blocking="render"></script>
   <link rel="stylesheet" href="dist/styles-personal-accordion.8d14026e.css">
   <script type="application/ld+json" id="site-jsonld">
     {"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.danielshort.me/#website","url":"https://www.danielshort.me/","name":"Daniel Short","publisher":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US"},{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/","image":"https://www.danielshort.me/img/hero/head-avatar-384.jpg","sameAs":["https://github.com/danielshort3"]},{"@type":"WebPage","@id":"https://www.danielshort.me/portfolio/covidAnalysis#webpage","url":"https://www.danielshort.me/portfolio/covidAnalysis","name":"Seven-Day ICU Occupancy Forecasting | Daniel Short","description":"Compare XGBoost and a simple ICU occupancy rule on 15,930 state-days. Review the label correction, missed warnings and archived map.","isPartOf":{"@id":"https://www.danielshort.me/#website"},"about":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US","primaryImageOfPage":{"@type":"ImageObject","url":"https://www.danielshort.me/img/projects/covidAnalysis.png"},"mainEntity":{"@id":"https://www.danielshort.me/portfolio/covidAnalysis#project"},"breadcrumb":{"@id":"https://www.danielshort.me/portfolio/covidAnalysis#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://www.danielshort.me/portfolio/covidAnalysis#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.danielshort.me/"},{"@type":"ListItem","position":2,"name":"Portfolio","item":"https://www.danielshort.me/portfolio"},{"@type":"ListItem","position":3,"name":"Seven-Day ICU Occupancy Forecasting","item":"https://www.danielshort.me/portfolio/covidAnalysis"}]}]}
   </script>
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"projects:covidAnalysis","path":"/portfolio/covidAnalysis","category":"projects","view":"detail","navigation":"soft","styles":["/dist/styles.361d9adc.css","/css/components/project-page.css?v=bede7076fc44","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/dist/site-shell.437ba9bc.js","/dist/site-consent.79f8b599.js"],"module":"page:content"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"projects:covidAnalysis","path":"/portfolio/covidAnalysis","category":"projects","view":"detail","navigation":"soft","styles":["/dist/styles.e97aa35b.css","/css/components/project-page.css?v=bede7076fc44","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/dist/site-shell.a98ffe67.js","/dist/site-consent.79f8b599.js"],"module":"page:content"}</script>
 </head>
 <body data-page="project" class="project-page project-page--compact personal-accordion-page" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="projects" data-personal-item="covidAnalysis" data-personal-fit="viewport" data-site-route-id="projects:covidAnalysis" data-site-route-category="projects" data-site-route-view="detail" data-site-route-navigation="soft" data-personal-chrome="compact" data-site-route-module="page:content">
   <a href="/portfolio/covidAnalysis#main" class="skip-link">Skip to main content</a>
@@ -251,7 +251,7 @@
         <div data-page-masthead-intro>
           <div data-page-masthead-copy>
             <h1>Seven-Day ICU Occupancy Forecasting</h1>
-        <p class="project-subtitle">Could I flag a state’s ICU capacity problem before reported occupancy reached 90%?</p>
+        <p class="project-subtitle">I audited an ICU forecast after finding that its labels crossed state boundaries.</p>
           </div>
           <nav data-page-masthead-actions class="project-intro-actions" aria-label="Project actions">
         <a class="project-intro-action project-intro-action--demo" href="/covid-outbreak-demo" data-content-open="true" data-content-id="covidAnalysis" data-content-type="project_resource" data-resource-type="demo" data-source-surface="project_intro">Try the demo</a>
@@ -265,8 +265,8 @@
     <section class="project-body project-body--compact">
       <div class="wrapper">
         <section class="project-decision" aria-label="Decision brief">
-      <h2>Of 308 state-days followed by high occupancy, the simple rule flagged 94 and XGBoost flagged 29. Only three model alerts came before occupancy reached 90%.</h2>
-      <p>I would keep the simple rule as a benchmark. Both methods miss too many early warnings for operational use.</p>
+      <h2>All three early XGBoost alerts pointed to the same event. The model warned of just 1 of 25 qualifying crossings of 90% occupancy.</h2>
+      <p>I would withhold the model. A seven-day trend missed all 25 crossings, so switching to that rule would not solve the problem.</p>
       <p>I rebuilt seven-day labels within each state and corrected 889 of 18,630 comparable labels. Revised historical reports can differ from what was available on the day.</p>
     </section>
         <section class="project-star" aria-label="STAR summary">
@@ -275,7 +275,7 @@
           <dt class="project-star-label">Result</dt>
           <dd class="project-star-value">
             <ul class="project-star-list">
-              <li>Across 15,930 test state-days, the simple rule made 119 alerts with 25 false alarms. All 29 XGBoost alerts were correct, but the model missed 279 positives.</li>
+              <li>Of 308 test state-days followed by high ICU occupancy, the simple rule flagged 94 and XGBoost flagged 29. The rule produced 25 false alarms and XGBoost produced none.</li>
               <li>Among the 214 positive state-days that started below 90%, XGBoost identified only three. The other 26 model alerts occurred when occupancy was already high.</li>
             </ul>
           </dd>
@@ -350,10 +350,10 @@
       </details>
     </section>
         <details class="project-methods">
-    <summary>How many distinct crossings had an early warning?</summary>
-    <p>I counted a crossing only after seven observed days below 90% in the same jurisdiction. All three early flags preceded one of 25 qualifying crossings. The first flag led that crossing by five days.</p>
-    <p>The other 24 crossings had no advance warning. This follow-up excludes incomplete windows and uses overlapping daily observations. It supports keeping the model out of operational use.</p>
-    <a href="https://github.com/danielshort3/Covid-Analysis/tree/d5720d01db7b666dd5c1c91a893670bfe030ad86">Review the method and code on GitHub</a>
+    <summary>Could a recent trend warn sooner?</summary>
+    <p>I counted a crossing after seven observed days below 90% in the same jurisdiction. I set both thresholds to give seven alerts each on January–June 2023 calibration data. On later data, XGBoost warned of 1 of 25 crossings, first five days early. A seven-day linear trend warned of none.</p>
+    <p>With thresholds fixed, all three model alerts anticipated the same crossing. It had zero false alerts. All 25 trend alerts were false (0.047 per 30-day jurisdiction-month) and came from two jurisdictions. This exploratory comparison reuses a retrospective test period. I would require a fresh prospective test before deployment.</p>
+    <a href="https://github.com/danielshort3/Covid-Analysis/tree/f6c266519ec350c5629c67d3c272d414649e697e#could-a-recent-trend-give-earlier-warning">Review the method and code on GitHub</a>
   </details><details class="project-methods">
       <summary>Methods and limitations</summary>
       <ul><li><strong>XGBoost recall</strong> 9.4% 29 of 308 positives at the frozen cutoff of 0.855694, compared with 30.5% for the rule.</li><li><strong>XGBoost precision</strong> 100% All 29 alerts were correct, across only three jurisdictions.</li><li><strong>Early warnings</strong> 3 of 214 Positive state-days that began below 90% occupancy.</li><li><strong>Average precision</strong> 0.446 Ranking by current occupancy achieved 0.521.</li><li><strong>ROC AUC</strong> 0.940 Current occupancy scored 0.906. The better ROC ranking did not translate into more warnings.</li></ul>

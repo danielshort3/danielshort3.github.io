@@ -15,10 +15,11 @@ const checks = new Map([
     'https://github.com/danielshort3/Baby-Names/tree/9fe7cdf0ef2b879e94af9e674333ffcbd291e7bc'
   ]],
   ['smartSentence', [
-    'A passage retrieval check',
-    'I defined 12 questions and their target passages before scoring 847 passages. A MiniLM encoder retrieved 10 targets in the first five results, compared with nine for TF-IDF. Rank-sensitive nDCG@5 was 0.744 versus 0.596.',
-    'Warm median CPU times were 3.42 ms and 0.29 ms respectively. This small local test uses one target per query and a different model from the hosted service. It cannot estimate hosted latency, cost or overall relevance.',
-    'https://github.com/danielshort3/Smart-Sentence-Finder/tree/242632984f9fabb858d226511a33bdcb79437171'
+    'How did hosted search compare with two local methods?',
+    'On the original 12 questions, hosted Snowflake Arctic found 11 targets in the first five results. MiniLM found 10 and TF-IDF found nine. MiniLM ranked the passage naming William the Conqueror third when asked which invader Alice thought brought the mouse to England. TF-IDF missed it. Their local warm median times were 3.42 ms and 0.29 ms.',
+    'For six new questions, one blinded AI reviewer graded 58 passages without seeing which method found them. Hosted search found a direct answer in the top five for all six, MiniLM for five and TF-IDF for four. Rank-sensitive nDCG@5 scores were 0.900, 0.652 and 0.516 respectively. These six questions are a small sample.',
+    'https://github.com/danielshort3/Smart-Sentence-Finder/tree/10edbd538f5acdc52e4f51943462c0bdbc7fe6ea/evaluation',
+    'On December 12, 2026, two requests returned HTTP 502 after about 120 seconds each. In a later session with the service ready, all 18 searches succeeded. Median round-trip time was 563 ms. The 95th percentile was 847 ms, also the maximum in this sample. A separate probe confirmed home processing. Verified cold-start latency and cost per 1,000 requests remain unmeasured.'
   ]],
   ['shapeClassifier', [
     'Which shapes were confused?',
@@ -39,10 +40,10 @@ const checks = new Map([
     'https://github.com/danielshort3/Handwritten-Digit-Generator/tree/f3bf14eac365101c6bbaea5e265b76242e27b3b8'
   ]],
   ['covidAnalysis', [
-    'How many distinct crossings had an early warning?',
-    'I counted a crossing only after seven observed days below 90% in the same jurisdiction. All three early flags preceded one of 25 qualifying crossings. The first flag led that crossing by five days.',
-    'The other 24 crossings had no advance warning. This follow-up excludes incomplete windows and uses overlapping daily observations. It supports keeping the model out of operational use.',
-    'https://github.com/danielshort3/Covid-Analysis/tree/d5720d01db7b666dd5c1c91a893670bfe030ad86'
+    'Could a recent trend warn sooner?',
+    'I counted a crossing after seven observed days below 90% in the same jurisdiction. I set both thresholds to give seven alerts each on January–June 2023 calibration data. On later data, XGBoost warned of 1 of 25 crossings, first five days early. A seven-day linear trend warned of none.',
+    'With thresholds fixed, all three model alerts anticipated the same crossing. It had zero false alerts. All 25 trend alerts were false (0.047 per 30-day jurisdiction-month) and came from two jurisdictions. This exploratory comparison reuses a retrospective test period. I would require a fresh prospective test before deployment.',
+    'https://github.com/danielshort3/Covid-Analysis/tree/f6c266519ec350c5629c67d3c272d414649e697e#could-a-recent-trend-give-earlier-warning'
   ]],
   ['retailStore', [
     'Which location would you review first?',
@@ -60,11 +61,11 @@ const checks = new Map([
 
 function render(id) {
   if (!checks.has(id)) return '';
-  const [heading, result, limit, href] = checks.get(id);
+  const [heading, result, limit, href, availability] = checks.get(id);
   return `<details class="project-methods">
     <summary>${heading}</summary>
     <p>${result}</p>
-    <p>${limit}</p>
+    <p>${limit}</p>${availability ? `<p>${availability}</p>` : ''}
     <a href="${href}">Review the method and code on GitHub</a>
   </details>`;
 }
