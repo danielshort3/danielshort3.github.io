@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "compatibilityVersion": 1,
-  "version": "1.2.0",
+  "version": "1.2.1",
   "files": [
     {
       "path": "templates/project-benchmarks.cjs",
       "target": "js/portfolio/project-benchmarks.cjs",
-      "sha256": "e85fea3a754ab96977e590fab3b84710d54894c349091eb76df08c7d565a42b3"
+      "sha256": "377a2f6522fc148be47f014ede66ccbf82e03ac0fc94c7534cc4eaae657e4ae9"
     },
     {
       "path": "components/project-image-viewer.css",

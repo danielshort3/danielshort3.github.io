@@ -15,11 +15,11 @@ const checks = new Map([
     'https://github.com/danielshort3/Baby-Names/tree/9fe7cdf0ef2b879e94af9e674333ffcbd291e7bc'
   ]],
   ['smartSentence', [
-    'Compare offline searches and inspect the hosted failures',
-    'On 12 single-target questions across 847 passages, MiniLM found 10 targets in the top five and TF-IDF found nine (nDCG@5 of 0.744 and 0.596). Their local warm median times were 3.42 ms and 0.29 ms.',
-    'On six more questions, one blinded AI reviewer graded 48 passages. MiniLM found a direct answer in the top five for five questions and TF-IDF for four. Asked which invader Alice thought brought the mouse to England, MiniLM ranked the passage naming William the Conqueror third. TF-IDF missed it. Only TF-IDF found the answer about the object on the table.',
-    'https://github.com/danielshort3/Smart-Sentence-Finder/tree/c5c2eed8d17f2f7180ed8be9f6498d53c01d99ba/evaluation',
-    'On December 12, 2026, both attempts to search the hosted Snowflake Arctic service returned HTTP 502 after about 120 seconds. The service reported zero loaded passages. Hosted relevance, successful cold and warm median and p95 latency, and cost per 1,000 requests remain unmeasured.'
+    'How did hosted search compare with two local methods?',
+    'On the original 12 questions, hosted Snowflake Arctic found 11 targets in the first five results. MiniLM found 10 and TF-IDF found nine. MiniLM ranked the passage naming William the Conqueror third when asked which invader Alice thought brought the mouse to England. TF-IDF missed it. Their local warm median times were 3.42 ms and 0.29 ms.',
+    'For six new questions, one blinded AI reviewer graded 58 passages without seeing which method found them. Hosted search found a direct answer in the top five for all six, MiniLM for five and TF-IDF for four. Rank-sensitive nDCG@5 scores were 0.900, 0.652 and 0.516 respectively. These six questions are a small sample.',
+    'https://github.com/danielshort3/Smart-Sentence-Finder/tree/10edbd538f5acdc52e4f51943462c0bdbc7fe6ea/evaluation',
+    'On December 12, 2026, two requests returned HTTP 502 after about 120 seconds each. In a later session with the service ready, all 18 searches succeeded. Median round-trip time was 563 ms. The 95th percentile was 847 ms, also the maximum in this sample. A separate probe confirmed home processing. Verified cold-start latency and cost per 1,000 requests remain unmeasured.'
   ]],
   ['shapeClassifier', [
     'Which shapes were confused?',
