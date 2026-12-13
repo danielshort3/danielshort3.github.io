@@ -15,10 +15,11 @@ const checks = new Map([
     'https://github.com/danielshort3/Baby-Names/tree/9fe7cdf0ef2b879e94af9e674333ffcbd291e7bc'
   ]],
   ['smartSentence', [
-    'A passage retrieval check',
-    'I defined 12 questions and their target passages before scoring 847 passages. A MiniLM encoder retrieved 10 targets in the first five results, compared with nine for TF-IDF. Rank-sensitive nDCG@5 was 0.744 versus 0.596.',
-    'Warm median CPU times were 3.42 ms and 0.29 ms respectively. This small local test uses one target per query and a different model from the hosted service. It cannot estimate hosted latency, cost or overall relevance.',
-    'https://github.com/danielshort3/Smart-Sentence-Finder/tree/242632984f9fabb858d226511a33bdcb79437171'
+    'Compare offline searches and inspect the hosted failures',
+    'On 12 single-target questions across 847 passages, MiniLM found 10 targets in the top five and TF-IDF found nine (nDCG@5 of 0.744 and 0.596). Their local warm median times were 3.42 ms and 0.29 ms.',
+    'On six more questions, one blinded AI reviewer graded 48 passages. MiniLM found a direct answer in the top five for five questions and TF-IDF for four. Asked which invader Alice thought brought the mouse to England, MiniLM ranked the passage naming William the Conqueror third. TF-IDF missed it. Only TF-IDF found the answer about the object on the table.',
+    'https://github.com/danielshort3/Smart-Sentence-Finder/tree/c5c2eed8d17f2f7180ed8be9f6498d53c01d99ba/evaluation',
+    'On December 12, 2026, both attempts to search the hosted Snowflake Arctic service returned HTTP 502 after about 120 seconds. The service reported zero loaded passages. Hosted relevance, successful cold and warm median and p95 latency, and cost per 1,000 requests remain unmeasured.'
   ]],
   ['shapeClassifier', [
     'Which shapes were confused?',
@@ -39,10 +40,10 @@ const checks = new Map([
     'https://github.com/danielshort3/Handwritten-Digit-Generator/tree/f3bf14eac365101c6bbaea5e265b76242e27b3b8'
   ]],
   ['covidAnalysis', [
-    'How many distinct crossings had an early warning?',
-    'I counted a crossing only after seven observed days below 90% in the same jurisdiction. All three early flags preceded one of 25 qualifying crossings. The first flag led that crossing by five days.',
-    'The other 24 crossings had no advance warning. This follow-up excludes incomplete windows and uses overlapping daily observations. It supports keeping the model out of operational use.',
-    'https://github.com/danielshort3/Covid-Analysis/tree/d5720d01db7b666dd5c1c91a893670bfe030ad86'
+    'Could a recent trend warn sooner?',
+    'I counted a crossing after seven observed days below 90% in the same jurisdiction. I set both thresholds to give seven alerts each on January–June 2023 calibration data. On later data, XGBoost warned of 1 of 25 crossings, first five days early. A seven-day linear trend warned of none.',
+    'With thresholds fixed, all three model alerts anticipated the same crossing. It had zero false alerts. All 25 trend alerts were false (0.047 per 30-day jurisdiction-month) and came from two jurisdictions. This exploratory comparison reuses a retrospective test period. I would require a fresh prospective test before deployment.',
+    'https://github.com/danielshort3/Covid-Analysis/tree/f6c266519ec350c5629c67d3c272d414649e697e#could-a-recent-trend-give-earlier-warning'
   ]],
   ['retailStore', [
     'Which location would you review first?',
@@ -60,11 +61,11 @@ const checks = new Map([
 
 function render(id) {
   if (!checks.has(id)) return '';
-  const [heading, result, limit, href] = checks.get(id);
+  const [heading, result, limit, href, availability] = checks.get(id);
   return `<details class="project-methods">
     <summary>${heading}</summary>
     <p>${result}</p>
-    <p>${limit}</p>
+    <p>${limit}</p>${availability ? `<p>${availability}</p>` : ''}
     <a href="${href}">Review the method and code on GitHub</a>
   </details>`;
 }
