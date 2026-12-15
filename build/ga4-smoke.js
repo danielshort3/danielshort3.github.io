@@ -143,6 +143,10 @@ async function runChecks(browser, base) {
   await page.waitForFunction(() => window.dataLayer.some(item => item.event === 'directory_depth_reached'));
   await page.locator('#main [data-catalog-tiles] a[href="/tools/text-compare"]').click();
   await page.waitForURL('**/tools/text-compare');
+  // A URL change can precede the route's measurement update. Interact with
+  // the mounted form only after Google has received the new page context.
+  await waitFor('page_view', 2);
+  await page.locator('#textcompare-original').click();
   await page.locator('#textcompare-original').fill('QA_PRIVATE_ORIGINAL');
   await page.locator('#textcompare-revised').fill('QA_PRIVATE_REVISED');
   await page.locator('#textcompare-form button[type="submit"]').click();
