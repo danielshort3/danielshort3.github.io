@@ -3,7 +3,7 @@ window.PrivacyConfig = {
   languages: ["en", "es"],
   regions: { eea: true, uk: true, usStatesWithCCPA: ["CA"] },
   vendors: {
-    gtm: { id: "GTM-MX6DNH8L", enabled: false }
+    gtm: { id: "GTM-MX6DNH8L", measurementId: "G-0VL37MQ62P" }
   },
   categories: {
     necessary: { required: true },

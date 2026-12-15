@@ -272,6 +272,43 @@ const virtualPageSettingsVariable = makeEventSettingsVariable(
   401
 );
 
+// Configuration fields otherwise keep the entry page's values on automatic
+// events such as form_start. Run ahead of the existing virtual page_view tag.
+const routeSettings = makeSettingsTable('configSettingsTable', [
+  ['page_id', 'page_id'],
+  ['audience', 'audience'],
+  ...qaParameters
+]);
+routeSettings.list.push({
+  type: 'MAP',
+  map: [
+    { type: 'TEMPLATE', key: 'parameter', value: 'update' },
+    { type: 'TEMPLATE', key: 'parameterValue', value: 'true' }
+  ]
+});
+const regrantTrigger = makeTrigger({
+  triggerId: '59',
+  name: 'Analytics regranted',
+  trigger: '^analytics_regranted$'
+}, tagGroups.length);
+const routeUpdate = {
+  accountId: ACCOUNT_ID,
+  containerId: CONTAINER_ID,
+  tagId: '58',
+  name: 'GA4 - Google tag - Update route context',
+  type: 'googtag',
+  priority: { type: 'INTEGER', value: '10' },
+  parameter: [
+    { type: 'TEMPLATE', key: 'tagId', value: MEASUREMENT_ID },
+    routeSettings
+  ],
+  fingerprint: fingerprint(403),
+  firingTriggerId: [tagGroups.find(group => group.eventName === 'page_view').triggerId, regrantTrigger.triggerId],
+  tagFiringOption: 'ONCE_PER_EVENT',
+  monitoringMetadata: { type: 'MAP' },
+  consentSettings: { consentStatus: 'NOT_SET' }
+};
+
 const containerVersion = {
   path: `accounts/${ACCOUNT_ID}/containers/${CONTAINER_ID}/versions/0`,
   accountId: ACCOUNT_ID,
@@ -329,9 +366,10 @@ const containerVersion = {
       monitoringMetadata: { type: 'MAP' },
       consentSettings: { consentStatus: 'NOT_SET' }
     },
+    routeUpdate,
     ...tagGroups.map(makeTag)
   ],
-  trigger: tagGroups.map(makeTrigger),
+  trigger: [...tagGroups.map(makeTrigger), regrantTrigger],
   variable: [
     ...dataLayerVariables.map(makeDataLayerVariable),
     eventSettingsVariable,

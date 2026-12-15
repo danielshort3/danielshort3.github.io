@@ -54,7 +54,21 @@ function dispatch(data) {
 }
 
 const googleTags = container.tag.filter((tag) => tag.type === 'googtag');
-assert.strictEqual(googleTags.length, 1, 'Only one initial Google tag should send the page-load view');
+const config = { window: {} };
+vm.runInNewContext(fs.readFileSync(path.join(directory, '../../js/privacy/config.js'), 'utf8'), config);
+const gtm = config.window.PrivacyConfig.vendors.gtm;
+assert.strictEqual(container.container.publicId, gtm.id);
+assert.strictEqual(parameter(googleTags[0], 'tagId').value, gtm.measurementId, 'Opt-out must target the configured Google tag');
+for (const tag of container.tag.filter(tag => tag.type === 'gaawe')) {
+  assert.strictEqual(parameter(tag, 'measurementIdOverride').value, gtm.measurementId, tag.name);
+}
+assert.strictEqual(googleTags.length, 2, 'One initial configuration and one update-only tag');
+const routeUpdate = googleTags[1];
+assert.strictEqual(parameter(routeUpdate, 'tagId').value, gtm.measurementId);
+assert.strictEqual(Number(routeUpdate.priority.value), 10);
+const routeTriggers = routeUpdate.firingTriggerId.map(id => parameter(triggers.get(id).customEventFilter[0], 'arg1').value);
+assert.deepStrictEqual(routeTriggers, ['^virtual_page_view$', '^analytics_regranted$']);
+assert.deepStrictEqual(dispatch({ event: 'analytics_regranted' }), [], 'Regrant updates configuration without a GA4 event');
 assert.strictEqual(parameter(googleTags[0], 'tagId').value, 'G-0VL37MQ62P');
 assert.deepStrictEqual(googleTags[0].firingTriggerId, ['2147479573'], 'Keep the existing initialization trigger');
 assert(!parameter(googleTags[0], 'configSettingsTable').list.some((entry) =>
@@ -74,7 +88,22 @@ for (const event of ['contrib_doc_click', 'contrib_timeline_toggle']) {
 }
 assert.strictEqual(container.tag.find((tag) => tag.tagId === '41')?.name, 'GA4 - Event - Content');
 assert.strictEqual(container.trigger.find((trigger) => trigger.triggerId === '27')?.name, 'CE - Content');
-assert.strictEqual(dispatch({ event: 'contact_form_success' })[0].name, 'generate_lead');
+for (const [event, expected] of [
+  ['contact_form_success', ['generate_lead']],
+  ['contact_form_error', ['contact_form_error']],
+  ['contact_form_validation_error', ['contact_form_validation_error']],
+  ['form_submit', []],
+  ['generate_lead', []]
+]) {
+  assert.deepStrictEqual(dispatch({ event }).map(hit => hit.name), expected);
+}
+const vital = {
+  metric_name: 'CLS', metric_value: 0.0123, metric_rating: 'good',
+  page_path: '/tools', page_id: 'tools', audience: 'personal'
+};
+assert.deepStrictEqual(dispatch({
+  event: 'web_vital', ...vital, page_location: 'private', activity_label: 'stale', message: 'private'
+}), [{ name: 'web_vital', parameters: vital }], 'Web Vitals must use dedicated reporting fields exactly once');
 
 const page = {
   event: 'virtual_page_view',
@@ -105,13 +134,19 @@ assert.deepStrictEqual(hits[0], {
 
 for (const data of [page, { ...page, analytics_debug: undefined, traffic_type: undefined }]) {
   const expected = data.analytics_debug ? { debug_mode: true, traffic_type: 'internal' } : {};
+  assert.deepStrictEqual(readSettings(routeUpdate, 'configSettingsTable', data), {
+    page_id: data.page_id,
+    audience: data.audience,
+    update: 'true',
+    ...expected
+  }, 'Automatic events inherit the current route without another page view');
   assert.deepStrictEqual(readSettings(googleTags[0], 'configSettingsTable', data), {
     page_id: data.page_id,
     audience: data.audience,
     ...expected
   },
     'Initial page views must classify QA and ordinary visitors consistently');
-  for (const event of ['virtual_page_view', 'tool_run_error', 'game_milestone']) {
+  for (const event of ['virtual_page_view', 'web_vital', 'tool_run_error', 'game_milestone']) {
     const params = dispatch({ ...data, event })[0].parameters;
     assert.strictEqual(params.debug_mode, expected.debug_mode);
     assert.strictEqual(params.traffic_type, expected.traffic_type);

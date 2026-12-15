@@ -32,6 +32,7 @@ async function readState(page) {
     consent: consentAPI.get(),
     record: JSON.parse(localStorage.getItem('pcz_consent_v1')),
     hints: document.querySelectorAll('link[id^="pcz-analytics-"]').length,
+    disabled: window['ga-disable-' + window.PrivacyConfig.vendors.gtm.measurementId],
     googleMode: [...dataLayer].filter(item => item[0] === 'consent' && item[1] === 'update').at(-1)?.[2],
     projectStorage: sessionStorage.getItem('ds_analytics_project_views_v1')
   }));
@@ -158,6 +159,7 @@ async function runConsentClarityChecks({ browser, base, artifactDir, browserName
       assert.deepEqual(choices[0], choices[1], `${label}: Accept and Reject have equal visual weight`);
       assert(choices[0].height >= 44, `${label}: both choices have comfortable targets`);
       assert.equal(gtmRequests, 0, `${label}: no GTM before choice`);
+      assert.equal((await readState(page)).disabled, true, `${label}: collection starts disabled`);
       assert.equal((await readState(page)).hints, 0, `${label}: no Google connection hints before choice`);
       assert.equal(await page.evaluate(() => trackProjectView('website')), false);
       assert.equal((await readState(page)).projectStorage, null, `${label}: no analytics session storage before consent`);
@@ -190,9 +192,11 @@ async function runConsentClarityChecks({ browser, base, artifactDir, browserName
       let state = await readState(page);
       assert.deepEqual(state.consent, expected, `${label}: choice persisted accurately`);
       assert.deepEqual(state.record.categories, expected, `${label}: stored categories match effective choice`);
+      assert.equal(state.disabled, !expected.analytics, `${label}: GA4 follows Analytics consent`);
       assert.equal(state.googleMode.analytics_storage, expected.analytics ? 'granted' : 'denied');
-      assert.equal(state.googleMode.ad_storage, expected.advertising ? 'granted' : 'denied');
-      assert.equal(state.googleMode.ad_personalization, expected.advertising ? 'granted' : 'denied');
+      for (const key of ['ad_storage', 'ad_user_data', 'ad_personalization']) {
+        assert.equal(state.googleMode[key], expected.analytics && expected.advertising ? 'granted' : 'denied');
+      }
       if (expected.analytics) await page.waitForFunction(() => window.__consentGtmFixture);
       assert.equal(gtmRequests, expected.analytics ? 1 : 0, `${label}: only Analytics loads GTM`);
       assert.equal(await page.evaluate(() => trackProjectView('website')), expected.analytics);
@@ -237,6 +241,9 @@ async function runConsentClarityChecks({ browser, base, artifactDir, browserName
         await page.locator('#pcz-save').click();
         await page.locator('#pcz-modal').waitFor({ state: 'hidden' });
         state = await readState(page);
+        assert.equal(state.disabled, true, `${label}: withdrawal turns off the loaded GA4 tag`);
+        assert.equal(state.consent.advertising, expected.advertising, `${label}: independent advertising preference is preserved`);
+        assert.deepEqual(Object.values(state.googleMode), Array(4).fill('denied'));
         assert.equal(state.hints, 0, `${label}: withdrawal removes connection hints`);
         assert.equal(state.projectStorage, null, `${label}: withdrawal removes first-party analytics session storage`);
         assert.equal(await page.evaluate(() => trackProjectView('website')), false);

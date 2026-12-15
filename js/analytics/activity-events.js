@@ -19,6 +19,11 @@
     return window.location.pathname.split('/').filter(Boolean);
   }
 
+  function activeMain() {
+    // The persistent frame keeps a hidden welcome <main> before the current panel.
+    return document.querySelector('#main') || document.querySelector('main');
+  }
+
   function analyticsAllowed() {
     try {
       const consent = window.consentAPI?.get?.();
@@ -108,8 +113,17 @@
     return 'other';
   }
 
+  function resumeLinkFor(target) {
+    const explicit = target.closest('[data-resume-home-link], [data-portfolio-resume-link]');
+    if (explicit) return explicit;
+    const link = target.closest('a[href*="resume" i]');
+    const path = link?.getAttribute('href')?.split(/[?#]/)[0] || '';
+    const page = /(?:^|\/)resume(?:-(?:analytics|data-science|tourism))?(?:-pdf)?(?:\.html)?\/?$/i;
+    return page.test(path) || /(?:^|\/)documents\/resume[^/]*\.pdf$/i.test(path) ? link : null;
+  }
+
   function resumeVariant(link) {
-    const href = String(link?.getAttribute('href') || '').toLowerCase();
+    const href = String(link?.getAttribute('href') || '').toLowerCase().split(/[?#]/)[0];
     if (href.includes('data-science')) return 'data_science';
     if (href.includes('tourism')) return 'tourism';
     if (href.includes('analytics')) return 'analytics';
@@ -164,28 +178,49 @@
       .filter((entry) => !entry.hidden).length;
   }
 
+  function watchDirectoryDepth(results, type, countResults, scrollers) {
+    const onScroll = (event) => {
+      if (results.isConnected === false || directoryDepthTracked.has(results) ||
+        window.SiteNavigation?.isNavigating?.() || results.closest('[hidden], [inert]')) return;
+      const viewport = window.SiteFrame?.viewport?.();
+      if (viewport && (event.target === document || event.target === viewport)) {
+        const frameScrolls = viewport.clientHeight > 0 && viewport.scrollHeight > viewport.clientHeight &&
+          /^(auto|scroll)$/.test(window.getComputedStyle(viewport).overflowY);
+        if (frameScrolls !== (event.target === viewport)) return;
+      }
+      const owner = event.target === document ? document.scrollingElement || document.documentElement : event.target;
+      if (!owner || owner.clientHeight <= 0 || owner.scrollHeight <= owner.clientHeight) return;
+      if (owner.scrollTop < (owner.scrollHeight - owner.clientHeight) / 2) return;
+      const sent = emit('directory_depth_reached', {
+        directory_type: type,
+        source_surface: 'directory_results',
+        percent: 50,
+        result_bucket: resultBucket(countResults())
+      });
+      if (sent) directoryDepthTracked.add(results);
+    };
+    scrollers.forEach((scroller) => {
+      scroller.addEventListener('scroll', onScroll, { passive: true });
+      directoryDepthListeners.set(scroller, onScroll);
+    });
+  }
+
   function setupDirectoryDepthTracking() {
+    if (!analyticsAllowed()) return;
     document.querySelectorAll('[data-portfolio-workbench]').forEach((root) => {
       const results = root.querySelector('[data-portfolio-results]');
-      if (!results) return;
-      const onScroll = () => {
-        if (results.isConnected === false) return;
-        if (directoryDepthTracked.has(results)) return;
-        const scrollable = Math.max(0, Number(results.scrollHeight || 0) - Number(results.clientHeight || 0));
-        if (scrollable <= 0) return;
-        const percent = Math.round((Math.max(0, Number(results.scrollTop || 0)) / scrollable) * 100);
-        if (percent < 50) return;
-        const sent = emit('directory_depth_reached', {
-          directory_type: directoryType(root),
-          source_surface: 'directory_results',
-          percent: 50,
-          result_bucket: resultBucket(visibleDirectoryResultCount(root))
-        });
-        if (sent) directoryDepthTracked.add(results);
-      };
-      results.addEventListener('scroll', onScroll, { passive: true });
-      directoryDepthListeners.set(results, onScroll);
+      if (results) watchDirectoryDepth(results, directoryType(root), () => visibleDirectoryResultCount(root), [results]);
     });
+
+    // Both the home accordion and standalone libraries use the frame on wide
+    // screens and document scrolling on compact screens. Either can change on resize.
+    const type = window.location.pathname.match(/^\/(?:pages\/)?(portfolio|tools|games)(?:\.html)?\/?$/)?.[1];
+    if (!type) return;
+    const library = routeMain?.querySelector('.home-library__groups');
+    if (!library) return;
+    const countCards = () => Array.from(library.querySelectorAll('[data-catalog-tiles] [data-content-open]'))
+      .filter((card) => !card.closest('[hidden], [inert]')).length;
+    watchDirectoryDepth(library, type, countCards, [window.SiteFrame?.viewport?.(), document].filter(Boolean));
   }
 
   function trackDirectoryFilter(target) {
@@ -355,12 +390,12 @@
   function toolContext() {
     const body = document.body;
     const pathParts = currentPathParts();
-    const main = document.querySelector('main');
+    const main = activeMain();
     const bodyPage = safeId(body?.dataset?.page || '');
     const pathIsTool = pathParts[0] === 'tools' && pathParts.length > 1;
     const hasToolPageClass = Boolean(body?.classList?.contains('tools-tool-page'));
     if (!main || (!pathIsTool && !hasToolPageClass) || ['tools', 'tools-dashboard'].includes(bodyPage)) return null;
-    return { main, toolId: safeId(pathIsTool ? pathParts[1] : bodyPage) };
+    return { main, toolId: safeId(pathIsTool ? pathParts[1].replace(/\.html$/i, '') : bodyPage) };
   }
 
   function controlSignal(element) {
@@ -510,7 +545,7 @@
   function refreshRouteActivity() {
     const params = new URLSearchParams(window.location.search);
     const nextKey = `${window.location.pathname}|${params.get('audience') || ''}|${params.get('mode') || ''}`;
-    const nextMain = document.querySelector('main');
+    const nextMain = activeMain();
     const routeChanged = nextKey !== routeKey || nextMain !== routeMain;
     routeVersion += 1;
     directorySearchTimers.forEach((timer) => window.clearTimeout(timer));
@@ -541,7 +576,7 @@
     if (gameSessionStarted) return;
     const id = gameId();
     if (!id) return;
-    const main = document.querySelector('main');
+    const main = activeMain();
     const target = event.target;
     if (!main || !target || !main.contains(target)) return;
     if (target.closest('a[href], .site-chatbot, #pcz-banner')) return;
@@ -611,7 +646,7 @@
       });
     }
 
-    const resumeLink = target.closest('[data-resume-home-link], [data-portfolio-resume-link], a[href*="resume" i]');
+    const resumeLink = resumeLinkFor(target);
     if (resumeLink) {
       emit('resume_cta_click', {
         resume_variant: resumeVariant(resumeLink),

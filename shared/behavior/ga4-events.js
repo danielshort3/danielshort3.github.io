@@ -142,6 +142,7 @@
   ];
 
   let analyticsConsentGranted = false;
+  let hasMeasuredContext = false;
   let domListenersBound = false;
   const viewedProjectIds = new Set();
   const PROJECT_VIEW_SESSION_KEY = 'ds_analytics_project_views_v1';
@@ -225,13 +226,17 @@
     return raw.slice(0, cutoff);
   }
 
+  function isSafePath(pathname) {
+    try { return !EMAIL_PATTERN.test(decodeURIComponent(pathname)); } catch (_) { return false; }
+  }
+
   function safePath(value) {
     const source = String(value == null ? '' : value).trim();
     if (/^mailto:/i.test(source)) return 'mailto:';
     if (/^tel:/i.test(source)) return 'tel:';
     if (/^(?:javascript|data|blob):/i.test(source)) return '';
     const raw = safeText(stripQueryAndHash(source), 400);
-    if (!raw) return '';
+    if (!raw || !isSafePath(raw)) return '';
 
     try {
       if (typeof URL === 'function') {
@@ -291,7 +296,17 @@
     return ['personal', 'analytics', 'data-science', 'tourism'].includes(audience) ? audience : '';
   }
 
-  function getRouteContext(url = readRouteUrl()) {
+  // A custom 404 keeps the requested path, which can contain private text.
+  // Give the document a stable metric path and the next route a safe referrer.
+  function currentMeasurementUrl() {
+    const url = readRouteUrl();
+    if (url && (document.body?.dataset?.page === 'not-found' || !isSafePath(url.pathname))) {
+      return new URL('/404', url);
+    }
+    return url;
+  }
+
+  function getRouteContext(url = currentMeasurementUrl()) {
     const bodyData = document.body?.dataset || {};
     const currentPath = url?.pathname || window.location?.pathname || '';
     let pathname = currentPath.replace(/\/index\.html$/i, '/').replace(/\.html$/i, '').replace(/\/+$/, '') || '/';
@@ -304,7 +319,8 @@
     const modeAudience = ['professional', 'work', 'career', 'analytics'].includes(mode) ? 'analytics' : normalizeRouteAudience(mode);
     const audience = queryAudience || pathAudience || modeAudience || safeToken(bodyData.audience, 32) || 'personal';
     let pageId = safeToken(bodyData.page, 64);
-    if (pathname === '/' && currentPath) pageId = 'home';
+    if (pathname === '/404') pageId = 'not-found';
+    else if (pathname === '/' && currentPath) pageId = 'home';
     else if (/^\/(portfolio|tools|games|contact|search)$/.test(pathname)) pageId = pathname.slice(1);
     else if (/^\/portfolio\//.test(pathname)) pageId = 'project';
     else if (!pageId || pageId === 'home') pageId = safeToken(pathname.split('/').filter(Boolean).pop(), 64);
@@ -313,16 +329,43 @@
 
   function safePageLocation(value) {
     const url = readRouteUrl(value);
-    if (!url) return '';
-    let decodedPath;
-    try { decodedPath = decodeURIComponent(url.pathname); } catch (_) { return ''; }
-    if (EMAIL_PATTERN.test(decodedPath)) return '';
+    if (!url || !isSafePath(url.pathname)) return '';
     const location = safeLinkUrl(url.href);
     if (!location) return '';
     // Audience is a fixed site variant. Search text, tokens and campaign values
     // must never enter manually measured locations or virtual referrers.
     const audience = normalizeRouteAudience(url.searchParams.get('audience'));
     return audience ? `${location}?audience=${audience}` : location;
+  }
+
+  // Google reads the browser URL by default, including shared tool inputs.
+  // Give its automatic events a safe URL too, without changing the actual link.
+  function entryLocation() {
+    const source = currentMeasurementUrl();
+    const location = source && safePageLocation(source.href);
+    if (!location) return source ? source.origin + '/' : '';
+    const destination = new URL(location);
+    for (const key of [
+      'utm_source', 'utm_medium', 'utm_campaign', 'utm_id', 'utm_term', 'utm_content',
+      'utm_source_platform', 'utm_creative_format', 'utm_marketing_tactic'
+    ]) {
+      const value = safeText(source.searchParams.get(key), 150);
+      if (value) destination.searchParams.set(key, value);
+    }
+    return destination.href;
+  }
+
+  function entryReferrer() {
+    const source = document.referrer && readRouteUrl(document.referrer);
+    if (!source) return '';
+    return source.origin === window.location?.origin ? safePageLocation(source.href) : source.origin + '/';
+  }
+
+  function setPageUrls(location, referrer) {
+    // Set shared parameters only. GTM remains the sole owner of tag configuration and events.
+    if (typeof window.gtag === 'function' && location) {
+      window.gtag('set', { page_location: location, page_referrer: referrer });
+    }
   }
 
   const PARAM_SANITIZERS = Object.freeze({
@@ -531,9 +574,20 @@
 
   function updateConsent(value) {
     const state = normalizeConsentState(value);
-    analyticsConsentGranted = !isEmbeddedSameOrigin() && !!(state && state.analytics);
+    const wasGranted = analyticsConsentGranted;
+    analyticsConsentGranted = !isEmbeddedSameOrigin() && state?.analytics === true;
     if (!analyticsConsentGranted) clearProjectViewState();
-    else if (window.SiteAnalyticsEnvironment?.enabled !== false) window.dataLayer.push(getCommonContext());
+    else if (window.SiteAnalyticsEnvironment?.enabled !== false) {
+      const context = getCommonContext();
+      if (!wasGranted) {
+        setPageUrls(entryLocation(), hasMeasuredContext ? '' : entryReferrer());
+        // The loaded tag may still describe a route visited before withdrawal.
+        // Refresh automatic events without replaying any views from the gap.
+        if (hasMeasuredContext) context.event = 'analytics_regranted';
+        hasMeasuredContext = true;
+      }
+      window.dataLayer.push(context);
+    }
   }
 
   function routeMeasurement(value) {
@@ -547,7 +601,7 @@
 
   // The Google tag owns the initial document view. Observe completed semantic
   // routes even while consent is denied so granting consent never replays them.
-  let lastCompletedRoute = routeMeasurement(window.location?.href);
+  let lastCompletedRoute = routeMeasurement(currentMeasurementUrl()?.href);
 
   function handleRouteComplete(event) {
     const detail = event?.detail || {};
@@ -558,6 +612,7 @@
     if (canMeasure()) window.dataLayer.push(getCommonContext());
     if (!previous || previous.key === next.key) return;
     sent50 = false;
+    if (canMeasure()) setPageUrls(next.location, previous.location);
     send('virtual_page_view', {
       page_location: next.location,
       page_title: safeText(detail.title || document.title, 160) || next.context.page_id,

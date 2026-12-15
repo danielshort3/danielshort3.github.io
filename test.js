@@ -43324,13 +43324,13 @@ try {
       consentCode.includes("analytics_storage: 'denied'") &&
       consentCode.includes("ad_storage: 'denied'"),
     'consent manager should queue denied-by-default Google Consent Mode settings before GTM loads');
-    assert(consentCode.includes("enableVendor('gtm', state.analytics)") &&
+    assert(consentCode.includes('updateTagManager(analytics)') &&
       consentCode.includes("s.src = 'https://www.googletagmanager.com/gtm.js?id='") &&
       consentCode.includes("const scriptId = 'gtm-src'"),
     'consent manager should load the configured GTM container only through the analytics consent path');
-    assert(consentCode.includes('const embeddedState = Object.assign(') &&
-      consentCode.includes('{ analytics: false, advertising: false }') &&
-      analyticsCode.includes('!isEmbeddedSameOrigin() && !!(state && state.analytics)'),
+    assert(consentCode.includes('if (isEmbeddedSameOrigin() ||') &&
+      consentCode.includes('result.analytics = false;') &&
+      analyticsCode.includes('!isEmbeddedSameOrigin() && state?.analytics === true'),
     'same-origin embeds should keep GTM and custom analytics events disabled');
     assert(!consentCode.includes('googletagmanager.com/gtag/js') &&
       !consentCode.includes("window.gtag('config'") &&

@@ -15,6 +15,17 @@
 (function () {
   'use strict';
 
+  const GLOBAL_CONF = window.PrivacyConfig || {};
+  const tagManager = GLOBAL_CONF.vendors?.gtm || {};
+  const measurementId = String(tagManager.measurementId || '').trim();
+
+  // An already loaded Google tag can respond immediately to consent updates.
+  // Stop collection before sending a denial, including on withdrawal.
+  function setAnalyticsEnabled(enabled) {
+    if (measurementId) window['ga-disable-' + measurementId] = !enabled;
+  }
+
+  setAnalyticsEnabled(false);
   window.dataLayer = window.dataLayer || [];
   window.gtag = window.gtag || function(){ (window.dataLayer = window.dataLayer || []).push(arguments); };
   try {
@@ -172,22 +183,14 @@
    */
   const CONFIG = {
     version: 1,
-    languages,
-    vendors: {
-      gtm: { enabled: false }
-    }
+    languages
   };
 
-  const GLOBAL_CONF = window.PrivacyConfig || {};
-  if (GLOBAL_CONF.vendors) {
-    Object.keys(GLOBAL_CONF.vendors).forEach(function (v) {
-      CONFIG.vendors[v] = Object.assign(CONFIG.vendors[v] || {}, GLOBAL_CONF.vendors[v]);
-    });
-  }
   const STORAGE_KEY = GLOBAL_CONF.storageKey || 'consent';
   let useEssentialFallback = false;
   let appliedState = null;
   let dismissActiveBanner = null;
+  let tagManagerStartQueued = false;
 
   /**
    * Retrieve the user’s locale. We fall back to English if no
@@ -280,12 +283,13 @@
   }
 
   function enforcePrivacySignals(state) {
-    const result = Object.assign(
-      { necessary: true, analytics: false, functional: false, advertising: false },
-      state || {},
-      { necessary: true }
-    );
-    if (GLOBAL_CONF.respectDNT !== false && hasDNT()) {
+    const result = {
+      necessary: true,
+      analytics: state?.analytics === true,
+      functional: state?.functional === true,
+      advertising: state?.advertising === true
+    };
+    if (isEmbeddedSameOrigin() || (GLOBAL_CONF.respectDNT !== false && hasDNT())) {
       result.analytics = false;
       result.advertising = false;
     }
@@ -372,6 +376,7 @@
   // Store the choice before starting optional services. A delayed TCF result
   // must never replace a newer choice made in this document or another tab.
   function saveConsent(state) {
+    if (isEmbeddedSameOrigin()) return false;
     const effectiveState = enforcePrivacySignals(state);
     const record = {
       version: CONFIG.version,
@@ -423,6 +428,10 @@
     }
   }
 
+  function analyticsAllowed(state) {
+    return state?.analytics === true && window.SiteAnalyticsEnvironment?.enabled !== false;
+  }
+
   /**
    * Apply the chosen consent state by updating Google Consent Mode
    * and enabling or disabling vendors.
@@ -430,11 +439,14 @@
   function applyConsent(state) {
     state = enforcePrivacySignals(state);
     appliedState = state;
+    const analytics = analyticsAllowed(state);
+    const adConsent = analytics && state.advertising ? 'granted' : 'denied';
+    setAnalyticsEnabled(analytics);
     const update = {
-      analytics_storage: state.analytics ? 'granted' : 'denied',
-      ad_storage: state.advertising ? 'granted' : 'denied',
-      ad_user_data: state.advertising ? 'granted' : 'denied',
-      ad_personalization: state.advertising ? 'granted' : 'denied'
+      analytics_storage: analytics ? 'granted' : 'denied',
+      ad_storage: adConsent,
+      ad_user_data: adConsent,
+      ad_personalization: adConsent
     };
     if (typeof window.gtag === 'function') {
       window.gtag('consent', 'update', update);
@@ -446,7 +458,7 @@
     }
     // Seed consent-aware page context before GTM processes its startup event.
     window.dispatchEvent(new CustomEvent('consent-changed', { detail: state }));
-    enableVendor('gtm', state.analytics);
+    updateTagManager(analytics);
   }
 
   // Read the current record rather than replaying potentially stale events.
@@ -502,61 +514,37 @@
     });
   }
 
-  /**
-   * Dynamically load or unload a vendor script based on consent.
-   */
-  function enableVendor(vendorKey, enabled) {
-    const vendor = CONFIG.vendors[vendorKey];
-    if (!vendor) return;
-    if (vendorKey === 'gtm' && window.SiteAnalyticsEnvironment?.enabled === false) enabled = false;
-    if (vendorKey === 'gtm' && !enabled) setAnalyticsConnectionHints(false);
-    vendor._consentGranted = !!enabled;
-    if (enabled && !vendor.enabled) {
-      if (vendorKey === 'gtm') {
-        const containerId = String(vendor.id || '').trim();
-        if (!/^GTM-[A-Z0-9]+$/i.test(containerId)) {
-          console.warn('Google Tag Manager container ID is missing or invalid.');
-          return;
-        }
-        const scriptId = 'gtm-src';
-        const loadGtm = () => {
-          setAnalyticsConnectionHints(true);
-          if (document.getElementById(scriptId)) return;
-          window.dataLayer = window.dataLayer || [];
-          window.dataLayer.push({
-            'gtm.start': Date.now(),
-            event: 'gtm.js'
-          });
-          const s = document.createElement('script');
-          s.id = scriptId;
-          s.async = true;
-          s.src = 'https://www.googletagmanager.com/gtm.js?id=' + encodeURIComponent(containerId);
-          s.onerror = function(){
-            vendor.enabled = false;
-          };
-          document.head.appendChild(s);
-        };
-        if (!isOnline()) {
-          if (!vendor._pendingOnline) {
-            vendor._pendingOnline = true;
-            window.addEventListener('online', function handleOnline(){
-              vendor._pendingOnline = false;
-              window.removeEventListener('online', handleOnline);
-              if (vendor._consentGranted && loadConsent()?.categories.analytics) enableVendor(vendorKey, true);
-            });
-          }
-          return;
-        }
-        loadGtm();
-      }
-      vendor.enabled = true;
+  function updateTagManager(enabled) {
+    if (!enabled) {
+      setAnalyticsConnectionHints(false);
+      return;
     }
-    if (!enabled && vendor.enabled) {
-      // GTM cannot be fully unloaded after consent is revoked. Consent Mode
-      // blocks Google tags, and event helpers independently enforce consent.
-      vendor.enabled = false;
+    const containerId = String(tagManager.id || '').trim();
+    if (!/^GTM-[A-Z0-9]+$/i.test(containerId)) {
+      console.warn('Google Tag Manager container ID is missing or invalid.');
+      return;
     }
+    if (!isOnline()) return;
+    setAnalyticsConnectionHints(true);
+    const scriptId = 'gtm-src';
+    if (document.getElementById(scriptId)) return;
+    // A failed download leaves its startup event in the queue. Retry only
+    // the script on reconnection or a new grant, never the page-load event.
+    if (!tagManagerStartQueued) {
+      tagManagerStartQueued = true;
+      window.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
+    }
+    const s = document.createElement('script');
+    s.id = scriptId;
+    s.async = true;
+    s.src = 'https://www.googletagmanager.com/gtm.js?id=' + encodeURIComponent(containerId);
+    s.onerror = () => s.remove();
+    document.head.appendChild(s);
   }
+
+  window.addEventListener('online', () => {
+    if (analyticsAllowed(appliedState) && loadConsent()?.categories.analytics === true) updateTagManager(true);
+  });
 
   /**
    * Generate a TCF v2.2 compliant string using the @iabtcf/core library.
@@ -900,13 +888,7 @@
     if (isEmbeddedSameOrigin()) {
       releaseReservedBannerSpace();
       setBannerUiState(false);
-      const saved = loadConsent();
-      const embeddedState = Object.assign(
-        {},
-        saved && saved.categories ? saved.categories : getDefaultState(),
-        { analytics: false, advertising: false }
-      );
-      applyConsent(embeddedState);
+      applyConsent(loadConsent()?.categories || getDefaultState());
       return;
     }
     loadStyles();
@@ -971,6 +953,7 @@
       return saveConsent(state);
     },
     reset: function () {
+      if (isEmbeddedSameOrigin()) return;
       try {
         localStorage.removeItem(STORAGE_KEY);
         useEssentialFallback = false;

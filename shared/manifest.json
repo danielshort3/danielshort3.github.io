@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "compatibilityVersion": 1,
-  "version": "1.2.1",
+  "version": "1.2.2",
   "files": [
     {
       "path": "templates/project-benchmarks.cjs",
@@ -51,7 +51,7 @@
     {
       "path": "behavior/consent-manager.js",
       "target": "js/privacy/consent_manager.js",
-      "sha256": "37201a9dce330bb8dd767e3a76d3b1564114f9c0ac039a448991722f2e48fe59"
+      "sha256": "d7a19e67f411cb61992eeda8dadb6eef69710b063d438510554fb49b13cdcbb8"
     },
     {
       "path": "behavior/privacy-preferences.js",
@@ -61,7 +61,7 @@
     {
       "path": "behavior/ga4-events.js",
       "target": "js/analytics/ga4-events.js",
-      "sha256": "1ff2eafaa377bc68d6ee8afd3afa6c26b541cb99d2336e98794bd3b01c72e554"
+      "sha256": "8e6bb884828809ad70be5ce0eff16b8a0facb32c7e44c8c421018dffb68dfe53"
     },
     {
       "path": "behavior/site-search.js",

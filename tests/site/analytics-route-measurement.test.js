@@ -64,7 +64,11 @@ async function run() {
   assert(consentEntry.indexOf("import '../../js/analytics/ga4-events.js'") < consentEntry.indexOf("import '../../js/privacy/consent_manager.js'"),
     'analytics must bind its context listener before consent can start GTM');
   for (const savedConsent of [false, true]) {
-    const startup = harness({ url: '/contact?audience=tourism', page: 'contact', audience: 'tourism', consent: false });
+    const startup = harness({
+      url: '/contact?audience=tourism&utm_source=qa&utm_campaign=spring+sale&link=PRIVATE&s=PRIVATE&session=PRIVATE#PRIVATE',
+      page: 'contact', audience: 'tourism', consent: false
+    });
+    startup.document.referrer = 'https://partner.example/PRIVATE?q=PRIVATE';
     delete startup.window.consentAPI;
     const values = new Map(savedConsent ? [['pcz_consent_v1', JSON.stringify({ categories: { analytics: true } })]] : []);
     const scripts = new Map();
@@ -78,7 +82,7 @@ async function run() {
     startup.document.readyState = savedConsent ? 'complete' : 'loading';
     startup.document.body.removeAttribute = () => {};
     startup.document.getElementById = id => id.startsWith('pcz-consent-') ? {} : scripts.get(id) || null;
-    startup.document.createElement = () => ({});
+    startup.document.createElement = () => ({ remove() { scripts.delete(this.id); } });
     startup.document.head = { appendChild: script => scripts.set(script.id, script) };
     vm.runInContext(fs.readFileSync(path.join(root, 'js/privacy/config.js'), 'utf8'), startup.context);
     vm.runInContext(fs.readFileSync(path.join(root, 'js/privacy/consent_manager.js'), 'utf8'), startup.context);
@@ -90,6 +94,28 @@ async function run() {
       `${savedConsent ? 'saved' : 'new'} consent must queue page context before the GTM startup event`);
     assert.equal(queued.filter(item => item.event === 'gtm.js').length, 1);
     assert.equal(startup.pageviews().length, 0, 'starting GTM never duplicates the initial view');
+    const setUrls = () => queued.filter(item => item[0] === 'set').map(item => item[1]);
+    assert.equal(setUrls().length, 1);
+    assert(queued.findIndex(item => item[0] === 'set') < startIndex);
+    assert.equal(setUrls()[0].page_location, 'https://www.danielshort.me/contact?audience=tourism&utm_source=qa&utm_campaign=spring+sale');
+    assert.equal(setUrls()[0].page_referrer, 'https://partner.example/');
+    startup.complete('/tools?batch=PRIVATE&placement=PRIVATE&returnTo=PRIVATE');
+    assert.equal(setUrls().at(-1).page_location, 'https://www.danielshort.me/tools');
+    assert.equal(setUrls().at(-1).page_referrer, 'https://www.danielshort.me/contact?audience=tourism');
+    assert(!JSON.stringify(queued).includes('PRIVATE'), 'automatic and manual views exclude private URL values');
+    startup.window.consentAPI.set({ analytics: false });
+    startup.complete('/portfolio');
+    assert.equal(setUrls().length, 2, 'withdrawal stops updates to the Google tag');
+    const regrants = () => queued.filter(item => item.event === 'analytics_regranted');
+    assert.equal(regrants().length, 0);
+    startup.window.consentAPI.set({ analytics: true });
+    startup.window.consentAPI.set({ analytics: true });
+    assert.equal(regrants().length, 1, 'only a regrant refreshes loaded configuration');
+    assert.equal(regrants()[0].page_id, 'portfolio');
+    assert.equal(setUrls().at(-1).page_location, 'https://www.danielshort.me/portfolio');
+    assert.equal(setUrls().at(-1).page_referrer, '');
+    assert.equal(startup.pageviews().length, 1, 'never replay views from the opt-out period');
+    assert.equal(queued.filter(item => item.event === 'gtm.js').length, 1);
   }
 
   const env = harness();

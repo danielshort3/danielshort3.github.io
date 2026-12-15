@@ -29,4 +29,32 @@ test.callbacks[0]({ name: 'LCP', value: 123, rating: 'good' });
 assert.equal(test.sent.length, 1, 'Do not replay data from the withdrawn period');
 assert.equal(harness({ consent: true, enabled: false }).callbacks.length, 0);
 assert.equal(harness({ consent: true, dnt: '1' }).callbacks.length, 0);
+
+const events = fs.readFileSync('shared/behavior/ga4-events.js', 'utf8');
+for (const [path, page, expectedPath] of [
+  ['/oops/qa%40example.com', 'not-found', '/404'],
+  ['/missing/private-token', 'not-found', '/404'],
+  ['/portfolio/qa%40example.com', 'project', '/404'],
+  ['/bad/%E0%A4', 'home', '/404'],
+  ['/tools/text-compare?draft=private', 'text-compare', '/tools/text-compare']
+]) {
+  const origin = 'https://www.danielshort.me';
+  const window = Object.assign(new EventTarget(), {
+    location: new URL(path, origin),
+    consentAPI: { get: () => ({ analytics: true }) },
+    gtag(...args) { this.dataLayer.push(args); }
+  });
+  const document = Object.assign(new EventTarget(), { body: { dataset: { page } } });
+  vm.runInNewContext(events, { window, document, URL });
+  const entry = window.dataLayer.find(item => item[0] === 'set')[1];
+  assert.equal(entry.page_location, origin + expectedPath);
+  window.location = new URL('/tools', origin);
+  document.body.dataset.page = 'tools';
+  window.dispatchEvent(new CustomEvent('site:route-complete', { detail: { url: window.location.href } }));
+  window.sendWebVital({ name: 'LCP', value: 123, rating: 'good' });
+  const view = window.dataLayer.find(item => item.event === 'virtual_page_view');
+  assert.equal(view.page_referrer, origin + expectedPath, 'the first safe navigation retains a safe referrer');
+  assert.equal(window.dataLayer.find(item => item.event === 'web_vital').page_path, expectedPath);
+  assert.doesNotMatch(JSON.stringify(window.dataLayer), /example\.com|private|%E0%A4/);
+}
 console.log('Web vital consent, withdrawal, DNT, environment and observer lifetime passed.');
