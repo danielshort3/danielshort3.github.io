@@ -24,6 +24,7 @@
   const LOCAL_POLL_INTERVAL_MS = 2000;
   const LOCAL_UPLOAD_RETRIES = 2;
   const DEFAULT_LOCAL_CHUNK_BYTES = 8 * 1024 * 1024;
+  const LARGE_UPLOAD_BYTES = 20 * 1024 ** 3;
 
   /*
    * Admin Local GPU integration contract:
@@ -224,6 +225,9 @@
   const processingViewEl = $id('transcribe-processing-view');
   const resultsViewEl = $id('transcribe-results-view');
   const dropzoneEl = $id('transcribe-dropzone');
+  const uploadLimitEl = $id('transcribe-upload-limit');
+  const uploadLimitNoteEl = $id('transcribe-upload-limit-note');
+  const largeUploadBtn = $id('transcribe-large-upload');
   const dropzoneTitleEl = dropzoneEl?.querySelector('.transcribe-dropzone-title');
   const addFilesBtn = $id('transcribe-add-files');
   const addMoreFilesBtn = $id('transcribe-add-more-files');
@@ -323,6 +327,9 @@
     pageScanController: null,
     localConfig: null,
     localConfigLoading: false,
+    localConfigRequestId: 0,
+    largeUpload: false,
+    largeUploadWorkerReady: false,
     localStatus: 'checking',
     localStatusMessage: 'Checking Home GPU...',
     admin: false,
@@ -369,6 +376,14 @@
   };
 
   const isLocalProvider = () => state.provider === PROVIDER_LOCAL;
+
+  const standardFileLimit = () => Math.max(
+    Number(state.config.maxFileBytes) || DEFAULT_CONFIG.maxFileBytes,
+    Number(state.localConfig?.maxFileBytes) || DEFAULT_CONFIG.maxFileBytes
+  );
+  const canIncreaseLimit = () => state.admin && isAdminUser() && Boolean(state.accountSub) &&
+    state.accountSub === getAuthSub() && state.localConfig?.largeUploadMaxBytes === LARGE_UPLOAD_BYTES;
+  const largeUploadEnabled = () => state.largeUpload && canIncreaseLimit();
 
   const urlImportIsReady = () => isAdminUser() &&
     state.localConfig?.urlImportEnabled === true && state.localUrlImportReady;
@@ -1074,6 +1089,18 @@
     const pageSelected = source === 'page';
     if (sourcePickerEl) sourcePickerEl.hidden = !admin;
     if (dropzoneEl) dropzoneEl.hidden = source !== 'file';
+    if (uploadLimitEl && largeUploadBtn) {
+      uploadLimitEl.hidden = source !== 'file' || !canIncreaseLimit();
+      largeUploadBtn.disabled = state.busy || state.analyzing || uploadLimitEl.hidden;
+      const normalLimit = formatBytes(standardFileLimit());
+      const awsLimit = formatBytes(state.config.maxFileBytes);
+      const note = state.largeUploadWorkerReady
+        ? `Home GPU accepts up to 20 GB per file. AWS accepts up to ${awsLimit} of audio.`
+        : `Videos up to 20 GB. Reconnect Home GPU for audio over ${awsLimit}.`;
+      const limitText = state.largeUpload ? note : `${normalLimit} per file for this batch.`;
+      if (uploadLimitNoteEl?.textContent !== limitText) setText(uploadLimitNoteEl, limitText);
+      setText(largeUploadBtn, state.largeUpload ? `Restore ${normalLimit} limit` : 'Increase limit to 20 GB');
+    }
     if (addFilesBtn) addFilesBtn.hidden = hasFiles;
     if (addMoreFilesBtn) addMoreFilesBtn.hidden = !hasFiles || source !== 'file';
     if (urlPanelEl) urlPanelEl.hidden = !urlSelected;
@@ -1108,6 +1135,7 @@
     }
     if (localRefreshBtn) {
       localRefreshBtn.hidden = !admin || (!['offline', 'unavailable'].includes(state.localStatus) &&
+        !(source === 'file' && largeUploadEnabled() && !state.largeUploadWorkerReady) &&
         !(urlSelected && !urlImportIsReady()) && !(pageSelected && !pageImportIsReady()));
     }
     if (usageEl) usageEl.hidden = isLocalProvider();
@@ -1235,14 +1263,19 @@
     }
 
     const authed = authIsReady();
-    const wasAdmin = state.admin;
+    const accountSub = authed ? getAuthSub() : '';
+    const wasAdmin = state.admin && state.accountSub === accountSub;
     state.admin = authed && isAdminUser();
     if (!state.admin && isLocalProvider() && !state.busy) {
       state.provider = PROVIDER_AWS;
       if (approveEl) approveEl.checked = false;
     }
-    const accountSub = authed ? getAuthSub() : '';
     if (state.accountSub !== accountSub || (wasAdmin && !state.admin)) {
+      state.localConfigRequestId += 1;
+      state.localConfig = null;
+      state.localConfigLoading = false;
+      state.largeUpload = false;
+      state.largeUploadWorkerReady = false;
       if (state.busy) {
         state.canceled = true;
         abortActive();
@@ -1250,9 +1283,10 @@
       clearPageScan();
       if (pageUrlEl) pageUrlEl.value = '';
       if (approveEl) approveEl.checked = false;
-      if (!state.busy && state.view === 'upload' && state.files.some(isImportedSource)) {
-        state.files.filter(isImportedSource).forEach(discardPreparation);
-        state.files = state.files.filter((item) => !isImportedSource(item));
+      const accountBound = (item) => isImportedSource(item) || item.largeSource;
+      if (!state.busy && state.view === 'upload' && state.files.some(accountBound)) {
+        state.files.filter(accountBound).forEach(discardPreparation);
+        state.files = state.files.filter((item) => !accountBound(item));
         renderTable();
         renderResults();
       }
@@ -1293,6 +1327,8 @@
     const config = activeConfig();
     const limit = Number(config.maxFilesPerRun) || DEFAULT_CONFIG.maxFilesPerRun;
     const maxBytes = Number(config.maxFileBytes) || DEFAULT_CONFIG.maxFileBytes;
+    const increased = largeUploadEnabled();
+    const fileLimit = increased && isLocalProvider() && state.largeUploadWorkerReady ? LARGE_UPLOAD_BYTES : maxBytes;
     const maxDuration = Number(config.maxServiceDurationSeconds) || DEFAULT_CONFIG.maxServiceDurationSeconds;
     const formats = supportedFormats();
     let readyCount = 0;
@@ -1310,8 +1346,17 @@
       }
       if (!isImportedSource(item) || item.preparation) {
         const minimum = isImportedSource(item) && isLocalProvider() ? 0 : Number(config.minDurationSeconds) || 1;
-        if (!formats.has(item.extension)) item.providerIssue = 'This service does not support the media format.';
-        else if (item.bytes > maxBytes) item.providerIssue = `File exceeds ${formatBytes(maxBytes)} for this service.`;
+        const uploadLimit = isImportedSource(item) ? maxBytes : fileLimit;
+        if (item.largeSource && !increased) item.providerIssue = `File exceeds ${formatBytes(standardFileLimit())}.`;
+        else if (!formats.has(item.extension)) item.providerIssue = 'This service does not support the media format.';
+        else if (item.bytes > uploadLimit) {
+          item.providerIssue = `File exceeds ${formatBytes(uploadLimit)} for this service.`;
+          if (increased && !isImportedSource(item)) {
+            item.providerIssue = isLocalProvider()
+              ? 'Reconnect an updated Home GPU worker for large files.'
+              : `AWS limit is ${formatBytes(maxBytes)}. Use Home GPU for larger files.`;
+          }
+        }
         else if (item.durationSeconds < minimum) item.providerIssue = `Under ${minimum} second${minimum === 1 ? '' : 's'} for this service.`;
         else if (item.durationSeconds > maxDuration) item.providerIssue = `Exceeds this service's ${formatClock(maxDuration)} media limit.`;
         if (item.providerIssue) continue;
@@ -1658,15 +1703,18 @@
 
   const refreshLocalWorkerStatus = async () => {
     if (!isAdminUser() || state.localConfigLoading) return;
+    const requestId = ++state.localConfigRequestId;
     state.localConfigLoading = true;
     state.localUrlImportReady = false;
     state.localPageImportReady = false;
     state.mediaPreparation = false;
     const ownerSub = getAuthSub();
+    const isCurrent = () => requestId === state.localConfigRequestId && ownerSub === getAuthSub() && isAdminUser();
     setLocalStatus('checking', 'Checking Home GPU...');
     updateMethodUi();
     const fallbackToAws = (message, status = 'unavailable') => {
-      if (ownerSub !== getAuthSub() || !isAdminUser()) return;
+      if (!isCurrent()) return;
+      state.largeUploadWorkerReady = false;
       const canSwitch = !state.busy && state.view === 'upload' && canOfferAws(state.files, state.mediaPreparation);
       if (canSwitch && isLocalProvider() && state.providerChoice !== PROVIDER_LOCAL) {
         state.provider = PROVIDER_AWS;
@@ -1689,8 +1737,9 @@
         return;
       }
 
-      if (ownerSub !== getAuthSub() || !isAdminUser()) return;
+      if (!isCurrent()) return;
       state.localConfig = { ...config };
+      if (!canIncreaseLimit()) state.largeUpload = false;
       if (config.enabled !== true || config.configured !== true) {
         const message = cleanText(config.disabledReason) || (config.enabled !== true
           ? 'Home GPU processing is disabled.'
@@ -1711,7 +1760,7 @@
         const health = await workerFetchJson(workerOrigin, '/v1/health', '', {
           method: 'GET', signal: AbortSignal.timeout(2500), redirect: 'error', credentials: 'omit'
         });
-        if (ownerSub !== getAuthSub() || !isAdminUser()) return;
+        if (!isCurrent()) return;
         const capabilities = health?.capabilities || {};
         state.mediaPreparation = capabilities.mediaPreparation === true;
         state.localUrlImportReady = state.mediaPreparation ? capabilities.urlPreparation === true : capabilities.urlImport === true;
@@ -1719,6 +1768,7 @@
         if (health?.busy === true) {
           fallbackToAws('Home GPU is busy.');
         } else if (health?.ready === true) {
+          state.largeUploadWorkerReady = capabilities.largeUploadMaxBytes === LARGE_UPLOAD_BYTES;
           setLocalStatus('online', 'Home PC is online.');
           if (!state.providerChoice && !state.busy && state.view === 'upload' && !approveEl?.checked) {
             state.provider = PROVIDER_LOCAL;
@@ -1732,9 +1782,11 @@
         fallbackToAws('Home GPU is offline. Start the worker, then check again.', 'offline');
       }
     } finally {
-      state.localConfigLoading = false;
-      renderTable();
-      if (!isLocalProvider()) void loadUsage();
+      if (requestId === state.localConfigRequestId) {
+        state.localConfigLoading = false;
+        renderTable();
+        if (!isLocalProvider()) void loadUsage();
+      }
     }
   };
 
@@ -2073,23 +2125,34 @@
       }
     }
 
-    if (mov) {
+    if (mov || (item.largeSource && VIDEO_FORMATS.has(item.extension))) {
       setStatus(runStatusEl, `Extracting audio from ${item.name} on this device…`, '');
       try {
         const { extractMovAudio } = await import(fileEl.dataset.movModule);
         const audio = await extractMovAudio(item.file, maxBytes);
         if (audio.skipReason) return audio.skipReason;
-        item.mediaFilename = preparedFilename(item.name, audio.format);
-        item.file = new File([audio.blob], item.mediaFilename, { type: audio.blob.type });
-        item.extension = audio.format;
-        item.contentType = item.file.type;
-        item.bytes = item.file.size;
         item.durationSeconds = audio.durationSeconds;
+        if (audio.blob) {
+          item.mediaFilename = preparedFilename(item.name, audio.format);
+          item.file = new File([audio.blob], item.mediaFilename, { type: audio.blob.type });
+          item.extension = audio.format;
+          item.contentType = item.file.type;
+          item.bytes = item.file.size;
+        }
       } catch {
-        return 'Could not extract MOV audio. Export the audio as M4A or WAV and try again.';
+        if (mov) return 'Could not extract MOV audio. Export the audio as M4A or WAV and try again.';
       }
-    } else {
+    }
+    if (!item.durationSeconds) {
       item.durationSeconds = await probeDuration(item.file, item.extension);
+      if (!item.durationSeconds && !mov && item.extension !== 'amr') {
+        try {
+          const { readMediaDuration } = await import(fileEl.dataset.movModule);
+          item.durationSeconds = await readMediaDuration(item.file);
+        } catch {
+          return 'Unable to read duration before upload.';
+        }
+      }
     }
     return Number.isFinite(item.durationSeconds) && item.durationSeconds > 0
       ? '' : 'Unable to read duration before upload.';
@@ -2105,10 +2168,11 @@
     }
 
     const restorePickerFocus = [addFilesBtn, addMoreFilesBtn].includes(document.activeElement);
-    const alreadyQueued = countedForRunLimit();
+    const normalLimit = standardFileLimit();
     const existingFingerprints = new Set(state.files.map((item) => item.fingerprint).filter(Boolean));
     const newItems = files.map((file, index) => {
       const item = createFileItem(file, state.files.length + index);
+      item.largeSource = item.bytes > normalLimit;
       if (existingFingerprints.has(item.fingerprint)) {
         item.status = 'skipped';
         item.skipReason = 'Already added.';
@@ -2118,23 +2182,32 @@
       return item;
     });
 
+    const alreadyQueued = countedForRunLimit();
+    state.files = [...state.files, ...newItems];
+    await checkSelectedFiles(newItems, alreadyQueued, restorePickerFocus);
+  };
+
+  const checkSelectedFiles = async (newItems, alreadyQueued, restorePickerFocus = false) => {
     setView('upload');
     state.analyzing = true;
     setBusy(false);
     updateControls();
     updateLayoutState();
-    state.files = [...state.files, ...newItems];
     if (approveEl) approveEl.checked = false;
     renderTable();
     renderResults();
     setStatus(runStatusEl, `Checking ${newItems.length} added file${newItems.length === 1 ? '' : 's'}...`, '');
 
-    const maxBytes = Math.max(Number(state.config.maxFileBytes) || DEFAULT_CONFIG.maxFileBytes,
-      Number(state.localConfig?.maxFileBytes) || DEFAULT_CONFIG.maxFileBytes);
     let addedAcceptedCount = 0;
 
     for (let i = 0; i < newItems.length; i += 1) {
       const item = newItems[i];
+      if (!state.files.includes(item)) continue;
+      if (item.sizeSkipped) {
+        item.status = 'checking';
+        item.sizeSkipped = false;
+        item.skipReason = '';
+      }
       if (item.status === 'skipped') {
         renderTable();
         continue;
@@ -2157,8 +2230,10 @@
         renderTable();
         continue;
       }
+      const maxBytes = largeUploadEnabled() ? LARGE_UPLOAD_BYTES : standardFileLimit();
       if (item.bytes > maxBytes) {
         item.status = 'skipped';
+        item.sizeSkipped = true;
         item.skipReason = `File exceeds ${formatBytes(maxBytes)}.`;
         renderTable();
         continue;
@@ -2983,6 +3058,8 @@
           format: item.extension,
           contentType: item.contentType,
           bytes: item.bytes,
+          ...(item.bytes > state.localConfig.maxFileBytes && largeUploadEnabled() && state.largeUploadWorkerReady
+            ? { largeUpload: true } : {}),
           durationSeconds: item.durationSeconds
         }),
         signal: ticketController.signal
@@ -3467,6 +3544,7 @@
     clearPageScan();
     state.files.forEach(discardPreparation);
     state.files = [];
+    state.largeUpload = false;
     state.providerChoice = '';
     state.provider = isAdminUser() && state.localConfig?.configured !== false ? PROVIDER_LOCAL : PROVIDER_AWS;
     clearActiveRunRecovery();
@@ -3618,6 +3696,16 @@
   };
   if (addFilesBtn) addFilesBtn.addEventListener('click', chooseFiles);
   addMoreFilesBtn?.addEventListener('click', chooseFiles);
+
+  largeUploadBtn?.addEventListener('click', () => {
+    if (!canIncreaseLimit() || state.sourceKind !== 'file' || state.busy || state.analyzing) return;
+    state.largeUpload = !state.largeUpload;
+    approvedBatch = '';
+    if (approveEl) approveEl.checked = false;
+    const retry = state.files.filter((item) => item.sizeSkipped);
+    if (retry.length) void checkSelectedFiles(retry, countedForRunLimit());
+    else renderTable();
+  });
 
   fileEl.addEventListener('change', () => {
     analyzeSelectedFiles(fileEl.files);

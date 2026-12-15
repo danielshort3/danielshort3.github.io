@@ -48,6 +48,73 @@ function enabledEnv(overrides = {}){
   };
 }
 
+async function checkLargeUploads(){
+  const standard = 500 * 1024 ** 2;
+  const extended = 20 * 1024 ** 3;
+  const owner = { sub: 'owner', email: 'DanielShort3@Gmail.com', email_verified: true };
+  const file = { filename: 'clip.mp4', bytes: extended, durationSeconds: 60, largeUpload: true };
+
+  async function send(claims, action, body, expectedStatus = 200, env = enabledEnv()){
+    const handler = localTranscribe.createHandler({
+      env,
+      authenticateRequest: async () => ({ source: 'cookie', claims })
+    });
+    const response = createResponse();
+    await handler(request(action === 'config' ? 'GET' : 'POST', body), response, action);
+    assert.strictEqual(response.statusCode, expectedStatus, response.body);
+    assert(!response.body.toLowerCase().includes(owner.email.toLowerCase()));
+    assert(!response.body.includes(env.LOCAL_TRANSCRIBE_SHARED_SECRET));
+    const result = json(response);
+    if (expectedStatus !== 200) assert(!result.ticket);
+    return result;
+  }
+
+  function signedPayload(result){
+    const [body, signature] = result.ticket.split('.');
+    assert.strictEqual(signature, crypto.createHmac('sha256', enabledEnv().LOCAL_TRANSCRIBE_SHARED_SECRET)
+      .update(body).digest('base64url'));
+    const payload = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    assert.strictEqual(payload.email, undefined);
+    return payload;
+  }
+
+  const settings = await send(owner, 'config');
+  assert.strictEqual(settings.maxFileBytes, standard);
+  assert.strictEqual(settings.largeUploadMaxBytes, extended);
+  const result = await send(owner, 'ticket', file);
+  assert.strictEqual(result.job.largeUpload, undefined);
+  const payload = signedPayload(result);
+  assert.strictEqual(payload.v, 1);
+  assert.strictEqual(payload.bytes, extended);
+  assert.strictEqual(payload.largeUpload, true);
+  const normal = signedPayload(await send(owner, 'ticket', { ...file, bytes: standard }));
+  assert.strictEqual(normal.largeUpload, undefined);
+  for (const largeUpload of [undefined, false, 1, 'true']) {
+    await send(owner, 'ticket', { ...file, bytes: standard + 1, largeUpload }, 413);
+  }
+  await send(owner, 'ticket', { ...file, bytes: extended + 1 }, 413);
+  await send(owner, 'ticket', { ...file, durationSeconds: 8 * 60 * 60 + 1 }, 400);
+  await send(owner, 'ticket', file, 403, enabledEnv({ LOCAL_TRANSCRIBE_ADMIN_EMAILS: '' }));
+
+  for (const claims of [
+    { ...owner, email: 'daniel@danielshort.me' },
+    { ...owner, email_verified: false, 'cognito:groups': ['admin'] },
+    { sub: 'admin', 'cognito:groups': ['admin'] }
+  ]) {
+    const otherSettings = await send(claims, 'config');
+    assert.strictEqual(otherSettings.largeUploadMaxBytes, undefined);
+    await send(claims, 'ticket', { ...file, email: owner.email, email_verified: true }, 413);
+  }
+  for (const [action, body] of [
+    ['url-ticket', { sourceUrl: 'https://youtu.be/BaW_jenozKc' }],
+    ['page-ticket', { pageUrl: 'https://video.example.com/media' }]
+  ]) {
+    const imported = signedPayload(await send(owner, action, { ...body, largeUpload: true }));
+    assert.strictEqual(imported.maxFileBytes, standard);
+    assert.strictEqual(imported.largeUpload, undefined);
+  }
+}
+
 async function checkProcessingLogs(){
   const route = require('../../api/_lib/tools-endpoints/transcribe');
   const { logTranscription } = route._internal;
@@ -616,6 +683,7 @@ async function run(){
   assert(routerSource.includes("action === 'local-url-ticket'"));
   assert(routerSource.includes("action === 'local-page-ticket'"));
 
+  await checkLargeUploads();
   await checkProcessingLogs();
   console.log('local-transcribe-api tests passed');
 }

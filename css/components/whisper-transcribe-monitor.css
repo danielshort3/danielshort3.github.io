@@ -716,6 +716,7 @@
     display:none;
   }
 
+  .transcribe-upload-limit:not([hidden]),
   .transcribe-preparation-feedback{
     display:flex;
     align-items:center;
@@ -728,6 +729,7 @@
     position:absolute;
   }
 
+  .transcribe-upload-limit p,
   .transcribe-preparation-feedback p{
     flex:1 1 13rem;
     min-width:0;
@@ -745,6 +747,7 @@
     color:var(--danger);
   }
 
+  .transcribe-upload-limit button,
   .transcribe-preparation-feedback button{
     min-height:44px;
   }

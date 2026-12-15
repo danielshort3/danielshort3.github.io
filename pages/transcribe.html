@@ -127,7 +127,7 @@
 })();</script>
   <link rel="stylesheet" href="dist/styles.e97aa35b.css">
   <link rel="stylesheet" href="dist/styles-tools.42b20630.css">
-  <link rel="stylesheet" href="css/components/whisper-transcribe-monitor.css?v=daafeacfd35d">
+  <link rel="stylesheet" href="css/components/whisper-transcribe-monitor.css?v=9475306a6875">
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/png" sizes="16x16" href="img/ui/logo-16.png?v=c5ae3655697b">
   <link rel="icon" type="image/png" sizes="32x32" href="img/ui/logo-32.png?v=b85b9f96ebf9">
@@ -142,7 +142,7 @@
   <script defer src="dist/site-shell.a98ffe67.js" blocking="render"></script>
 
 <link rel="stylesheet" href="dist/styles-personal-accordion.8d14026e.css">
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:transcribe","path":"/tools/transcribe","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.e97aa35b.css","/dist/styles-tools.42b20630.css","/css/components/whisper-transcribe-monitor.css?v=daafeacfd35d","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.a98ffe67.js","/js/tools/tool-share-link.js","/js/tools/whisper-transcribe-monitor.js?v=6c4643b9af97","/dist/site-tools-account.d482d12d.js","/dist/site-consent.130bf3de.js"],"module":"tools:transcribe"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:transcribe","path":"/tools/transcribe","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.e97aa35b.css","/dist/styles-tools.42b20630.css","/css/components/whisper-transcribe-monitor.css?v=9475306a6875","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.a98ffe67.js","/js/tools/tool-share-link.js","/js/tools/whisper-transcribe-monitor.js?v=cd12f0ac3097","/dist/site-tools-account.d482d12d.js","/dist/site-consent.130bf3de.js"],"module":"tools:transcribe"}</script>
 </head>
 <body data-page="transcribe" class="transcribe-page tools-tool-page site-page personal-accordion-page" data-tools-layout="media" data-tools-state="empty" data-tools-autosave="false" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="tools" data-personal-item="transcribe" data-personal-fit="viewport" data-site-route-id="tools:transcribe" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="hard" data-personal-chrome="compact" data-site-route-module="tools:transcribe">
   <a href="/tools/transcribe#main" class="skip-link" data-navigation="hard">Skip to main content</a>
@@ -327,13 +327,18 @@
                 </div>
 
                 <div class="transcribe-dropzone" id="transcribe-dropzone">
-                  <input id="transcribe-files" type="file" accept=".mp3,.mp4,.mov,.wav,.flac,.ogg,.webm,.m4a,.amr,audio/*,video/*" data-mov-module="/dist/transcribe-mov.eea54a87.js" multiple hidden>
+                  <input id="transcribe-files" type="file" accept=".mp3,.mp4,.mov,.wav,.flac,.ogg,.webm,.m4a,.amr,audio/*,video/*" data-mov-module="/dist/transcribe-mov.9b5c52eb.js" multiple hidden>
                   <span class="transcribe-dropzone-icon" aria-hidden="true">+</span>
                   <span class="transcribe-dropzone-copy">
                     <strong class="transcribe-dropzone-title">Drop files here</strong>
                     <span id="transcribe-dropzone-copy">Audio or video, up to 10 files.</span>
                   </span>
                   <button type="button" class="btn-primary transcribe-dropzone-button" id="transcribe-add-files">Choose files</button>
+                </div>
+
+                <div class="transcribe-upload-limit" id="transcribe-upload-limit" hidden>
+                  <p id="transcribe-upload-limit-note" role="status"></p>
+                  <button type="button" class="btn-secondary" id="transcribe-large-upload" aria-describedby="transcribe-upload-limit-note">Increase limit to 20 GB</button>
                 </div>
 
                 <div class="transcribe-preparation-feedback">
@@ -531,7 +536,7 @@
     </div>
   </footer>
   <script defer src="js/tools/tool-share-link.js"></script>
-  <script defer src="js/tools/whisper-transcribe-monitor.js?v=6c4643b9af97"></script>
+  <script defer src="js/tools/whisper-transcribe-monitor.js?v=cd12f0ac3097"></script>
   <script defer src="dist/site-tools-account.d482d12d.js"></script>
 
   <script defer src="dist/site-consent.130bf3de.js"></script>

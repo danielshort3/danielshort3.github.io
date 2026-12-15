@@ -24,11 +24,13 @@ const {
 
 const SUPPORTED_FORMATS = Object.freeze(['amr', 'flac', 'm4a', 'mp3', 'mp4', 'ogg', 'wav', 'webm']);
 const DEFAULT_ADMIN_GROUPS = Object.freeze(['admin', 'admins']);
-const DEFAULT_ADMIN_EMAILS = Object.freeze(['daniel@danielshort.me', 'danielshort3@gmail.com']);
+const LARGE_UPLOAD_ADMIN_EMAIL = 'danielshort3@gmail.com';
+const DEFAULT_ADMIN_EMAILS = Object.freeze(['daniel@danielshort.me', LARGE_UPLOAD_ADMIN_EMAIL]);
 const DEFAULT_WORKER_ORIGIN = 'http://127.0.0.1:8765';
 const DEFAULT_CHUNK_BYTES = 8 * 1024 * 1024;
 const DEFAULT_MAX_FILES_PER_RUN = 10;
 const DEFAULT_MAX_FILE_BYTES = 500 * 1024 * 1024;
+const LARGE_UPLOAD_MAX_BYTES = 20 * 1024 ** 3;
 const DEFAULT_MAX_DURATION_SECONDS = 8 * 60 * 60;
 const MIN_DURATION_SECONDS = 15;
 const DEFAULT_TICKET_TTL_SECONDS = 6 * 60 * 60;
@@ -195,6 +197,13 @@ function isAdminClaims(claims, config){
   );
 }
 
+// Only use after requireAdmin. Group membership alone cannot raise the file limit.
+function canUseLargeUpload(claims){
+  return isEmailVerifiedClaim(claims?.email_verified) &&
+    typeof claims.email === 'string' &&
+    claims.email.trim().toLowerCase() === LARGE_UPLOAD_ADMIN_EMAIL;
+}
+
 function safeFilename(value){
   const raw = String(value || '').trim().replace(/\\/g, '/').split('/').pop() || '';
   const cleaned = raw
@@ -309,7 +318,7 @@ function validatePageTicketInput(body, config){
   };
 }
 
-function validateTicketInput(body, config){
+function validateTicketInput(body, config, claims){
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw createValidationError('A JSON object is required.');
   }
@@ -332,8 +341,10 @@ function validateTicketInput(body, config){
   if (!Number.isSafeInteger(bytes) || bytes <= 0) {
     throw createValidationError('File size is required.');
   }
-  if (bytes > config.maxFileBytes) {
-    throw createValidationError(`File exceeds ${config.maxFileBytes} bytes.`, 413);
+  const maxFileBytes = body.largeUpload === true && canUseLargeUpload(claims)
+    ? LARGE_UPLOAD_MAX_BYTES : config.maxFileBytes;
+  if (bytes > maxFileBytes) {
+    throw createValidationError(`File exceeds ${maxFileBytes} bytes.`, 413);
   }
 
   const durationSeconds = Number(body.durationSeconds ?? body.duration_seconds ?? body.duration);
@@ -427,6 +438,7 @@ function createTicket({ claims, input, origin, config, nowSeconds, randomBytes }
       format: input.format,
       contentType: input.contentType,
       bytes: input.bytes,
+      ...(input.bytes > config.maxFileBytes ? { largeUpload: true } : {}),
       durationSeconds: input.durationSeconds
     }),
     origin,
@@ -525,7 +537,9 @@ function createHandler(dependencies = {}){
       }
       const claims = await requireAdmin(req, res, config, { authenticateRequest, verifyToken, createSession });
       if (!claims) return;
-      sendJson(res, 200, publicLocalConfig(config));
+      const settings = publicLocalConfig(config);
+      if (canUseLargeUpload(claims)) settings.largeUploadMaxBytes = LARGE_UPLOAD_MAX_BYTES;
+      sendJson(res, 200, settings);
       return;
     }
 
@@ -564,7 +578,7 @@ function createHandler(dependencies = {}){
         } else if (normalizedAction === 'url-ticket') {
           input = validateUrlTicketInput(body, config);
         } else {
-          input = validateTicketInput(body, config);
+          input = validateTicketInput(body, config, claims);
         }
         const origin = ticketRequestOrigin(req);
         const issued = createTicket({
