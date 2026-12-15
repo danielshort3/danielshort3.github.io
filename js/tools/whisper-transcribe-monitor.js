@@ -61,7 +61,9 @@
    *   { ok, id, status, stage, progress, filename, error, transcript,
    *     durationSeconds, coverageStatus }.
    */
-  const VIDEO_FORMATS = new Set(['mp4', 'webm']);
+  // MOV is a browser input only. Both services receive its extracted audio.
+  const FILE_INPUT_FORMATS = new Set([...DEFAULT_CONFIG.supportedFormats, 'mov']);
+  const VIDEO_FORMATS = new Set(['mov', 'mp4', 'webm']);
   const POLL_INTERVAL_MS = 5000;
   const POLL_MEDIUM_INTERVAL_MS = 15000;
   const POLL_MAX_INTERVAL_MS = 30000;
@@ -669,6 +671,16 @@
     return match ? match[1] : '';
   };
 
+  const preparedFilename = (filename, format) => {
+    const suffix = `.${format}`;
+    const stem = filename.replace(/\.[^.]+$/, '')
+      .replace(/[^a-zA-Z0-9._ -]+/g, '_')
+      .replace(/\s+/g, ' ')
+      .slice(0, AWS_FILENAME_LIMIT - suffix.length)
+      .trim();
+    return `${stem || 'Prepared media'}${suffix}`;
+  };
+
   const safeDownloadName = (name) => {
     const base = String(name || 'transcript').replace(/\.[^.]+$/, '') || 'transcript';
     return `${base.replace(/[^a-zA-Z0-9._-]+/g, '_') || 'transcript'}-transcript.txt`;
@@ -941,8 +953,8 @@
 
   const inspectAudioTrack = async (file, extension) => {
     try {
-      if (extension === 'mp4') return inspectMp4AudioTrack(file);
-      if (extension === 'webm') return inspectWebmAudioTrack(file);
+      if (extension === 'mp4' || extension === 'mov') return await inspectMp4AudioTrack(file);
+      if (extension === 'webm') return await inspectWebmAudioTrack(file);
     } catch {}
     return { checked: false, hasAudio: true };
   };
@@ -1408,6 +1420,7 @@
         item.sourceKind === 'page' ? 'Web page' : item.sourceKind === 'url' ? 'YouTube' : '',
         !isImportedSource(item) || item.bytes > 0 ? formatBytes(item.bytes) : '',
         item.extension ? item.extension.toUpperCase() : '',
+        item.sourceKind === 'file' && item.mediaFilename ? 'Audio only' : '',
         !item.durationSeconds && isImportedSource(item) ? 'Duration checked on home PC' : ''
       ].filter(Boolean).join(' · ');
       const showStatus = item.status !== 'ready' || Boolean(item.providerIssue) || needsPreparation(item);
@@ -2048,6 +2061,40 @@
     el.src = src;
   });
 
+  const prepareSelectedFile = async (item, maxBytes) => {
+    const mov = item.extension === 'mov';
+    if (VIDEO_FORMATS.has(item.extension) || item.contentType.toLowerCase().startsWith('video/')) {
+      const audioTrack = await inspectAudioTrack(item.file, item.extension);
+      if (audioTrack.checked && !audioTrack.hasAudio) return 'No audio track found.';
+      if (audioTrack.malformedTimeline) {
+        return mov
+          ? 'Malformed MOV timing detected. Export the audio and try again.'
+          : 'Malformed MP4 timing detected. Repair/remux the file or export audio-only before transcribing.';
+      }
+    }
+
+    if (mov) {
+      setStatus(runStatusEl, `Extracting audio from ${item.name} on this device…`, '');
+      try {
+        const { extractMovAudio } = await import(fileEl.dataset.movModule);
+        const audio = await extractMovAudio(item.file, maxBytes);
+        if (audio.skipReason) return audio.skipReason;
+        item.mediaFilename = preparedFilename(item.name, audio.format);
+        item.file = new File([audio.blob], item.mediaFilename, { type: audio.blob.type });
+        item.extension = audio.format;
+        item.contentType = item.file.type;
+        item.bytes = item.file.size;
+        item.durationSeconds = audio.durationSeconds;
+      } catch {
+        return 'Could not extract MOV audio. Export the audio as M4A or WAV and try again.';
+      }
+    } else {
+      item.durationSeconds = await probeDuration(item.file, item.extension);
+    }
+    return Number.isFinite(item.durationSeconds) && item.durationSeconds > 0
+      ? '' : 'Unable to read duration before upload.';
+  };
+
   const analyzeSelectedFiles = async (selectedFiles) => {
     const files = Array.from(selectedFiles || fileEl.files || []);
     if (fileEl) fileEl.value = '';
@@ -2082,7 +2129,6 @@
     renderResults();
     setStatus(runStatusEl, `Checking ${newItems.length} added file${newItems.length === 1 ? '' : 's'}...`, '');
 
-    const formats = new Set(DEFAULT_CONFIG.supportedFormats);
     const maxBytes = Math.max(Number(state.config.maxFileBytes) || DEFAULT_CONFIG.maxFileBytes,
       Number(state.localConfig?.maxFileBytes) || DEFAULT_CONFIG.maxFileBytes);
     let addedAcceptedCount = 0;
@@ -2099,7 +2145,7 @@
         renderTable();
         continue;
       }
-      if (!formats.has(item.extension)) {
+      if (!FILE_INPUT_FORMATS.has(item.extension)) {
         item.status = 'skipped';
         item.skipReason = 'Unsupported file type.';
         renderTable();
@@ -2118,27 +2164,11 @@
         continue;
       }
 
-      item.durationSeconds = await probeDuration(item.file, item.extension);
-      if (!Number.isFinite(item.durationSeconds) || item.durationSeconds <= 0) {
+      item.skipReason = await prepareSelectedFile(item, maxBytes);
+      if (item.skipReason) {
         item.status = 'skipped';
-        item.skipReason = 'Unable to read duration before upload.';
         renderTable();
         continue;
-      }
-      if (VIDEO_FORMATS.has(item.extension) || String(item.contentType || '').toLowerCase().startsWith('video/')) {
-        const audioTrack = await inspectAudioTrack(item.file, item.extension);
-        if (audioTrack.checked && !audioTrack.hasAudio) {
-          item.status = 'skipped';
-          item.skipReason = 'No audio track found.';
-          renderTable();
-          continue;
-        }
-        if (audioTrack.malformedTimeline) {
-          item.status = 'skipped';
-          item.skipReason = 'Malformed MP4 timing detected. Repair/remux the file or export audio-only before transcribing.';
-          renderTable();
-          continue;
-        }
       }
 
       item.status = 'ready';
@@ -2450,13 +2480,7 @@
         durationSeconds > DEFAULT_CONFIG.maxServiceDurationSeconds) {
       throw new Error('The worker returned invalid prepared-media details.');
     }
-    const suffix = `.${format}`;
-    const stem = filename.slice(0, -suffix.length)
-      .replace(/[^a-zA-Z0-9._ -]+/g, '_')
-      .replace(/\s+/g, ' ')
-      .slice(0, AWS_FILENAME_LIMIT - suffix.length)
-      .trim();
-    return { filename: `${stem || 'Prepared media'}${suffix}`, format, contentType, bytes, durationSeconds };
+    return { filename: preparedFilename(filename, format), format, contentType, bytes, durationSeconds };
   };
 
   const prepareImportedMedia = async (item) => {
@@ -2955,7 +2979,7 @@
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(urlSource ? { sourceUrl: normalizeYouTubeUrl(item.sourceUrl) } : {
-          filename: item.name,
+          filename: item.mediaFilename || item.name,
           format: item.extension,
           contentType: item.contentType,
           bytes: item.bytes,
@@ -3001,7 +3025,7 @@
           sourceUrl: item.sourceUrl
         } : {
           id: item.localJobId,
-          filename: cleanText(job.filename || item.name),
+          filename: cleanText(job.filename || item.mediaFilename || item.name),
           format: cleanText(job.format || item.extension),
           contentType: cleanText(job.contentType || item.contentType),
           bytes: Number(job.bytes || item.bytes),

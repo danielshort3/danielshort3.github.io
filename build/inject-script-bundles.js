@@ -31,6 +31,7 @@ const managedHrefs = {
   privacy: resolveHref('site-privacy.js', manifest.privacy),
   toolsAccount: resolveHref('site-tools-account.js', manifest.toolsAccount),
   toolsLanding: resolveHref('site-tools-landing.js', manifest.toolsLanding),
+  transcribeMov: resolveHref('transcribe-mov.js', manifest.transcribeMov),
   wayfarersGuild: resolveHref('wayfarers-guild.js', manifest.wayfarersGuild),
   projectStarfall: resolveHref('project-starfall.js', manifest.projectStarfall),
   projectStarfallHurtboxes: resolveHref('project-starfall-hurtboxes.js', manifest.projectStarfallHurtboxes)
@@ -429,6 +430,7 @@ function processHtml(html, relPath) {
     });
   }
   if (relPath === 'pages/transcribe.html') {
+    next = next.replace(/data-mov-module="[^"]*"/, `data-mov-module="/${managedHrefs.transcribeMov}"`);
     const script = fs.readFileSync(path.join(root, 'js/tools/whisper-transcribe-monitor.js'));
     const version = createHash('sha256').update(script).digest('hex').slice(0, 12);
     next = next.replace(
