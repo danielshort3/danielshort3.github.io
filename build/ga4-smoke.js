@@ -158,12 +158,20 @@ async function runChecks(browser, base) {
   await page.locator('#main [data-chip="1"]').click();
   assert.equal(await page.evaluate(() => window.SiteNavigation.navigate('/contact')), true);
   await page.waitForFunction(() => window.__contactModalReady && document.querySelector('[data-contact-inline]'));
-  await page.locator('#contact-name').fill('QA_PRIVATE_NAME');
-  await page.locator('#contact-email').fill('QA_PRIVATE_EMAIL@example.test');
-  await page.locator('#contact-message').fill('QA_PRIVATE_MESSAGE');
-  await page.locator('#contact-form button[type="submit"]').click();
-  await page.locator('#contact-success').waitFor();
-  assert.equal(log.contactRequests, 1, 'Only the local mock receives the contact form.');
+  const submitContact = async company => {
+    await page.locator('#contact-name').fill('QA_PRIVATE_NAME');
+    await page.locator('#contact-email').fill('QA_PRIVATE_EMAIL@example.test');
+    await page.locator('#contact-message').fill('QA_PRIVATE_MESSAGE');
+    await page.locator('#contact-company').evaluate((field, value) => { field.value = value; }, company);
+    await page.locator('#contact-form button[type="submit"]').click();
+    await page.locator('#contact-success').waitFor();
+  };
+  await submitContact('QA_PRIVATE_SPAM');
+  assert.equal(await page.evaluate(() => window.dataLayer.some(item => item.event === 'contact_form_success')),
+    false, 'A silent spam rejection must not count as a lead.');
+  await page.locator('[data-contact-new]').click();
+  await submitContact('');
+  assert.equal(log.contactRequests, 2, 'Only the local mock receives the two contact attempts.');
   const lead = await waitFor('generate_lead');
   assert.equal(lead['ep.page_id'], 'contact');
   assert.equal(lead['ep.activity_label'], 'contact_form_success');
@@ -201,6 +209,8 @@ async function runChecks(browser, base) {
     assert.equal(hit.tid, DESTINATION, 'Every event must use the same GA4 destination.');
     assert(!hit.em && !hit.user_data && !JSON.stringify(hit).toUpperCase().includes('QA_PRIVATE_'), 'Private field leaked into ' + hit.en);
     assert.equal(hit.tt || hit['ep.traffic_type'], 'internal', hit.en + ' must remain internal.');
+    assert.equal(hit.gcs, 'G101', hit.en + ' must reflect analytics-only consent.');
+    assert(hit.gcd, hit.en + ' must carry consent mode information.');
   }
   const probes = events('web_vital').filter(hit => hit['epn.metric_value'] === '1234.4321');
   if (probes.length) {
@@ -214,6 +224,20 @@ async function runChecks(browser, base) {
   }
   console.log('Intercepted ' + log.hits.length + ' GA4 events for ' + DESTINATION +
     '. Consent, navigation, library depth, Text Compare, game and mock lead checks passed.');
+
+  // A developer session should reach DebugView without matching the internal filter.
+  await page.goto('/tools?analytics_debug=1');
+  const debugView = await waitFor('page_view', 6);
+  assert.equal(debugView.dl, base + '/tools');
+  await select('developer');
+  const debugEvent = await waitFor('select_content', expected + 1);
+  for (const hit of [debugView, debugEvent]) {
+    assert.equal(hit.tid, DESTINATION);
+    assert(['1', 'true'].includes(hit._dbg || hit['ep.debug_mode']), hit.en + ' must be identified as debug traffic.');
+    assert.equal(hit.tt ?? hit['ep.traffic_type'], undefined, hit.en + ' must not match the internal filter.');
+    assert.equal(hit.gcs, 'G101');
+  }
+  console.log('Developer page and interaction hits carried the debug flag without an internal label.');
 }
 
 async function main() {

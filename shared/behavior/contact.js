@@ -471,7 +471,8 @@
         }
         clearInputs();
         setStatus('');
-        trackContactEvent('contact_form_success', { page_path: currentPathname() });
+        // The API also acknowledges honeypot submissions without sending them.
+        if (!payload.company) trackContactEvent('contact_form_success', { page_path: currentPathname() });
         toggleSuccess(true);
       } catch (error) {
         if (disposed || token !== submissionToken) return;

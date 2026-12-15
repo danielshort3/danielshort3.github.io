@@ -42,15 +42,15 @@ async function apiCase(fetcher, {
   return { result, requests };
 }
 
-function browserHarness() {
+function browserHarness({ inline = false } = {}) {
   const h = createHarness();
-  const scene = h.createScene();
+  const scene = h.createScene({ inline });
   h.evaluate();
   const controller = h.window.initializeContactModal(scene.root);
   scene.fields.name.value = 'Test User';
   scene.fields.email.value = 'test@example.com';
   scene.fields.message.value = 'Never actually sent';
-  scene.opener.dispatch('click');
+  if (!inline) scene.opener.dispatch('click');
   return { ...h, scene, controller };
 }
 const response = (status, data) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
@@ -95,6 +95,34 @@ async function main() {
   const rejected = await apiCase(async () => ({ ok: false, status: 400, text: async () => '{"error":"secret internal detail"}' }));
   assert.equal(rejected.result.status, 400);
   assert(!JSON.stringify(rejected.result).includes('secret'));
+
+  // Honeypot submissions receive the normal confirmation without delivering a message.
+  for (const inline of [true, false]) {
+    for (const [company, result, leads] of [
+      ['', valid.result, 1],
+      ['  ', valid.result, 1],
+      [' spam ', honeypot.result, 0],
+      ['', rejected.result, 0]
+    ]) {
+      const h = browserHarness({ inline });
+      const events = [];
+      h.window.gaEvent = name => events.push(name);
+      h.scene.fields.company.value = company;
+      h.window.fetch = async (url, options) => {
+        h.requests.push({ url, ...options });
+        return response(result.status, result.body);
+      };
+      h.scene.form.dispatch('submit');
+      await settle();
+      assert.equal(h.requests.length, 1);
+      assert.equal(JSON.parse(h.requests[0].body).company, company.trim());
+      assert.equal(h.scene.success.hidden, result.status !== 200);
+      assert.equal(events.filter(name => name === 'contact_form_success').length, leads,
+        (inline ? 'Inline' : 'Modal') + ' contact leads require confirmed delivery and an empty honeypot');
+      h.controller.dispose();
+    }
+  }
+
   for (const stalledBody of [false, true]) {
     const never = new Promise(() => {});
     const timed = await apiCase(async () => stalledBody ? { ok: true, text: () => never } : never, { timeout: true });

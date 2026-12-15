@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "compatibilityVersion": 1,
-  "version": "1.2.2",
+  "version": "1.2.3",
   "files": [
     {
       "path": "templates/project-benchmarks.cjs",
@@ -46,7 +46,7 @@
     {
       "path": "behavior/contact.js",
       "target": "js/forms/contact.js",
-      "sha256": "473767c87ce482386206e917de467621a20a884f9000548c8aa90e8aa22a3e89"
+      "sha256": "b7f79229fc0c04430bda6200f3fe5e44256dc79ec760bf84febb1f9057b565a4"
     },
     {
       "path": "behavior/consent-manager.js",

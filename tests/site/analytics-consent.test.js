@@ -31,7 +31,11 @@ function harness(categories = {}, { embedded = false, enabled = true, ...signals
     createElement: () => ({ remove() { nodes.delete(this.id); } }),
     head: { appendChild(node) {
       nodes.set(node.id, node);
-      if (node.src) requests.push(node.src);
+      if (node.src) {
+        assert.equal(commands.at(-1).action, 'update');
+        assert.equal(commands.at(-1).settings.analytics_storage, 'granted', 'Grant before GTM loads');
+        requests.push(node.src);
+      }
     } }
   });
   const context = vm.createContext({ window, document, navigator, location, URLSearchParams, CustomEvent });
@@ -52,6 +56,9 @@ function harness(categories = {}, { embedded = false, enabled = true, ...signals
   };
   vm.runInContext(manager, context);
   assert.equal(commands[0].action, 'default');
+  for (const signal of ['analytics_storage', 'ad_storage', 'ad_user_data', 'ad_personalization']) {
+    assert.equal(commands[0].settings[signal], 'denied', signal + ' must default to denied');
+  }
   assert.equal(commands[0].disabled, true, 'Disable GA4 before the default consent command');
   return {
     api: window.consentAPI,

@@ -132,8 +132,11 @@ assert.deepStrictEqual(hits[0], {
   }
 }, 'Virtual views must carry current route context without stale activity or free-form search data');
 
-for (const data of [page, { ...page, analytics_debug: undefined, traffic_type: undefined }]) {
-  const expected = data.analytics_debug ? { debug_mode: true, traffic_type: 'internal' } : {};
+for (const [data, expected] of [
+  [page, { debug_mode: true, traffic_type: 'internal' }],
+  [{ ...page, traffic_type: undefined }, { debug_mode: true }],
+  [{ ...page, analytics_debug: undefined, traffic_type: undefined }, {}]
+]) {
   assert.deepStrictEqual(readSettings(routeUpdate, 'configSettingsTable', data), {
     page_id: data.page_id,
     audience: data.audience,
@@ -150,6 +153,7 @@ for (const data of [page, { ...page, analytics_debug: undefined, traffic_type: u
     const params = dispatch({ ...data, event })[0].parameters;
     assert.strictEqual(params.debug_mode, expected.debug_mode);
     assert.strictEqual(params.traffic_type, expected.traffic_type);
+    assert.strictEqual(Object.hasOwn(params, 'traffic_type'), Boolean(expected.traffic_type));
     assert.strictEqual(Object.hasOwn(params, 'debug_mode'), Boolean(data.analytics_debug),
       'Ordinary traffic must omit debug_mode entirely, rather than send false');
   }

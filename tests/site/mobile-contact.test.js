@@ -141,6 +141,7 @@ function createHarness() {
       fields[name].validity = { valid: true };
       add(field, 'span', { id: 'contact-' + name + '-required' });
     }
+    fields.company = add(form, 'input', { id: 'contact-company', name: 'company', type: 'text' });
     add(form, 'p', { id: 'contact-status' });
     add(form, 'div', { id: 'contact-alt' });
     add(form, 'button', { 'data-contact-reset': '' });
