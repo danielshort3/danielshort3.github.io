@@ -42,7 +42,7 @@ Each main link opens the authoritative public page. Its adjacent AI summary link
 - [Oxford Comma Checker](https://www.danielshort.me/tools/oxford-comma-checker): Find candidate lists and review comma usage in context. ([AI summary](https://www.danielshort.me/ai/tools/oxford-comma-checker))
 - [Point of View Checker](https://www.danielshort.me/tools/point-of-view-checker): Find mixed point of view and review it in context. ([AI summary](https://www.danielshort.me/ai/tools/point-of-view-checker))
 - [QR Code Generator](https://www.danielshort.me/tools/qr-code-generator): Create QR codes for links, text, Wi-Fi, and contacts. ([AI summary](https://www.danielshort.me/ai/tools/qr-code-generator))
-- [Screen Recorder](https://www.danielshort.me/tools/screen-recorder): Record your screen and download the clip in browser-supported formats with optional system audio. ([AI summary](https://www.danielshort.me/ai/tools/screen-recorder))
+- [Screen Recorder](https://www.danielshort.me/tools/screen-recorder): Record your screen with optional audio and download the clip. ([AI summary](https://www.danielshort.me/ai/tools/screen-recorder))
 - [Text Compare](https://www.danielshort.me/tools/text-compare): Compare two drafts and review the changes. ([AI summary](https://www.danielshort.me/ai/tools/text-compare))
 - [UTM Batch Builder](https://www.danielshort.me/tools/utm-batch-builder): Build campaign links in batches and export a clean CSV. ([AI summary](https://www.danielshort.me/ai/tools/utm-batch-builder))
 - [Word Frequency Analyzer](https://www.danielshort.me/tools/word-frequency): Find frequent words and phrases, then review them in context. ([AI summary](https://www.danielshort.me/ai/tools/word-frequency))

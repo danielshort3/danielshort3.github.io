@@ -68,8 +68,7 @@ type CsvColumnOption = { index: number; label: string };
 type WorkerResponse =
   | { type: "start"; requestId: string; estimatedTotal: number; paramKeys: string[]; warnings: string[] }
   | { type: "chunk"; requestId: string; rows: any[]; generatedCount: number }
-  | { type: "done"; requestId: string; generatedCount: number }
-  | { type: "cancelled"; requestId: string; generatedCount: number }
+  | { type: "done"; requestId: string; generatedCount: number; limited: boolean }
   | { type: "error"; requestId: string; errors: string[]; warnings: string[] };
 
 const STORAGE_PRESETS_KEY = "utm-batch-builder.presets.v1";
@@ -375,17 +374,11 @@ const FieldEditor = ({
     onChange({ ...field, mode });
   };
 
-  const modeOptions = isTemplateRows
-    ? [
-        { value: "single", label: "None" },
-        { value: "list", label: "List (one per row)" },
-        { value: "csvColumn", label: "From CSV column" },
-      ]
-    : [
-        { value: "single", label: "Single value" },
-        { value: "list", label: "List (newline-separated)" },
-        { value: "csvColumn", label: "From CSV column" },
-      ];
+  const modeOptions = [
+    { value: "single", label: isTemplateRows ? "None" : "Single" },
+    { value: "list", label: "List" },
+    { value: "csvColumn", label: "CSV" },
+  ];
 
   return (
     <div
@@ -410,10 +403,10 @@ const FieldEditor = ({
       <div className="utmtool-field-head">
         <span className="utmtool-label" id={fieldLabelId}>
           {label}
-          {required ? <span className="utmtool-required">Required</span> : null}
+          {required ? <span className="utmtool-required"><span aria-hidden="true">*</span><span className="visually-hidden">Required</span></span> : null}
         </span>
         <div className="utmtool-mode">
-          <span className="utmtool-mode-label">{isTemplateRows ? "Overrides" : "Mode"}</span>
+          {isTemplateRows ? <span className="utmtool-mode-label">Overrides</span> : null}
           <select
             className="utmtool-select"
             value={field.mode}
@@ -530,22 +523,16 @@ const FieldEditor = ({
   );
 };
 
-const VirtualizedTable = ({ rows, paramKeys, filterQuery, onCopyRow }: {
+const VirtualizedTable = ({ rows: filtered, paramKeys, query, onCopyRow }: {
   rows: any[];
   paramKeys: string[];
-  filterQuery: string;
+  query: string;
   onCopyRow: (row: any) => void;
 }) => {
-  const query = filterQuery.trim().toLowerCase();
-  const filtered = useMemo(() => query ? rows.filter((row) =>
-    String(row?.baseUrl || "").toLowerCase().includes(query)
-    || String(row?.finalUrl || "").toLowerCase().includes(query)
-    || paramKeys.some((key) => String(row?.params?.[key] || "").toLowerCase().includes(query))
-  ) : rows, [rows, query, paramKeys]);
   const visibleKeys = useMemo(() => paramKeys.filter((key) =>
     ["utm_source", "utm_medium", "utm_campaign"].includes(key)
-    || rows.some((row) => String(row?.params?.[key] || "").length > 0)
-  ), [paramKeys, rows]);
+    || filtered.some((row) => String(row?.params?.[key] || "").length > 0)
+  ), [paramKeys, filtered]);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [selectedUrl, setSelectedUrl] = useState("");
@@ -591,7 +578,6 @@ const VirtualizedTable = ({ rows, paramKeys, filterQuery, onCopyRow }: {
         <div className="utmtool-selected-head"><span>Final URL (selected row)</span><button type="button" className="btn-secondary" onClick={() => onCopyRow(selectedRow)}>Copy link</button></div>
         <p>{String(selectedRow.finalUrl || "")}</p>
       </div> : <p className="utmtool-help">No links match your search.</p>}
-      <p className="utmtool-help">Showing {countLabel(filtered.length, "row")}.</p>
     </div>
   );
 };
@@ -1102,6 +1088,9 @@ const RelationshipBuilder = ({
 
 const COMBINATION_LABELS: Record<CombinationMode, string> = { cartesian: "All combinations", zip: "Match rows", templateRows: "Template + rows", groups: "Grouped relationships" };
 
+type RunKind = "preview" | "full";
+const previewRows = (value: number) => Math.min(200, Math.max(1, Math.floor(value || 10)));
+
 const App = () => {
   const [showPresets, setShowPresets] = useState(false);
   const [config, setConfigState] = useState<AppConfigState>(defaultConfig);
@@ -1112,7 +1101,9 @@ const App = () => {
 
   const workerRef = useRef<Worker | null>(null);
   const activeRequestId = useRef<string | null>(null);
-  const activeRunKind = useRef<"preview" | "full" | null>(null);
+  const activeRunKind = useRef<RunKind | null>(null);
+  const outputRef = useRef<HTMLElement | null>(null);
+  const revealResults = useRef(false);
 
   const markSessionDirty = useCallback(() => {
     try {
@@ -1121,6 +1112,9 @@ const App = () => {
   }, []);
 
   const [status, setStatus] = useState<"idle" | "generating" | "done" | "error" | "cancelled">("idle");
+  const [runKind, setRunKind] = useState<RunKind | null>(null);
+  const [limited, setLimited] = useState(false);
+  const [allowLimitedExport, setAllowLimitedExport] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [estimatedTotal, setEstimatedTotal] = useState<number>(0);
@@ -1131,14 +1125,55 @@ const App = () => {
   const [toast, setToast] = useState<string | null>(null);
   const toastTimeoutRef = useRef<number | null>(null);
   const inputRevision = useRef(0);
+  const query = filterQuery.trim().toLowerCase();
+  const matchingRows = useMemo(() => query ? rows.filter((row) =>
+    String(row?.baseUrl || "").toLowerCase().includes(query)
+    || String(row?.finalUrl || "").toLowerCase().includes(query)
+    || paramKeys.some((key) => String(row?.params?.[key] || "").toLowerCase().includes(query))
+  ) : rows, [rows, query, paramKeys]);
+  const savedSample = status === "done" && (generatedCount !== rows.length || !runKind);
+  const canExport = status === "done" && !savedSample && runKind === "full"
+    && (!limited || allowLimitedExport) && matchingRows.length > 0;
+  const resultSummary = (() => {
+    const count = countLabel(rows.length, "link");
+    if (status === "idle") return "Ready to generate";
+    if (status === "error") return "Check the issues below";
+    if (status === "cancelled") return "Cancelled · Generate again to export.";
+    if (status === "generating") return runKind === "preview" ? "Building preview…" : `Generating… ${count}`;
+    if (savedSample) return `Saved sample · ${count} available. Generate again to export.`;
+    if (runKind === "preview") return limited
+      ? `Preview · ${rows.length.toLocaleString("en-US")} of ${estimatedTotal.toLocaleString("en-US")} estimated links`
+      : `Preview · ${count}`;
+    if (limited) return `Row limit reached · First ${count} only`;
+    return `Complete · ${count}`;
+  })();
+
+  useLayoutEffect(() => {
+    if (!revealResults.current || status !== "done") return;
+    revealResults.current = false;
+    if (window.matchMedia("(max-width: 1050px)").matches) {
+      outputRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+  }, [status]);
+
+  // Generation is synchronous inside the worker. A queued cancel message would
+  // only be handled after the entire run, delaying the next generation.
+  const stopWorker = useCallback(() => {
+    activeRequestId.current = null;
+    activeRunKind.current = null;
+    workerRef.current?.terminate();
+    workerRef.current = null;
+  }, []);
 
   // Invalidate output in the same event as an input change, before another worker
   // chunk or a save can associate old URLs with the new campaign inputs.
   const setConfig = useCallback((next: React.SetStateAction<AppConfigState>) => {
     inputRevision.current += 1;
-    if (activeRequestId.current) workerRef.current?.postMessage({ type: "cancel", requestId: activeRequestId.current });
-    activeRequestId.current = null;
-    activeRunKind.current = null;
+    if (activeRequestId.current) stopWorker();
+    revealResults.current = false;
+    setRunKind(null);
+    setLimited(false);
+    setAllowLimitedExport(false);
     setConfigState(next);
     setRows([]);
     setStatus("idle");
@@ -1148,7 +1183,7 @@ const App = () => {
     setEstimatedTotal(0);
     setParamKeys([]);
     setFilterQuery("");
-  }, []);
+  }, [stopWorker]);
 
   const csvMeta = useMemo(() => {
     const csvText = String(config.csvText || "");
@@ -1169,6 +1204,9 @@ const App = () => {
   const latestRef = useRef({
     config,
     campaignBuilder,
+    runKind,
+    limited,
+    resultSummary,
     status,
     errors,
     warnings,
@@ -1179,10 +1217,13 @@ const App = () => {
     csvMeta
   });
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     latestRef.current = {
       config,
       campaignBuilder,
+      runKind,
+      limited,
+      resultSummary,
       status,
       errors,
       warnings,
@@ -1192,14 +1233,15 @@ const App = () => {
       rows,
       csvMeta
     };
-  }, [campaignBuilder, config, csvMeta, errors, estimatedTotal, generatedCount, paramKeys, rows, status, warnings]);
+  }, [campaignBuilder, config, csvMeta, errors, estimatedTotal, generatedCount, paramKeys, rows, status, warnings, runKind, limited, resultSummary]);
 
   useLayoutEffect(() => {
     const safeArray = (value: any) => Array.isArray(value) ? value : [];
     const safeStringArray = (value: any) => safeArray(value).map((v: any) => String(v ?? "")).filter(Boolean);
     const safeStatus = (value: any) => {
       const s = String(value || "").trim();
-      if (s === "generating" || s === "done" || s === "error" || s === "cancelled") return s as any;
+      if (s === "generating") return "cancelled";
+      if (s === "done" || s === "error" || s === "cancelled") return s;
       return "idle" as const;
     };
 
@@ -1223,15 +1265,9 @@ const App = () => {
       };
 
       const outputSummary = (() => {
-        if (current.status === "done") return `Generated ${Number(current.generatedCount || 0).toLocaleString("en-US")} URLs`;
-        if (current.status === "generating") {
-          const total = Number(current.estimatedTotal || 0);
-          const done = Number(current.generatedCount || 0);
-          return total ? `Generating ${done.toLocaleString("en-US")} / ${total.toLocaleString("en-US")}` : `Generating ${done.toLocaleString("en-US")}…`;
-        }
-        if (current.status === "cancelled") return `Cancelled at ${Number(current.generatedCount || 0).toLocaleString("en-US")}`;
+        if (current.status === "idle") return "No output yet";
         if (current.status === "error") return current.errors && current.errors.length ? `Error: ${String(current.errors[0])}` : "Error";
-        return "No output yet";
+        return current.resultSummary;
       })();
 
       payload.outputSummary = outputSummary;
@@ -1252,6 +1288,8 @@ const App = () => {
       const { text: csvText, truncated: csvTruncated, total: csvTotal } = clampText(cfg.csvText || "", TOOLS_MAX_SAVED_CSV_CHARS);
       const results = {
         status: current.status,
+        runKind: current.runKind,
+        limited: current.limited,
         errors: safeStringArray(current.errors),
         warnings: safeStringArray(current.warnings),
         estimatedTotal: Number(current.estimatedTotal || 0),
@@ -1284,29 +1322,29 @@ const App = () => {
       if (!meta || typeof meta !== "object") return;
 
       inputRevision.current += 1;
-      if (activeRequestId.current) workerRef.current?.postMessage({ type: "cancel", requestId: activeRequestId.current });
-      activeRequestId.current = null;
-      activeRunKind.current = null;
+      if (activeRequestId.current) stopWorker();
+      revealResults.current = false;
+      setAllowLimitedExport(false);
       if (meta.config) {
-        setConfigState(mergeConfig(meta.config));
+        setConfigState(mergeConfig(meta.csvTruncated ? { ...meta.config, csvText: "" } : meta.config));
       }
       if (meta.campaignBuilder) {
         setCampaignBuilder(mergeCampaignBuilder(meta.campaignBuilder));
       }
 
-      if (meta.results && typeof meta.results === "object") {
-        const r = meta.results;
-        setStatus(safeStatus(r.status));
-        setErrors(safeStringArray(r.errors));
-        setWarnings(safeStringArray(r.warnings));
-        setEstimatedTotal(Number(r.estimatedTotal || 0));
-        setGeneratedCount(Number(r.generatedCount || 0));
-        setParamKeys(safeStringArray(r.paramKeys));
-        setRows(safeArray(r.rows));
-        setFilterQuery("");
-      }
-
-      activeRequestId.current = null;
+      const r = meta.results || {};
+      setStatus(safeStatus(r.status));
+      setRunKind(r.runKind === "preview" || r.runKind === "full" ? r.runKind : null);
+      setLimited(r.limited === true);
+      setErrors(safeStringArray(r.errors));
+      const notes = safeStringArray(r.warnings);
+      if (meta.csvTruncated) notes.push("Only part of the CSV was saved. Import the original CSV before generating again.");
+      setWarnings(notes);
+      setEstimatedTotal(Number(r.estimatedTotal || 0));
+      setGeneratedCount(Number(r.generatedCount || 0));
+      setParamKeys(safeStringArray(r.paramKeys));
+      setRows(safeArray(r.rows));
+      setFilterQuery("");
     };
 
     document.addEventListener("tools:session-capture", onCapture);
@@ -1314,8 +1352,11 @@ const App = () => {
     return () => {
       document.removeEventListener("tools:session-capture", onCapture);
       document.removeEventListener("tools:session-applied", onApplied);
+      inputRevision.current += 1;
+      stopWorker();
+      if (toastTimeoutRef.current) window.clearTimeout(toastTimeoutRef.current);
     };
-  }, [markSessionDirty]);
+  }, [stopWorker]);
 
   const relationshipRequiredKeys = useMemo(() => new Set([
     "base_url",
@@ -1380,18 +1421,13 @@ const App = () => {
     };
   }, [config]);
 
-  const preflight = useCallback((limit: number) => {
+  const preflight = useCallback(() => {
     const req = getGenerationRequest();
     const { errors, warnings, resolved } = core.resolveAndValidateConfig(req);
     if (errors && errors.length) return { ok: false as const, errors, warnings: warnings || [], estimatedTotal: 0 };
     const estimatedTotal = core.estimateTotalRows(resolved);
     if (!Number.isFinite(estimatedTotal) || estimatedTotal < 0) {
       return { ok: false as const, errors: ["Unable to estimate row count."], warnings: warnings || [], estimatedTotal: 0 };
-    }
-    if (limit !== Infinity && estimatedTotal > limit) {
-      // The generator will still stop at `limit`, but we warn so the user understands the truncation.
-      const note = `Estimated ${estimatedTotal.toLocaleString("en-US")} rows; this run will stop at ${limit.toLocaleString("en-US")}.`;
-      return { ok: true as const, req, warnings: [...(warnings || []), note], estimatedTotal };
     }
     return { ok: true as const, req, warnings: warnings || [], estimatedTotal };
   }, [getGenerationRequest]);
@@ -1403,7 +1439,7 @@ const App = () => {
     worker.addEventListener("message", (event: MessageEvent) => {
       const msg = (event.data || {}) as WorkerResponse;
       if (!msg || typeof msg !== "object") return;
-      if (!activeRequestId.current || msg.requestId !== activeRequestId.current) return;
+      if (worker !== workerRef.current || !activeRequestId.current || msg.requestId !== activeRequestId.current) return;
 
       if (msg.type === "start") {
         setWarnings(msg.warnings || []);
@@ -1420,21 +1456,13 @@ const App = () => {
 
       if (msg.type === "done") {
         setGeneratedCount(msg.generatedCount || 0);
+        setLimited(msg.limited);
+        revealResults.current = true;
         setStatus("done");
         dispatchToolRunEvent("tools:run-complete", {
           action: activeRunKind.current === "preview" ? "preview" : "generate",
           resultBucket: generatedCountBucket(msg.generatedCount || 0),
         });
-        activeRequestId.current = null;
-        activeRunKind.current = null;
-        markSessionDirty();
-        return;
-      }
-
-      if (msg.type === "cancelled") {
-        setGeneratedCount(msg.generatedCount || 0);
-        setStatus("cancelled");
-        dispatchToolRunEvent("tools:run-cancel");
         activeRequestId.current = null;
         activeRunKind.current = null;
         markSessionDirty();
@@ -1452,39 +1480,39 @@ const App = () => {
       }
     });
     worker.addEventListener("error", () => {
-      if (!activeRequestId.current) return;
+      if (worker !== workerRef.current) return;
+      const running = Boolean(activeRequestId.current);
+      stopWorker();
+      if (!running) return;
       setErrors(["Generation failed."]);
       setStatus("error");
       dispatchToolRunEvent("tools:run-error", { errorType: "runtime" });
-      activeRequestId.current = null;
-      activeRunKind.current = null;
       markSessionDirty();
     });
     return worker;
-  }, [markSessionDirty]);
+  }, [markSessionDirty, stopWorker]);
 
   const cancelGeneration = useCallback(() => {
     if (!activeRequestId.current) return;
-    const id = activeRequestId.current;
-    const worker = startWorker();
-    worker.postMessage({ type: "cancel", requestId: id });
-    activeRequestId.current = null;
-    activeRunKind.current = null;
+    stopWorker();
     setStatus("cancelled");
     dispatchToolRunEvent("tools:run-cancel");
     markSessionDirty();
-  }, [markSessionDirty, startWorker]);
+  }, [markSessionDirty, stopWorker]);
 
-  const runGeneration = useCallback(async (kind: "preview" | "full") => {
+  const runGeneration = useCallback(async (kind: RunKind) => {
     inputRevision.current += 1;
     const action = kind === "preview" ? "preview" : "generate";
     dispatchToolRunEvent("tools:run-start", { action });
     markSessionDirty();
     const limit = kind === "preview"
-      ? Math.max(1, Math.floor(config.previewLimit || 10))
+      ? previewRows(config.previewLimit)
       : Math.min(UTM_MAX_GENERATED_ROWS, Math.max(1, Math.floor(config.maxRows || UTM_MAX_GENERATED_ROWS)));
-    const check = preflight(limit);
+    const check = preflight();
 
+    setRunKind(kind);
+    setLimited(false);
+    setAllowLimitedExport(false);
     setErrors([]);
     setWarnings([]);
     setRows([]);
@@ -1513,14 +1541,13 @@ const App = () => {
       const worker = startWorker();
       worker.postMessage({ type: "generate", requestId, config: check.req, limit, chunkSize: 500 });
     } catch (_) {
-      activeRequestId.current = null;
-      activeRunKind.current = null;
+      stopWorker();
       setErrors(["Generation could not start in this browser."]);
       setStatus("error");
       dispatchToolRunEvent("tools:run-error", { action, errorType: "runtime" });
       markSessionDirty();
     }
-  }, [config.maxRows, config.previewLimit, markSessionDirty, preflight, startWorker]);
+  }, [config.maxRows, config.previewLimit, markSessionDirty, preflight, startWorker, stopWorker]);
 
   const handleCsvUpload = async (file: File | null) => {
     if (!file) return;
@@ -1554,10 +1581,17 @@ const App = () => {
   };
 
   const updateCustomParam = (id: string, next: Partial<CustomParamState>) => {
-    setConfig((prev) => ({
-      ...prev,
-      customParams: prev.customParams.map((p) => (p.id === id ? { ...p, ...next } : p)),
-    }));
+    setConfig((prev) => {
+      const from = prev.customParams.find((p) => p.id === id)?.key.trim();
+      const to = next.key?.trim();
+      return {
+        ...prev,
+        customParams: prev.customParams.map((p) => (p.id === id ? { ...p, ...next } : p)),
+        relationshipGroups: from && to && from !== to
+          ? prev.relationshipGroups.map(group => ({ ...group, keys: group.keys.map(key => key === from ? to : key) }))
+          : prev.relationshipGroups,
+      };
+    });
   };
 
   const removeCustomParam = (id: string) => {
@@ -1791,37 +1825,9 @@ const App = () => {
     }
   }, []);
 
-  const customKeyByIdRef = useRef<Record<string, string>>({});
+  // Normalize restored groups without treating hydration as a user edit.
   useEffect(() => {
-    const prev = customKeyByIdRef.current;
-    const renames: Array<{ from: string; to: string }> = [];
-    const next: Record<string, string> = {};
-
-    (config.customParams || []).forEach((p) => {
-      const id = String(p?.id || "");
-      const to = String(p?.key || "").trim();
-      const from = prev[id] || "";
-      next[id] = to;
-      if (from && to && from !== to) renames.push({ from, to });
-    });
-
-    customKeyByIdRef.current = next;
-    if (!renames.length) return;
-
-    setConfig((prevConfig) => {
-      const updated = (prevConfig.relationshipGroups || []).map((g) => ({
-        ...g,
-        keys: (g.keys || []).map((k) => {
-          const rename = renames.find((r) => r.from === k);
-          return rename ? rename.to : k;
-        }),
-      }));
-      return { ...prevConfig, relationshipGroups: updated };
-    });
-  }, [config.customParams]);
-
-  useEffect(() => {
-    setConfig((prevConfig) => {
+    setConfigState((prevConfig) => {
       if (!prevConfig.relationshipGroups?.length) return prevConfig;
       const allowed = new Set(relationshipKeys);
       const used = new Set<string>();
@@ -1879,21 +1885,16 @@ const App = () => {
   }, [campaignBuilder.template]);
 
   const exportCsv = async () => {
-    if (!rows.length) {
-      showToast("No results to export.");
-      return;
-    }
-    const csv = buildCsv(rows, paramKeys);
+    if (!canExport) return;
+    const csv = buildCsv(matchingRows, paramKeys);
     downloadTextFile("utm-urls.csv", csv, "text/csv;charset=utf-8");
+    showToast(`Exported ${countLabel(matchingRows.length, "link")} to CSV.`);
   };
 
   const copyAll = async () => {
-    if (!rows.length) {
-      showToast("No results to copy.");
-      return;
-    }
-    const ok = await copyToClipboard(rows.map(r => String(r?.finalUrl || "")).join("\n"));
-    showToast(ok ? "Copied all URLs." : "Copy failed.");
+    if (!canExport) return;
+    const ok = await copyToClipboard(matchingRows.map(r => String(r?.finalUrl || "")).join("\n"));
+    showToast(ok ? `Copied ${countLabel(matchingRows.length, "link")}.` : "Copy failed.");
   };
 
   const copyRow = async (row: any) => {
@@ -1977,7 +1978,7 @@ const App = () => {
               csvColumns={csvMeta.columns}
               combinationMode={config.mode}
               placeholder="https://example.com/landing"
-              help={config.mode === "cartesian" ? "Enter 1+ URLs. If using List, add one URL per line." : undefined}
+              help={config.mode === "cartesian" && config.baseUrl.mode === "list" ? "One URL per line." : undefined}
             />
           </div>
 
@@ -2313,27 +2314,37 @@ const App = () => {
             <span>{COMBINATION_LABELS[config.mode]}</span>
           </div>
           <div className="tool-workspace-actions utmtool-run-actions">
-            <button type="button" className="btn-secondary" onClick={() => runGeneration("preview")} disabled={status === "generating"}>Preview ({Math.max(1, Math.floor(config.previewLimit || 10))})</button>
+            <button type="button" className="btn-secondary" onClick={() => runGeneration("preview")} disabled={status === "generating"}>Preview ({previewRows(config.previewLimit)})</button>
             <button type="button" className="btn-primary" onClick={() => runGeneration("full")} disabled={status === "generating"}>Generate links</button>
             {status === "generating" ? <button type="button" className="btn-secondary" onClick={cancelGeneration}>Cancel</button> : null}
           </div>
         </section>
-        <section className="utmtool-output tool-workspace-card" aria-labelledby="utmtool-output-title" aria-busy={status === "generating"}>
+        <section ref={outputRef} className="utmtool-output tool-workspace-card" aria-labelledby="utmtool-output-title" aria-busy={status === "generating"}>
 
             <div className="utmtool-card-head">
-              <h2 id="utmtool-output-title">Generated links</h2>
+              <h2 id="utmtool-output-title">{runKind === "preview" ? "Link preview" : "Generated links"}</h2>
               <div className="utmtool-actions-row utmtool-actions-row-tight">
-                <button type="button" className="btn-secondary" onClick={copyAll} disabled={!rows.length}>
-                  Copy all
+                <button type="button" className="btn-secondary" onClick={copyAll} disabled={!canExport}>
+                  {canExport ? `Copy ${countLabel(matchingRows.length, "link")}` : "Copy links"}
                 </button>
-                <button type="button" className="btn-secondary" onClick={exportCsv} disabled={!rows.length}>
-                  Export CSV
+                <button type="button" className="btn-secondary" onClick={exportCsv} disabled={!canExport}>
+                  {canExport ? `Export CSV (${matchingRows.length.toLocaleString("en-US")})` : "Export CSV"}
                 </button>
               </div>
             </div>
 
+            <div className="utmtool-workspace-status" role="status">{resultSummary}</div>
+            {status === "done" && (savedSample || runKind === "preview") ? (
+              <button type="button" className="utmtool-quiet-button" onClick={() => runGeneration("full")}>Generate batch to copy or export</button>
+            ) : null}
+            {status === "done" && !savedSample && runKind === "full" && limited ? (
+              <label className="utmtool-check">
+                <input type="checkbox" checked={allowLimitedExport} onChange={(e) => setAllowLimitedExport(e.target.checked)} />
+                Allow copying and exporting this partial batch
+              </label>
+            ) : null}
             {rows.length ? <div className="utmtool-row">
-              <label className="utmtool-label" htmlFor="utmtool-filter">Search</label>
+              <label className="utmtool-label" htmlFor="utmtool-filter">Filter links{query ? ` · ${matchingRows.length.toLocaleString("en-US")} of ${rows.length.toLocaleString("en-US")}` : ""}</label>
               <input
                 id="utmtool-filter"
                 className="utmtool-input"
@@ -2346,21 +2357,12 @@ const App = () => {
 
             {rows.length ? (
               <VirtualizedTable
-                rows={rows}
+                rows={matchingRows}
                 paramKeys={paramKeys}
-                filterQuery={filterQuery}
+                query={query}
                 onCopyRow={copyRow}
               />
-            ) : (
-              <p className="utmtool-help">Generate to see results here.</p>
-            )}
-
-          <div className="utmtool-workspace-status" role="status">
-            {status === "idle" ? "Ready to generate" : status === "generating" ? "Generating…" : status === "error" ? "Check the issues below" : status === "cancelled" ? "Cancelled" : "Complete"}
-            {estimatedTotal > 0 ? ` · Estimated ${estimatedTotal.toLocaleString("en-US")}` : ""}
-            {generatedCount > 0 ? ` · ${generatedCount.toLocaleString("en-US")} generated` : ""}
-            {` · Limit ${Math.min(UTM_MAX_GENERATED_ROWS, Math.max(1, config.maxRows || 1)).toLocaleString("en-US")}`}
-          </div>
+            ) : status === "done" ? <p className="utmtool-help">No links matched. Check your exclusion rules.</p> : null}
             {errors.length ? (
               <div className="utmtool-banner utmtool-banner-error" role="alert">
                 <strong>Fix these issues:</strong>
@@ -2432,7 +2434,10 @@ class AppErrorBoundary extends React.Component<{ children: React.ReactNode }, Ap
 const mount = () => {
   const rootEl = document.getElementById("utm-batch-builder-root");
   if (!rootEl) return;
-  createRoot(rootEl).render(
+  const root = createRoot(rootEl);
+  const routes = (window as Window & { SiteRoutes?: { addCleanup(callback: () => void): void } }).SiteRoutes;
+  routes?.addCleanup?.(() => root.unmount());
+  root.render(
     <AppErrorBoundary>
       <App />
     </AppErrorBoundary>

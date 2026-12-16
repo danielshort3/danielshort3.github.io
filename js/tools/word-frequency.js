@@ -11,6 +11,12 @@
   const resultsList = $('#wordfreq-results');
   const summaryEl = $('#wordfreq-summary');
   const emptyEl = $('#wordfreq-empty');
+  const searchInput = $('[data-wordfreq-search]');
+  const tableHeading = $('.wordfreq-table-heading');
+  const resultControls = [
+    $('[data-wordfreq-actions]'), $('[data-wordfreq-hint]'), tableHeading,
+    $('#wordfreq-results-occurrences'), $('#wordfreq-results-fulltext')
+  ];
   const copyBtn = $('#wordfreq-copy');
   const exportCsvBtn = $('#wordfreq-export-csv');
   const exportJsonBtn = $('#wordfreq-export-json');
@@ -277,14 +283,9 @@
 
   const normalizeCustomEntry = (entry, settings, ngramSize) => {
     const tokens = tokenizeText(entry);
-    if (!tokens.length) return '';
-    const parts = tokens
-      .map((token) => normalizeToken(token.raw, settings, { ignoreMinLength: true }))
-      .filter(Boolean);
-    if (!parts.length) return '';
-    if (ngramSize <= 1) return parts[0];
-    if (parts.length < ngramSize) return '';
-    return parts.slice(0, ngramSize).join(' ');
+    if (tokens.length !== ngramSize) return '';
+    const parts = tokens.map((token) => normalizeToken(token.raw, settings, { ignoreMinLength: true }));
+    return parts.every(Boolean) ? parts.join(' ') : '';
   };
 
   const bestDisplayForm = (forms, fallback) => {
@@ -449,7 +450,8 @@
         const window = normalizedTokens.slice(i, i + n);
         let contiguous = true;
         for (let j = 1; j < window.length; j += 1) {
-          if (window[j].tokenIndex !== window[0].tokenIndex + j) {
+          const between = sourceText.slice(window[j - 1].end, window[j].start);
+          if (window[j].tokenIndex !== window[0].tokenIndex + j || /[.!?。！？\n]/u.test(between)) {
             contiguous = false;
             break;
           }
@@ -569,19 +571,33 @@
     return 8 + (Math.max(0, Math.min(1, normalized)) * 92);
   };
 
+  const showResultControls = (show) => {
+    resultControls.forEach((element) => { element.hidden = !show; });
+    [copyBtn, exportCsvBtn, exportJsonBtn].forEach((button) => { if (button) button.disabled = !show; });
+    if (!show) {
+      $('.wordfreq-export-menu').open = false;
+      $('#wordfreq-results-fulltext').open = false;
+    }
+  };
+
   const renderEmpty = (summary, reason) => {
+    displayedAnalysis = null;
+    searchInput.value = '';
+    searchInput.hidden = true;
+    setCopyStatus('', '');
     summaryEl.textContent = summary;
     resultsList.innerHTML = '';
-    emptyEl.hidden = false;
+    emptyEl.hidden = !reason;
     emptyEl.textContent = reason;
     hideOccurrences();
     hideFullText();
-    [copyBtn, exportCsvBtn, exportJsonBtn].forEach((button) => { if (button) button.disabled = true; });
-    const heading = document.querySelector('.wordfreq-table-heading');
-    if (heading) heading.hidden = true;
+    showResultControls(false);
   };
 
   const buildSummaryText = (analysis) => {
+    if (analysis.searchCount !== undefined) {
+      return `Showing ${analysis.topEntries.length} of ${formatNumber(analysis.searchCount)} matching terms`;
+    }
     const label = analysis.settings.ngramSize === 1
       ? 'words'
       : `${analysis.settings.ngramSize}-word phrases`;
@@ -818,10 +834,11 @@
 
   const renderResults = (analysis, selectedKey) => {
     resultsList.innerHTML = '';
+    searchInput.hidden = false;
+    emptyEl.hidden = Boolean(analysis.topEntries.length);
+    emptyEl.textContent = 'No matching terms. Try a shorter search.';
+    showResultControls(emptyEl.hidden);
     if (!analysis.topEntries.length) return;
-    [copyBtn, exportCsvBtn, exportJsonBtn].forEach((button) => { if (button) button.disabled = false; });
-    const heading = document.querySelector('.wordfreq-table-heading');
-    if (heading) heading.hidden = false;
     const showScore = analysis.settings.scoreMode !== 'count' && !analysis.usesPmiFallback;
     const scoreHeading = $('#wordfreq-score-heading');
     if (scoreHeading) scoreHeading.textContent = showScore ? 'Score' : 'Frequency';
@@ -864,7 +881,7 @@
   const buildResultsText = (analysis) => {
     const rows = buildExportRows(analysis);
     if (!rows.length) return '';
-    const lines = [`# ${captureSummary()}`];
+    const lines = [`# ${buildSummaryText(analysis)}`];
     rows.forEach((row) => {
       lines.push(`${row.rank}. ${row.term} | count=${row.count} | score=${row.scoreLabel}`);
     });
@@ -1146,6 +1163,7 @@
   const captureSummary = () => String(summaryEl?.textContent || '').replace(/\s+/g, ' ').trim();
 
   let lastAnalysis = null;
+  let displayedAnalysis = null;
   let selectedTermKey = '';
   let selectedTermLabel = '';
 
@@ -1182,6 +1200,8 @@
     }
 
     lastAnalysis = analysis;
+    displayedAnalysis = analysis;
+    searchInput.value = '';
 
     const summaryText = buildSummaryText(analysis);
     summaryEl.innerHTML = escapeHtml(summaryText)
@@ -1206,25 +1226,51 @@
     return 'with_results';
   };
 
+  // Search the full ranking without re-tokenizing the source or changing the saved analysis.
+  searchInput.addEventListener('input', () => {
+    if (!lastAnalysis) return;
+    const { entries, settings } = lastAnalysis;
+    const query = searchInput.value.trim().toLowerCase();
+    const needle = settings.foldDiacritics ? stripDiacritics(query) : query;
+    displayedAnalysis = lastAnalysis;
+    if (needle) {
+      const matches = entries.filter(({ key, display }) => {
+        const label = settings.foldDiacritics ? stripDiacritics(display) : display;
+        return key.includes(needle) || label.toLowerCase().includes(needle);
+      });
+      displayedAnalysis = { ...lastAnalysis, topEntries: matches.slice(0, settings.top), searchCount: matches.length };
+    }
+    if (selectedTermKey) {
+      selectedTermKey = '';
+      selectedTermLabel = '';
+      hideOccurrences();
+      renderFullText(lastAnalysis, null);
+    }
+    setCopyStatus('', '');
+    summaryEl.textContent = buildSummaryText(displayedAnalysis);
+    renderResults(displayedAnalysis, '');
+    resultsList.scrollTop = 0;
+  });
+
   const handleCopyResults = async () => {
-    if (!lastAnalysis || !lastAnalysis.topEntries.length) {
+    if (!displayedAnalysis?.topEntries.length) {
       setCopyStatus('Nothing to copy yet.', 'error');
       return;
     }
 
     setCopyStatus('Copying…', 'info');
-    const ok = await copyText(buildResultsText(lastAnalysis));
+    const ok = await copyText(buildResultsText(displayedAnalysis));
     setCopyStatus(ok ? 'Copied results.' : 'Copy failed.', ok ? 'success' : 'error');
   };
 
   const handleExportCsv = () => {
-    if (!lastAnalysis || !lastAnalysis.topEntries.length) {
+    if (!displayedAnalysis?.topEntries.length) {
       setCopyStatus('No results to export.', 'error');
       return;
     }
 
     const headers = ['rank', 'term', 'key', 'count', 'per_1000', 'share_pct', 'score', 'score_label'];
-    const rows = buildExportRows(lastAnalysis);
+    const rows = buildExportRows(displayedAnalysis);
     const csv = [
       headers.join(','),
       ...rows.map((row) => [
@@ -1244,7 +1290,7 @@
   };
 
   const handleExportJson = () => {
-    if (!lastAnalysis || !lastAnalysis.topEntries.length) {
+    if (!displayedAnalysis?.topEntries.length) {
       setCopyStatus('No results to export.', 'error');
       return;
     }
@@ -1272,7 +1318,7 @@
         removedStopwords: lastAnalysis.removedStopwords,
         removedExcluded: lastAnalysis.removedExcluded
       },
-      results: buildExportRows(lastAnalysis)
+      results: buildExportRows(displayedAnalysis)
     };
 
     downloadTextFile(JSON.stringify(payload, null, 2), 'word-frequency-results.json', 'application/json;charset=utf-8');
@@ -1340,8 +1386,10 @@
     try {
       const resultBucket = runAnalysis();
       if (inputStatusEl?.dataset.tone === 'success') setInputStatus('');
-      if (resultBucket) reportRunComplete(resultBucket);
-      else reportRunError('validation');
+      if (resultBucket) {
+        reportRunComplete(resultBucket);
+        window.ToolWorkspace?.revealResults?.($('.wordfreq-results-card'));
+      } else reportRunError('validation');
     } catch (error) {
       reportRunError('processing');
       throw error;
@@ -1401,7 +1449,7 @@
     selectedTermKey = termKey;
     selectedTermLabel = termLabel || termKey;
     const selectedTerm = resolveSelectedTerm(lastAnalysis, selectedTermKey, selectedTermLabel);
-    renderResults(lastAnalysis, selectedTermKey);
+    renderResults(displayedAnalysis, selectedTermKey);
     renderOccurrences(lastAnalysis, selectedTerm);
     renderFullText(lastAnalysis, selectedTerm);
     const occurrenceDetails = $('#wordfreq-results-occurrences');
@@ -1423,17 +1471,19 @@
     const selectedTerm = resolveSelectedTerm(lastAnalysis, selectedTermKey, selectedTermLabel);
     if (!selectedTerm) return;
 
-    renderResults(lastAnalysis, selectedTerm.key);
+    renderResults(displayedAnalysis, selectedTerm.key);
     renderOccurrences(lastAnalysis, selectedTerm);
     renderFullText(lastAnalysis, selectedTerm);
   });
 
   const markDirtyFromControl = () => {
+    if (lastAnalysis || (summaryEl.textContent && !emptyEl.hidden)) {
+      lastAnalysis = null;
+      selectedTermKey = '';
+      selectedTermLabel = '';
+      renderEmpty('Inputs changed. Select Analyze text to update.', '');
+    }
     markSessionDirty();
-    if (!lastAnalysis) return;
-    lastAnalysis = null;
-    summaryEl.textContent = 'Inputs changed. Select Analyze text to update.';
-    [copyBtn, exportCsvBtn, exportJsonBtn].forEach((button) => { if (button) button.disabled = true; });
   };
 
   [textInput, topInput, minLengthInput, includeInput, excludeInput].forEach((el) => {
@@ -1465,7 +1515,7 @@
     if (!payload || typeof payload !== 'object') return;
 
     const settings = getSettings();
-    const summary = captureSummary();
+    const summary = lastAnalysis ? buildSummaryText(lastAnalysis) : captureSummary();
 
     payload.outputSummary = summary;
     payload.inputs = {
@@ -1490,7 +1540,7 @@
         text: outputText,
         summary
       };
-    }
+    } else delete payload.output;
   });
 
   document.addEventListener('tools:session-applied', (event) => {
@@ -1509,6 +1559,7 @@
     const filters = $('#wordfreq-filter-summary');
     const settings = getSettings();
     const sizeLabel = settings.ngramSize === 1 ? 'Single words' : `${settings.ngramSize}-word phrases`;
+    $('#wordfreq-phrase-note').hidden = settings.ngramSize === 1;
     const scores = { count: 'Frequency', per1000: 'Per 1,000 words', share: 'Share (%)', pmi: 'Association (PMI)' };
     if (summary) summary.textContent = `Top ${settings.top} · ${sizeLabel} · ${scores[settings.scoreMode] || 'Frequency'}`;
     if (filters) {

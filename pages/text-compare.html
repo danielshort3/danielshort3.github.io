@@ -125,8 +125,8 @@
   } catch (_) {}
 })();</script>
   <link rel="stylesheet" href="dist/styles.e97aa35b.css">
-  <link rel="stylesheet" href="dist/styles-tools.42b20630.css">
-  <link rel="stylesheet" href="css/components/text-compare.css?v=5ecf585cc801">
+  <link rel="stylesheet" href="dist/styles-tools.09c28d57.css">
+  <link rel="stylesheet" href="css/components/text-compare.css?v=ab77e8d33b7b">
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/png" sizes="16x16" href="img/ui/logo-16.png?v=c5ae3655697b">
   <link rel="icon" type="image/png" sizes="32x32" href="img/ui/logo-32.png?v=b85b9f96ebf9">
@@ -142,14 +142,14 @@
 
   <script defer src="dist/site-shell.a98ffe67.js" blocking="render"></script>
 
-<link rel="stylesheet" href="dist/styles-personal-accordion.8d14026e.css">
+<link rel="stylesheet" href="dist/styles-personal-accordion.b982e0bb.css">
   <script type="application/ld+json" id="tool-jsonld">
     {"@context":"https://schema.org","@type":"WebApplication","@id":"https://www.danielshort.me/tools/text-compare#app","name":"Text Compare","description":"Compare two versions of text and see insertions, deletions, and replacements inline. Runs locally in your browser.","url":"https://www.danielshort.me/tools/text-compare","image":"https://www.danielshort.me/img/social/tool-text-compare.png?v=58328d1f5cba","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","isAccessibleForFree":true,"creator":{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/"}}
   </script>
   <script type="application/ld+json" id="site-jsonld">
     {"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.danielshort.me/#website","url":"https://www.danielshort.me/","name":"Daniel Short","publisher":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US"},{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/","image":"https://www.danielshort.me/img/hero/head-avatar-384.jpg","sameAs":["https://github.com/danielshort3"]},{"@type":"WebPage","@id":"https://www.danielshort.me/tools/text-compare#webpage","url":"https://www.danielshort.me/tools/text-compare","name":"Text Compare | Daniel Short","description":"Compare two versions of text and see insertions, deletions, and replacements inline. Runs locally in your browser.","isPartOf":{"@id":"https://www.danielshort.me/#website"},"about":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US","primaryImageOfPage":{"@type":"ImageObject","url":"https://www.danielshort.me/img/social/tool-text-compare.png?v=58328d1f5cba"},"mainEntity":{"@id":"https://www.danielshort.me/tools/text-compare#app"},"breadcrumb":{"@id":"https://www.danielshort.me/tools/text-compare#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://www.danielshort.me/tools/text-compare#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.danielshort.me/"},{"@type":"ListItem","position":2,"name":"Tools","item":"https://www.danielshort.me/tools"},{"@type":"ListItem","position":3,"name":"Text Compare","item":"https://www.danielshort.me/tools/text-compare"}]}]}
   </script>
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:text-compare","path":"/tools/text-compare","category":"tools","view":"detail","navigation":"soft","styles":["/dist/styles.e97aa35b.css","/dist/styles-tools.42b20630.css","/css/components/text-compare.css?v=5ecf585cc801","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.a98ffe67.js","/js/tools/tool-share-link.js","/js/tools/text-compare-core.js","/js/tools/text-compare.js","/dist/site-tools-account.d482d12d.js","/dist/site-consent.130bf3de.js"],"module":"tools:text-compare"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:text-compare","path":"/tools/text-compare","category":"tools","view":"detail","navigation":"soft","styles":["/dist/styles.e97aa35b.css","/dist/styles-tools.09c28d57.css","/css/components/text-compare.css?v=ab77e8d33b7b","/dist/styles-personal-accordion.b982e0bb.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.a98ffe67.js","/js/tools/tool-share-link.js","/js/tools/text-compare-core.js","/js/tools/text-compare.js","/dist/site-tools-account.873f3eac.js","/dist/site-consent.130bf3de.js"],"module":"tools:text-compare"}</script>
 </head>
 <body data-page="text-compare" class="text-compare-page tools-tool-page site-page personal-accordion-page" data-tools-layout="text" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="tools" data-personal-item="text-compare" data-personal-fit="viewport" data-site-route-id="tools:text-compare" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="soft" data-personal-chrome="compact" data-site-route-module="tools:text-compare">
   <a href="/tools/text-compare#main" class="skip-link">Skip to main content</a>
@@ -288,14 +288,21 @@
         <div class="tool-workspace-header textcompare-results-header">
           <div class="textcompare-results-heading">
             <h2 id="textcompare-result-title">Comparison result</h2>
-            <button type="button" id="textcompare-copy" class="btn-secondary" disabled>Copy result</button>
+            <button type="button" id="textcompare-copy" class="btn-secondary" aria-describedby="textcompare-copy-help" disabled>Copy result</button>
           </div>
-          <p id="textcompare-summary" class="textcompare-summary" role="status" aria-live="polite">Changes appear here.</p>
+          <p id="textcompare-summary" class="textcompare-summary" role="status" aria-live="polite"></p>
           <span id="textcompare-copy-status" class="textcompare-copy-status" aria-live="polite"></span>
         </div>
-        <div class="textcompare-legend" aria-label="Change legend" hidden>
-          <span class="diff-pill diff-pill-ins">Inserted</span>
-          <span class="diff-pill diff-pill-del">Deleted</span>
+        <div class="textcompare-legend" hidden>
+          <div class="textcompare-key">
+            <span class="diff-pill diff-pill-ins">Inserted</span>
+            <span class="diff-pill diff-pill-del">Deleted</span>
+          </div>
+          <div class="textcompare-navigation" role="group" aria-label="Review changes">
+            <button type="button" class="btn-secondary" id="textcompare-previous" aria-label="Previous change" aria-controls="textcompare-output">Previous</button>
+            <span id="textcompare-position" role="status" aria-atomic="true"></span>
+            <button type="button" class="btn-secondary" id="textcompare-next" aria-label="Next change" aria-controls="textcompare-output">Next</button>
+          </div>
         </div>
         <div id="textcompare-output" class="textcompare-output" role="region" aria-label="Inline comparison output" tabindex="0">
           <p class="textcompare-empty">Compare the example, or enter your own text.</p>
@@ -303,6 +310,7 @@
         <p id="textcompare-warning" class="textcompare-warning" aria-live="polite"></p>
         <div class="textcompare-results-actions">
           <button type="button" id="textcompare-return" class="btn-ghost">Return to inputs</button>
+          <span id="textcompare-copy-help" class="textcompare-settings-help" hidden>Formatted paste shows edits. Plain text pastes the revised draft.</span>
         </div>
       </section>
       <details class="textcompare-settings">
@@ -353,8 +361,8 @@
           <p class="textcompare-format-hint">Tip: paste into Word using “Keep Source Formatting” to preserve highlights and strikethroughs.</p>
         </details>
         <div class="tool-workspace-actions">
-          <button type="button" class="btn-ghost tool-workspace-share" data-tool-share-link aria-label="Copy a link that restores these inputs">Copy link to my inputs</button>
-          <span class="textcompare-settings-help">The link contains both drafts.</span>
+          <button type="button" class="btn-ghost tool-workspace-share" data-tool-share-link aria-describedby="textcompare-share-note">Copy link to my inputs</button>
+          <span id="textcompare-share-note" class="tool-workspace-share-note">Anyone with this link can read both drafts.</span>
         </div>
       </details>
       <p class="textcompare-settings-help textcompare-saving-note">No account is needed to compare or copy text. Comparison runs on your device. Sign in if you want drafts and results to save automatically to your account. <a href="/privacy#local-tools">Privacy details</a></p>
@@ -382,7 +390,7 @@
   <script defer src="js/tools/tool-share-link.js"></script>
   <script defer src="js/tools/text-compare-core.js"></script>
   <script defer src="js/tools/text-compare.js"></script>
-  <script defer src="dist/site-tools-account.d482d12d.js"></script>
+  <script defer src="dist/site-tools-account.873f3eac.js"></script>
 
   <script defer src="dist/site-consent.130bf3de.js"></script>
 </body>

@@ -28,6 +28,18 @@ const fgChannels = defaults.fg.slice(1).match(/../g).map((channel) => parseInt(c
 assert(Math.max(...fgChannels) < 128, 'Default modules must be dark on the light background.');
 assert.match(markup, new RegExp(`id="qrtool-margin"[^>]*value="${defaults.marginModules}"`), 'Markup and renderer quiet-zone defaults must agree.');
 
+const previewError = vm.runInNewContext(`${sourceBlock('  const previewError =', '  const websiteDestination =')}\npreviewError;`);
+for (const [contentType, title] of Object.entries({
+  url: 'URL too long',
+  text: 'Text too long',
+  wifi: 'Wi-Fi details too long',
+  vcard: 'Contact details too long',
+})) {
+  assert.equal(previewError('code length overflow. (40000>10208)', contentType)[0], title);
+  assert.equal(previewError(new Error('Unexpected encoder failure'), contentType)[0], 'Preview unavailable');
+  assert.equal(previewError(new Error('QR encoder missing'), contentType)[0], 'QR encoder unavailable');
+}
+
 function createHarness(hash = '') {
   const calls = { dirty: 0, persist: 0, share: 0 };
   let activeElement = null;

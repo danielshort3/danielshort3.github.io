@@ -8,7 +8,7 @@
   const AUTO_SAVE_DEBOUNCE_MS = 1000;
 
   const TOOL_CATALOG = {
-    'word-frequency': { name: 'Stopword-Free Word Frequency', href: '/tools/word-frequency' },
+    'word-frequency': { name: 'Word Frequency Analyzer', href: '/tools/word-frequency' },
     'text-compare': { name: 'Text Compare', href: '/tools/text-compare' },
     'point-of-view-checker': { name: 'Point of View Checker', href: '/tools/point-of-view-checker' },
     'oxford-comma-checker': { name: 'Oxford Comma Checker', href: '/tools/oxford-comma-checker' },

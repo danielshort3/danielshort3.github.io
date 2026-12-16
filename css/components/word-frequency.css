@@ -657,6 +657,9 @@
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-disclosure > summary:focus-visible { outline: 2px solid var(--workspace-accent); outline-offset: 3px; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .tool-workspace-share { border-color: transparent; padding-inline: 0; font-size: 12px; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-summary:empty { display: none; }
+  body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-search { width: 100%; padding: 8px 12px; margin: 8px 0 12px; }
+  body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-input-card .btn-primary { flex: 1; }
+  body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-results:empty { display: none; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-input-card > .tool-workspace-actions { margin-top: 14px; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-options-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 12px 0; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-options-grid + .wordfreq-options-grid { border-top: 1px solid var(--workspace-border); }

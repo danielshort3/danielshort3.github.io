@@ -48,6 +48,10 @@
   const sampleBtn = $('#imgopt-sample');
   const queueEl = $('#imgopt-queue');
   const downloadNote = $('#imgopt-download-note');
+  const resultSummary = $('#imgopt-summary');
+  const savedEl = $('#imgopt-saved');
+  const actionsEl = $('.imgopt-actions');
+  const resultRegion = $('.imgopt-results-region');
   const settingsFormat = $('#imgopt-summary-format');
   const settingsResize = $('#imgopt-summary-resize');
   const settingsNaming = $('#imgopt-summary-naming');
@@ -113,7 +117,14 @@
           : 'empty';
     if (document.body) document.body.dataset.toolsState = nextState;
     if (queueEl) queueEl.hidden = state.items.length === 0;
-    if (downloadNote) downloadNote.hidden = state.outputs.length === 0;
+    if (countEl) countEl.hidden = state.items.length === 0;
+    if (actionsEl) actionsEl.hidden = state.items.length === 0;
+    if (!state.outputs.length) {
+      if (resultSummary) resultSummary.hidden = true;
+      if (downloadAllBtn) downloadAllBtn.hidden = true;
+      if (savedEl) savedEl.hidden = true;
+      if (downloadNote) downloadNote.hidden = true;
+    }
   };
 
   const formatBytes = (bytes) => {
@@ -312,7 +323,7 @@
   const setStatus = (msg, tone = 'info') => {
     if (sizeAdviceEl) sizeAdviceEl.hidden = true;
     if (!statusEl) return;
-    statusEl.hidden = false;
+    statusEl.hidden = !msg;
     statusEl.textContent = msg || '';
     statusEl.dataset.tone = tone;
   };
@@ -387,7 +398,7 @@
     fileList.innerHTML = '';
     updateSummary();
     revokeOutputs();
-    setStatus('Your optimized images will appear here.');
+    setStatus('');
     fileInput.value = '';
     markSessionDirty();
     document.dispatchEvent(new CustomEvent('tools:session-cleared', { detail: { toolId: TOOL_ID } }));
@@ -566,7 +577,7 @@
     renderFileList();
     revokeOutputs();
     updateSummary();
-    setStatus('Selection updated. Click Optimize to regenerate outputs.');
+    setStatus(state.items.length ? 'Selection updated. Optimize again to update the downloads.' : '');
   };
 
   const renderFileList = () => {
@@ -1029,6 +1040,31 @@
     return { blob: reuseOriginal ? original : encoded, originalKept: reuseOriginal };
   };
 
+  const showOutputSummary = (inputBytes, outputBytes, { responsiveEnabled, webpAlternative }) => {
+    const savings = inputBytes - outputBytes;
+    const showSavings = !responsiveEnabled && savings > 0;
+    if (savedEl) {
+      savedEl.hidden = !showSavings;
+      if (showSavings) {
+        const percent = savings * 100 / inputBytes;
+        const label = percent < 0.1 ? '<0.1' : percent.toFixed(1).replace(/\.0$/, '');
+        savedEl.textContent = (webpAlternative ? 'WebP saves ' : 'Saved ') + formatBytes(savings) + ' (' + label + '%)';
+      }
+    }
+    const batch = state.outputs.length > 1;
+    const total = state.outputs.reduce((sum, file) => sum + file.blob.size, 0);
+    const canZip = batch && total <= window.MediaZip?.maxBytes;
+    if (resultSummary) resultSummary.hidden = !showSavings && !batch;
+    if (downloadAllBtn) {
+      downloadAllBtn.hidden = !batch;
+      downloadAllBtn.textContent = canZip ? 'Download ZIP (' + state.outputs.length + ')' : 'Download all';
+    }
+    if (downloadNote) {
+      downloadNote.hidden = !batch || canZip;
+      downloadNote.textContent = 'Files download separately. Allow multiple downloads if prompted.';
+    }
+  };
+
   const renderOutputs = ({ responsiveEnabled }) => {
     resultsEl.innerHTML = '';
     if (!state.outputs.length) {
@@ -1202,6 +1238,7 @@
       requestedMime: formatSelect.value
     })?.canTryWebp) return;
 
+    const trigger = document.activeElement;
     const previousOutputs = webpAlternative ? state.outputs.slice() : [];
     const previousResultsHtml = webpAlternative ? resultsEl.innerHTML : '';
     const existingOutputBytes = webpAlternative
@@ -1359,6 +1396,7 @@
         : generatedOutputs;
       renderOutputs({ responsiveEnabled });
       const originalBytes = state.items.reduce((sum, item) => sum + item.file.size, 0);
+      showOutputSummary(originalBytes, actualOutputBytes, { responsiveEnabled, webpAlternative });
       const largerCount = generatedOutputs.filter((out) => out.blob.size > getItemById(out.inputId).file.size).length;
       if (webpAlternative) {
         setStatus(`WebP alternatives ready (${formatBytes(actualOutputBytes)} total): ${describeSizeChange(originalBytes, actualOutputBytes, 'the originals')}. Original downloads remain available.`, largerCount ? 'warning' : 'success');
@@ -1373,8 +1411,12 @@
           requestedMime
         });
         if (!showSizeAdvice(feedback)) {
-          setStatus(`Done. ${generatedOutputs.length} ${generatedOutputs.length === 1 ? 'file' : 'files'} ready (${formatBytes(actualOutputBytes)} total). Combined output: ${describeSizeChange(originalBytes, actualOutputBytes, 'the originals')}.${largerCount ? ` ${largerCount} ${largerCount === 1 ? 'output is' : 'outputs are'} larger; try a lower quality or another format if file size is your priority.` : ''}`, largerCount ? 'warning' : 'success');
+          const note = largerCount ? ' ' + largerCount + (largerCount === 1 ? ' file is larger.' : ' files are larger.') : '';
+          setStatus('Done. ' + formatBytes(originalBytes) + ' → ' + formatBytes(actualOutputBytes) + note, largerCount ? 'warning' : 'success');
         }
+      }
+      if (window.matchMedia('(max-width: 1050px)').matches && (document.activeElement === trigger || document.activeElement === document.body)) {
+        resultRegion?.scrollIntoView({ block: 'start' });
       }
       dispatchToolRunEvent('tools:run-complete', {
         resultBucket: state.outputs.length === 1 ? 'single_output' : 'multiple_outputs'
@@ -1400,6 +1442,9 @@
     } finally {
       state.cancelRequested = false;
       setWorking(false);
+      if (document.activeElement === document.body && trigger?.isConnected && !trigger.hidden) {
+        trigger.focus({ preventScroll: true });
+      }
     }
   };
 
@@ -1414,17 +1459,30 @@
   };
 
   const downloadAll = async () => {
-    if (state.working || !state.outputs.length) return;
-    setWorking(true);
+    if (state.working || !state.outputs.length || downloadAllBtn.disabled) return;
+    const outputs = state.outputs;
+    const bytes = outputs.reduce((sum, out) => sum + out.blob.size, 0);
+    if (outputs.length === 1 || !(bytes <= window.MediaZip?.maxBytes)) {
+      outputs.forEach(triggerDownload);
+      return;
+    }
+    downloadAllBtn.disabled = true;
+    downloadAllBtn.textContent = 'Preparing ZIP…';
     try {
-      setStatus(`Downloading ${state.outputs.length} file${state.outputs.length === 1 ? '' : 's'}…`);
-      for (let i = 0; i < state.outputs.length; i++) {
-        triggerDownload(state.outputs[i]);
-        await new Promise((r) => setTimeout(r, 160));
-      }
-      setStatus('Download started. If prompted, allow multiple downloads.', 'success');
+      const zip = await window.MediaZip.buildZipBlob(outputs);
+      if (state.outputs !== outputs || !downloadAllBtn.isConnected) return;
+      const url = URL.createObjectURL(zip);
+      triggerDownload({ url, name: 'optimized-images.zip' });
+      window.setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } catch {
+      if (state.outputs !== outputs) return;
+      downloadNote.hidden = false;
+      downloadNote.textContent = 'Could not create the ZIP. Download the files individually below.';
     } finally {
-      setWorking(false);
+      if (state.outputs === outputs) {
+        downloadAllBtn.disabled = state.working;
+        downloadAllBtn.textContent = 'Download ZIP (' + outputs.length + ')';
+      }
     }
   };
 

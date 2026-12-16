@@ -386,7 +386,7 @@
         {
           "id": "screen-recorder",
           "title": "Screen Recorder",
-          "summary": "Record your screen and download the clip in browser-supported formats with optional system audio.",
+          "summary": "Record your screen with optional audio and download the clip.",
           "href": "/tools/screen-recorder",
           "image": "/img/tools/icons/screen-recorder.png?v=0fece3f75406",
           "imageAlt": "",

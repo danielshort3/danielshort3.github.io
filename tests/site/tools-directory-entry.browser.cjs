@@ -53,6 +53,18 @@ module.exports = async function checkToolsDirectoryEntry({ browser, base, artifa
           .toBeVisible({ visible: role === 'admin' });
         if (role !== 'admin') await expect(admin).toHaveCount(0);
         if (role === 'guest') await expect(account).toHaveCount(0);
+        const jumps = page.locator('[data-home-library-jump]:visible');
+        const expectedJumps = ['Text', 'Images & video', 'Links'];
+        if (role !== 'guest') expectedJumps.push('Account tools');
+        if (role === 'admin') expectedJumps.push('Admin tools');
+        await expect(jumps).toHaveText(expectedJumps);
+        if (width === 390) {
+          const card = page.locator('.home-library__list a[data-content-id="text-compare"]');
+          const { height } = await card.boundingBox();
+          assert(height >= 112 && height <= 128, 'Short mobile tool cards stay compact.');
+        }
+        await jumps.last().click();
+        await expect(page.getByRole('heading', { name: expectedJumps.at(-1), exact: true })).toBeFocused();
         const visibleIds = () => page.locator('.home-library__list a[data-content-id]:visible')
           .evaluateAll(links => links.map(link => link.dataset.contentId));
         const initial = await visibleIds();
@@ -66,6 +78,7 @@ module.exports = async function checkToolsDirectoryEntry({ browser, base, artifa
         await page.goForward();
         await expect(page.locator('[data-tools-action="' + accountAction + '"]').first()).toBeVisible();
         assert.deepEqual(await visibleIds(), initial, 'Forward restores the same visible tools');
+        await expect(jumps).toHaveText(expectedJumps);
         await page.reload();
         await expect(page.locator('[data-tools-action="' + accountAction + '"]').first()).toBeVisible();
         assert.deepEqual(await visibleIds(), initial, 'The first visit and refresh expose identical tools');

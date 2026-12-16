@@ -793,6 +793,7 @@
 
   body[data-page="background-remover"][data-tools-layout] .tool-workspace .bgtool-preview-head { align-items: flex-start; margin-bottom: 8px; }
   body[data-page="background-remover"][data-tools-layout] .tool-workspace .bgtool-selected-name { margin: 5px 0 0; font-size: 13px; line-height: 1.45; color: var(--workspace-ink); overflow-wrap: anywhere; }
+  body[data-page="background-remover"][data-tools-layout] .tool-workspace .bgtool-preview-head { scroll-margin-top: 96px; }
   body[data-page="background-remover"][data-tools-layout] .tool-workspace .bgtool-status { max-width: 46%; margin: 2px 0 0; font-family: inherit; text-align: right; }
   body[data-page="background-remover"][data-tools-layout] .tool-workspace .bgtool-preview-actions { display: flex; flex-wrap: wrap; gap: 16px; padding: 0; margin: 0; border: 0; border-bottom: 1px solid var(--workspace-border); background: none; }
   body[data-page="background-remover"][data-tools-layout] .tool-workspace .bgtool-preview-actions button { min-height: 42px; padding: 8px 6px; margin-bottom: -1px; border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: none; color: var(--workspace-ink); }

@@ -13,6 +13,9 @@
   const swapBtn = $('#textcompare-swap');
   const copyBtn = $('#textcompare-copy');
   const copyStatus = $('#textcompare-copy-status');
+  const copyHelp = $('#textcompare-copy-help');
+  const positionEl = $('#textcompare-position');
+  let changeIndex = -1;
   const warningEl = $('#textcompare-warning');
   const insBgEl = $('#textcompare-ins-bg');
   const insTextEl = $('#textcompare-ins-text');
@@ -228,14 +231,38 @@
     if (run.type === 'replace') {
       const delText = run.delTokens.join('');
       const insText = run.insTokens.join('');
-      return renderReplace(delText, insText);
+      // A replacement is one review stop, even though it has two highlights.
+      return `<span class="diff-replacement">${renderReplace(delText, insText)}</span>`;
     }
     return '';
   }).join('');
 
   const setEmpty = (msg) => {
+    if (copyHelp) copyHelp.hidden = true;
+    if (positionEl) positionEl.textContent = '';
+    changeIndex = -1;
     outputEl.innerHTML = `<p class="textcompare-empty">${escapeHtml(msg)}</p>`;
   };
+
+  const navigateChange = (step) => {
+    // Equal text is rendered as plain text nodes. Each element is one change.
+    const changes = outputEl.children;
+    if (!lastRuns || !changes.length) return;
+    changes[changeIndex]?.removeAttribute('aria-current');
+    const start = changeIndex === -1 && step < 0 ? 0 : changeIndex;
+    changeIndex = (start + step + changes.length) % changes.length;
+    const current = changes[changeIndex];
+    current.setAttribute('aria-current', 'true');
+    positionEl.textContent = `${changeIndex + 1} of ${changes.length}`;
+    // Scroll inside the diff so the controls and keyboard focus stay in place.
+    const box = outputEl.getBoundingClientRect();
+    const target = current.getBoundingClientRect();
+    outputEl.scrollTop += target.top - box.top - Math.max(10, (outputEl.clientHeight - target.height) / 2);
+    current.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  };
+
+  $('#textcompare-previous')?.addEventListener('click', () => navigateChange(-1));
+  $('#textcompare-next')?.addEventListener('click', () => navigateChange(1));
 
   const escapeHtmlWithBreaks = (text) => escapeHtml(text).replace(/\r\n|\r|\n/g, '<br>');
 
@@ -550,6 +577,11 @@
     if (copyBtn) copyBtn.disabled = !lastRuns.length;
     if (legendEl) legendEl.hidden = !result?.counts?.hasChanges;
     outputEl.innerHTML = renderOutput(lastRuns) || '<p class="textcompare-empty">No output.</p>';
+    if (copyHelp) copyHelp.hidden = !lastRuns.length;
+    if (positionEl && result?.counts?.hasChanges) {
+      const count = outputEl.children.length;
+      positionEl.textContent = count === 1 ? '1 change' : `${count} changes`;
+    }
     summaryEl.textContent = formatCompareSummary(result?.counts);
     comparisonEl?.setAttribute('aria-busy', 'false');
     setWarningStatus(warnings.join(' '), warnings.length ? 'info' : '');
@@ -704,7 +736,7 @@
     originalEl.value = '';
     revisedEl.value = '';
     updateExamplePreview({ allowShrink: true });
-    summaryEl.textContent = 'Changes appear here.';
+    summaryEl.textContent = '';
     setEmpty('Compare the example, or enter your own text.');
     lastRuns = null;
     lastRevisedText = '';
@@ -812,7 +844,7 @@
       runCompare();
       return;
     }
-    summaryEl.textContent = 'Changes appear here.';
+    summaryEl.textContent = '';
     setEmpty(hasUserText() ? 'Click Compare to see the changes.' : 'Compare the example, or enter your own text.');
     if (!output || typeof output !== 'object') return;
 

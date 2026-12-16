@@ -52,6 +52,18 @@ async function runBackgroundRemoverSimpleChecks({ browser, base, artifactDir }) 
       await page.locator('#bgtool-feather').fill('2');
       await page.locator('#bgtool-refine-enabled').check();
       assert(await page.locator('#bgtool-brush-mode').isEnabled());
+      const undo = page.locator('#bgtool-undo');
+      assert(await undo.isDisabled());
+      await page.locator('#bgtool-canvas').click();
+      await page.waitForFunction(() => !document.querySelector('#bgtool-undo').disabled);
+      const centerAlpha = () => page.locator('#bgtool-canvas').evaluate(canvas =>
+        canvas.getContext('2d').getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data[3]);
+      await page.waitForFunction(() => document.querySelector('#bgtool-canvas').getContext('2d').getImageData(120, 90, 1, 1).data[3] < 150);
+      await undo.click();
+      await page.waitForFunction(() => document.querySelector('#bgtool-status').textContent === 'Stroke undone.');
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)));
+      assert.equal(await centerAlpha(), 255, 'Undo restores the prior alpha mask.');
+      assert(await undo.isDisabled());
       await page.locator('#bgtool-refine-enabled').uncheck();
 
       await page.locator('#bgtool-tolerance').fill('35');
@@ -61,6 +73,16 @@ async function runBackgroundRemoverSimpleChecks({ browser, base, artifactDir }) 
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'No horizontal overflow, including open refinements.');
       await page.locator('.bgtool-refine-controls > summary').scrollIntoViewIfNeeded();
       await page.screenshot({ path: path.join(artifactDir, `background-remover-${width}-refinements.png`) });
+      await page.locator('#bgtool-file').setInputFiles({ name: 'test-shape.png', mimeType: 'image/png', buffer: fixture });
+      await page.waitForFunction(() => !document.querySelector('#bgtool-download-all').disabled);
+      const archiveEvent = page.waitForEvent('download');
+      await page.locator('#bgtool-download-all').click();
+      const archive = await archiveEvent;
+      assert.equal(archive.suggestedFilename(), 'cutouts.zip');
+      const contents = fs.readFileSync(await archive.path());
+      assert.equal(contents.readUInt32LE(0), 0x04034b50);
+      assert.equal(contents.readUInt16LE(contents.length - 12), 2, 'Batch ZIP contains both checked photos.');
+      assert(contents.includes(Buffer.from('test-shape-cutout-2.')), 'Repeated names remain independently extractable.');
       await page.locator('#bgtool-reset').click();
       assert(await page.locator('#bgtool-download-selected').isDisabled());
       assert(await page.locator('#bgtool-panel-export').isHidden());

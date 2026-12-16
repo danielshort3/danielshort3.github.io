@@ -242,7 +242,7 @@ function runPersonalAccordionShellTests({ assert }) {
     items: [{ id: 'sample-tool', title: 'Sample tool', summary: 'Sample summary.', href: '/tools/sample-tool' }]
   });
   assert(toolsLibrary.includes('<h1 id="personal-library-title-tools">Tool library</h1>') &&
-    toolsLibrary.includes('The complete collection of small utilities for text, links, media, and recurring workflows.') &&
+    toolsLibrary.includes('Check writing, edit images, record video, and build links.') &&
     !toolsLibrary.includes('personal-library__meta') &&
     !toolsLibrary.includes('personal-library--tools tools-hero') &&
     toolsLibrary.includes('data-personal-tool-account="true"') &&

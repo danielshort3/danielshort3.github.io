@@ -74,6 +74,9 @@
   const brushSizeInput = $('#bgtool-brush-size');
   const brushSizeValue = $('#bgtool-brush-size-value');
   const clearEditsBtn = $('#bgtool-clear-edits');
+  const undoBtn = $('#bgtool-undo');
+  const restoreSettingsBtn = $('#bgtool-restore-settings');
+  const previewHead = $('.bgtool-preview-head');
 
   const downloadSelectedBtn = $('#bgtool-download-selected');
   const downloadAllBtn = $('#bgtool-download-all');
@@ -325,6 +328,8 @@
     requestedSettings: readProcessingSettings(),
     appliedSettingsKey: '',
     hasBrushEdits: false,
+    previousStroke: null,
+    lastRunFailed: false,
     original: { width: 0, height: 0, pixels: 0 },
     processing: { width: 0, height: 0, maxDim: 0, method: '' },
     // Results are stored as blobs + object URLs (small enough to keep for batch previews).
@@ -438,7 +443,9 @@
     if (refineEnabledInput) refineEnabledInput.disabled = !canEdit;
     if (brushModeSelect) brushModeSelect.disabled = !canEdit || !enabled;
     if (brushSizeInput) brushSizeInput.disabled = !canEdit || !enabled;
-    if (clearEditsBtn) clearEditsBtn.disabled = !canEdit;
+    if (clearEditsBtn) clearEditsBtn.disabled = !canEdit || !active.job.hasBrushEdits;
+    if (undoBtn) undoBtn.disabled = !canEdit || !active.job.previousStroke;
+    canvas.style.touchAction = canEdit && enabled && state.view === 'cutout' ? 'none' : 'auto';
     canvas.style.cursor = (canEdit && enabled && state.view === 'cutout') ? 'crosshair' : 'default';
   };
 
@@ -454,7 +461,9 @@
       downloadSelectedBtn.disabled = busy || !activeReady || hasPendingSettings(job);
     }
     if (downloadAllBtn) {
-      downloadAllBtn.textContent = `Download checked (${included.length})`;
+      downloadAllBtn.textContent = included.length > 1
+        ? 'Download checked ZIP (' + included.length + ')'
+        : 'Download checked (' + included.length + ')';
       downloadAllBtn.hidden = !multiple;
       downloadAllBtn.disabled = busy || !included.length || included.some(hasPendingSettings);
     }
@@ -467,10 +476,13 @@
       reprocessAllBtn.hidden = !multiple;
       reprocessAllBtn.disabled = busy || !state.jobs.some((item) => ['ready', 'error'].includes(item.status));
     }
+    if (restoreSettingsBtn) restoreSettingsBtn.hidden = busy || !job?.lastRunFailed || !hasPendingSettings(job);
     if (pendingEl) {
       const pending = state.jobs.some(hasPendingSettings);
       pendingEl.textContent = [
-        pending ? 'Settings changed — reprocess to apply.' : '',
+        job?.lastRunFailed && hasPendingSettings(job)
+          ? 'Reprocessing failed. Restore the previous settings to download your saved cutout.'
+          : pending ? 'Settings changed. Reprocess to apply.' : '',
         job?.hasBrushEdits ? 'Reprocessing resets brush edits.' : '',
       ].filter(Boolean).join(' ');
       pendingEl.hidden = busy || !pendingEl.textContent;
@@ -1238,14 +1250,30 @@
     updateLayoutState();
     updateActionButtons();
     try {
+      const files = [];
+      let total = 0;
+      let separate = jobs.length === 1 || !window.MediaZip;
       for (let i = 0; i < jobs.length; i++) {
         const blob = await exportBlobForJob(jobs[i]);
         const ext = extForFormat(state.outputFormat === 'image/webp-solid' ? 'image/webp' : state.outputFormat);
         const name = `${fileNameSafe(fileNameBase(jobs[i].name))}-cutout.${ext}`;
-        triggerDownload(blob, name);
-        await new Promise((r) => setTimeout(r, 180));
+        total += blob.size;
+        files.push({ blob, name });
+        if (!separate && total > window.MediaZip.maxBytes) separate = true;
+        if (separate) {
+          for (const file of files) {
+            triggerDownload(file.blob, file.name);
+            await new Promise((resolve) => window.setTimeout(resolve, 180));
+          }
+          files.length = 0;
+        }
       }
-      setStatus('Download started.');
+      if (separate) {
+        setStatus(jobs.length === 1 ? 'Download started.' : 'Files download separately. Allow multiple downloads if prompted.');
+      } else {
+        triggerDownload(await window.MediaZip.buildZipBlob(files), 'cutouts.zip');
+        setStatus('ZIP download started.');
+      }
     } catch (err) {
       setStatus(err?.message || 'Unable to export one of the approved images.');
     } finally {
@@ -1463,7 +1491,7 @@
       }
 
       const otherDecodedPixels = state.jobs.reduce((total, entry) => {
-        if (entry === job || entry?.status === 'error') return total;
+        if (entry.id === job.id || entry.status === 'error') return total;
         return total + Math.max(0, Number(entry?.original?.pixels) || 0);
       }, 0);
       if (otherDecodedPixels + job.original.pixels > LIMITS.maxDecodedPixelsTotal) {
@@ -1498,13 +1526,34 @@
     }
   };
 
-  const processQueue = async () => {
+  // Build replacements separately so a failed decode, model run or encode cannot
+  // revoke the displayed result, the edited mask or the last undo point.
+  const replaceProcessedJob = async (job, settings, currentRunId) => {
+    const candidate = { ...createJob(job.file), id: job.id, approved: job.approved, requestedSettings: { ...settings } };
+    await processJob(candidate, currentRunId);
+    if (currentRunId !== state.runId) {
+      revokeJobUrls(candidate);
+      return;
+    }
+    if (candidate.status === 'error' && job.maskBlob) {
+      revokeJobUrls(candidate);
+      job.status = 'ready';
+      job.lastRunFailed = true;
+      job.message = 'Previous cutout kept. ' + candidate.message;
+      return;
+    }
+    revokeJobUrls(job);
+    Object.assign(job, candidate);
+  };
+
+  const processQueue = async (settings = null) => {
     if (state.working || state.exporting || state.selecting) return;
     if (!state.jobs.some((job) => job.status === 'queued')) return;
     state.working = true;
     updateLayoutState();
     const currentRunId = state.runId;
     const runJobIds = new Set();
+    const trigger = document.activeElement;
     updateActionButtons();
     dispatchToolRunEvent('tools:run-start');
     try {
@@ -1521,7 +1570,8 @@
         renderResults();
         updateSummary();
         setStatus(state.reprocessing ? 'Reprocessing…' : 'Processing…');
-        await processJob(next, currentRunId);
+        if (settings) await replaceProcessedJob(next, settings, currentRunId);
+        else await processJob(next, currentRunId);
         if (currentRunId !== state.runId) {
           dispatchToolRunEvent('tools:run-cancel');
           return;
@@ -1533,14 +1583,20 @@
 
         // Auto-select the first ready result so users see something immediately.
         if ((!state.activeJobId || state.activeJobId === next.id) && next.status === 'ready') {
-          if (active.job?.id === next.id) active.dirtyMask = false;
-          await selectJob(next.id, { allowWhileWorking: true });
+          if (next.lastRunFailed && active.job === next) schedulePreviewRender();
+          else await selectJob(next.id, { allowWhileWorking: true });
         }
       }
-      setStatus(state.jobs.some((j) => j.status === 'ready') ? 'Ready' : 'Unable to process photos.');
       const runJobs = state.jobs.filter((job) => runJobIds.has(job.id));
-      const readyCount = runJobs.filter((job) => job.status === 'ready').length;
-      const errorCount = runJobs.filter((job) => job.status === 'error').length;
+      const readyCount = runJobs.filter((job) => job.status === 'ready' && !job.lastRunFailed).length;
+      const errorCount = runJobs.length - readyCount;
+      const kept = runJobs.filter((job) => job.lastRunFailed).length;
+      setStatus(kept ? 'Reprocessing failed. Kept ' + kept + (kept === 1 ? ' previous cutout.' : ' previous cutouts.')
+        : readyCount ? 'Ready' : 'Unable to process photos.');
+      if (readyCount && window.matchMedia?.('(max-width: 1050px)').matches
+          && (document.activeElement === trigger || document.activeElement === document.body)) {
+        previewHead?.scrollIntoView({ block: 'start' });
+      }
       if (readyCount > 0) {
         dispatchToolRunEvent('tools:run-complete', {
           resultBucket: errorCount > 0 ? 'partial_success' : 'success'
@@ -1769,51 +1825,41 @@
       await commitActiveMask();
       if (currentRunId !== state.runId) return false;
       if (jobs.length === 1) state.activeJobId = jobs[0].id;
-      jobs.forEach((job) => {
-        revokeJobUrls(job);
-        job.requestedSettings = { ...settings };
-        job.status = 'queued';
-        job.message = '';
-        job.appliedSettingsKey = '';
-        job.baseMaskBlob = null;
-        job.baseCutoutBlob = null;
-        job.maskBlob = null;
-        job.cutoutBlob = null;
-        job.hasBrushEdits = false;
-      });
-      if (active.job && ids.has(active.job.id)) {
-        active.dirtyMask = false;
-        active.loadedMaskBlob = null;
-      }
-      active.sampledBgCache = null;
+      jobs.forEach((job) => { job.status = 'queued'; });
       showOverlay('Processing…');
       renderFileList();
       renderResults();
-      await processQueue();
-      return jobs.every((job) => job.status === 'ready');
+      await processQueue(settings);
+      return jobs.every((job) => job.status === 'ready' && !job.lastRunFailed);
     } finally {
       state.reprocessing = false;
       updateActionButtons();
     }
   };
 
-  const clearEdits = async () => {
+  const restoreMask = async (undoStroke) => {
     if (isBusy()) return;
     if (!active.job || active.job.status !== 'ready') return;
-    if (!active.job.baseMaskBlob) return;
     const job = active.job;
+    const previous = undoStroke ? job.previousStroke : { blob: job.baseMaskBlob, hasBrushEdits: false };
+    if (!previous?.blob) return;
     state.selecting = true;
     updateActionButtons();
     try {
-      const maskBitmap = await createImageBitmap(job.baseMaskBlob);
+      const maskBitmap = await createImageBitmap(previous.blob);
       active.maskCtx.clearRect(0, 0, active.maskCanvas.width, active.maskCanvas.height);
       active.maskCtx.drawImage(maskBitmap, 0, 0, active.maskCanvas.width, active.maskCanvas.height);
       if (maskBitmap && typeof maskBitmap.close === 'function') maskBitmap.close();
       active.dirtyMask = true;
-      job.hasBrushEdits = false;
+      job.hasBrushEdits = previous.hasBrushEdits;
       active.sampledBgCache = null;
       schedulePreviewRender();
-      markSessionDirty();
+      await commitActiveMask();
+      job.previousStroke = null;
+      renderResults();
+      setStatus(undoStroke ? 'Stroke undone.' : 'Edits cleared.');
+    } catch {
+      setStatus('Could not restore the mask. Please try again.');
     } finally {
       state.selecting = false;
       updateActionButtons();
@@ -1922,7 +1968,22 @@
   downloadSelectedBtn?.addEventListener('click', downloadSelected);
   downloadAllBtn?.addEventListener('click', downloadApproved);
   resetBtn?.addEventListener('click', clearAll);
-  clearEditsBtn?.addEventListener('click', clearEdits);
+  clearEditsBtn?.addEventListener('click', () => restoreMask(false));
+  undoBtn?.addEventListener('click', () => restoreMask(true));
+  restoreSettingsBtn?.addEventListener('click', () => {
+    const job = selectedJob();
+    if (isBusy() || !job?.lastRunFailed) return;
+    const settings = job.requestedSettings;
+    methodSelect.value = settings.method;
+    processingSelect.value = String(settings.maxDim);
+    colorInput.value = settings.color;
+    toleranceInput.value = String(settings.tolerance);
+    updateMethodVisibility();
+    updateLegacyLabels();
+    updateSettingsState();
+    setStatus('Previous settings restored.');
+    markSessionDirty();
+  });
   reprocessBtn?.addEventListener('click', () => {
     reprocessJobs([state.activeJobId]).catch((err) => logAsyncError('reprocess:photo', err));
   });
@@ -2035,13 +2096,14 @@
   brushModeSelect?.addEventListener('change', markSessionDirty);
 
   canvas.addEventListener('pointerdown', (event) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || isBusy() || active.drawing) return;
     if (sampleLegacyColor(event)) return;
     const enabled = !!(refineEnabledInput && refineEnabledInput.checked);
     if (!enabled) return;
     if (!active.job || active.job.status !== 'ready') return;
     if (state.view !== 'cutout') return;
     canvas.setPointerCapture(event.pointerId);
+    active.job.previousStroke = { blob: active.job.maskBlob, hasBrushEdits: active.job.hasBrushEdits };
     active.drawing = true;
     const point = canvasPoint(event);
     applyBrush(point.x, point.y);
@@ -2051,7 +2113,7 @@
     const point = canvasPoint(event);
     applyBrush(point.x, point.y);
   });
-  canvas.addEventListener('pointerup', async (event) => {
+  const finishStroke = async (event) => {
     if (!active.drawing) return;
     active.drawing = false;
     try {
@@ -2062,14 +2124,15 @@
     try {
       await commitActiveMask();
       renderResults();
+    } catch {
+      setStatus('Could not save that stroke. Undo it or try again.');
     } finally {
       state.selecting = false;
       updateActionButtons();
     }
-  });
-  canvas.addEventListener('pointercancel', () => {
-    active.drawing = false;
-  });
+  };
+  canvas.addEventListener('pointerup', finishStroke);
+  canvas.addEventListener('pointercancel', finishStroke);
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();

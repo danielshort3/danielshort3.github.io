@@ -19,7 +19,22 @@ async function checkOxford(page) {
   await page.locator('#oxford-example').click();
   await page.waitForFunction(() => document.querySelector('[data-oxford-output] .oxford-mark'));
   assert.equal(await page.evaluate(() => document.activeElement.id), 'oxford-example');
+  const draft = await input.inputValue();
+  assert.equal(await output.textContent(), draft, 'A suggested comma is not copied before acceptance');
+  await page.locator('#oxford-accept').click();
+  await page.locator('#oxford-dismiss').click();
+  const corrected = draft.replace('bananas and', 'bananas, and');
+  assert.equal(await output.textContent(), corrected);
+  assert.equal(await input.inputValue(), draft, 'Review keeps the source unchanged');
+  await page.locator('#oxford-copy').click();
+  assert.equal(await page.evaluate(() => window.campaignClipboard.at(-1)), corrected);
+  await page.locator('#oxford-undo').click();
+  assert(await page.locator('#oxford-accept').isVisible());
+  await input.fill('After lunch, Sam and Lee left.');
+  await page.locator('[data-oxford-form] button[type="submit"]').click();
+  assert(await page.locator('#oxford-review').isHidden(), 'An introductory clause is not a list');
   await input.fill('Newer text with no lists.');
+  assert(await page.locator('#oxford-copy').isDisabled());
   assert.equal(await output.locator('.oxford-mark').count(), 0, 'Editing clears old highlights');
   const payload = await page.evaluate(() => {
     const detail = { toolId: 'oxford-comma-checker', payload: {} };
@@ -58,6 +73,16 @@ async function checkOxford(page) {
 
 async function checkUtm(page) {
   await page.locator('.utmtool-layout').waitFor();
+  const copyButton = page.locator('.utmtool-output .utmtool-card-head').getByRole('button', { name: /^Copy/ });
+  const exportButton = page.locator('.utmtool-output .utmtool-card-head').getByRole('button', { name: /^Export CSV/ });
+  const capture = () => page.evaluate(() => {
+    const detail = { toolId: 'utm-batch-builder', payload: {} };
+    document.dispatchEvent(new CustomEvent('tools:session-capture', { detail }));
+    return detail.payload;
+  });
+  const restore = snapshot => page.evaluate(snapshot => {
+    document.dispatchEvent(new CustomEvent('tools:session-applied', { detail: { toolId: 'utm-batch-builder', snapshot } }));
+  }, snapshot);
   const landing = page.getByPlaceholder('https://example.com/landing');
   const source = page.getByPlaceholder('google', { exact: true });
   const medium = page.getByPlaceholder('cpc', { exact: true });
@@ -68,9 +93,39 @@ async function checkUtm(page) {
   await source.fill('newsletter');
   await medium.fill('email');
   await campaign.fill('spring_sale');
+  // Hold one request deterministically, then let the next real worker generate
+  // normally. Cancelling must release the worker, not just hide its replies.
+  await page.evaluate(() => {
+    const send = Worker.prototype.postMessage;
+    const stop = Worker.prototype.terminate;
+    let held;
+    window.utmCancellation = { stopped: false, restarted: false };
+    Worker.prototype.postMessage = function (message, ...args) {
+      if (message?.type === 'generate') {
+        if (!held) {
+          held = this;
+          return;
+        }
+        window.utmCancellation.restarted = this !== held;
+        Worker.prototype.postMessage = send;
+        Worker.prototype.terminate = stop;
+      }
+      return send.call(this, message, ...args);
+    };
+    Worker.prototype.terminate = function () {
+      if (this === held) window.utmCancellation.stopped = true;
+      return stop.call(this);
+    };
+  });
   await page.getByRole('button', { name: 'Generate links', exact: true }).click();
+  await page.locator('.utmtool-run-actions').getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.locator('.utmtool-workspace-status', { hasText: /Cancelled/ }).waitFor();
+  assert(await page.evaluate(() => window.utmCancellation.stopped), 'Cancel terminates the active worker');
+  assert(await copyButton.isDisabled() && await exportButton.isDisabled(), 'Cancelled output cannot be exported');
+  await page.getByRole('button', { name: 'Generate links', exact: true }).click();
+  assert(await page.evaluate(() => window.utmCancellation.restarted), 'The next run uses a fresh worker');
   await page.waitForFunction(() => document.querySelector('.utmtool-workspace-status').textContent.includes('Complete'));
-  assert(await page.getByRole('button', { name: 'Copy all', exact: true }).isEnabled());
+  assert.equal(await copyButton.innerText(), 'Copy 1 link');
   const flow = await page.evaluate(() => {
     const output = document.querySelector('.utmtool-output').getBoundingClientRect();
     const actions = document.querySelector('.utmtool-output .utmtool-card-head').getBoundingClientRect();
@@ -81,23 +136,62 @@ async function checkUtm(page) {
     assert(flow.outputTop >= 50 && flow.actionsBottom < flow.height - 40, 'Desktop result heading and export actions stay visible after Generate');
   } else {
     assert(flow.outputTop - flow.generateBottom < 120, 'Mobile results follow Generate without an advanced-settings stack');
+    assert(flow.outputTop >= 0 && flow.actionsBottom < flow.height, 'Mobile generation reveals the result actions');
   }
-  await page.getByRole('button', { name: 'Copy all', exact: true }).click();
+  await copyButton.click();
   assert.match(await page.evaluate(() => window.campaignClipboard.at(-1)), /utm_campaign=spring_sale/);
   await campaign.fill('summer_sale');
-  assert(await page.getByRole('button', { name: 'Copy all', exact: true }).isDisabled(), 'Edited inputs disable stale copy');
-  assert(await page.getByRole('button', { name: 'Export CSV', exact: true }).isDisabled(), 'Edited inputs disable stale export');
+  assert(await copyButton.isDisabled(), 'Edited inputs disable stale copy');
+  assert(await exportButton.isDisabled(), 'Edited inputs disable stale export');
   assert.equal(await page.locator('.utmtool-tr').count(), 0, 'Old rows are removed');
-  const payload = await page.evaluate(() => {
-    const detail = { toolId: 'utm-batch-builder', payload: {} };
-    document.dispatchEvent(new CustomEvent('tools:session-capture', { detail }));
-    return detail.payload;
-  });
+  const payload = await capture();
   assert.equal(payload.output.meta.results.rows.length, 0, 'Saved session omits old rows');
   await page.getByRole('button', { name: 'Generate links', exact: true }).click();
   await page.waitForFunction(() => document.querySelector('.utmtool-workspace-status').textContent.includes('Complete'));
-  await page.getByRole('button', { name: 'Copy all', exact: true }).click();
+  await copyButton.click();
   assert.match(await page.evaluate(() => window.campaignClipboard.at(-1)), /utm_campaign=summer_sale/);
+  const batch = Array.from({ length: 12 }, (_, i) => 'source_' + i).join('\n');
+  await source.fill(batch);
+  await page.getByRole('button', { name: 'Preview (10)', exact: true }).click();
+  const previewStatus = page.locator('.utmtool-workspace-status', { hasText: /Preview.*10 of 12/ });
+  await previewStatus.waitFor();
+  assert(await copyButton.isDisabled() && await exportButton.isDisabled(), 'Previews cannot be accidentally exported as complete batches');
+  const preview = await capture();
+  assert.match(preview.outputSummary, /Preview.*10 of 12/);
+  await source.fill('edit');
+  await restore(preview);
+  await previewStatus.waitFor();
+  assert.equal((await capture()).output.meta.results.rows.length, 10, 'Restored preview survives relationship cleanup');
+  assert(await copyButton.isDisabled() && await exportButton.isDisabled());
+  await page.getByRole('button', { name: 'Generate batch to copy or export' }).click();
+  await page.locator('.utmtool-workspace-status', { hasText: /Complete.*12 links/ }).waitFor();
+  const complete = await capture();
+  await source.fill('different');
+  await restore(complete);
+  await page.locator('.utmtool-workspace-status', { hasText: /Complete.*12 links/ }).waitFor();
+  assert.equal(await copyButton.innerText(), 'Copy 12 links');
+  await page.locator('#utmtool-filter').fill('source_1');
+  assert.equal(await copyButton.innerText(), 'Copy 3 links');
+  assert.equal(await exportButton.innerText(), 'Export CSV (3)');
+  await copyButton.click();
+  assert.equal(await page.evaluate(() => window.campaignClipboard.at(-1).split('\n').length), 3);
+  const [download] = await Promise.all([page.waitForEvent('download'), exportButton.click()]);
+  assert.equal(fs.readFileSync(await download.path(), 'utf8').trim().split(/\r?\n/).length, 4, 'Filtered CSV includes the same three rows and its header');
+  complete.output.meta.results.rows = complete.output.meta.results.rows.slice(0, 2);
+  await restore(complete);
+  await page.locator('.utmtool-workspace-status', { hasText: /Saved sample.*2 links/ }).waitFor();
+  assert(await copyButton.isDisabled() && await exportButton.isDisabled(), 'Restored samples cannot be mistaken for full output');
+  complete.output.meta.results.status = 'generating';
+  complete.output.meta.config.maxRows = 3;
+  await restore(complete);
+  await page.locator('.utmtool-workspace-status', { hasText: /Cancelled/ }).waitFor();
+  await page.getByRole('button', { name: 'Generate links', exact: true }).click();
+  await page.locator('.utmtool-workspace-status', { hasText: /Row limit reached.*3 links/ }).waitFor();
+  assert(await copyButton.isDisabled() && await exportButton.isDisabled(), 'Capped batches require a deliberate partial export');
+  await page.getByRole('checkbox', { name: /this partial batch/ }).check();
+  assert.equal(await copyButton.innerText(), 'Copy 3 links');
+  assert.equal(await exportButton.innerText(), 'Export CSV (3)');
+  await source.fill('newsletter');
   await page.getByText('More options', { exact: true }).click();
   await page.getByText('Combination rules & formatting', { exact: true }).click();
   assert.equal(await page.locator('#utmtool-panel-rules input[type="radio"]').count(), 4, 'All combination modes remain available');
@@ -122,7 +216,7 @@ async function checkUtm(page) {
   await page.evaluate(() => window.finishUtmImport());
   await page.waitForTimeout(60);
   assert.equal(await page.locator('.utmtool-csv-chip').count(), 0, 'An explicit generation cancels a pending CSV import');
-  assert(await page.getByRole('button', { name: 'Copy all', exact: true }).isEnabled(), 'The new generated output survives an obsolete import');
+  assert(await copyButton.isEnabled(), 'The new generated output survives an obsolete import');
 }
 
 async function checkQr(page, artifactDir, width) {
@@ -130,6 +224,10 @@ async function checkQr(page, artifactDir, width) {
   const meta = page.locator('#qrtool-meta');
   const emptyDescription = page.locator('[data-qrtool-empty-description]');
   await page.waitForFunction(() => document.querySelector('#qrtool-stage')?.dataset.previewState === 'empty');
+  await page.evaluate(() => { Object.defineProperty(window, 'BarcodeDetector', { configurable: true, value: undefined }); });
+  if (width < 1001) {
+    assert(await page.locator('[data-qrtool-inline-preview] #qrtool-stage').isVisible(), 'Mobile preview precedes advanced settings');
+  }
   assert(await meta.isHidden(), 'The empty preview has one set of instructions');
   assert.equal(await page.locator('#qrtool-canvas').getAttribute('aria-hidden'), 'true', 'An empty canvas is not announced as a QR code');
   assert.match(await emptyDescription.innerText(), /destination URL/);
@@ -146,7 +244,14 @@ async function checkQr(page, artifactDir, width) {
   await download.waitFor();
   await page.waitForFunction(() => !document.querySelector('#qrtool-download-png')?.disabled);
   assert.equal(await stage.getAttribute('data-preview-state'), 'ready');
-  assert(await meta.isVisible(), 'Generated QR details stay visible');
+  assert(await meta.isHidden(), 'Technical QR details stay collapsed until requested');
+  assert(await page.locator('[data-qrtool-logo-hint]').isHidden(), 'No logo advice without a logo');
+  await page.locator('#qrtool-verify', { hasText: /phone/ }).waitFor();
+  assert.doesNotMatch(await page.locator('#qrtool-quality').innerText(), /Business-ready|verified/i);
+  const details = page.getByText('Technical details', { exact: true });
+  await details.click();
+  assert.match(await meta.innerText(), /Version .*modules/);
+  await details.click();
   assert.equal(await page.locator('#qrtool-canvas').getAttribute('aria-hidden'), 'false');
   const readyBox = await stage.boundingBox();
   assert(Math.abs(readyBox.width - emptyBox.width) < 1 && Math.abs(readyBox.height - emptyBox.height) < 1, 'Empty and generated QR previews reserve the same area');
@@ -173,12 +278,23 @@ async function checkQr(page, artifactDir, width) {
   // A valid URL can still exceed encoder capacity after URL validation.
   await page.locator('#qrtool-data').fill('https://example.com/' + 'x'.repeat(5000));
   await page.waitForFunction(() => document.querySelector('#qrtool-stage')?.dataset.previewState === 'error');
-  assert(await meta.isVisible(), 'An encoder error is never hidden with the empty-state instructions');
-  assert.match(await meta.innerText(), /too long/i);
-  assert.equal(await page.locator('[data-qrtool-empty-title]').innerText(), 'Preview unavailable');
+  assert.equal(await page.locator('[data-qrtool-empty-title]').innerText(), 'URL too long');
+  assert(await page.locator('#qrtool-autofix').isHidden(), 'No styling fix for a capacity error');
   assert(await download.isDisabled());
+  await page.locator('#qrtool-payload-mode').selectOption('text');
+  await page.locator('#qrtool-payload-text').fill('x'.repeat(5000));
+  await page.locator('[data-qrtool-empty-title]', { hasText: 'Text too long' }).waitFor();
+  assert(await download.isDisabled());
+  await page.locator('#qrtool-payload-mode').selectOption('url');
+  await page.evaluate(() => {
+    Object.defineProperty(window, 'BarcodeDetector', {
+      configurable: true,
+      value: class { async detect() { return [{ rawValue: 'https://example.com/recovered' }]; } }
+    });
+  });
   await page.locator('#qrtool-data').fill('https://example.com/recovered');
   await page.waitForFunction(() => document.querySelector('#qrtool-stage')?.dataset.previewState === 'ready');
+  await page.locator('#qrtool-verify[data-tone="ok"]', { hasText: /scan matched/i }).waitFor();
   assert(await download.isEnabled(), 'A valid payload recovers from the error');
   await page.locator('#qrtool-clear').click();
   await page.waitForFunction(() => document.querySelector('#qrtool-stage')?.dataset.previewState === 'empty');

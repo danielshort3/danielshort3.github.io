@@ -354,7 +354,7 @@ window.DIRECTORY_WORKBENCH = {
       "id": "campaign-creative-tracker",
       "title": "Campaign Creative Tracker",
       "subtitle": "Links and campaigns",
-      "summary": "Organize creative families and renditions, apply controlled UTM values, manage optional A/B tests, and prepare campaign handoffs.",
+      "summary": "Organize campaign assets, tracking links, and A/B tests.",
       "href": "tools/campaign-creative-tracker",
       "type": "Local Tool",
       "availability": "Local",
@@ -379,7 +379,7 @@ window.DIRECTORY_WORKBENCH = {
         "Local Tool"
       ],
       "results": [
-        "Organize creative families and renditions, apply controlled UTM values, manage optional A/B tests, and prepare campaign handoffs."
+        "Organize campaign assets, tracking links, and A/B tests."
       ],
       "actions": [],
       "privacy": "Planning runs in your browser. When signed in, campaign planning data and available results save automatically to your account; local creative files are excluded.",
@@ -488,7 +488,7 @@ window.DIRECTORY_WORKBENCH = {
       "id": "screen-recorder",
       "title": "Screen Recorder",
       "subtitle": "Media utilities",
-      "summary": "Record your screen and download the clip in browser-supported formats with optional system audio.",
+      "summary": "Record your screen with optional audio and download the clip.",
       "href": "tools/screen-recorder",
       "type": "Local Tool",
       "availability": "Local",
@@ -511,7 +511,7 @@ window.DIRECTORY_WORKBENCH = {
         "Local Tool"
       ],
       "results": [
-        "Record your screen and download the clip in browser-supported formats with optional system audio."
+        "Record your screen with optional audio and download the clip."
       ],
       "actions": [],
       "privacy": "Recordings stay on your device. When signed in, recording settings, file names, and result summaries save automatically to your account, without the recorded video.",
@@ -571,7 +571,7 @@ window.DIRECTORY_WORKBENCH = {
       "id": "job-application-tracker",
       "title": "Job Application Tracker",
       "subtitle": "Cloud-backed workflows",
-      "summary": "Log applications and review interview momentum with KPI cards, trend lines, and calendar heatmaps.",
+      "summary": "Track applications, interviews, and hiring trends.",
       "href": "tools/job-application-tracker",
       "type": "Cloud Tool",
       "availability": "Cloud",
@@ -594,7 +594,7 @@ window.DIRECTORY_WORKBENCH = {
         "Cloud Tool"
       ],
       "results": [
-        "Log applications and review interview momentum with KPI cards, trend lines, and calendar heatmaps."
+        "Track applications, interviews, and hiring trends."
       ],
       "actions": [],
       "privacy": "Uses your signed-in account to store application records securely.",
@@ -615,7 +615,7 @@ window.DIRECTORY_WORKBENCH = {
       "id": "resume-suite",
       "title": "Resume Suite",
       "subtitle": "Cloud-backed workflows",
-      "summary": "Choose resume pages, prepare links and QR codes, and see visits for each job application.",
+      "summary": "Build resume links and QR codes, then track visits by application.",
       "href": "tools/resume-suite",
       "type": "Browser Tool",
       "availability": "Browser",
@@ -636,7 +636,7 @@ window.DIRECTORY_WORKBENCH = {
         "Browser Tool"
       ],
       "results": [
-        "Choose resume pages, prepare links and QR codes, and see visits for each job application."
+        "Build resume links and QR codes, then track visits by application."
       ],
       "actions": [],
       "privacy": "Uses your signed-in account to store application records securely.",
@@ -701,7 +701,7 @@ window.DIRECTORY_WORKBENCH = {
       "id": "ga4-utm-performance",
       "title": "GA4 UTM Performance (Admin)",
       "subtitle": "Cloud-backed workflows",
-      "summary": "Fetch UTM performance from GA4 via the Data API and export aggregated results as CSV (requires admin token).",
+      "summary": "Review campaign performance in GA4 and export a CSV.",
       "href": "tools/ga4-utm-performance",
       "type": "Cloud Tool",
       "availability": "Cloud",
@@ -726,7 +726,7 @@ window.DIRECTORY_WORKBENCH = {
         "Cloud Tool"
       ],
       "results": [
-        "Fetch UTM performance from GA4 via the Data API and export aggregated results as CSV (requires admin token)."
+        "Review campaign performance in GA4 and export a CSV."
       ],
       "actions": [],
       "privacy": "Uses an administrator-only cloud workflow to query configured GA4 data.",

@@ -605,6 +605,10 @@
   body[data-page="text-compare"][data-tools-layout] .tool-workspace .textcompare-summary { margin: 0; }
   body[data-page="text-compare"][data-tools-layout] .tool-workspace .textcompare-copy-status:empty { display: none; }
   body[data-page="text-compare"][data-tools-layout] .tool-workspace .textcompare-results-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px 16px;
+    flex-wrap: wrap;
     margin-top: 12px;
   }
   body[data-page="text-compare"][data-tools-layout] .tool-workspace .textcompare-saving-note {
@@ -627,13 +631,35 @@
     box-shadow: none;
     overflow: auto;
     resize: vertical;
+    overflow-wrap: anywhere;
     font-size: 15px;
     line-height: 1.65;
   }
   body[data-page="text-compare"][data-tools-layout] .tool-workspace .textcompare-legend {
     display: flex;
-    gap: 16px;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 16px;
     margin: 0 0 10px;
+  }
+  .textcompare-key,
+  .textcompare-navigation {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    color: var(--workspace-muted);
+  }
+  body[data-page="text-compare"][data-tools-layout] .tool-workspace .textcompare-navigation button {
+    padding-inline: 10px;
+  }
+  .textcompare-output [aria-current="true"] {
+    outline: 2px solid var(--workspace-accent);
+    outline-offset: 2px;
+    border-radius: 3px;
   }
   body[data-page="text-compare"][data-tools-layout] .tool-workspace .diff-pill {
     padding: 0 3px;
@@ -656,6 +682,7 @@
     border-radius: var(--radius-control, 8px);
   }
   @container site-content (max-width: 600px) {
+    .textcompare-navigation { width: 100%; justify-content: space-between; }
     body[data-page="text-compare"][data-tools-layout] .tool-workspace .textcompare-grid { grid-template-columns: minmax(0, 1fr); }
     body[data-page="text-compare"][data-tools-layout] .tool-workspace .textcompare-textarea {
       --textcompare-auto-size: 1;

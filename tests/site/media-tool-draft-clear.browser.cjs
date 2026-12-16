@@ -74,7 +74,12 @@ async function runMediaDraftClearChecks(browser, base) {
         await page.locator('#bgtool-file').setInputFiles({ name: 'local-clear-fixture.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
         await page.locator('body[data-tools-state="results"]').waitFor();
         await page.locator('.bgtool-refine-controls > summary').click();
+        await expect(page.locator('#bgtool-clear-edits')).toBeDisabled();
+        await page.locator('#bgtool-refine-enabled').check();
+        await page.locator('#bgtool-canvas').click();
         await page.locator('#bgtool-clear-edits').click();
+        await expect(page.locator('#bgtool-status')).toHaveText('Edits cleared.');
+        await expect(page.locator('#bgtool-undo')).toBeDisabled();
         assert.equal(await page.evaluate(() => window.__mediaClears), 0, 'Clear edits keeps the rest of the tool recoverable');
         await expect.poll(read).toContain(tool.value);
       }

@@ -431,7 +431,7 @@
                 {
                   "id": "screen-recorder",
                   "title": "Screen Recorder",
-                  "summary": "Record your screen and download the clip in browser-supported formats with optional system audio.",
+                  "summary": "Record your screen with optional audio and download the clip.",
                   "href": "/tools/screen-recorder",
                   "image": "img/tools/icons/screen-recorder.png",
                   "imageAlt": "Screen Recorder icon",
@@ -444,7 +444,7 @@
                 "label": "View all tools",
                 "href": "/tools",
                 "libraryTitle": "Tool library",
-                "libraryLead": "The complete collection of small utilities for text, links, media, and recurring workflows.",
+                "libraryLead": "Check writing, edit images, record video, and build links.",
                 "pageLabel": "Open the dedicated tools page"
               }
             },

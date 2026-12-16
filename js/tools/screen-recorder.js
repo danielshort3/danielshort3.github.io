@@ -50,6 +50,9 @@
     recordAgain: $('[data-screenrec="record-again"]'),
     returnClip: $('[data-screenrec="return-clip"]'),
     previewClip: $('[data-screenrec="preview-clip"]'),
+    retake: $('[data-screenrec="retake"]'),
+    retakeBudget: $('[data-screenrec="retake-budget"]'),
+    discardClip: $('[data-screenrec="discard-clip"]'),
     cropOptions: $('[data-screenrec="crop-options"]'),
     showSettings: $('[data-screenrec="show-settings"]'),
     grid: $('[data-screenrec="grid"]'),
@@ -131,6 +134,7 @@
     downloadUrls: [],
     downloadFiles: [],
     downloadZipUrl: null,
+    preparingZip: false,
     downloadZipName: '',
     recordedBlob: null,
     recordedUrl: null,
@@ -451,116 +455,6 @@
     return { mimeType, stripAudio: true };
   };
 
-  const CRC_TABLE = (() => {
-    const table = new Uint32Array(256);
-    for (let i = 0; i < 256; i++) {
-      let c = i;
-      for (let j = 0; j < 8; j++) {
-        c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
-      }
-      table[i] = c;
-    }
-    return table;
-  })();
-
-  const crc32 = (data) => {
-    let crc = 0xFFFFFFFF;
-    for (let i = 0; i < data.length; i++) {
-      crc = CRC_TABLE[(crc ^ data[i]) & 0xFF] ^ (crc >>> 8);
-    }
-    return (crc ^ 0xFFFFFFFF) >>> 0;
-  };
-
-  const getDosTimestamp = () => {
-    const now = new Date();
-    const year = Math.max(1980, now.getFullYear());
-    const month = now.getMonth() + 1;
-    const day = now.getDate();
-    const hours = now.getHours();
-    const minutes = now.getMinutes();
-    const seconds = Math.floor(now.getSeconds() / 2);
-    return {
-      dosDate: ((year - 1980) << 9) | (month << 5) | day,
-      dosTime: (hours << 11) | (minutes << 5) | seconds
-    };
-  };
-
-  const buildZipBlob = async (files) => {
-    const parts = [];
-    const centralParts = [];
-    const encoder = new TextEncoder();
-    const { dosDate, dosTime } = getDosTimestamp();
-    const fileCount = Math.min(files.length, 65535);
-    let offset = 0;
-    let centralSize = 0;
-    const zipFlags = 0x0800;
-    const zipVersion = 20;
-
-    for (let i = 0; i < fileCount; i++) {
-      const file = files[i];
-      const nameBytes = encoder.encode(file.name);
-      const data = new Uint8Array(await file.blob.arrayBuffer());
-      const crc = crc32(data);
-      const localHeader = new Uint8Array(30 + nameBytes.length);
-      const view = new DataView(localHeader.buffer);
-      view.setUint32(0, 0x04034b50, true);
-      view.setUint16(4, zipVersion, true);
-      view.setUint16(6, zipFlags, true);
-      view.setUint16(8, 0, true);
-      view.setUint16(10, dosTime, true);
-      view.setUint16(12, dosDate, true);
-      view.setUint32(14, crc, true);
-      view.setUint32(18, data.length, true);
-      view.setUint32(22, data.length, true);
-      view.setUint16(26, nameBytes.length, true);
-      view.setUint16(28, 0, true);
-      localHeader.set(nameBytes, 30);
-      const localOffset = offset;
-      parts.push(localHeader, data);
-      offset += localHeader.length + data.length;
-
-      const centralHeader = new Uint8Array(46 + nameBytes.length);
-      const cview = new DataView(centralHeader.buffer);
-      cview.setUint32(0, 0x02014b50, true);
-      cview.setUint16(4, zipVersion, true);
-      cview.setUint16(6, zipVersion, true);
-      cview.setUint16(8, zipFlags, true);
-      cview.setUint16(10, 0, true);
-      cview.setUint16(12, dosTime, true);
-      cview.setUint16(14, dosDate, true);
-      cview.setUint32(16, crc, true);
-      cview.setUint32(20, data.length, true);
-      cview.setUint32(24, data.length, true);
-      cview.setUint16(28, nameBytes.length, true);
-      cview.setUint16(30, 0, true);
-      cview.setUint16(32, 0, true);
-      cview.setUint16(34, 0, true);
-      cview.setUint16(36, 0, true);
-      cview.setUint32(38, 0, true);
-      cview.setUint32(42, localOffset, true);
-      centralHeader.set(nameBytes, 46);
-      centralParts.push(centralHeader);
-      centralSize += centralHeader.length;
-    }
-
-    const centralOffset = offset;
-    parts.push(...centralParts);
-
-    const endRecord = new Uint8Array(22);
-    const endView = new DataView(endRecord.buffer);
-    endView.setUint32(0, 0x06054b50, true);
-    endView.setUint16(4, 0, true);
-    endView.setUint16(6, 0, true);
-    endView.setUint16(8, fileCount, true);
-    endView.setUint16(10, fileCount, true);
-    endView.setUint32(12, centralSize, true);
-    endView.setUint32(16, centralOffset, true);
-    endView.setUint16(20, 0, true);
-    parts.push(endRecord);
-
-    return new Blob(parts, { type: 'application/zip' });
-  };
-
   const setDownloads = (files) => {
     if (!el.downloadAll || !el.downloadNote) return;
     clearDownload();
@@ -610,16 +504,27 @@
     markSessionDirty();
   };
 
+  // The displayed clip and its primary download reference the same Blob.
+  const retainedBytes = () => {
+    const blobs = new Set(state.downloadFiles.map(file => file.blob));
+    if (state.recordedBlob) blobs.add(state.recordedBlob);
+    let bytes = 0;
+    for (const blob of blobs) bytes += blob.size;
+    return bytes;
+  };
+
+  const releaseZip = () => {
+    if (state.downloadZipUrl) URL.revokeObjectURL(state.downloadZipUrl);
+    state.downloadZipUrl = null;
+  };
+
   const clearDownload = () => {
     if (state.downloadUrls.length) {
       state.downloadUrls.forEach((url) => URL.revokeObjectURL(url));
     }
     state.downloadUrls = [];
     state.downloadFiles = [];
-    if (state.downloadZipUrl) {
-      URL.revokeObjectURL(state.downloadZipUrl);
-    }
-    state.downloadZipUrl = null;
+    releaseZip();
     state.downloadZipName = '';
     if (el.downloadAll) {
       el.downloadAll.disabled = true;
@@ -767,7 +672,7 @@
   };
 
   const triggerDownloads = async () => {
-    if (!state.downloadFiles.length) return;
+    if (!state.downloadFiles.length || state.preparingZip || state.recording) return;
     const triggerFileDownload = (file) => {
       const link = document.createElement('a');
       link.href = file.url;
@@ -794,6 +699,9 @@
 
     const button = el.downloadAll;
     const originalText = button?.textContent || '';
+    const files = state.downloadFiles;
+    state.preparingZip = true;
+    if (el.recordAgain) el.recordAgain.disabled = true;
     if (button) {
       button.disabled = true;
       button.textContent = 'Preparing zip...';
@@ -802,7 +710,8 @@
 
     try {
       if (!state.downloadZipUrl) {
-        const zipBlob = await buildZipBlob(state.downloadFiles);
+        const zipBlob = await window.MediaZip.buildZipBlob(files);
+        if (state.disposed || files !== state.downloadFiles) return;
         state.downloadZipUrl = URL.createObjectURL(zipBlob);
       }
       const zipName = state.downloadZipName || buildFilename('zip');
@@ -816,9 +725,11 @@
       document.body.removeChild(link);
       setStatus('Clip ready', 'ready');
     } catch (_) {
-      setStatus('Download failed', 'error', 'Try downloading the formats individually.');
+      if (!state.disposed && files === state.downloadFiles) setStatus('Download failed', 'error', 'Try downloading the formats individually.');
     } finally {
-      if (button) {
+      state.preparingZip = false;
+      if (el.recordAgain) el.recordAgain.disabled = false;
+      if (button && files === state.downloadFiles) {
         button.textContent = originalText || 'Download formats';
         button.disabled = state.downloadFiles.length === 0;
       }
@@ -1080,6 +991,13 @@
     show(el.recordAgain, exporting && canRecordScreen);
     show(el.returnClip, choosing && hasClip);
     show(el.previewClip, sharing && hasClip);
+    show(el.retake, sharing && hasClip);
+    if (sharing && hasClip && el.retakeBudget) {
+      const available = RECORDING_LIMITS.maxAggregateBytes - retainedBytes();
+      el.retakeBudget.textContent = available > 0
+        ? `${formatBytes(available)} available for this retake.`
+        : 'Download and discard the previous clip to free up space.';
+    }
     show(el.elapsed, exporting || state.recording);
     if (el.showSettings) el.showSettings.setAttribute('aria-expanded', String(state.editSettings));
     const titles = { sharing: 'Preview your capture', recording: 'Recording', paused: 'Recording paused', finalizing: 'Finishing your recording', export: 'Recording ready' };
@@ -1092,6 +1010,9 @@
       const resuming = previousStep === 'paused' && step === 'recording';
       if (!state.disposed && previousStep && step !== 'paused' && !resuming) {
         (choosing ? el.startCapture : el.stageTitle)?.focus?.({ preventScroll: true });
+        if (exporting && window.matchMedia?.('(max-width: 759px)').matches) {
+          el.downloadAll?.scrollIntoView?.({ block: 'nearest' });
+        }
       }
     }
     if (el.grid) {
@@ -1716,7 +1637,8 @@
       el.stopCapture.disabled = !captureLive || state.recording;
     }
     if (el.startRecord) {
-      el.startRecord.disabled = !captureLive || state.recording || state.recordPending || state.capturePending;
+      el.startRecord.disabled = !captureLive || state.recording || state.recordPending || state.capturePending
+        || retainedBytes() >= RECORDING_LIMITS.maxAggregateBytes;
     }
     if (el.pauseRecord) {
       el.pauseRecord.disabled = !state.recording || state.recordingStopRequested;
@@ -1780,7 +1702,8 @@
     }
     if (el.downloadAll) {
       const hasDownload = state.downloadUrls.length > 0;
-      el.downloadAll.disabled = !hasDownload;
+      el.downloadAll.disabled = !hasDownload || state.preparingZip;
+      if (el.recordAgain) el.recordAgain.disabled = !hasDownload || state.preparingZip;
     }
     updateAudioDetails();
     updateAudioMeterState();
@@ -1835,22 +1758,6 @@
     }
   };
 
-  const clearRecordedClip = () => {
-    state.firstFrameJobId += 1;
-    if (state.recordedUrl) {
-      URL.revokeObjectURL(state.recordedUrl);
-    }
-    state.recordedUrl = null;
-    state.recordedBlob = null;
-    state.recordedDuration = 0;
-    state.recordedHasAudio = false;
-    state.recordedMimeType = '';
-    clearDownload();
-    resetTimer();
-    updatePlaceholder();
-    markSessionDirty();
-  };
-
   const setLivePreview = () => {
     if (!state.stream) return;
     el.video.src = '';
@@ -1882,6 +1789,7 @@
     setView();
 
     const handleMetadata = () => {
+      if (state.recordedBlob !== blob || el.video.srcObject || state.recording) return;
       if (Number.isFinite(el.video.duration) && el.video.duration > 0) state.recordedDuration = el.video.duration;
       resetTimer(state.recordedDuration * 1000);
       updateButtons();
@@ -2309,7 +2217,9 @@
 
   const startRecording = async () => {
     if (!isCaptureLive() || state.recording || !state.stream) return;
-    clearRecordedClip();
+    // Keep the prior clip and exports available until a retake has usable data.
+    const retained = retainedBytes();
+    if (retained >= RECORDING_LIMITS.maxAggregateBytes || state.preparingZip) return;
 
     let runTerminalDispatched = false;
     const dispatchRunTerminal = (eventName, detail = {}) => {
@@ -2359,7 +2269,7 @@
     const mp4AudioStripped = recorderSet.mp4AudioStripped;
     state.recorders = recorderSet.recorders;
     state.primaryRecorder = state.recorders.find((entry) => entry.isPrimary)?.recorder || state.recorders[0]?.recorder || null;
-    state.recordedBytes = 0;
+    state.recordedBytes = retained;
     state.limitStopReason = '';
     state.recordingStopRequested = false;
     state.recording = true;
@@ -2368,7 +2278,7 @@
 
     let stoppedCount = 0;
     const finalizeRecording = () => {
-      state.recordedDuration = getActiveElapsedMs() / 1000;
+      const duration = getActiveElapsedMs() / 1000;
       state.recording = false;
       state.paused = false;
       stopTimer();
@@ -2378,24 +2288,27 @@
         .filter(Boolean);
       const primaryEntry = state.recorders.find((entry) => entry.isPrimary && entry.file);
       const primaryFile = primaryEntry?.file || files[0];
-      if (files.length && primaryFile) {
+      if (primaryFile?.blob.size) {
+        const failedFormats = state.recorders.filter(entry => entry.failed).map(entry => entry.label);
+        const formatNotice = failedFormats.length ? `Could not record ${failedFormats.join(', ')}.` : '';
+        const reportReady = (missingImages = false) => {
+          const notice = [formatNotice, missingImages ? 'First-frame images could not be exported.' : ''].filter(Boolean).join(' ');
+          setStatus(readyStatusMessage, notice ? 'warn' : 'ready', notice);
+        };
+        state.recordedDuration = duration;
+        state.firstFrameJobId += 1;
+        clearDownload();
         state.recordedHasAudio = streamHasAudio(recordingStreamInfo.stream);
         const imageTypes = getSelectedImageMimeTypes();
         if (imageTypes.length) {
           setRecordedClip(primaryFile.blob, primaryFile.mimeType, files, { skipDownloads: true });
-          const jobId = state.firstFrameJobId + 1;
-          state.firstFrameJobId = jobId;
+          const jobId = state.firstFrameJobId;
           setDownloadPending('Preparing first-frame images...');
           setStatus('Preparing images', 'pending');
           buildFirstFrameImages(primaryFile.blob, imageTypes).then((imageFiles) => {
             if (state.firstFrameJobId !== jobId || state.recordedBlob !== primaryFile.blob) return;
-            if (imageFiles.length) {
-              setDownloads(files.concat(imageFiles));
-              setStatus(readyStatusMessage, 'ready');
-            } else {
-              setDownloads(files);
-              setStatus(readyStatusMessage, 'warn', 'The clip is ready, but first-frame images could not be exported.');
-            }
+            setDownloads(files.concat(imageFiles));
+            reportReady(!imageFiles.length);
             updateButtons();
             dispatchRunTerminal('tools:run-complete', {
               resultBucket: files.length > 1 || imageFiles.length > 0 ? 'multiple_files' : 'single_file'
@@ -2403,7 +2316,7 @@
           }).catch(() => {
             if (state.firstFrameJobId !== jobId || state.recordedBlob !== primaryFile.blob) return;
             setDownloads(files);
-            setStatus(readyStatusMessage, 'warn', 'The clip is ready, but first-frame images could not be exported.');
+            reportReady(true);
             updateButtons();
             dispatchRunTerminal('tools:run-complete', {
               resultBucket: files.length > 1 ? 'multiple_files' : 'single_file'
@@ -2411,6 +2324,7 @@
           });
         } else {
           setRecordedClip(primaryFile.blob, primaryFile.mimeType, files, { statusMessage: readyStatusMessage });
+          if (formatNotice) reportReady();
           dispatchRunTerminal('tools:run-complete', {
             resultBucket: files.length > 1 ? 'multiple_files' : 'single_file'
           });
@@ -2419,7 +2333,7 @@
         const reason = state.limitStopReason
           ? `The ${state.limitStopReason === 'bytes' ? 'memory' : 'duration'} limit stopped recording, but no usable data was captured.`
           : 'Recording stopped. No data captured.';
-        setStatus('No clip recorded', 'warn', reason);
+        setStatus('No clip recorded', 'warn', state.recordedUrl ? 'The retake failed. Your previous clip is still available.' : reason);
         dispatchRunTerminal('tools:run-error', { errorType: 'processing' });
       }
       cleanupRecordingPipeline();
@@ -2434,8 +2348,11 @@
 
     const handleRecorderStop = (entry) => {
       if (!state.recorders.includes(entry)) return;
+      if (state.primaryRecorder === entry.recorder && !state.recordingStopRequested) {
+        state.primaryRecorder = state.recorders.find(item => !item.failed && item.recorder.state !== 'inactive')?.recorder || null;
+      }
       const mime = entry.recorder.mimeType || entry.mimeType || 'video/webm';
-      if (entry.chunks.length) {
+      if (entry.chunks.length && !entry.failed) {
         const blob = new Blob(entry.chunks, { type: mime });
         entry.chunks = [];
         entry.file = {
@@ -2453,6 +2370,7 @@
 
     state.recorders.forEach((entry) => {
       entry.recorder.addEventListener('dataavailable', (event) => {
+        if (entry.failed || !state.recorders.includes(entry)) return;
         if (event.data && event.data.size > 0) {
           const nextTotal = state.recordedBytes + event.data.size;
           if (nextTotal > RECORDING_LIMITS.maxAggregateBytes) {
@@ -2467,7 +2385,15 @@
         handleRecorderStop(entry);
       }, { once: true });
       entry.recorder.addEventListener('error', () => {
-        dispatchRunTerminal('tools:run-error', { errorType: 'runtime' });
+        if (!state.recorders.includes(entry)) return;
+        entry.failed = true;
+        state.recordedBytes -= entry.chunks.reduce((total, chunk) => total + chunk.size, 0);
+        entry.chunks = [];
+        const fallback = state.recorders.find(item => !item.failed && item.recorder.state !== 'inactive');
+        state.primaryRecorder = fallback?.recorder || null;
+        if (fallback && !state.recordingStopRequested) {
+          setStatus(state.paused ? 'Paused' : 'Recording', 'warn', `${entry.label} failed. Continuing with ${fallback.label}.`);
+        }
       }, { once: true });
     });
 
@@ -2552,7 +2478,7 @@
       state.limitStopReason = reason;
       const label = reason === 'duration'
         ? `${formatDuration(RECORDING_LIMITS.maxDurationMs)} duration`
-        : `${formatBytes(RECORDING_LIMITS.maxAggregateBytes)} memory`;
+        : `${formatBytes(RECORDING_LIMITS.maxAggregateBytes)} combined memory`;
       setStatus('Finalizing clip', 'pending', `The ${label} limit was reached.`);
     }
     if (state.recordingStopRequested) return;
@@ -2820,6 +2746,8 @@
       }
     });
     el.recordAgain?.addEventListener('click', () => {
+      if (state.preparingZip || !state.downloadFiles.length) return;
+      releaseZip();
       state.revisitingSetup = true;
       state.editSettings = false;
       if (state.captureActive) setLivePreview();
@@ -2827,10 +2755,28 @@
       setStatus('Ready', 'ready');
       updateButtons();
     });
+    el.discardClip?.addEventListener('click', () => {
+      if (!state.revisitingSetup || !state.recordedUrl || state.recording || state.recordPending) return;
+      if (!window.confirm('Discard the previous clip and its downloads? This cannot be undone.')) return;
+      state.firstFrameJobId += 1;
+      URL.revokeObjectURL(state.recordedUrl);
+      state.recordedUrl = null;
+      state.recordedBlob = null;
+      state.recordedDuration = 0;
+      state.recordedHasAudio = false;
+      state.recordedMimeType = '';
+      state.clipSourceLabel = '';
+      clearDownload();
+      resetTimer();
+      setStatus('Ready', 'ready');
+      updateButtons();
+      el.startRecord.focus({ preventScroll: true });
+    });
     const returnToClip = () => {
       state.revisitingSetup = false;
       el.video.srcObject = null;
       el.video.src = state.recordedUrl;
+      resetTimer(state.recordedDuration * 1000);
       el.video.muted = false;
       el.video.controls = true;
       setStatus('Clip ready', 'ready');
@@ -3058,8 +3004,7 @@
     state.downloadUrls.forEach((url) => URL.revokeObjectURL(url));
     state.downloadUrls = [];
     state.downloadFiles = [];
-    if (state.downloadZipUrl) URL.revokeObjectURL(state.downloadZipUrl);
-    state.downloadZipUrl = null;
+    releaseZip();
   });
 
   init();

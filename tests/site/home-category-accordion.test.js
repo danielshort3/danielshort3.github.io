@@ -1023,6 +1023,8 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
     (entry, shortcut) => ({ id: entry.id, shortcut }));
   const toolLists = toolsFragment.children.filter((node) => node.tagName === 'section')
     .map((node) => node.children.find((child) => child.tagName === 'ul'));
+  assert(toolsFragment.children.find((node) => node.tagName === 'nav').children.map((link) => link.textContent).join('|') ===
+    'Text|Images & video|Links', 'The shortcuts immediately below the category links do not need their own jump.');
   assert(toolLists[0].className === 'home-library__shortcuts' && toolLists[0].children.every((item) => item.shortcut) &&
     JSON.stringify(toolLists[0].children.map((item) => item.id)) === JSON.stringify(shortcutIds) &&
     toolLists.slice(1).every((list) => list.children.every((item) => !item.shortcut)) &&

@@ -56,7 +56,8 @@
       items,
       headingId: `home-library-${categoryId}-group-${index + 1}`
     }));
-    const jumpGroups = groupedEntries.filter(({ label, items }) => label && items.some((item) => !item.visibility || item.visibility === 'public'));
+    const jumpGroups = groupedEntries.filter(({ label, items }) => label && items !== shortcuts &&
+      items.some((item) => !item.visibility || item.visibility === 'public'));
     if (jumpGroups.length > 1) {
       const navigation = document.createElement('nav');
       navigation.className = 'home-library__jump-links';

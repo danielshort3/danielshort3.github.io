@@ -7,8 +7,13 @@
   const input = $('[data-oxford-input]');
   const summary = $('[data-oxford-summary]');
   const counts = $('[data-oxford-counts]');
-  const resultsList = $('[data-oxford-results]');
-  const empty = $('[data-oxford-empty]');
+  const copyBtn = $('#oxford-copy');
+  const copyStatus = $('#oxford-copy-status');
+  const reviewPanel = $('#oxford-review');
+  const suggestion = $('#oxford-suggestion');
+  const acceptBtn = $('#oxford-accept');
+  const dismissBtn = $('#oxford-dismiss');
+  const undoBtn = $('#oxford-undo');
   const output = $('[data-oxford-output]');
   const clearBtn = $('[data-oxford-clear]');
   const conjInputs = $$('[data-oxford-conjunction]');
@@ -19,8 +24,7 @@
   const importBtn = $('#oxford-import');
   const fileInput = $('#oxford-file');
   const inputStatus = $('#oxford-input-status');
-  const legend = $('.oxford-legend');
-  let hasRun = false;
+  let review = null;
   let importGeneration = 0;
 
   if (!form || !input || !summary || !counts || !output) return;
@@ -70,8 +74,6 @@
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, '\n');
   const formatNumber = (value) => value.toLocaleString('en-US');
-  const truncate = (value, max = 180) => (value.length <= max ? value : `${value.slice(0, max - 3)}...`);
-
   const setInputStatus = (msg, tone) => {
     if (!inputStatus) return;
     inputStatus.textContent = String(msg || '');
@@ -92,10 +94,12 @@
   };
 
   const invalidateResults = (message = '') => {
-    hasRun = false;
+    review = null;
+    reviewPanel.hidden = true;
+    suggestion.textContent = '';
     counts.innerHTML = '';
-    if (resultsList) resultsList.innerHTML = '';
-    if (legend) legend.hidden = true;
+    copyBtn.disabled = true;
+    copyStatus.textContent = '';
     summary.textContent = '';
     output.innerHTML = '';
     const placeholder = document.createElement('p');
@@ -120,126 +124,105 @@
 
   applyColorVars();
 
-  const getTextForAnalysis = () => {
-    const raw = normalizeInputText(input.value || '');
-    input.value = raw;
-    return { text: raw, isPlaceholder: false };
-  };
-
   const getConjunctions = () => conjInputs
     .filter((item) => item.checked)
     .map((item) => (item.dataset.oxfordConjunction || '').toLowerCase())
     .filter(Boolean);
 
-  const buildRegex = (conjunctions) => {
-    if (!conjunctions.length) return null;
-    const conjPattern = conjunctions.map((c) => escapeRegExp(c)).join('|');
-    return new RegExp(
-      `([^.!?\\n;:]+(?:,[^.!?\\n;:]+)+\\s+\\b(${conjPattern})\\b\\s+[^.!?\\n;:]+)(?=[.!?\\n;:]|$)`,
-      'gi'
-    );
-  };
-
-  const findLastConjunctionIndex = (text, conj) => {
-    const regex = new RegExp(`\\b${escapeRegExp(conj)}\\b`, 'gi');
-    let idx = -1;
-    let match;
-    while ((match = regex.exec(text)) !== null) {
-      idx = match.index;
-    }
-    return idx;
-  };
-
+  // A comma in a short introductory clause isn't evidence of a three-item list.
+  const introductoryPhrase = /^(?:after|before|during|despite|although|while|when|since|unless|if|once|until|because|as soon as|however|meanwhile|today|yesterday|tomorrow|later|for example|in the|at (?:noon|night)|on (?:monday|tuesday|wednesday|thursday|friday|saturday|sunday))\b/i;
   const findMatches = (text, conjunctions) => {
-    const regex = buildRegex(conjunctions);
-    if (!regex) return [];
+    const conjunction = new RegExp(`\\s+(?:${conjunctions.map(escapeRegExp).join('|')})\\s+(?=\\S)`, 'gi');
     const matches = [];
-    let match;
-    while ((match = regex.exec(text)) !== null) {
-      const raw = match[0];
-      const conj = (match[2] || '').toLowerCase();
-      if (!conj) continue;
-      const conjIndex = findLastConjunctionIndex(raw, conj);
-      if (conjIndex < 0) continue;
-      const before = raw.slice(0, conjIndex).trimEnd();
-      const hasOxford = /,\s*$/.test(before);
-      matches.push({
-        start: match.index,
-        end: match.index + raw.length,
-        text: raw,
-        conj,
-        hasOxford,
-      });
+    for (const clause of text.matchAll(/[^.!?\n;:]+/g)) {
+      const raw = clause[0];
+      if (!raw.includes(',')) continue;
+      const firstComma = raw.indexOf(',');
+      let start = introductoryPhrase.test(raw.trimStart()) ? firstComma + 1 : 0;
+      for (const match of raw.matchAll(conjunction)) {
+        if (match.index <= start) continue;
+        const before = raw.slice(start, match.index).trimEnd();
+        const present = before.endsWith(',');
+        const items = present ? before.slice(0, -1) : before;
+        const delimiter = items.lastIndexOf(',');
+        if (delimiter <= 0 || !items.slice(delimiter + 1).trim() || !items.slice(0, delimiter).trim()) continue;
+        const offset = clause.index + start + items.length;
+        matches.push({ offset, present });
+        start = match.index + match[0].length;
+      }
     }
     return matches;
   };
 
-  const renderCounts = (total, present, missing) => {
-    counts.innerHTML = `
-      <li>
-        <strong>${formatNumber(total)}</strong>
-        <span>Candidates</span>
-      </li>
-      <li>
-        <strong>${formatNumber(present)}</strong>
-        <span>Present</span>
-      </li>
-      <li>
-        <strong>${formatNumber(missing)}</strong>
-        <span>Absent</span>
-      </li>
-    `;
-  };
+  const renderReview = () => {
+    const { text, matches, missing, decisions } = review;
+    const remaining = missing.length - decisions.length;
+    const accepted = decisions.filter(Boolean).length;
+    const current = missing[decisions.length];
+    if (!matches.length) summary.textContent = 'No list candidates detected.';
+    else if (!missing.length) summary.textContent = 'Every detected list already has an Oxford comma.';
+    else if (current) summary.textContent = 'Review each suggestion. Only accepted commas are added to the copy.';
+    else summary.textContent = `Review complete. ${formatNumber(accepted)} ${accepted === 1 ? 'comma' : 'commas'} added.`;
+    counts.innerHTML = matches.length ? `
+      <li><strong>${formatNumber(matches.length - missing.length)}</strong><span>Present</span></li>
+      <li><strong>${formatNumber(remaining)}</strong><span>To review</span></li>
+      <li><strong>${formatNumber(accepted)}</strong><span>Accepted</span></li>
+    ` : '';
+    copyBtn.disabled = false;
+    copyStatus.textContent = '';
+    reviewPanel.hidden = !missing.length;
+    acceptBtn.hidden = dismissBtn.hidden = !current;
+    undoBtn.disabled = !decisions.length;
+    suggestion.hidden = !current;
+    if (current) {
+      const { offset } = current;
+      const before = text.slice(Math.max(0, offset - 39), offset).split('\n').pop();
+      const after = text.slice(offset, offset + 40).split('\n')[0];
+      suggestion.innerHTML = `<strong>Suggestion ${decisions.length + 1} of ${missing.length}</strong>${escapeHtml(before)}<mark class="oxford-mark oxford-mark-missing" aria-label="Suggested comma">,</mark>${escapeHtml(after)}`;
+    }
 
-  const renderResults = (matches) => {
-    if (!resultsList) return;
-    resultsList.innerHTML = '';
-    if (!matches.length) {
-      if (empty) {
-        empty.hidden = false;
-        empty.textContent = 'No list candidates detected yet.';
-      }
-      return;
-    }
-    if (empty) empty.hidden = true;
-    matches.forEach((item) => {
-      const li = document.createElement('li');
-      li.className = 'oxford-result';
-      li.dataset.status = item.hasOxford ? 'present' : 'missing';
-      const snippet = truncate(item.text.trim());
-      li.innerHTML = `
-        <div class="oxford-result-header">
-          <span class="oxford-result-status">${item.hasOxford ? 'Oxford comma present' : 'Oxford comma absent'}</span>
-          <span class="oxford-result-tag">${item.conj}</span>
-        </div>
-        <p class="oxford-result-text">${escapeHtml(snippet)}</p>
-      `;
-      resultsList.appendChild(li);
-    });
-  };
-
-  const renderOutput = (text, highlights) => {
-    if (!text.trim()) {
-      output.innerHTML = '<p class="oxford-empty">Paste text and click Check.</p>';
-      return;
-    }
-    if (!highlights.length) {
-      output.textContent = text;
-      return;
-    }
-    const sorted = highlights.slice().sort((a, b) => a.start - b.start);
+    // Keep the preview and copied text identical. Pending markers add no text.
     let cursor = 0;
     let html = '';
-    sorted.forEach((range) => {
-      if (range.start < cursor) return;
-      const tone = range.status === 'present' ? 'present' : 'missing';
-      html += escapeHtml(text.slice(cursor, range.start));
-      html += `<mark class="oxford-mark oxford-mark-${tone}">${escapeHtml(text.slice(range.start, range.end))}</mark>`;
-      cursor = range.end;
-    });
-    html += escapeHtml(text.slice(cursor));
-    output.innerHTML = html;
+    let decisionIndex = 0;
+    for (const match of matches) {
+      const included = match.present || decisions[decisionIndex++];
+      if (!included && match !== current) continue;
+      html += escapeHtml(text.slice(cursor, match.offset));
+      html += included ? '<mark class="oxford-mark oxford-mark-present">,</mark>'
+        : '<mark class="oxford-mark oxford-mark-insertion" aria-label="Suggested comma"></mark>';
+      cursor = match.offset + (match.present ? 1 : 0);
+    }
+    output.innerHTML = html + escapeHtml(text.slice(cursor));
+    markSessionDirty();
   };
+
+  const decide = (accept) => {
+    if (!review || review.decisions.length >= review.missing.length) return;
+    review.decisions.push(accept);
+    renderReview();
+    if (acceptBtn.hidden) undoBtn.focus({ preventScroll: true });
+  };
+
+  acceptBtn.addEventListener('click', () => decide(true));
+  dismissBtn.addEventListener('click', () => decide(false));
+  undoBtn.addEventListener('click', () => {
+    if (!review?.decisions.length) return;
+    review.decisions.pop();
+    renderReview();
+    if (undoBtn.disabled) acceptBtn.focus({ preventScroll: true });
+  });
+  copyBtn.addEventListener('click', async () => {
+    if (!review) return;
+    const active = review;
+    try {
+      await navigator.clipboard.writeText(output.textContent);
+      if (review === active) copyStatus.textContent = 'Corrected text copied.';
+    } catch {
+      if (review === active) copyStatus.textContent = 'Copy failed. Select the corrected text and copy it manually.';
+    }
+  });
+
 
   const decodeXmlEntities = (text) => String(text || '')
     .replace(/&#x([0-9a-f]+);/gi, (_match, hex) => {
@@ -466,65 +449,38 @@
     return { text: await file.text(), warning: '' };
   };
 
-  const runAnalysis = () => {
+  const runAnalysis = (savedDecisions) => {
     if (inputStatus?.dataset.tone === 'success') setInputStatus('');
-    const { text } = getTextForAnalysis();
+    const text = normalizeInputText(input.value);
+    input.value = text;
     if (!text.trim()) {
-      hasRun = false;
-      summary.textContent = '';
-      counts.innerHTML = '';
-      if (resultsList) resultsList.innerHTML = '';
-      if (empty) {
-        empty.hidden = false;
-        empty.textContent = 'Waiting for input.';
-      }
       invalidateResults();
       return null;
     }
     const conjunctions = getConjunctions();
     if (!conjunctions.length) {
-      hasRun = false;
-      if (legend) legend.hidden = true;
-      summary.textContent = 'Select at least one conjunction to scan.';
-      counts.innerHTML = '';
-      if (resultsList) resultsList.innerHTML = '';
-      if (empty) {
-        empty.hidden = false;
-        empty.textContent = 'Choose "and", "or", or "nor" to scan lists.';
-      }
-      renderOutput(text, []);
+      invalidateResults('Select at least one conjunction in Options.');
       return null;
     }
     const matches = findMatches(text, conjunctions);
-    const missing = matches.filter((item) => !item.hasOxford);
-    const missingCount = missing.length;
-    const present = matches.length - missingCount;
-    renderCounts(matches.length, present, missingCount);
-    hasRun = true;
-    if (legend) legend.hidden = !matches.length;
-    if (matches.length) {
-      summary.textContent = `${formatNumber(matches.length)} list candidate${matches.length === 1 ? '' : 's'} found. Review the highlighted text in context.`;
-    } else {
-      summary.textContent = 'No list candidates detected. Try a longer sample.';
-    }
-    const highlights = matches.map((item) => ({
-      start: item.start,
-      end: item.end,
-      status: item.hasOxford ? 'present' : 'missing',
-    }));
-    renderResults(matches);
-    renderOutput(text, highlights);
-    markSessionDirty();
+    const missing = matches.filter((item) => !item.present);
+    const decisions = Array.isArray(savedDecisions) && savedDecisions.every((value) => typeof value === 'boolean')
+      ? savedDecisions.slice(0, missing.length) : [];
+    review = { text, matches, missing, decisions };
+    renderReview();
     return matches.length ? 'with_findings' : 'no_findings';
   };
+
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     cancelImport();
     try {
       const resultBucket = runAnalysis();
-      if (resultBucket) reportRunComplete(resultBucket);
-      else reportRunError('validation');
+      if (resultBucket) {
+        reportRunComplete(resultBucket);
+        window.ToolWorkspace?.revealResults?.($('.oxford-results-card'));
+      } else reportRunError('validation');
     } catch (error) {
       reportRunError('processing');
       throw error;
@@ -532,7 +488,7 @@
   });
 
   const maybeRerun = () => {
-    if (!hasRun) return;
+    if (!input.value.trim()) return;
     runAnalysis();
   };
 
@@ -638,21 +594,22 @@
     const outSummary = captureSummary();
     payload.outputSummary = outSummary;
     payload.inputs = { Text: input.value || '' };
-    if (!hasRun) {
+    if (!review) {
       payload.outputSummary = 'Not checked';
       payload.output = null;
       return;
     }
 
+    const oxfordDecisions = review.decisions.slice();
     const html = String(output?.innerHTML || '').trim();
     if (html && html.length <= MAX_SAVED_OUTPUT_HTML_CHARS) {
-      payload.output = { kind: 'html', html, summary: outSummary };
+      payload.output = { kind: 'html', html, summary: outSummary, oxfordDecisions };
       return;
     }
 
     const rawText = String(output?.textContent || '').trim();
     const { text, truncated } = clampText(rawText, 120_000);
-    if (text) payload.output = { kind: 'text', text, summary: outSummary, truncated };
+    if (text) payload.output = { kind: 'text', text, summary: outSummary, truncated, oxfordDecisions };
   });
 
   document.addEventListener('tools:session-applied', (event) => {
@@ -660,9 +617,11 @@
     if (detail?.toolId !== TOOL_ID) return;
     cancelImport();
     invalidateResults();
+    const restoredText = input.value;
     requestAnimationFrame(() => {
+      if (input.value !== restoredText) return;
       try {
-        runAnalysis();
+        runAnalysis(detail.snapshot?.output?.oxfordDecisions);
       } catch {}
     });
   });

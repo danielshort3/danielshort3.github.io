@@ -10,6 +10,7 @@
   const copyStatus = $('#nbsp-copy-status');
   const clearBtn = $('#nbsp-clear');
   const preview = $('#nbsp-preview');
+  const details = $('.nbsp-character-details');
   const fixHardToggle = $('#nbsp-fix-hard');
   const stripNonAsciiToggle = $('#nbsp-strip-nonascii');
   const importBtn = $('#nbsp-import');
@@ -64,7 +65,8 @@
   const escapeForSet = (str) => str.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
   const hardChars = HARD_SPACES.map((h) => h.char).join('');
   const hardRegex = new RegExp(`[${escapeForSet(hardChars)}]`, 'g');
-  const NON_ASCII_REGEX = /[^\x00-\x7F]/g;
+  const hasImportContent = (text) => text.trim() || HARD_SPACES.some(({ char }) => text.includes(char));
+  const NON_ASCII_REGEX = /[^\x00-\x7F]/gu;
 
   const formatNumber = (n) => n.toLocaleString('en-US');
   const escapeHtml = (s) => s
@@ -196,7 +198,7 @@
       cleaned = cleaned.replace(hardRegex, ' ');
     }
     if (stripNonAscii) {
-      cleaned = cleaned.replace(NON_ASCII_REGEX, '');
+      cleaned = cleaned.replace(NON_ASCII_REGEX, (ch) => HARD_SET.has(ch) ? ch : '');
     }
     return { cleaned, replacedHard: replaceHard, strippedNonAscii: stripNonAscii };
   };
@@ -363,7 +365,7 @@
       try {
         const xml = decoder.decode(files[path]);
         const text = normalizeInputText(extractDocxXmlText(xml));
-        if (text.trim()) chunks.push(text);
+        if (hasImportContent(text)) chunks.push(text);
       } catch {}
     });
     return chunks.join('\n\n');
@@ -391,7 +393,7 @@
           pageText += item?.hasEOL ? '\n' : ' ';
         });
         const normalized = normalizeInputText(pageText);
-        if (normalized.trim()) pages.push(normalized);
+        if (hasImportContent(normalized)) pages.push(normalized);
       }
       return pages.join('\n\n');
     } finally {
@@ -436,9 +438,10 @@
     if (inputStatus?.dataset.tone === 'success') setInputStatus('');
     const text = normalizeInputText(input.value || '');
     input.value = text;
-    if (!text.trim()) {
+    if (!text) {
       summary.textContent = 'Add text to begin.';
       countsList.innerHTML = '';
+      details.hidden = true;
       output.value = '';
       if (copyBtn) copyBtn.disabled = true;
       setCopyStatus('');
@@ -447,6 +450,7 @@
     }
     const { perType, total, characterCount } = analyze(text);
     const { counts: nonAsciiCounts, total: nonAsciiTotal } = countNonAscii(text);
+    details.hidden = false;
     renderCounts(perType, nonAsciiCounts);
     const { cleaned, replacedHard, strippedNonAscii } = buildCleaned(text);
     output.value = cleaned;
@@ -454,11 +458,10 @@
     const findings = [];
     if (total > 0) findings.push(`${formatNumber(total)} hard ${total === 1 ? 'space' : 'spaces'}${replacedHard ? ' replaced' : ' detected (kept)'}`);
     if (nonAsciiTotal > 0) findings.push(`${formatNumber(nonAsciiTotal)} other non-ASCII ${nonAsciiTotal === 1 ? 'character' : 'characters'} ${strippedNonAscii ? 'removed' : 'detected (kept)'}`);
-    if (findings.length) {
-      summary.innerHTML = `Found ${findings.join(' and ')}.${strippedNonAscii ? ' Output is ASCII-only.' : ''}`;
-    } else {
-      summary.textContent = 'No hard spaces or non-ASCII characters detected. Output matches your input.';
-    }
+    const after = characterCount - (strippedNonAscii ? nonAsciiTotal : 0);
+    const changes = findings.length ? `${findings.join(' and ')}.` : 'No special characters found.';
+    const unit = characterCount === 1 ? 'character' : 'characters';
+    summary.innerHTML = `${changes} <strong>${formatNumber(characterCount)} ${unit} before · ${formatNumber(after)} after</strong>`;
     renderPreview(text, characterCount);
     setCopyStatus('');
     markSessionDirty();
@@ -469,8 +472,10 @@
     event.preventDefault();
     try {
       const resultBucket = runCleaner();
-      if (resultBucket) reportRunComplete(resultBucket);
-      else reportRunError('validation');
+      if (resultBucket) {
+        reportRunComplete(resultBucket);
+        window.ToolWorkspace?.revealResults?.($('.nbsp-results-card'));
+      } else reportRunError('validation');
     } catch (error) {
       reportRunError('processing');
       throw error;
@@ -483,7 +488,9 @@
     output.value = '';
     if (copyBtn) copyBtn.disabled = true;
     countsList.innerHTML = '';
-    summary.textContent = 'Add text to begin.';
+    details.hidden = true;
+    details.open = false;
+    summary.textContent = '';
     setCopyStatus('');
     setInputStatus('');
     preview.innerHTML = '<span class="nbsp-status">Run the cleaner to inspect characters.</span>';
@@ -530,7 +537,7 @@
       const parsed = await parseImportedFile(file);
       if (version !== importVersion) return;
       const text = normalizeInputText(parsed.text);
-      if (!text.trim()) {
+      if (!text) {
         throw new Error('No readable text was found in this file.');
       }
 
@@ -555,6 +562,14 @@
   };
 
 
+  $('#nbsp-example')?.addEventListener('click', () => {
+    cancelPendingImport();
+    input.value = 'Meet at the café at 9\u00a0AM.\nBring 1\u202f500 copies of the draft.';
+    input.setSelectionRange?.(0, 0);
+    input.scrollTop = 0;
+    runCleaner();
+  });
+
   importBtn?.addEventListener('click', () => {
     fileInput?.click();
   });
@@ -564,7 +579,8 @@
   });
 
   input.addEventListener('input', () => {
-    if (!output.value) return;
+    if (details.hidden) return;
+    details.hidden = true;
     output.value = '';
     summary.textContent = 'Text changed. Select Detect & fix to update.';
     if (copyBtn) copyBtn.disabled = true;
@@ -576,7 +592,7 @@
 
   [fixHardToggle, stripNonAsciiToggle].forEach((control) => {
     control?.addEventListener('change', () => {
-      if (input.value.trim()) runCleaner();
+      if (input.value) runCleaner();
     });
   });
 

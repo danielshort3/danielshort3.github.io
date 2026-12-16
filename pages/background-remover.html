@@ -125,8 +125,8 @@
   } catch (_) {}
 })();</script>
   <link rel="stylesheet" href="dist/styles.e97aa35b.css">
-  <link rel="stylesheet" href="dist/styles-tools.42b20630.css">
-  <link rel="stylesheet" href="css/components/background-remover.css?v=c3100cac28fc">
+  <link rel="stylesheet" href="dist/styles-tools.09c28d57.css">
+  <link rel="stylesheet" href="css/components/background-remover.css?v=4a40ea9ae8ce">
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/png" sizes="16x16" href="img/ui/logo-16.png?v=c5ae3655697b">
   <link rel="icon" type="image/png" sizes="32x32" href="img/ui/logo-32.png?v=b85b9f96ebf9">
@@ -142,14 +142,14 @@
 
   <script defer src="dist/site-shell.a98ffe67.js" blocking="render"></script>
 
-<link rel="stylesheet" href="dist/styles-personal-accordion.8d14026e.css">
+<link rel="stylesheet" href="dist/styles-personal-accordion.b982e0bb.css">
   <script type="application/ld+json" id="tool-jsonld">
     {"@context":"https://schema.org","@type":"WebApplication","@id":"https://www.danielshort.me/tools/background-remover#app","name":"Background Remover","description":"Remove photo backgrounds with AI matting, refine edges, and export transparent PNG/TIFF files locally in your browser.","url":"https://www.danielshort.me/tools/background-remover","image":"https://www.danielshort.me/img/social/tool-background-remover.png?v=ca52a6d8121b","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","isAccessibleForFree":true,"creator":{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/"}}
   </script>
   <script type="application/ld+json" id="site-jsonld">
     {"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.danielshort.me/#website","url":"https://www.danielshort.me/","name":"Daniel Short","publisher":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US"},{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/","image":"https://www.danielshort.me/img/hero/head-avatar-384.jpg","sameAs":["https://github.com/danielshort3"]},{"@type":"WebPage","@id":"https://www.danielshort.me/tools/background-remover#webpage","url":"https://www.danielshort.me/tools/background-remover","name":"Background Remover | Daniel Short","description":"Remove photo backgrounds with AI matting, refine edges, and export transparent PNG/TIFF files locally in your browser.","isPartOf":{"@id":"https://www.danielshort.me/#website"},"about":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US","primaryImageOfPage":{"@type":"ImageObject","url":"https://www.danielshort.me/img/social/tool-background-remover.png?v=ca52a6d8121b"},"mainEntity":{"@id":"https://www.danielshort.me/tools/background-remover#app"},"breadcrumb":{"@id":"https://www.danielshort.me/tools/background-remover#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://www.danielshort.me/tools/background-remover#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.danielshort.me/"},{"@type":"ListItem","position":2,"name":"Tools","item":"https://www.danielshort.me/tools"},{"@type":"ListItem","position":3,"name":"Background Remover","item":"https://www.danielshort.me/tools/background-remover"}]}]}
   </script>
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:background-remover","path":"/tools/background-remover","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.e97aa35b.css","/dist/styles-tools.42b20630.css","/css/components/background-remover.css?v=c3100cac28fc","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.a98ffe67.js","/js/tools/tool-share-link.js","/js/tools/tool-workspace.js","/js/tools/background-remover.js","/dist/site-tools-account.d482d12d.js","/dist/site-consent.130bf3de.js"],"module":"tools:background-remover"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:background-remover","path":"/tools/background-remover","category":"tools","view":"detail","navigation":"hard","styles":["/dist/styles.e97aa35b.css","/dist/styles-tools.09c28d57.css","/css/components/background-remover.css?v=4a40ea9ae8ce","/dist/styles-personal-accordion.b982e0bb.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.a98ffe67.js","/js/tools/tool-share-link.js","/js/tools/tool-workspace.js","/js/tools/media-zip.js","/js/tools/background-remover.js","/dist/site-tools-account.873f3eac.js","/dist/site-consent.130bf3de.js"],"module":"tools:background-remover"}</script>
 </head>
 <body data-page="background-remover" class="tools-tool-page site-page personal-accordion-page" data-tools-layout="media" data-tools-state="empty" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="tools" data-personal-item="background-remover" data-personal-fit="viewport" data-site-route-id="tools:background-remover" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="hard" data-personal-chrome="compact" data-site-route-module="tools:background-remover">
   <a href="/tools/background-remover#main" class="skip-link" data-navigation="hard">Skip to main content</a>
@@ -330,6 +330,7 @@
           <div class="bgtool-process-actions">
             <p id="bgtool-pending" class="bgtool-pending" role="status" hidden></p>
             <button type="button" class="btn-primary" id="bgtool-reprocess" disabled>Reprocess photo</button>
+            <button type="button" class="btn-ghost" id="bgtool-restore-settings" hidden>Restore previous settings</button>
             <button type="button" class="btn-secondary" id="bgtool-reprocess-all" hidden disabled>Reprocess all</button>
           </div>
           <div class="bgtool-progress" id="bgtool-progress" hidden>
@@ -462,6 +463,7 @@
                     </select>
                     <label class="bgtool-label" for="bgtool-brush-size">Size <span id="bgtool-brush-size-value" class="bgtool-value">24 px</span></label>
                     <input id="bgtool-brush-size" type="range" min="6" max="120" value="24" step="1" disabled>
+                    <button type="button" class="btn-secondary" id="bgtool-undo" disabled>Undo stroke</button>
                     <button type="button" class="btn-ghost" id="bgtool-clear-edits" disabled>Clear edits</button>
                   </div>
                 </div>
@@ -497,8 +499,9 @@
 </footer>
   <script defer src="js/tools/tool-share-link.js"></script>
   <script defer src="js/tools/tool-workspace.js"></script>
+  <script defer src="js/tools/media-zip.js"></script>
   <script defer src="js/tools/background-remover.js"></script>
-  <script defer src="dist/site-tools-account.d482d12d.js"></script>
+  <script defer src="dist/site-tools-account.873f3eac.js"></script>
 
   <script defer src="dist/site-consent.130bf3de.js"></script>
 </body>

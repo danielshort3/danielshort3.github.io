@@ -18,6 +18,10 @@ async function runImageOptimizerChecks({ browser, base, artifactDir }) {
     try {
       await page.goto(base + '/tools/image-optimizer', { waitUntil: 'networkidle' });
       await page.locator('#imgopt-sample').waitFor();
+      for (const id of ['imgopt-process', 'imgopt-count', 'imgopt-clear', 'imgopt-download-all']) {
+        assert(await page.locator('#' + id).isHidden(), id + ' stays out of the empty state.');
+      }
+      assert.equal(await page.locator('.imgopt-share').innerText(), 'Share settings');
       const layout = await page.evaluate(() => {
         const images = document.querySelector('.imgopt-drop-card');
         const settings = document.querySelector('.imgopt-controls-card');
@@ -56,6 +60,8 @@ async function runImageOptimizerChecks({ browser, base, artifactDir }) {
       await page.locator('#imgopt-results a[download]').first().waitFor();
       assert.equal(await page.locator('#imgopt-status').getAttribute('data-tone'), 'success', 'A completed optimization has the shared success state.');
       assert.match(await page.locator('#imgopt-status').innerText(), /^Done\./, 'Success remains understandable without color.');
+      assert.match(await page.locator('#imgopt-saved').innerText(), /^Saved .+%\)/);
+      assert(await page.locator('#imgopt-download-all').isHidden(), 'One output has a direct download only.');
       const downloading = page.waitForEvent('download');
       await page.locator('#imgopt-results a[download]').first().click();
       const download = await downloading;
@@ -120,6 +126,13 @@ async function runImageOptimizerChecks({ browser, base, artifactDir }) {
       await page.waitForFunction(() => document.querySelectorAll('#imgopt-results a[download]').length === 4);
       assert.equal(await page.locator('#imgopt-results a[download$=".png"]').count(), 2, 'Batch WebP generation keeps both PNG downloads.');
       assert.equal(await page.locator('#imgopt-results a[download$=".webp"]').count(), 2, 'Batch WebP generation adds one alternative per image.');
+      const archiveEvent = page.waitForEvent('download');
+      await page.locator('#imgopt-download-all').click();
+      const archive = await archiveEvent;
+      assert.equal(archive.suggestedFilename(), 'optimized-images.zip');
+      const contents = fs.readFileSync(await archive.path());
+      assert.equal(contents.readUInt32LE(0), 0x04034b50);
+      assert.equal(contents.readUInt16LE(contents.length - 12), 4, 'The ZIP includes both images and both alternatives.');
       const captured = await page.evaluate(() => {
         const payload = {};
         document.dispatchEvent(new CustomEvent('tools:session-capture', { detail: { toolId: 'image-optimizer', payload } }));

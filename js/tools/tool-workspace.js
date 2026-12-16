@@ -1,4 +1,4 @@
-/* Shared, route-safe tabs for the tool workspaces. */
+/* Shared, route-safe controls for the tool workspaces. */
 (() => {
   'use strict';
 
@@ -70,7 +70,20 @@
     if (tabs[next]) selectTab(tabs[next].getAttribute('aria-controls'), { focus: true });
   });
 
-  const api = { init, selectTab };
+  // Only explicit submissions should move the viewport. Leave focus on the control.
+  const revealResults = (card) => {
+    const input = card?.previousElementSibling;
+    if (!input || card.hidden) return;
+    const bounds = card.getBoundingClientRect();
+    if (bounds.top < input.getBoundingClientRect().bottom - 1) return;
+    const viewport = card.closest('[data-site-frame-viewport]')?.getBoundingClientRect();
+    const bottom = Math.min(window.innerHeight, viewport?.bottom ?? window.innerHeight);
+    if (bounds.top >= (viewport?.top ?? 0) && bounds.top + Math.min(bounds.height, 240) <= bottom) return;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    card.scrollIntoView({ block: 'start', behavior: reduced ? 'instant' : 'smooth' });
+  };
+
+  const api = { init, selectTab, revealResults };
   window.ToolWorkspace = api;
   window.SiteRoutes?.addCleanup?.(() => {
     if (window.ToolWorkspace === api) delete window.ToolWorkspace;

@@ -68,7 +68,7 @@ const LIBRARY_PRESENTATION = Object.freeze({
   }),
   tools: Object.freeze({
     title: 'Tool library',
-    summary: 'The complete collection of small utilities for text, links, media, and recurring workflows.'
+    summary: 'Check writing, edit images, record video, and build links.'
   }),
   games: Object.freeze({
     title: 'Game library',
@@ -957,10 +957,17 @@ function renderPersonalLibraryGroups(items, categoryId) {
     entries,
     headingId: `home-library-${categoryId}-group-${index + 1}`
   }));
-  const jumpGroups = groupedEntries.filter(({ label, entries }) => label && entries.some((item) => !item.visibility || item.visibility === 'public'));
+  const jumpGroups = groupedEntries.filter(({ label, entries }) => label && entries !== shortcuts &&
+    (categoryId === 'tools' || entries.some((item) => !item.visibility || item.visibility === 'public')));
   const jumpLinks = jumpGroups.length > 1 ? [
     `    <nav class="home-library__jump-links" aria-label="${escapeHtml(CATEGORY_CONFIG[categoryId].label)} categories">`,
-    ...jumpGroups.map(({ label, headingId }) => `      <a href="#${headingId}" data-home-library-jump data-page-transition="false">${escapeHtml(label)}</a>`),
+    ...jumpGroups.map(({ label, headingId, entries }) => {
+      // Share the card visibility hook so late authentication and sign-out update both together.
+      const restricted = categoryId === 'tools' && entries.every((entry) => entry.visibility && entry.visibility !== 'public');
+      const visibility = entries.some((entry) => entry.visibility === 'authed') ? 'authed' : 'admin';
+      const access = restricted ? ` data-tools-visibility="${visibility}" hidden aria-hidden="true"` : '';
+      return `      <a href="#${headingId}" data-home-library-jump data-page-transition="false"${access}>${escapeHtml(label)}</a>`;
+    }),
     '    </nav>'
   ].join('\n') : '';
   const sections = groupedEntries.map(({ label, entries, headingId }) => [

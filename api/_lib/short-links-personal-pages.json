@@ -120,14 +120,6 @@
     "preview": "/img/resume-previews/44273d80d6f99ccb8ba6.webp"
   },
   {
-    "id": "page:tools/word-frequency",
-    "label": "Stopword-Free Word Frequency",
-    "path": "/tools/word-frequency",
-    "group": "Tools",
-    "description": "Paste long-form text, strip out stopwords, and view the most frequent words processed locally in your browser.",
-    "preview": "/img/resume-previews/027184f376a2e74ed468.webp"
-  },
-  {
     "id": "page:tools/text-compare",
     "label": "Text Compare",
     "path": "/tools/text-compare",
@@ -142,6 +134,14 @@
     "group": "Tools",
     "description": "Generate large batches of UTM URLs with CSV mapping, naming helpers, and fast export.",
     "preview": "/img/resume-previews/8842857607f532afcf38.webp"
+  },
+  {
+    "id": "page:tools/word-frequency",
+    "label": "Word Frequency Analyzer",
+    "path": "/tools/word-frequency",
+    "group": "Tools",
+    "description": "Find frequent words and phrases, filter common words, and search the results in context.",
+    "preview": "/img/resume-previews/027184f376a2e74ed468.webp"
   },
   {
     "id": "project:ask-daniel",

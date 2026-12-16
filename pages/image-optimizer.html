@@ -125,8 +125,8 @@
   } catch (_) {}
 })();</script>
   <link rel="stylesheet" href="dist/styles.e97aa35b.css">
-  <link rel="stylesheet" href="dist/styles-tools.42b20630.css">
-  <link rel="stylesheet" href="css/components/image-optimizer.css?v=1b6d8222f59f">
+  <link rel="stylesheet" href="dist/styles-tools.09c28d57.css">
+  <link rel="stylesheet" href="css/components/image-optimizer.css?v=293ee2584635">
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/png" sizes="16x16" href="img/ui/logo-16.png?v=c5ae3655697b">
   <link rel="icon" type="image/png" sizes="32x32" href="img/ui/logo-32.png?v=b85b9f96ebf9">
@@ -142,14 +142,14 @@
 
   <script defer src="dist/site-shell.a98ffe67.js" blocking="render"></script>
 
-<link rel="stylesheet" href="dist/styles-personal-accordion.8d14026e.css">
+<link rel="stylesheet" href="dist/styles-personal-accordion.b982e0bb.css">
   <script type="application/ld+json" id="tool-jsonld">
     {"@context":"https://schema.org","@type":"WebApplication","@id":"https://www.danielshort.me/tools/image-optimizer#app","name":"Image Optimizer","description":"Resize, compress, and convert images (PNG, JPEG, WebP, AVIF) locally in your browser. Source images stay on your device.","url":"https://www.danielshort.me/tools/image-optimizer","image":"https://www.danielshort.me/img/social/tool-image-optimizer.png?v=50197431a4ad","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","isAccessibleForFree":true,"creator":{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/"}}
   </script>
   <script type="application/ld+json" id="site-jsonld">
     {"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.danielshort.me/#website","url":"https://www.danielshort.me/","name":"Daniel Short","publisher":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US"},{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/","image":"https://www.danielshort.me/img/hero/head-avatar-384.jpg","sameAs":["https://github.com/danielshort3"]},{"@type":"WebPage","@id":"https://www.danielshort.me/tools/image-optimizer#webpage","url":"https://www.danielshort.me/tools/image-optimizer","name":"Image Optimizer | Daniel Short","description":"Resize, compress, and convert images (PNG, JPEG, WebP, AVIF) locally in your browser. Source images stay on your device.","isPartOf":{"@id":"https://www.danielshort.me/#website"},"about":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US","primaryImageOfPage":{"@type":"ImageObject","url":"https://www.danielshort.me/img/social/tool-image-optimizer.png?v=50197431a4ad"},"mainEntity":{"@id":"https://www.danielshort.me/tools/image-optimizer#app"},"breadcrumb":{"@id":"https://www.danielshort.me/tools/image-optimizer#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://www.danielshort.me/tools/image-optimizer#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.danielshort.me/"},{"@type":"ListItem","position":2,"name":"Tools","item":"https://www.danielshort.me/tools"},{"@type":"ListItem","position":3,"name":"Image Optimizer","item":"https://www.danielshort.me/tools/image-optimizer"}]}]}
   </script>
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:image-optimizer","path":"/tools/image-optimizer","category":"tools","view":"detail","navigation":"soft","styles":["/dist/styles.e97aa35b.css","/dist/styles-tools.42b20630.css","/css/components/image-optimizer.css?v=1b6d8222f59f","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.a98ffe67.js","/js/tools/tool-share-link.js","/js/tools/tool-workspace.js","/js/tools/image-optimizer.js","/dist/site-tools-account.d482d12d.js","/dist/site-consent.130bf3de.js"],"module":"tools:image-optimizer"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:image-optimizer","path":"/tools/image-optimizer","category":"tools","view":"detail","navigation":"soft","styles":["/dist/styles.e97aa35b.css","/dist/styles-tools.09c28d57.css","/css/components/image-optimizer.css?v=293ee2584635","/dist/styles-personal-accordion.b982e0bb.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.a98ffe67.js","/js/tools/tool-share-link.js","/js/tools/tool-workspace.js","/js/tools/media-zip.js","/js/tools/image-optimizer.js","/dist/site-tools-account.873f3eac.js","/dist/site-consent.130bf3de.js"],"module":"tools:image-optimizer"}</script>
 </head>
 <body data-page="image-optimizer" class="image-optimizer-page tools-tool-page site-page personal-accordion-page" data-tools-layout="media" data-tools-state="empty" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="tools" data-personal-item="image-optimizer" data-personal-fit="viewport" data-site-route-id="tools:image-optimizer" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="soft" data-personal-chrome="compact" data-site-route-module="tools:image-optimizer">
   <a href="/tools/image-optimizer#main" class="skip-link">Skip to main content</a>
@@ -268,8 +268,7 @@
           <div class="imgopt-results-head tool-workspace-header">
             <h2 id="imgopt-images-title">Your images</h2>
             <div class="imgopt-results-actions">
-              <span id="imgopt-count" class="imgopt-summary-chip">0 images</span>
-              <button type="button" class="btn-secondary" id="imgopt-download-all" disabled>Download all</button>
+              <span id="imgopt-count" class="imgopt-summary-chip" hidden>0 images</span>
             </div>
           </div>
           <input id="imgopt-file" class="imgopt-input" type="file" accept="image/*" multiple aria-label="Add images to optimize" tabindex="-1">
@@ -300,12 +299,16 @@
             <ul id="imgopt-filelist" class="imgopt-filelist" aria-label="Selected images">
             </ul>
           </details>
-          <div class="imgopt-actions tool-workspace-actions">
+          <div class="imgopt-actions tool-workspace-actions" hidden>
             <button type="submit" form="imgopt-form" class="btn-primary" id="imgopt-process" disabled>Optimize images</button>
             <button type="button" class="btn-ghost" id="imgopt-clear">Clear</button>
           </div>
           <div class="imgopt-results-region">
-            <p id="imgopt-status" class="imgopt-status" role="status">Your optimized images will appear here.</p>
+            <div class="imgopt-results-actions" id="imgopt-summary" hidden>
+              <strong id="imgopt-saved" role="status" hidden></strong>
+              <button type="button" class="btn-secondary" id="imgopt-download-all" hidden disabled>Download ZIP</button>
+            </div>
+            <p id="imgopt-status" class="imgopt-status" role="status" hidden></p>
             <div id="imgopt-size-advice" class="imgopt-size-advice" role="status" aria-live="polite" hidden>
               <div class="imgopt-size-advice-head">
                 <strong id="imgopt-size-advice-title">No size reduction</strong>
@@ -315,13 +318,13 @@
             </div>
             <div id="imgopt-results" class="imgopt-results" aria-live="polite">
             </div>
-            <p id="imgopt-download-note" class="imgopt-footnote" hidden>Your browser may ask permission to download multiple files at once.</p>
+            <p id="imgopt-download-note" class="imgopt-footnote" role="status" hidden></p>
           </div>
         </section>
         <section class="imgopt-card imgopt-controls-card tool-workspace-card" aria-labelledby="imgopt-settings-title">
           <div class="imgopt-head tool-workspace-header">
             <h2 id="imgopt-settings-title">Image settings</h2>
-            <button type="button" class="btn-ghost imgopt-share" data-tool-share-link aria-label="Copy a link that restores these image settings">Share</button>
+            <button type="button" class="btn-ghost imgopt-share" data-tool-share-link aria-label="Copy a link that restores these image settings">Share settings</button>
           </div>
           <form id="imgopt-form" class="imgopt-form" novalidate>
             <div class="imgopt-settings">
@@ -463,8 +466,9 @@
 </footer>
   <script defer src="js/tools/tool-share-link.js"></script>
   <script defer src="js/tools/tool-workspace.js"></script>
+  <script defer src="js/tools/media-zip.js"></script>
   <script defer src="js/tools/image-optimizer.js"></script>
-  <script defer src="dist/site-tools-account.d482d12d.js"></script>
+  <script defer src="dist/site-tools-account.873f3eac.js"></script>
 
   <script defer src="dist/site-consent.130bf3de.js"></script>
 </body>

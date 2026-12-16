@@ -93,6 +93,25 @@ window.ToolWorkspace.selectTab('results-second');
 assert.strictEqual(inner.panels[1].hidden, false);
 assert.strictEqual(outer.panels[0].hidden, false);
 
+const scrolls = [];
+let resultTop = 100;
+window.innerHeight = 844;
+window.matchMedia = () => ({ matches: true });
+const card = {
+  previousElementSibling: { getBoundingClientRect: () => ({ bottom: 450 }) },
+  getBoundingClientRect: () => ({ top: resultTop, height: 320 }),
+  closest: () => null,
+  scrollIntoView: (options) => scrolls.push(options)
+};
+window.ToolWorkspace.revealResults(card);
+resultTop = 480;
+window.ToolWorkspace.revealResults(card);
+assert.equal(scrolls.length, 0, 'Side-by-side results and visible stacked results should stay put.');
+resultTop = 820;
+window.ToolWorkspace.revealResults(card);
+assert.equal(scrolls.length, 1);
+assert.equal(scrolls[0].behavior, 'instant', 'Respect reduced motion when revealing stacked results.');
+
 cleanup.splice(0).forEach((callback) => callback());
 assert.strictEqual(window.ToolWorkspace, undefined, 'route teardown must release the scoped API');
 run();

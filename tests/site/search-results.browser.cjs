@@ -95,7 +95,7 @@ async function runSearchChecks({ browser, base, artifactDir }) {
       assert((await page.locator('.search-badge').allTextContents()).every((value) => value === 'Tool'));
       await page.locator('#search-results a').first().click();
       await page.waitForURL('**/tools/image-optimizer');
-      await page.locator('#imgopt-process').waitFor();
+      await page.locator('[data-imgopt-pick]').waitFor();
       await page.waitForFunction(() => !history.state?.siteRouteProvisional && history.state?.siteRoute?.url?.includes('/tools/image-optimizer'));
       await page.goBack();
       await page.locator('[data-search-category="Tools"][aria-pressed="true"]').waitFor();

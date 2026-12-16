@@ -281,7 +281,10 @@
   body.nbsp-cleaner-page[data-page][data-tools-layout] .nbsp-workspace-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); align-items: stretch; }
   body.nbsp-cleaner-page[data-page][data-tools-layout] :is(.nbsp-form, .nbsp-results) { display: flex; flex-direction: column; gap: 0; }
   body.nbsp-cleaner-page[data-page][data-tools-layout] .nbsp-textarea { width: 100%; min-height: 260px; height: clamp(260px, 33vh, 380px); margin: 0; border-radius: 6px; }
-  body.nbsp-cleaner-page[data-page][data-tools-layout] .nbsp-options { display: grid; gap: 0; margin-top: 12px; }
+  body.nbsp-cleaner-page[data-page][data-tools-layout] .nbsp-options { margin-top: 16px; border-top: 1px solid var(--workspace-border); }
+  body.nbsp-cleaner-page[data-page][data-tools-layout] .nbsp-options > summary { min-height: 44px; padding: 12px 0; box-sizing: border-box; font-weight: 600; cursor: pointer; }
+  body.nbsp-cleaner-page[data-page][data-tools-layout] .nbsp-summary strong { display: block; color: var(--workspace-ink); font-weight: 600; }
+  body.nbsp-cleaner-page[data-page][data-tools-layout] .nbsp-field-actions { width: auto; gap: 8px; }
   body.nbsp-cleaner-page[data-page][data-tools-layout] .nbsp-option { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 76px; padding: 14px 0; border: 0; border-bottom: 1px solid #dce3ec; background: #fff; border-radius: 0; box-shadow: none; }
   body.nbsp-cleaner-page[data-page][data-tools-layout] .nbsp-option strong { display: block; font-size: 14px; font-weight: 600; color: #091f3b; }
   body.nbsp-cleaner-page[data-page][data-tools-layout] .nbsp-option small { display: block; margin-top: 4px; font-size: 13px; line-height: 1.5; color: #526174; }
@@ -322,6 +325,5 @@
   @media (max-width: 760px) {
     body.nbsp-cleaner-page[data-page][data-tools-layout] .nbsp-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
     body.nbsp-cleaner-page[data-page][data-tools-layout] .nbsp-actions .btn-primary { white-space: nowrap; }
-    body.nbsp-cleaner-page[data-page][data-tools-layout] .nbsp-actions .tool-workspace-share { grid-column: 1 / -1; justify-self: start; }
   }
 }

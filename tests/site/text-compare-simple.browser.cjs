@@ -134,6 +134,18 @@ async function runCase({ browser, base, artifactDir }, width) {
       assert(comparedLayout.headingY >= comparedLayout.mastheadBottom - 1, `${stage}: the result heading is not hidden behind the mobile masthead.`);
     }
     if (width < 500) await page.screenshot({ path: path.join(artifactDir, `text-compare-simple-${width}-results-viewport.png`) });
+    const next = page.getByRole('button', { name: 'Next change' });
+    const previous = page.getByRole('button', { name: 'Previous change' });
+    const position = page.locator('#textcompare-position');
+    assert.match(await page.locator('#textcompare-copy-help').innerText(), /Plain text pastes the revised draft/);
+    await next.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await position.innerText(), '1 of 2', 'A replacement counts as a single change.');
+    assert.equal(await output.locator('[aria-current="true"] ins').innerText(), 'FIRSTREVISION');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'textcompare-next');
+    await previous.click();
+    assert.equal(await position.innerText(), '2 of 2', 'Previous wraps from the first change.');
+    assert.equal(await output.locator('[aria-current="true"] ins').innerText(), 'Tuesday');
     await revised.fill('Publish the CURRENTREVISION draft on Friday.');
     const afterEdit = await page.evaluate(() => ({
       disabled: document.querySelector('#textcompare-copy').disabled,
@@ -252,6 +264,12 @@ async function runCase({ browser, base, artifactDir }, width) {
     await compare.click();
     await waitResult();
     assert((await output.innerText()).includes('Updated line 500:'), 'Long text still produces the actual change.');
+    await next.click();
+    assert(await output.evaluate(node => {
+      const current = node.querySelector('[aria-current="true"]').getBoundingClientRect();
+      const bounds = node.getBoundingClientRect();
+      return node.scrollTop > 0 && current.top >= bounds.top && current.bottom <= bounds.bottom;
+    }), 'Change navigation brings a distant edit into the visible output.');
     assert(await page.evaluate(previous => textCompareWorkerStats.requests > previous, longRequestCount), 'Long text is compared through the background worker.');
     await copyAndCheck(longRevised);
     await assertLayout(page, width, stage);

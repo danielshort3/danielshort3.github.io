@@ -170,7 +170,57 @@ function createHarness({ microphoneSupported = true, captureSupported = true, re
   return { document, tabs, panels, get, fire, activeElement: () => activeElement, captureRequests: () => captureRequests };
 }
 
+function checkRetakeBudgetAndEncoderFailure() {
+  const source = fs.readFileSync(path.join(__dirname, '../../js/tools/screen-recorder.js'), 'utf8');
+  const section = (start, end) => source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
+  const previous = new Blob(['prior']);
+  const state = {
+    stream: {}, recordedBlob: previous, recordedUrl: 'blob:old',
+    downloadFiles: [{ blob: previous }, { blob: new Blob(['second']) }],
+  };
+  const entries = [true, false].map(isPrimary => {
+    const recorder = new EventTarget();
+    recorder.start = recorder.resume = () => { recorder.state = 'recording'; };
+    recorder.pause = () => { recorder.state = 'paused'; };
+    recorder.stop = () => { recorder.state = 'inactive'; };
+    return { recorder, isPrimary, label: isPrimary ? 'primary' : 'fallback', chunks: [] };
+  });
+  const [primary, fallback] = entries.map(entry => entry.recorder);
+  const noOp = () => {};
+  const { startRecording, togglePause } = vm.runInNewContext([
+    section('  const retainedBytes =', '  const releaseZip ='),
+    section('  const startRecording =', '  const beginCropSelection ='),
+    '({ startRecording, togglePause })',
+  ].join('\n'), {
+    state, el: {}, RECORDING_LIMITS: { maxAggregateBytes: 16 },
+    isCaptureLive: () => true, setLivePreview: noOp, buildRecordingStream: () => ({ stream: {} }),
+    buildRecorderSet: () => ({ recorders: entries, failed: [] }), setStatus: noOp,
+    updateButtons: noOp, dispatchToolRunEvent: noOp, startTimer: noOp, pauseTimer: noOp, resumeTimer: noOp,
+    stopTimer: noOp, getActiveElapsedMs: () => 100, cleanupRecordingPipeline: noOp, formatBytes: String,
+  });
+  const emit = (target, type, data) => target.dispatchEvent(Object.assign(new Event(type), { data }));
+  // With no microphone the controller starts synchronously before returning its promise.
+  startRecording();
+  assert.equal(state.recordedBytes, 11, 'Count all old exports and count the preview blob only once');
+  emit(primary, 'dataavailable', new Blob(['abc']));
+  primary.stop();
+  emit(primary, 'error');
+  emit(primary, 'dataavailable', new Blob(['late']));
+  emit(primary, 'stop');
+  assert.equal(state.recordedBytes, 11, 'A failed encoder releases its own chunks and ignores late data');
+  togglePause();
+  assert.equal(fallback.state, 'paused');
+  togglePause();
+  assert.equal(fallback.state, 'recording');
+  emit(fallback, 'dataavailable', new Blob(['123456']));
+  assert.equal(state.limitStopReason, 'bytes', 'Retake chunks must fit alongside retained files');
+  emit(fallback, 'stop');
+  assert.equal(state.recordedBlob, previous, 'A completely failed retake preserves the previous clip');
+  assert.equal(state.recording, false);
+}
+
 function run() {
+  checkRetakeBudgetAndEncoderFailure();
   const h = createHarness();
   assert.strictEqual(h.get('support-notice').hidden, true);
   assert.strictEqual(h.get('controls-panel').hidden, false);

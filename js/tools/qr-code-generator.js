@@ -60,13 +60,14 @@
   const emptyTitle = $('[data-qrtool-empty-title]');
   const emptyDescription = $('[data-qrtool-empty-description]');
   const metaEl = $('#qrtool-meta');
+  const technicalDetails = $('[data-qrtool-details]');
+  const logoHint = $('[data-qrtool-logo-hint]');
   const qualityEl = $('#qrtool-quality');
   const verifyEl = $('#qrtool-verify');
   const warningsRootEl = $('#qrtool-warnings');
   const warningListEl = $('#qrtool-warning-list');
   const autofixBtn = $('#qrtool-autofix');
   const fixStatusEl = $('#qrtool-fix-status');
-  const warningEl = $('#qrtool-warning');
 
   const advancedOptions = document.querySelector('[data-qrtool-advanced-options]');
   const settingsStyleSummary = $('#qrtool-summary-style');
@@ -880,6 +881,23 @@
 
   const getVisibleTabButtons = () => tabs.buttons.filter(button => !button.hidden);
 
+  // Keep a single canvas and a single set of download actions across all views.
+  const placePreview = (view) => {
+    const card = $('.qrtool-preview-card');
+    if (!card) return;
+    const inline = view === 'generate' && window.matchMedia('(max-width: 1000px)').matches;
+    const parent = inline ? $('[data-qrtool-inline-preview]') : $('.qrtool-workspace');
+    if (card.parentElement !== parent) parent.appendChild(card);
+    if (view === 'export') {
+      const target = $('[data-qrtool-download-preview]');
+      if (stage.parentElement !== target) target.append(stage, qualityEl);
+    } else if (stage.parentElement !== card) {
+      const info = $('.qrtool-preview-info');
+      card.insertBefore(stage, info);
+      info.prepend(qualityEl);
+    }
+  };
+
   const activateTab = (name, shouldFocus = false) => {
     if (!tabs.buttons.length || !tabs.panels.length) return;
     const visibleButtons = getVisibleTabButtons();
@@ -900,11 +918,7 @@
     document.body.dataset.qrtoolView = safeName;
     const exportView = safeName === 'export';
     if (exportView && previous && previous !== 'export') document.body.dataset.qrtoolReturnTab = previous;
-    const previewStage = $('#qrtool-stage');
-    if (previewStage) {
-      if (exportView) $('[data-qrtool-download-preview]').appendChild(previewStage);
-      else $('.qrtool-preview-card').insertBefore(previewStage, $('.qrtool-preview-info'));
-    }
+    placePreview(safeName);
     if (shouldFocus && window.history?.replaceState) {
       const url = new URL(window.location.href);
       url.hash = safeName === 'generate' ? 'content' : safeName;
@@ -969,14 +983,7 @@
 
   const setVerification = (text, tone = '') => {
     state.verification = { text: text || '', tone: tone || '' };
-    if (!verifyEl) return;
-    if (!text) {
-      verifyEl.hidden = true;
-      verifyEl.textContent = '';
-      delete verifyEl.dataset.tone;
-      return;
-    }
-    verifyEl.hidden = false;
+    qualityEl.hidden = !text;
     verifyEl.textContent = text;
     if (tone) verifyEl.dataset.tone = tone;
     else delete verifyEl.dataset.tone;
@@ -996,27 +1003,11 @@
         warningListEl.appendChild(li);
       });
     }
-    if (warningEl) {
-      const first = items[0];
-      warningEl.hidden = !first;
-      warningEl.textContent = first ? String(first.text || '') : '';
-    }
   };
 
   const setWarning = (text) => {
     const msg = String(text || '').trim();
     setWarnings(msg ? [{ level: 'info', text: msg }] : []);
-  };
-
-  const setQuality = (text) => {
-    if (!qualityEl) return;
-    if (!text) {
-      qualityEl.hidden = true;
-      qualityEl.textContent = '';
-      return;
-    }
-    qualityEl.hidden = false;
-    qualityEl.textContent = text;
   };
 
   const tryOpenNativeColorPicker = (input) => {
@@ -2740,13 +2731,6 @@
     };
   };
 
-  const qualityFromAnalysis = (analysis) => {
-    if (!analysis || analysis.worst === 'ok') return 'Business-ready';
-    if (analysis.worst === 'high') return 'High scan risk';
-    if (analysis.worst === 'medium') return 'Needs tuning';
-    return 'Review settings';
-  };
-
   const applyReliabilityFixes = () => {
     if (!state.moduleCount) return;
     const changes = [];
@@ -2803,8 +2787,8 @@
       setVerification('');
       return;
     }
-    if (!('BarcodeDetector' in window)) {
-      setVerification('Scan verification unavailable in this browser.', 'warn');
+    if (typeof window.BarcodeDetector !== 'function') {
+      setVerification('This browser can’t check the QR code. Test it with your phone.', 'warn');
       return;
     }
 
@@ -2832,7 +2816,8 @@
       }
       const raw = String(results[0]?.rawValue || '').trim();
       if (raw === payload) {
-        setVerification('Verified by in-browser scan detector.', 'ok');
+        const risk = state.warnings.some(item => item.level === 'high' || item.level === 'medium');
+        setVerification(risk ? 'Browser scan matched. Review scan risks before printing.' : 'Browser scan matched the content.', risk ? 'warn' : 'ok');
       } else {
         setVerification('Scanner detected a payload mismatch. Review styling/settings before export.', 'error');
       }
@@ -2841,8 +2826,8 @@
       setVerification('Could not verify scan in-browser. Test with a phone camera before publishing.', 'warn');
     }
   };
-  const scheduleScanVerification = debounce(() => {
-    runScanVerification();
+  const scheduleScanVerification = debounce((revision) => {
+    if (revision === verifyRunSeq) runScanVerification();
   }, 220);
 
   const updateEmptyPreviewCopy = () => {
@@ -2874,12 +2859,21 @@
     }
     emptyOverlay?.classList.toggle('hide', value === 'ready');
     canvas.setAttribute('aria-hidden', value === 'ready' ? 'false' : 'true');
-    metaEl.hidden = value === 'empty';
+    technicalDetails.hidden = !ready;
+    logoHint.hidden = !ready || state.centerMode !== 'image' || !state.logoImage;
     if (value === 'empty') updateEmptyPreviewCopy();
-    if (value === 'error') {
-      if (emptyTitle) emptyTitle.textContent = 'Preview unavailable';
-      if (emptyDescription) emptyDescription.textContent = 'Check the content length and QR settings.';
-    }
+  };
+
+  const previewError = (err, mode) => {
+    const message = String(err?.message || err);
+    if (message.includes('QR encoder missing')) return ['QR encoder unavailable', 'Refresh the page and try again.'];
+    if (!/code length overflow/i.test(message)) return ['Preview unavailable', 'Could not create the QR code. Check your content and try again.'];
+    return {
+      url: ['URL too long', 'Shorten the destination URL and try again.'],
+      text: ['Text too long', 'Use less text or link to a page with the full text.'],
+      wifi: ['Wi-Fi details too long', 'Check the network name and password for extra text.'],
+      vcard: ['Contact details too long', 'Remove optional fields or shorten the note.'],
+    }[mode];
   };
 
   const websiteDestination = (value) => {
@@ -2913,7 +2907,6 @@
         if (emptyDescription) emptyDescription.textContent = error;
       }
       metaEl.textContent = '';
-      setQuality('');
       setWarnings([]);
       setVerification('');
       setInlineStatus(fixStatusEl, '');
@@ -2936,24 +2929,20 @@
       qrInstance.addData(data);
       qrInstance.make();
     } catch (err) {
-      const isMissing = String(err && (err.message || err)).includes('QR encoder missing');
       state.qr = null;
       state.darkModules = null;
       state.moduleCount = 0;
       setPreviewState('error');
-      metaEl.textContent = isMissing
-        ? 'QR encoder failed to load.'
-        : 'That URL is too long for a QR code at the selected settings.';
-      setQuality(isMissing ? 'Unavailable' : 'Too long');
-      setWarnings([{
-        level: 'high',
-        text: isMissing
-          ? 'QR encoder failed to load. Refresh the page and retry.'
-          : 'Payload is too long for current settings. Shorten the payload or reduce complexity.',
-      }]);
+      const [title, description] = previewError(err, getPayloadMode());
+      emptyTitle.textContent = title;
+      emptyDescription.textContent = description;
+      metaEl.textContent = '';
+      setWarnings([]);
       setVerification('');
-
-      if (autofixBtn) autofixBtn.disabled = false;
+      setInlineStatus(fixStatusEl, '');
+      setInlineStatus($('#qrtool-quick-status'), '');
+      setInlineStatus(exportStatusEl, '');
+      if (autofixBtn) autofixBtn.disabled = true;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       return;
     }
@@ -2969,18 +2958,20 @@
 
     const analysis = analyzeReliability(moduleCount);
     setWarnings(analysis.warnings);
-    setQuality(qualityFromAnalysis(analysis));
     if (autofixBtn) autofixBtn.disabled = analysis.warnings.length === 0;
 
     renderQrToCanvas(canvas, { moduleCount, darkModules }, getRenderOptions());
 
-    scheduleScanVerification();
+    setVerification('Checking scan…');
+    scheduleScanVerification(verifyRunSeq);
     schedulePersistLastConfig();
     scheduleSyncShareUrl();
   };
 
   const renderAfterEdit = debounce(render, 140);
   const scheduleRender = () => {
+    ++verifyRunSeq;
+    setVerification('');
     // Clear an old code immediately when its replacement cannot be exported.
     const data = (state.data || '').trim();
     if (!data || invalidDirectUrl(data)) render();
@@ -4131,6 +4122,8 @@
   });
 
   window.addEventListener('resize', debounce(() => {
+    if (!stage.isConnected) return;
+    placePreview(document.body.dataset.qrtoolView);
     if (!state.darkModules) return;
     render();
   }, 160));
@@ -4242,6 +4235,7 @@
   scheduleRender();
 
   const captureSummary = () => {
+    if (stage.dataset.previewState === 'error') return emptyTitle.textContent;
     const meta = String(metaEl?.textContent || '').trim();
     const quality = String(qualityEl?.textContent || '').trim();
     const parts = [meta, quality].filter(Boolean);

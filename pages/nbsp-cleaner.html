@@ -125,8 +125,8 @@
   } catch (_) {}
 })();</script>
   <link rel="stylesheet" href="dist/styles.e97aa35b.css">
-  <link rel="stylesheet" href="dist/styles-tools.42b20630.css">
-  <link rel="stylesheet" href="css/components/nbsp-cleaner.css?v=b89d3fef31a0">
+  <link rel="stylesheet" href="dist/styles-tools.09c28d57.css">
+  <link rel="stylesheet" href="css/components/nbsp-cleaner.css?v=7bfcdfcb64ff">
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/png" sizes="16x16" href="img/ui/logo-16.png?v=c5ae3655697b">
   <link rel="icon" type="image/png" sizes="32x32" href="img/ui/logo-32.png?v=b85b9f96ebf9">
@@ -142,14 +142,14 @@
 
   <script defer src="dist/site-shell.a98ffe67.js" blocking="render"></script>
 
-<link rel="stylesheet" href="dist/styles-personal-accordion.8d14026e.css">
+<link rel="stylesheet" href="dist/styles-personal-accordion.b982e0bb.css">
   <script type="application/ld+json" id="tool-jsonld">
     {"@context":"https://schema.org","@type":"WebApplication","@id":"https://www.danielshort.me/tools/nbsp-cleaner#app","name":"Non-breaking Space Cleaner","description":"Detects non-breaking spaces and replaces them with regular spaces. No uploads, all local.","url":"https://www.danielshort.me/tools/nbsp-cleaner","image":"https://www.danielshort.me/img/social/tool-nbsp-cleaner.png?v=f4ce80083abb","applicationCategory":"UtilitiesApplication","operatingSystem":"Any","isAccessibleForFree":true,"creator":{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/"}}
   </script>
   <script type="application/ld+json" id="site-jsonld">
     {"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://www.danielshort.me/#website","url":"https://www.danielshort.me/","name":"Daniel Short","publisher":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US"},{"@type":"Person","@id":"https://www.danielshort.me/#person","name":"Daniel Short","url":"https://www.danielshort.me/","image":"https://www.danielshort.me/img/hero/head-avatar-384.jpg","sameAs":["https://github.com/danielshort3"]},{"@type":"WebPage","@id":"https://www.danielshort.me/tools/nbsp-cleaner#webpage","url":"https://www.danielshort.me/tools/nbsp-cleaner","name":"Non-breaking Space Cleaner | Daniel Short","description":"Detects non-breaking spaces and replaces them with regular spaces. No uploads, all local.","isPartOf":{"@id":"https://www.danielshort.me/#website"},"about":{"@id":"https://www.danielshort.me/#person"},"inLanguage":"en-US","primaryImageOfPage":{"@type":"ImageObject","url":"https://www.danielshort.me/img/social/tool-nbsp-cleaner.png?v=f4ce80083abb"},"mainEntity":{"@id":"https://www.danielshort.me/tools/nbsp-cleaner#app"},"breadcrumb":{"@id":"https://www.danielshort.me/tools/nbsp-cleaner#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://www.danielshort.me/tools/nbsp-cleaner#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.danielshort.me/"},{"@type":"ListItem","position":2,"name":"Tools","item":"https://www.danielshort.me/tools"},{"@type":"ListItem","position":3,"name":"Non-breaking Space Cleaner","item":"https://www.danielshort.me/tools/nbsp-cleaner"}]}]}
   </script>
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:nbsp-cleaner","path":"/tools/nbsp-cleaner","category":"tools","view":"detail","navigation":"soft","styles":["/dist/styles.e97aa35b.css","/dist/styles-tools.42b20630.css","/css/components/nbsp-cleaner.css?v=b89d3fef31a0","/dist/styles-personal-accordion.8d14026e.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.a98ffe67.js","/js/tools/tool-share-link.js","/js/tools/nbsp-cleaner.js","/dist/site-tools-account.d482d12d.js","/dist/site-consent.130bf3de.js"],"module":"tools:nbsp-cleaner"}</script>
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"tools:nbsp-cleaner","path":"/tools/nbsp-cleaner","category":"tools","view":"detail","navigation":"soft","styles":["/dist/styles.e97aa35b.css","/dist/styles-tools.09c28d57.css","/css/components/nbsp-cleaner.css?v=7bfcdfcb64ff","/dist/styles-personal-accordion.b982e0bb.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.a98ffe67.js","/js/tools/tool-workspace.js","/js/tools/tool-share-link.js","/js/tools/nbsp-cleaner.js","/dist/site-tools-account.873f3eac.js","/dist/site-consent.130bf3de.js"],"module":"tools:nbsp-cleaner"}</script>
 </head>
 <body data-page="nbsp-cleaner" class="nbsp-cleaner-page tools-tool-page site-page personal-accordion-page" data-tools-layout="text" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="tools" data-personal-item="nbsp-cleaner" data-personal-fit="viewport" data-site-route-id="tools:nbsp-cleaner" data-site-route-category="tools" data-site-route-view="detail" data-site-route-navigation="soft" data-personal-chrome="compact" data-site-route-module="tools:nbsp-cleaner">
   <a href="/tools/nbsp-cleaner#main" class="skip-link">Skip to main content</a>
@@ -268,6 +268,7 @@
           <div class="tool-workspace-header">
             <h2>Your text</h2>
             <div class="nbsp-field-actions">
+              <button type="button" id="nbsp-example" class="btn-ghost">Example</button>
               <button type="button" id="nbsp-import" class="btn-ghost">Import</button>
               <input
                 id="nbsp-file"
@@ -288,34 +289,35 @@
             placeholder="Paste text to find hard spaces"
             required
           ></textarea>
-          <div class="nbsp-options">
+          <div class="nbsp-actions tool-workspace-actions">
+            <button type="submit" class="btn-primary">Detect &amp; fix</button>
+            <button type="button" id="nbsp-clear" data-tools-draft-clear class="btn-ghost">Clear</button>
+          </div>
+          <details id="nbsp-options" class="nbsp-options">
+            <summary>Options</summary>
             <label class="nbsp-option">
               <span><strong>Replace hard spaces</strong><small>Use regular spaces instead.</small></span>
               <input id="nbsp-fix-hard" type="checkbox" role="switch" checked />
             </label>
             <label class="nbsp-option">
-              <span
-                ><strong>Remove other non-ASCII characters</strong
-                ><small>Also removes accents, emoji, and symbols.</small></span
-              >
+              <span><strong>Remove other non-ASCII characters</strong><small>Deletes accented letters, emoji, and symbols.</small></span>
               <input id="nbsp-strip-nonascii" type="checkbox" role="switch" />
             </label>
-          </div>
-          <div class="nbsp-actions tool-workspace-actions">
-            <button type="submit" class="btn-primary">Detect &amp; fix</button>
-            <button type="button" id="nbsp-clear" data-tools-draft-clear class="btn-ghost">Clear</button>
-            <button type="button" class="btn-ghost tool-workspace-share" data-tool-share-link>
+          </details>
+          <div class="tool-workspace-actions tool-workspace-utilities">
+            <button type="button" class="btn-ghost tool-workspace-share" data-tool-share-link aria-describedby="nbsp-share-note">
               Copy link to my inputs
             </button>
+            <p class="tool-workspace-share-note" id="nbsp-share-note">Anyone with this link can read your text.</p>
           </div>
         </form>
       </div>
       <div class="nbsp-card nbsp-results nbsp-results-card tool-workspace-card">
         <div class="tool-workspace-header">
           <h2>Results</h2>
-          <button type="button" id="nbsp-copy" class="btn-primary" disabled>Copy cleaned text</button>
+          <button type="button" id="nbsp-copy" class="btn-secondary" disabled>Copy cleaned text</button>
         </div>
-        <p id="nbsp-summary" class="nbsp-summary" role="status">Add text to begin.</p>
+        <p id="nbsp-summary" class="nbsp-summary" role="status"></p>
         <div id="nbsp-panel-cleaned">
           <label class="visually-hidden" for="nbsp-output">Cleaned text</label>
           <textarea
@@ -327,7 +329,7 @@
         </div>
 
         <span id="nbsp-copy-status" class="nbsp-status" role="status"></span>
-        <details class="nbsp-character-details">
+        <details class="nbsp-character-details" hidden>
           <summary>Character details</summary>
           <div
             id="nbsp-preview"
@@ -360,9 +362,10 @@
     </nav>
   </div>
 </footer>
+  <script defer src="js/tools/tool-workspace.js"></script>
   <script defer src="js/tools/tool-share-link.js"></script>
   <script defer src="js/tools/nbsp-cleaner.js"></script>
-  <script defer src="dist/site-tools-account.d482d12d.js"></script>
+  <script defer src="dist/site-tools-account.873f3eac.js"></script>
 
   <script defer src="dist/site-consent.130bf3de.js"></script>
 </body>

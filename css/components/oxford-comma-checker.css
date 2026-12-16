@@ -475,9 +475,16 @@
   body.oxford-comma-page[data-page][data-tools-layout] .oxford-counts li:last-child { border-right: 0; }
   body.oxford-comma-page[data-page][data-tools-layout] .oxford-counts strong { font-size: 20px; line-height: 1.3; }
   body.oxford-comma-page[data-page][data-tools-layout] .oxford-counts span { font-size: 13px; color: #526174; }
-  body.oxford-comma-page[data-page][data-tools-layout] .oxford-legend { display: flex; gap: 12px; margin: 0 0 14px; font-size: 13px; }
+  body.oxford-comma-page[data-page][data-tools-layout] #oxford-review { padding: 12px; margin-bottom: 12px; background: var(--workspace-pale); border-radius: 6px; }
+  body.oxford-comma-page[data-page][data-tools-layout] #oxford-suggestion { margin: 0; overflow-wrap: anywhere; }
+  body.oxford-comma-page[data-page][data-tools-layout] #oxford-suggestion strong { display: block; margin-bottom: 6px; font-size: 13px; }
+  body.oxford-comma-page[data-page][data-tools-layout] #oxford-review .tool-workspace-actions { margin-top: 8px; gap: 6px; }
+  body.oxford-comma-page[data-page][data-tools-layout] #oxford-review button { padding-inline: 8px; }
+  body.oxford-comma-page[data-page][data-tools-layout] .oxford-mark { padding: 0 3px; color: var(--workspace-ink); font-weight: 700; border-radius: 3px; }
+  body.oxford-comma-page[data-page][data-tools-layout] .oxford-mark-insertion { border-left: 3px solid var(--oxford-absent-color); border-radius: 0; padding: 0; }
   body.oxford-comma-page[data-page][data-tools-layout] .oxford-output { flex: 1; min-height: 260px; max-height: none; padding: 16px; border: 1px solid #dce3ec; border-radius: 6px; background: #fff; color: #091f3b; font-size: 15px; line-height: 1.8; overflow-wrap: anywhere; overflow: visible; }
-  body.oxford-comma-page[data-page][data-tools-layout] .oxford-footnote { margin: 12px 0; color: #526174; font-size: 13px; }
+  body.oxford-comma-page[data-page][data-tools-layout] .oxford-output:has(.oxford-empty) { display: grid; align-content: center; text-align: center; background: var(--workspace-pale); border-style: dashed; }
+  body.oxford-comma-page[data-page][data-tools-layout] .oxford-color-details { margin-top: 14px; }
   body.oxford-comma-page[data-page][data-tools-layout] .oxford-details { padding: 0; border: 1px solid #dce3ec; border-radius: 6px; background: #fff; box-shadow: none; }
   body.oxford-comma-page[data-page][data-tools-layout] .oxford-details summary { padding: 12px; color: #526174; font-size: 14px; }
   body.oxford-comma-page[data-page][data-tools-layout] :is(.oxford-color-grid, .oxford-color-actions) { padding: 0 12px 12px; }
@@ -493,12 +500,12 @@
 
 @layer overrides {
   body.oxford-comma-page[data-page][data-tools-layout] .oxford-summary:empty,
-  body.oxford-comma-page[data-page][data-tools-layout] .oxford-legend[hidden],
   body.oxford-comma-page[data-page][data-tools-layout] .oxford-input-status:empty { display: none; }
   body.oxford-comma-page[data-page][data-tools-layout] .oxford-actions { margin-top: 0; flex-wrap: nowrap; }
   body.oxford-comma-page[data-page][data-tools-layout] .oxford-actions button { white-space: nowrap; }
   body.oxford-comma-page[data-page][data-tools-layout] .oxford-scan-options { margin-top: 16px; }
   body.oxford-comma-page[data-page][data-tools-layout] .oxford-scan-options .oxford-fieldset { margin: 0; padding: 0 12px 8px; }
-  body.oxford-comma-page[data-page][data-tools-layout] .oxford-scan-options .tool-workspace-share { margin: 0 12px 12px; }
+  body.oxford-comma-page[data-page][data-tools-layout] .oxford-scan-options { border: 0; border-top: 1px solid var(--workspace-border); border-radius: 0; }
+  body.oxford-comma-page[data-page][data-tools-layout] .oxford-scan-options summary { padding-inline: 0; font-weight: 600; color: var(--workspace-ink); }
   body.oxford-comma-page[data-page][data-tools-layout] .oxford-field-actions { width: auto; margin-left: auto; }
 }

@@ -256,6 +256,33 @@ async function run() {
   outline.dispatchEvent({ type: 'change', bubbles: true });
   assert.equal(api.state.silhouetteEnabled, false);
 
+  // Commit a manual touch-up, then inject a failure for a replacement only.
+  api.active.maskCanvas.pixels[3] = 77;
+  api.active.dirtyMask = true;
+  job.hasBrushEdits = true;
+  job.previousStroke = { blob: job.maskBlob, hasBrushEdits: false };
+  await api.selectJob(job.id);
+  const retained = { mask: job.maskBlob, url: job.cutoutUrl, undo: job.previousStroke };
+  h.change('bgtool-tolerance', '48', 'input');
+  job.file.width = 200_000_000;
+  assert.equal(await api.reprocessJobs([job.id]), false);
+  job.file.width = 2;
+  assert.equal(job.maskBlob, retained.mask);
+  assert.equal(job.hasBrushEdits, true);
+  assert.equal(job.previousStroke, retained.undo);
+  assert.equal(job.cutoutUrl, retained.url);
+  assert(!h.calls.revoked.includes(retained.url));
+  assert.equal(api.active.maskCanvas.pixels[3], 77, 'A failed run preserves the current brush mask.');
+  assert.equal(h.ids.get('bgtool-download-selected').disabled, true);
+  assert.equal(h.ids.get('bgtool-restore-settings').hidden, false);
+  h.ids.get('bgtool-restore-settings').click();
+  assert.equal(h.ids.get('bgtool-download-selected').disabled, false);
+  h.ids.get('bgtool-undo').click();
+  await until(() => !api.state.selecting, 'Undo did not restore the saved mask.');
+  assert.equal(job.hasBrushEdits, false);
+  assert.equal(api.active.maskCanvas.pixels[3], 255);
+  assert.equal(h.ids.get('bgtool-undo').disabled, true);
+
   const batch = createHarness();
   batch.api.addFiles([batch.file('one.png'), batch.file('two.png')]);
   await batch.settle();

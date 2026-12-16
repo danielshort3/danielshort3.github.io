@@ -1,19 +1,14 @@
 /* eslint-disable no-restricted-globals */
 
-type WorkerMessage =
-  | { type: 'generate'; requestId: string; config: unknown; limit?: number; chunkSize?: number }
-  | { type: 'cancel'; requestId: string };
+type WorkerMessage = { type: 'generate'; requestId: string; config: unknown; limit?: number; chunkSize?: number };
 
 type WorkerResponse =
   | { type: 'start'; requestId: string; estimatedTotal: number; paramKeys: string[]; warnings: string[] }
   | { type: 'chunk'; requestId: string; rows: unknown[]; generatedCount: number }
-  | { type: 'done'; requestId: string; generatedCount: number }
-  | { type: 'cancelled'; requestId: string; generatedCount: number }
+  | { type: 'done'; requestId: string; generatedCount: number; limited: boolean }
   | { type: 'error'; requestId: string; errors: string[]; warnings: string[] };
 
 const core = require('./core');
-
-const cancelled = new Set<string>();
 
 const post = (msg: WorkerResponse) => {
   (self as any).postMessage(msg);
@@ -23,14 +18,8 @@ const post = (msg: WorkerResponse) => {
   const message = (event.data || {}) as WorkerMessage;
   if (!message || typeof message !== 'object') return;
 
-  if (message.type === 'cancel') {
-    cancelled.add(message.requestId);
-    return;
-  }
-
   if (message.type !== 'generate') return;
   const requestId = message.requestId;
-  cancelled.delete(requestId);
 
   const { errors, warnings, resolved } = core.resolveAndValidateConfig(message.config);
   if (errors && errors.length) {
@@ -51,12 +40,14 @@ const post = (msg: WorkerResponse) => {
 
   let rows: unknown[] = [];
   let generatedCount = 0;
+  let limited = false;
 
   try {
-    for (const row of core.generateRows(resolved, { limit })) {
-      if (cancelled.has(requestId)) {
-        post({ type: 'cancelled', requestId, generatedCount });
-        return;
+    // Estimates precede exclusions. Only a real extra row proves truncation.
+    for (const row of core.generateRows(resolved, { limit: limit + 1 })) {
+      if (generatedCount >= limit) {
+        limited = true;
+        break;
       }
       rows.push(row);
       generatedCount += 1;
@@ -66,7 +57,7 @@ const post = (msg: WorkerResponse) => {
       }
     }
     if (rows.length) post({ type: 'chunk', requestId, rows, generatedCount });
-    post({ type: 'done', requestId, generatedCount });
+    post({ type: 'done', requestId, generatedCount, limited });
   } catch (err: any) {
     post({
       type: 'error',

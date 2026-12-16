@@ -40035,6 +40035,7 @@ try {
     [
       'tests/tools/background-remover-workspace.test.js',
       'tests/tools/background-remover-processing.test.js',
+      'tests/tools/media-zip.test.js',
       'tests/tools/qr-code-generator-workspace.test.js',
       'tests/tools/short-links-management.test.js',
       'tests/tools/short-links-client.test.js',

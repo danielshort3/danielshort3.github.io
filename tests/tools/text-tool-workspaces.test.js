@@ -193,11 +193,34 @@ async function run() {
   assert(frequency.get('wordfreq-copy').disabled, 'changed inputs cannot copy stale results');
   assert(frequency.get('wordfreq-export-csv').disabled, 'changed inputs cannot export stale results');
   assert(frequency.get('wordfreq-summary').textContent.includes('Inputs changed'));
+  assert.strictEqual(frequency.get('wordfreq-results').children.length, 0, 'stale word buttons disappear on edit');
+  assert.strictEqual(frequency.get('wordfreq-fulltext').textContent, '');
+  assert(frequency.get('wordfreq-results-occurrences').hidden);
   frequency.fire(frequency.document, 'tools:session-applied', { detail: { toolId: 'word-frequency' } });
   assert.strictEqual(frequency.get('wordfreq-results').querySelector('.wordfreq-count').textContent, '3', 'restored inputs regenerate frequency results');
   assert.strictEqual(frequency.get('wordfreq-copy').disabled, false);
   frequency.fire(frequency.get('wordfreq-clear'), 'click');
   assert.strictEqual(frequency.get('wordfreq-results-occurrences').open, false, 'clearing closes previous inspection');
+  const terms = () => frequency.get('wordfreq-results').querySelectorAll('.wordfreq-term-btn').map((node) => node.textContent);
+  frequency.fill('wordfreq-text', 'red apple. Red cherry!\nBlue berry.');
+  frequency.get('wordfreq-ngram').value = '2';
+  frequency.fire(frequency.get('wordfreq-form'), 'submit');
+  assert.deepStrictEqual(terms(), ['Blue berry', 'red apple', 'Red cherry'], 'phrase windows end at sentence boundaries');
+  frequency.fill('wordfreq-exclude', 'red apple');
+  frequency.fire(frequency.get('wordfreq-form'), 'submit');
+  assert.deepStrictEqual(terms(), ['Blue berry', 'Red cherry'], 'excluding a phrase preserves its component words');
+  frequency.fill('wordfreq-top', '1');
+  frequency.fire(frequency.get('wordfreq-form'), 'submit');
+  const search = frequency.document.querySelector('[data-wordfreq-search]');
+  search.value = 'CHERRY';
+  frequency.fire(search, 'input');
+  assert.deepStrictEqual(terms(), ['Red cherry'], 'search includes terms beyond the visible ranking');
+  const saved = {};
+  frequency.fire(frequency.document, 'tools:session-capture', { detail: { toolId: 'word-frequency', payload: saved } });
+  assert(saved.output.text.includes('Blue berry'), 'a temporary search leaves saved analysis unchanged');
+  search.value = '';
+  frequency.fire(search, 'input');
+  assert.deepStrictEqual(terms(), ['Blue berry'], 'clearing search restores ranking');
 
   const pov = harness('point-of-view-checker');
   assert.strictEqual(pov.document.querySelectorAll('[role="tab"]').length, 0, 'POV keeps input and highlighted results together');
@@ -210,6 +233,12 @@ async function run() {
   assert.strictEqual(pov.get('povcheck-stats').hidden, false);
   assert.strictEqual(pov.get('povcheck-first-count').textContent, '1');
   assert.strictEqual(pov.get('povcheck-second-count').textContent, '1');
+  assert.strictEqual(pov.document.querySelector('.povcheck-legend'), null, 'color key lives with the counts');
+  pov.fire(pov.document.querySelector('[data-povcheck-next]'), 'click');
+  assert.match(pov.get('povcheck-switch-position').textContent, /1 of 2 .*Sentence 2/);
+  assert.strictEqual(pov.get('povcheck-output').querySelector('.povcheck-current').textContent, 'You');
+  pov.fire(pov.document.querySelector('[data-povcheck-previous]'), 'click');
+  assert.match(pov.get('povcheck-switch-position').textContent, /2 of 2 .*Sentence 3/);
   const sentence = pov.get('povcheck-drift-list').querySelector('button');
   pov.fire(sentence, 'click');
   assert.strictEqual(pov.get('povcheck-results-highlights').hidden, false, 'sentence inspection keeps highlights visible');
@@ -221,6 +250,10 @@ async function run() {
   assert.strictEqual(pov.get('povcheck-advanced-panel').hidden, false);
   assert(pov.get('povcheck-settings-summary').textContent.includes('Advanced rules'));
   pov.fill('povcheck-text', 'We reviewed the draft.');
+  assert(pov.get('povcheck-stats').hidden);
+  assert(pov.document.querySelector('.povcheck-switches').hidden);
+  assert.strictEqual(pov.get('povcheck-output').textContent, '');
+  assert.strictEqual(pov.get('povcheck-drift-list').children.length, 0);
   assert(pov.get('povcheck-copy-results').disabled, 'changed text cannot copy stale results');
   assert(pov.get('povcheck-summary').textContent.includes('Text changed'));
   pov.fire(pov.document, 'tools:session-applied', { detail: { toolId: 'point-of-view-checker' } });
@@ -274,8 +307,45 @@ async function run() {
   assert.strictEqual(nbsp.get('nbsp-output').value, '');
   nbsp.fire(nbsp.document, 'tools:session-applied', { detail: { toolId: 'nbsp-cleaner' } });
   assert.strictEqual(nbsp.get('nbsp-output').value, 'New text', 'restored inputs regenerate cleaned output');
+  nbsp.get('nbsp-fix-hard').checked = false;
+  nbsp.fill('nbsp-input', 'New\u00a0York café😀');
+  nbsp.fire(nbsp.get('nbsp-form'), 'submit');
+  assert.strictEqual(nbsp.get('nbsp-output').value, 'New\u00a0York caf', 'removing other characters keeps hard spaces');
+  assert.match(nbsp.get('nbsp-summary').textContent, /14 characters before · 12 after/, 'astral characters count once');
+  nbsp.get('nbsp-fix-hard').checked = true;
+  nbsp.fill('nbsp-input', '\u00a0\u202f\u2007\u2009');
+  nbsp.fire(nbsp.get('nbsp-form'), 'submit');
+  assert.strictEqual(nbsp.get('nbsp-output').value, '    ', 'hard spaces alone are valid input');
+  nbsp.fire(nbsp.get('nbsp-example'), 'click');
+  assert.match(nbsp.get('nbsp-input').value, /\u00a0/);
+  assert.match(nbsp.get('nbsp-summary').textContent, /2 hard spaces replaced/);
 
-  for (const current of [compare, frequency, pov]) {
+  const oxford = harness('oxford-comma-checker');
+  const oxfordForm = oxford.document.querySelector('[data-oxford-form]');
+  const corrected = oxford.document.querySelector('[data-oxford-output]');
+  oxford.fill('oxford-text', 'After lunch, Sam and Lee left.');
+  oxford.fire(oxfordForm, 'submit');
+  assert(oxford.get('oxford-review').hidden, 'introductory phrases are not counted as list items');
+  oxford.fill('oxford-text', 'A, B and C. D, E, and F. G, H or I.');
+  oxford.fire(oxfordForm, 'submit');
+  assert.match(oxford.get('oxford-suggestion').textContent, /1 of 2/);
+  assert.strictEqual(corrected.querySelectorAll('.oxford-mark-present').length, 1);
+  oxford.fire(oxford.get('oxford-accept'), 'click');
+  oxford.fire(oxford.get('oxford-dismiss'), 'click');
+  assert(oxford.get('oxford-accept').hidden);
+  assert.strictEqual(corrected.querySelectorAll('.oxford-mark-present').length, 2);
+  const review = {};
+  oxford.fire(oxford.document, 'tools:session-capture', { detail: { toolId: 'oxford-comma-checker', payload: review } });
+  oxford.fire(oxford.get('oxford-undo'), 'click');
+  assert(!oxford.get('oxford-accept').hidden);
+  oxford.fire(oxford.document, 'tools:session-applied', { detail: { toolId: 'oxford-comma-checker', snapshot: review } });
+  assert(oxford.get('oxford-accept').hidden, 'restored review keeps previous decisions');
+  assert.strictEqual(corrected.querySelectorAll('.oxford-mark-present').length, 2);
+  oxford.fill('oxford-text', 'New draft');
+  assert(oxford.get('oxford-copy').disabled);
+  assert.strictEqual(corrected.querySelectorAll('mark').length, 0);
+
+  for (const current of [compare, frequency, pov, nbsp, oxford]) {
     assert.strictEqual(current.document.querySelectorAll('[data-tool-share-link]').length, 1, 'one deliberate share location');
     current.document.querySelectorAll('[data-workspace-tab]').forEach((tab) => {
       const panel = current.get(tab.getAttribute('aria-controls'));

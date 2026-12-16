@@ -46,6 +46,9 @@
 
   const driftSummaryEl = $('#povcheck-drift-summary');
   const driftListEl = $('#povcheck-drift-list');
+  const switchControls = $('.povcheck-switches');
+  const switchPosition = $('#povcheck-switch-position');
+  let switchIndex = -1;
 
   const presetNameInput = $('#povcheck-preset-name');
   const presetSelect = $('#povcheck-preset-select');
@@ -678,19 +681,22 @@
     const sentences = splitSentenceSpans(processedText, sourceText);
     const rows = [];
 
-    let switches = 0;
+    const changes = [];
     let lastDominant = '';
+    let matchIndex = 0;
 
     sentences.forEach((sentence, index) => {
       const counts = { first: 0, second: 0, third: 0 };
       let total = 0;
 
-      matches.forEach((range) => {
+      // Walk the sorted matches once, even for passages longer than the sentence list.
+      while (matchIndex < matches.length && matches[matchIndex].start < sentence.end) {
+        const range = matches[matchIndex++];
         if (range.start >= sentence.start && range.end <= sentence.end) {
           counts[range.pov] += 1;
           total += 1;
         }
-      });
+      }
 
       let dominant = 'none';
       if (total > 0) {
@@ -703,7 +709,9 @@
         if (ordered[0].value === ordered[1].value) dominant = 'mixed';
         else dominant = ordered[0].key;
 
-        if (lastDominant && dominant !== lastDominant) switches += 1;
+        if (lastDominant && dominant !== lastDominant) {
+          changes.push({ index: index + 1, start: sentence.start, end: sentence.end, dominant });
+        }
         lastDominant = dominant;
       }
 
@@ -728,7 +736,8 @@
       rows: highlightedRows.slice(0, MAX_DRIFT_ROWS),
       totalSentences: sentences.length,
       highlightedSentences: highlightedRows.length,
-      switches,
+      changes,
+      switches: changes.length,
       dominantCounts
     };
   };
@@ -759,6 +768,7 @@
           totalSentences: 0,
           highlightedSentences: 0,
           switches: 0,
+          changes: [],
           dominantCounts: { first: 0, second: 0, third: 0, mixed: 0, none: 0 }
         }
       };
@@ -903,7 +913,7 @@
   const renderHighlightedOutput = (analysis) => {
     const text = analysis.sourceText;
     if (!analysis.hasText) {
-      outputEl.innerHTML = '<p class="povcheck-empty">Waiting for input.</p>';
+      outputEl.innerHTML = '<p class="povcheck-empty">Add text, then select Check text.</p>';
       return;
     }
 
@@ -936,14 +946,14 @@
 
   const renderDrift = (analysis) => {
     if (!analysis.hasText) {
-      driftSummaryEl.textContent = 'Run a check to inspect sentence-level point-of-view shifts.';
-      driftListEl.innerHTML = '<li class="povcheck-token-empty">Run a check to inspect sentence-level point-of-view shifts.</li>';
+      driftSummaryEl.textContent = '';
+      driftListEl.innerHTML = '';
       return;
     }
 
     if (!analysis.drift.rows.length) {
       driftSummaryEl.textContent = 'No sentence-level POV terms were detected with the current settings.';
-      driftListEl.innerHTML = '<li class="povcheck-token-empty">No sentence-level POV terms were detected.</li>';
+      driftListEl.innerHTML = '';
       return;
     }
 
@@ -958,7 +968,7 @@
       btn.dataset.sentenceStart = String(row.start);
       btn.dataset.sentenceEnd = String(row.end);
       btn.innerHTML = `
-        <span class="povcheck-drift-meta">Sentence ${formatNumber(row.index)} · ${formatNumber(row.total)} matches</span>
+        <span class="povcheck-drift-meta">Sentence ${formatNumber(row.index)} · ${formatNumber(row.total)} ${row.total === 1 ? 'match' : 'matches'}</span>
         <span class="povcheck-drift-pill povcheck-drift-pill-${escapeAttr(row.dominant)}">${escapeHtml(dominantLabel(row.dominant))}</span>
         <span class="povcheck-drift-snippet">${escapeHtml(row.snippet)}</span>
       `;
@@ -991,8 +1001,21 @@
     }
   };
 
+  const updateResultControls = (analysis) => {
+    const hasText = Boolean(analysis?.hasText);
+    const changes = analysis?.drift.switches || 0;
+    switchIndex = -1;
+    switchControls.hidden = !changes;
+    switchPosition.textContent = changes ? `${formatNumber(changes)} ${changes === 1 ? 'change' : 'changes'}` : '';
+    [$('.povcheck-export-menu'), $('#povcheck-results-drift'), $('#povcheck-results-tokens')].forEach((details) => {
+      details.hidden = !hasText;
+      if (!hasText) details.open = false;
+    });
+    [copyResultsBtn, exportCsvBtn, exportJsonBtn, copyHtmlBtn].forEach((button) => { if (button) button.disabled = !hasText; });
+  };
+
   const renderAnalysis = (analysis) => {
-    [copyResultsBtn, exportCsvBtn, exportJsonBtn, copyHtmlBtn].forEach((button) => { if (button) button.disabled = !analysis.hasText; });
+    updateResultControls(analysis);
     ensureActiveTokenExists(analysis);
     renderCounts(analysis);
     renderSummary(analysis);
@@ -1006,7 +1029,7 @@
     activeTokenFilter = null;
     const stats = $('#povcheck-stats');
     if (stats) stats.hidden = true;
-    [copyResultsBtn, exportCsvBtn, exportJsonBtn, copyHtmlBtn].forEach((button) => { if (button) button.disabled = true; });
+    updateResultControls(null);
     updateWorkspaceSummary();
 
     [firstCount, secondCount, thirdCount].forEach((el) => {
@@ -1024,9 +1047,8 @@
     });
 
     summaryEl.textContent = '';
-    outputEl.innerHTML = '<p class="povcheck-empty">Waiting for input.</p>';
-    driftSummaryEl.textContent = 'Run a check to inspect sentence-level point-of-view shifts.';
-    driftListEl.innerHTML = '<li class="povcheck-token-empty">Run a check to inspect sentence-level point-of-view shifts.</li>';
+    renderHighlightedOutput({ hasText: false });
+    renderDrift({ hasText: false });
     setResultsStatus('');
   };
 
@@ -1037,6 +1059,7 @@
 
     const analysis = buildAnalysis(input, config);
     lastAnalysis = analysis;
+    setResultsStatus('');
     renderAnalysis(analysis);
     hasRun = true;
     return analysis;
@@ -1285,12 +1308,19 @@
 
     if (!target) return;
     const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    target.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'center' });
-    target.classList.add('povcheck-mark-focus');
-    setTimeout(() => {
-      target.classList.remove('povcheck-mark-focus');
-      if (lastAnalysis) renderHighlightedOutput(lastAnalysis);
-    }, 1000);
+    outputEl.querySelector('.povcheck-current')?.classList.remove('povcheck-current');
+    target.classList.add('povcheck-current');
+    target.scrollIntoView({ behavior: reducedMotion ? 'instant' : 'smooth', block: 'nearest' });
+  };
+
+  const moveToChange = (direction) => {
+    const changes = lastAnalysis?.drift.changes;
+    if (!changes?.length) return;
+    const first = direction === 1 ? 0 : changes.length - 1;
+    switchIndex = switchIndex < 0 ? first : (switchIndex + direction + changes.length) % changes.length;
+    const change = changes[switchIndex];
+    switchPosition.textContent = `${switchIndex + 1} of ${changes.length} · Sentence ${change.index} · ${dominantLabel(change.dominant)}`;
+    scrollOutputToSentence(change.start, change.end);
   };
 
   const onDriftClick = (event) => {
@@ -1872,7 +1902,10 @@
       if (inputStatusEl?.dataset.tone === 'success') setInputStatus('');
       markSessionDirty();
       if (!analysis?.hasText) reportRunError('validation');
-      else reportRunComplete(analysis.total ? 'with_findings' : 'no_findings');
+      else {
+        reportRunComplete(analysis.total ? 'with_findings' : 'no_findings');
+        window.ToolWorkspace?.revealResults?.($('.povcheck-results-card'));
+      }
     } catch (error) {
       reportRunError('processing');
       throw error;
@@ -1881,11 +1914,9 @@
 
   textInput.addEventListener('input', () => {
     if (!hasRun) return;
-    hasRun = false;
-    lastAnalysis = null;
-    activeTokenFilter = null;
+    resetUI();
     summaryEl.textContent = 'Text changed. Select Check text to update.';
-    [copyResultsBtn, exportCsvBtn, exportJsonBtn, copyHtmlBtn].forEach((button) => { if (button) button.disabled = true; });
+    outputEl.textContent = '';
   });
 
   form.addEventListener('input', () => {
@@ -1989,6 +2020,8 @@
   });
 
   driftListEl.addEventListener('click', onDriftClick);
+  $('[data-povcheck-previous]').addEventListener('click', () => moveToChange(-1));
+  $('[data-povcheck-next]').addEventListener('click', () => moveToChange(1));
 
   presetSaveBtn?.addEventListener('click', saveCurrentPreset);
   presetLoadBtn?.addEventListener('click', loadSelectedPreset);

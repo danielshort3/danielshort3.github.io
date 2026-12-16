@@ -97,20 +97,27 @@ async function runCase({ browser, base, artifactDir }, tool, width) {
     await assertLayout(page, tool, width);
     await page.screenshot({ path: path.join(artifactDir, `${tool.slug}-${width}-initial.png`) });
     const submit = page.locator(`#${tool.prefix}-form button[type="submit"]`);
-    if (tool.prefix !== 'nbsp') {
-      await page.locator(`#${tool.prefix}-example`).click();
-      const example = await input.evaluate(node => ({ text: node.value, scroll: node.scrollTop, caret: node.selectionStart, active: document.activeElement.id }));
-      assert(example.text.length > 40, 'Example supplies useful text');
-      assert.equal(example.scroll, 0, 'Example begins at the top');
-      assert.equal(example.caret, 0, 'Example caret starts at the beginning');
-      assert.equal(example.active, `${tool.prefix}-example`, 'Example leaves keyboard focus on its action');
-    }
+    assert.match(await page.locator('.tool-workspace-share-note').innerText(), /Anyone with this link can read your text/);
+    await page.locator(`#${tool.prefix}-example`).click();
+    const example = await input.evaluate(node => ({ text: node.value, scroll: node.scrollTop, caret: node.selectionStart, active: document.activeElement.id }));
+    assert(example.text.length > 40, 'Example supplies useful text');
+    assert.equal(example.scroll, 0, 'Example begins at the top');
+    assert.equal(example.caret, 0, 'Example caret starts at the beginning');
+    assert.equal(example.active, `${tool.prefix}-example`, 'Example leaves keyboard focus on its action');
 
     stage = 'analysis and optional details';
     if (tool.prefix === 'wordfreq') {
       await input.fill('Handoff handoff handoff. Support support.');
       await submit.click();
       const terms = page.locator('.wordfreq-term-btn');
+      const search = page.locator('[data-wordfreq-search]');
+      await search.fill('SUP');
+      assert.equal(await terms.count(), 1);
+      assert.match(await terms.first().innerText(), /support/i);
+      await search.fill('unmatched');
+      assert.equal(await terms.count(), 0);
+      assert(await page.locator('#wordfreq-copy').isDisabled());
+      await search.fill('');
       await terms.first().click();
       assert.equal(await page.locator('#wordfreq-results-occurrences').getAttribute('open'), '');
       assert(await page.locator('#wordfreq-results-terms').isVisible(), 'Inspecting keeps the table visible');
@@ -123,6 +130,9 @@ async function runCase({ browser, base, artifactDir }, tool, width) {
       assert(await input.isVisible(), 'Changing options does not hide source text');
       await page.locator('#wordfreq-options > summary').click();
       await input.fill('Review review review.');
+      assert.equal(await terms.count(), 0);
+      assert(await search.isHidden());
+      assert(await page.locator('#wordfreq-results-occurrences').isHidden());
       assert(await page.locator('#wordfreq-copy').isDisabled(), 'Edited input cannot copy old results');
       assert(await page.locator('#wordfreq-export-csv').isDisabled(), 'Edited input cannot export old results');
       await submit.click();
@@ -142,6 +152,11 @@ async function runCase({ browser, base, artifactDir }, tool, width) {
       await submit.click();
       assert.equal(await page.locator('#povcheck-first-count').innerText(), '1');
       assert.equal(await page.locator('#povcheck-second-count').innerText(), '1');
+      await page.locator('[data-povcheck-next]').click();
+      assert.match(await page.locator('#povcheck-switch-position').innerText(), /Sentence 2/);
+      assert.equal(await page.locator('#povcheck-output .povcheck-current').innerText(), 'You');
+      await page.locator('[data-povcheck-previous]').click();
+      assert.match(await page.locator('#povcheck-switch-position').innerText(), /Sentence 3/);
       await page.locator('#povcheck-results-drift > summary').click();
       await page.locator('#povcheck-drift-list button').first().click();
       assert(await page.locator('#povcheck-output').isVisible(), 'Sentence inspection keeps highlighted output visible');
@@ -155,6 +170,9 @@ async function runCase({ browser, base, artifactDir }, tool, width) {
       assert(await input.isVisible(), 'Custom rules keep source text visible');
       await page.locator('#povcheck-options > summary').click();
       await input.fill('We reviewed the draft.');
+      assert(await page.locator('#povcheck-stats').isHidden());
+      assert(await page.locator('.povcheck-switches').isHidden());
+      assert.equal(await page.locator('#povcheck-output mark').count(), 0);
       assert(await page.locator('#povcheck-copy-results').isDisabled());
       assert.match(await page.locator('#povcheck-summary').innerText(), /Text changed/);
       await submit.click();
@@ -162,9 +180,8 @@ async function runCase({ browser, base, artifactDir }, tool, width) {
       await page.locator('#povcheck-copy-results').click();
       assert.match(await page.evaluate(() => window.companionClipboard.at(-1)), /first person|first-person/i);
       if (await page.locator('.povcheck-export-menu').getAttribute('open') !== null) await page.locator('.povcheck-export-menu > summary').click();
-      await page.locator('#povcheck-results-drift > summary').click();
-      await page.locator('#povcheck-results-tokens > summary').click();
     } else {
+      assert.match(await input.inputValue(), /\u00a0/);
       await input.fill('A\u00a0B café');
       await submit.click();
       assert.equal(await page.locator('#nbsp-output').inputValue(), 'A B café');
@@ -175,8 +192,13 @@ async function runCase({ browser, base, artifactDir }, tool, width) {
       assert(await page.locator('#nbsp-output').isVisible(), 'Markers do not replace cleaned text');
       await page.locator('#nbsp-copy').click();
       assert.equal(await page.evaluate(() => window.companionClipboard.at(-1)), 'A B café');
+      await page.locator('#nbsp-options > summary').click();
       await page.locator('#nbsp-strip-nonascii').check();
       assert.equal(await page.locator('#nbsp-output').inputValue(), 'A B caf');
+      await page.locator('#nbsp-fix-hard').uncheck();
+      assert.equal(await page.locator('#nbsp-output').inputValue(), 'A\u00a0B caf');
+      assert.match(await page.locator('#nbsp-summary').innerText(), /8 characters before · 7 after/);
+      await page.locator('#nbsp-options > summary').click();
       await input.fill('New text');
       assert(await page.locator('#nbsp-copy').isDisabled());
       assert.equal(await page.locator('#nbsp-output').inputValue(), '');

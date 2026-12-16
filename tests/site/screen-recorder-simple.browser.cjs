@@ -48,6 +48,7 @@ function installSyntheticCapture() {
     const original = MediaRecorder.prototype[method];
     MediaRecorder.prototype[method] = function (...args) {
       test.calls[method] = (test.calls[method] || 0) + 1;
+      if (method === 'start' && test.failRetake) throw new Error('Synthetic start failure.');
       if (method === 'start' && !test.recorders.includes(this)) {
         test.recorders.push(this);
         this.addEventListener('dataavailable', event => { test.bytes += event.data?.size || 0; });
@@ -71,7 +72,7 @@ async function checkStage(page, viewport, expected) {
 
 async function checkViewport({ browser, base, artifactDir }, viewport) {
   const name = viewport.width <= 320 ? 'mobile-narrow' : viewport.width < 600 ? 'mobile' : 'desktop';
-  const context = await browser.newContext({ viewport, reducedMotion: 'reduce', serviceWorkers: 'block', acceptDownloads: true });
+  const context = await browser.newContext({ viewport, hasTouch: viewport.width < 600, reducedMotion: 'reduce', serviceWorkers: 'block', acceptDownloads: true });
   await context.addInitScript(installSyntheticCapture);
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
@@ -83,6 +84,14 @@ async function checkViewport({ browser, base, artifactDir }, viewport) {
     await page.goto(base + '/tools/screen-recorder', { waitUntil: 'networkidle' });
     await control('start-capture').waitFor();
     assert(await control('support-notice').isHidden(), 'Supported browsers do not show a capability warning, including at narrow widths.');
+    for (const key of ['audio-toggle', 'mic-toggle']) {
+      const size = await control(key).evaluate(input => {
+        const rect = input.getBoundingClientRect();
+        return [rect.width, rect.height, input.closest('label').getBoundingClientRect().height];
+      });
+      assert.deepEqual(size.slice(0, 2), [40, 24], 'The switch track stays compact on touch screens.');
+      assert(size[2] >= 44, 'The whole label remains a large touch target.');
+    }
     const essential = page.locator('#pcz-reject');
     if (await essential.isVisible()) await essential.click();
     assert.equal(await page.locator('[data-screenrec="test-capture"], [data-screenrec="delay-record"], [data-screenrec="countdown"]').count(), 0, 'Removed test/countdown controls should not remain in the page');
@@ -179,10 +188,22 @@ async function checkViewport({ browser, base, artifactDir }, viewport) {
     assert(fs.statSync(downloadedFile).size > 100, 'The real encoder must produce a nonempty downloadable recording');
     await control('download-panel').scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(artifactDir, `screen-recorder-${name}-download.png`) });
+    stage = 'failed retake';
+    const originalUrl = await control('download-items').getByRole('link').first().getAttribute('href');
     await control('record-again').click();
     await checkStage(page, viewport, 'sharing');
+    assert(await control('retake-budget').isVisible(), 'Retakes show the remaining space');
+    page.once('dialog', dialog => dialog.dismiss());
+    await control('discard-clip').click();
+    assert(await control('preview-clip').isVisible(), 'Cancelling discard keeps the previous clip');
+    await page.evaluate(() => { window.__screenRecorderTest.failRetake = true; });
+    await control('start-record').click();
+    await page.waitForFunction(() => document.querySelector('[data-screenrec="status"]').textContent.includes('Recording failed'));
     await control('preview-clip').click();
     await checkStage(page, viewport, 'export');
+    assert.equal(await control('download-items').getByRole('link').first().getAttribute('href'), originalUrl);
+    assert(await page.evaluate(async url => (await (await fetch(url)).blob()).size > 100, originalUrl),
+      'A failed retake leaves the prior download usable.');
     await control('stop-capture').click();
     await page.waitForFunction(() => window.__screenRecorderTest.streams.every(stream => stream.getTracks().every(track => track.readyState === 'ended')));
     assert(await control('sharing').isHidden());
@@ -196,6 +217,17 @@ async function checkViewport({ browser, base, artifactDir }, viewport) {
     const capture = await page.evaluate(() => ({ microphoneCalls: window.__screenRecorderTest.microphoneCalls, calls: window.__screenRecorderTest.calls }));
     assert.equal(capture.microphoneCalls, 0, 'No microphone was requested');
     for (const method of ['start', 'pause', 'resume', 'stop']) assert(capture.calls[method] >= 1, `The real MediaRecorder.${method} path was exercised`);
+    stage = 'explicit discard';
+    await control('record-again').click();
+    await control('start-capture').click();
+    await control('discard-clip').waitFor();
+    page.once('dialog', dialog => dialog.accept());
+    await control('discard-clip').click();
+    assert(await control('preview-clip').isHidden() && await control('retake').isHidden());
+    assert.equal(await control('download-items').getByRole('link').count(), 0);
+    assert(await control('start-record').isEnabled(), 'Discard leaves the shared source ready');
+    await control('stop-capture').click();
+    await checkStage(page, viewport, 'choose');
     assert.deepEqual(errors, [], 'Recorder interactions should not produce page errors');
     console.log(`Simple recorder passed: ${name}, canceled permission, synthetic capture, real recording/pause/resume/stop/download, track cleanup.`);
   } catch (error) {
