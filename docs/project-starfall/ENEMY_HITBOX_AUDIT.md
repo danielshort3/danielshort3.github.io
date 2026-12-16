@@ -12,6 +12,19 @@ Melee, projectiles, charge contact, target clicks, areas, traps and enemy field 
 
 Pixi now tries the production sprite before its older procedural fallback for Glassback, Rift Lantern and Fault Skitter. This removes a renderer-specific drawing override that otherwise would not match the production masks. Canvas and normal loaded-sprite Pixi rendering use the same registered geometry.
 
+## Checking an encounter in game
+
+Press **Alt+F3** during play to toggle the collision overlay in either renderer. This setting lasts for the current game session. The [geometry helper](../../js/games/project-starfall/engine/combat-geometry.js) defines the shapes used for combat.
+
+| Overlay | What to check |
+| --- | --- |
+| Cyan box around a character | The player and each companion take damage in a 32 × 60 area centered at the feet. Equipment and attack poses leave the area unchanged. Terrain collision still controls movement. |
+| Coral silhouette with a white point | The enemy mask follows its current sprite frame and facing. White marks the aim point. |
+| Gold outlines or points | Check committed reach, hazard areas and target positions against the warning before impact. |
+| Moving cyan or coral outlines | Inspect friendly and hostile projectiles. A projectile can hit between two displayed positions because collision checks cover the distance traveled during the update. |
+
+To reproduce a disputed hit, record the map, class, skill, enemy, renderer and facing. Compare the last warning frame with the contact frame. Check both just inside and just outside the boundary. Repeat with reduced effects enabled. Use [the geometry tests](../../tests/project-starfall/project-starfall-combat-geometry.test.js) for repeatable boundary and timing checks.
+
 ## Evidence and review
 
 Open the [interactive hitbox review](../../output/starfall-hitbox-review/index.html) to compare the old body rectangle with the current mask, step poses, change facing and inspect empty regions. [Its builder](../../build/generate-project-starfall-hitbox-review.js) owns the local review output. The [before overlays](../../output/starfall-hitbox-review/old-body-overlays.png) retain the original mismatch evidence.

@@ -126,11 +126,227 @@
         "x": 956.3485499462943,
         "y": 86
       }
+    },
+    "6": {
+      "anchor": {
+        "x": 93.76262083780881,
+        "y": 77.5
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 268.2373791621912,
+        "y": 77.5
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 445.9747583243824,
+        "y": 77.5
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 613.9242749731471,
+        "y": 77.5
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 796.5555853920515,
+        "y": 77.5
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 972.6616541353384,
+        "y": 77.5
+      }
+    },
+    "12": {
+      "anchor": {
+        "x": 88.8686895810956,
+        "y": 85.5
+      }
+    },
+    "13": {
+      "anchor": {
+        "x": 268.2373791621912,
+        "y": 85.5
+      }
+    },
+    "14": {
+      "anchor": {
+        "x": 447.6060687432868,
+        "y": 85.5
+      }
+    },
+    "15": {
+      "anchor": {
+        "x": 617.186895810956,
+        "y": 85.5
+      }
+    },
+    "16": {
+      "anchor": {
+        "x": 801.4495166487648,
+        "y": 85.5
+      }
+    },
+    "17": {
+      "anchor": {
+        "x": 974.2929645542428,
+        "y": 85.5
+      }
+    },
+    "18": {
+      "anchor": {
+        "x": 90.5,
+        "y": 86
+      }
+    },
+    "19": {
+      "anchor": {
+        "x": 271.5,
+        "y": 86
+      }
+    },
+    "20": {
+      "anchor": {
+        "x": 452.5,
+        "y": 86
+      }
+    },
+    "21": {
+      "anchor": {
+        "x": 631.8686895810956,
+        "y": 86
+      }
+    },
+    "22": {
+      "anchor": {
+        "x": 807.9747583243824,
+        "y": 86
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 982.4495166487648,
+        "y": 86
+      }
+    },
+    "24": {
+      "anchor": {
+        "x": 90.5,
+        "y": 83
+      }
+    },
+    "25": {
+      "anchor": {
+        "x": 271.5,
+        "y": 83
+      }
+    },
+    "26": {
+      "anchor": {
+        "x": 452.5,
+        "y": 83
+      }
+    },
+    "27": {
+      "anchor": {
+        "x": 626.9747583243824,
+        "y": 83
+      }
+    },
+    "28": {
+      "anchor": {
+        "x": 807.9747583243824,
+        "y": 83
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 985.7121374865736,
+        "y": 83
+      }
+    },
+    "30": {
+      "anchor": {
+        "x": 95.39393125671322,
+        "y": 84.5
+      }
+    },
+    "31": {
+      "anchor": {
+        "x": 266.6060687432868,
+        "y": 84.5
+      }
+    },
+    "32": {
+      "anchor": {
+        "x": 445.9747583243824,
+        "y": 84.5
+      }
+    },
+    "33": {
+      "anchor": {
+        "x": 626.9747583243824,
+        "y": 84.5
+      }
+    },
+    "34": {
+      "anchor": {
+        "x": 803.0808270676691,
+        "y": 84.5
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 982.4495166487648,
+        "y": 84.5
+      }
+    },
+    "36": {
+      "anchor": {
+        "x": 95.39393125671322,
+        "y": 86
+      }
+    },
+    "37": {
+      "anchor": {
+        "x": 269.8686895810956,
+        "y": 86
+      }
+    },
+    "38": {
+      "anchor": {
+        "x": 445.9747583243824,
+        "y": 86
+      }
+    },
+    "39": {
+      "anchor": {
+        "x": 620.4495166487648,
+        "y": 86
+      }
+    },
+    "40": {
+      "anchor": {
+        "x": 799.8182062298604,
+        "y": 86
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 974.2929645542428,
+        "y": 86
+      }
     }
   },
   "registrationReview": {
     "status": "reviewed-horizontal",
-    "scope": "idle-horizontal only",
+    "scope": "Horizontal idle, movement and action registration excluding the separate defeat source",
     "method": "Reviewed stable anatomical-core translation against idle frame 0, corroborated by whole-silhouette translation and fixed-guide contact sheets. No bounding-box centering. Only X anchors changed; authored Y, all drawing pixels and fixed identity scale are preserved.",
     "landmark": "crown, faceplate and upper torso together; staff and trailing robe are excluded as independent extremities",
     "referenceFrame": 0,
@@ -226,6 +442,77 @@
         },
         "scaleFactor": 1
       }
-    ]
+    ],
+    "actionCorrection": {
+      "source": "Crown and visor from movement to hit, measured against approved idle. Leave casting, recoil and hand extension free. Translation in source column order.",
+      "sourceScale": 0.6130041152263375,
+      "runtimeHorizontalTranslation": [
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        [
+          -2,
+          2,
+          4,
+          12,
+          11,
+          14
+        ],
+        [
+          1,
+          2,
+          3,
+          10,
+          8,
+          13
+        ],
+        [
+          0,
+          0,
+          0,
+          1,
+          4,
+          8
+        ],
+        [
+          0,
+          0,
+          0,
+          4,
+          4,
+          6
+        ],
+        [
+          -3,
+          3,
+          4,
+          4,
+          7,
+          8
+        ],
+        [
+          -3,
+          1,
+          4,
+          8,
+          9,
+          13
+        ],
+        [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "verticalChanges": false
+    }
   }
 }

@@ -9,6 +9,18 @@
     position: relative;
   }
 
+  /* The desktop site runs the game inside its own scrolling viewport. */
+  @media (min-width: 960px) and (min-height: 620px) {
+    .project-starfall-page .site-frame[data-frame-fit="viewport"][data-frame-compact="false"] .site-frame__viewport {
+      /* Override the site shell's inline-size-only container. */
+      container-type: size !important;
+    }
+
+    .site-frame[data-frame-fit="viewport"][data-frame-compact="false"] .project-starfall-layout {
+      --starfall-stage-viewport-fit-width: calc((100cqh - 4px) * 1280 / 806);
+    }
+  }
+
   .project-starfall-stage-panel {
     width: 100%;
     max-width: min(
@@ -40,6 +52,37 @@
     aspect-ratio: var(--starfall-logical-stage-ratio);
     min-height: 0;
     overflow: hidden;
+  }
+
+  .project-starfall-save-notice {
+    position: absolute;
+    z-index: 1500;
+    inset: 8px 8px auto;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-inline: auto;
+    width: fit-content;
+    max-width: calc(100% - 16px);
+    padding: 6px 8px 6px 12px;
+    border: 1px solid #f2c45e;
+    border-radius: 8px;
+    background: #101d2e;
+    color: #fff3db;
+    font: 600 13px/1.35 system-ui, sans-serif;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35);
+  }
+
+  .project-starfall-save-notice button {
+    flex: none;
+    min-height: 44px;
+    padding-inline: 10px;
+    border: 0;
+    border-radius: 5px;
+    background: #f2c45e;
+    color: #101d2e;
+    font: inherit;
+    cursor: pointer;
   }
 
   #project-starfall-canvas {

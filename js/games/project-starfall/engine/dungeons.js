@@ -24,7 +24,16 @@
     const data = getDungeonData(options);
     const dungeon = getById(data.DUNGEONS || [], dungeonId);
     if (!dungeon) return [];
-    return data.DUNGEON_OBJECTIVES || [];
+    const definitions = data.DUNGEON_OBJECTIVES || [];
+    const focus = dungeon.focus && getById(definitions, dungeon.focus.id);
+    if (!focus) return definitions;
+    return [{ ...focus, ...dungeon.focus, featured: true }, ...definitions.filter((objective) => objective !== focus)];
+  }
+
+  // Standalone boss arenas have no dungeon row but still use shared objectives.
+  function getRunObjectives(dungeonId, options) {
+    const definitions = getDungeonObjectiveDefinitions(dungeonId, options);
+    return definitions.length ? definitions : getDungeonData(options).DUNGEON_OBJECTIVES || [];
   }
 
   function getActiveDungeonDefinition(dungeons, options) {
@@ -63,9 +72,8 @@
   }
 
   function createDungeonObjectiveRunState(dungeonId, value, options) {
-    const data = getDungeonData(options);
     const source = value && typeof value === 'object' ? value : {};
-    const configured = data.DUNGEON_OBJECTIVES || [];
+    const configured = getRunObjectives(dungeonId, options);
     return configured.reduce((objectives, objective) => {
       const id = normalizeId(objective && objective.id);
       if (!id) return objectives;
@@ -89,10 +97,9 @@
 
   function recordDungeonObjectiveRunProgress(run, type, amount, options) {
     if (!run || run.completedAt || !run.dungeonId) return false;
-    const data = getDungeonData(options);
     const objectives = ensureDungeonRunObjectives(run, options);
     let changed = false;
-    (data.DUNGEON_OBJECTIVES || []).forEach((objective) => {
+    getRunObjectives(run.dungeonId, options).forEach((objective) => {
       if (!objective || objective.type !== type) return;
       const entry = objectives[objective.id];
       if (!entry || entry.failed || entry.complete) return;
@@ -106,10 +113,9 @@
 
   function failDungeonObjectiveRun(run, type, options) {
     if (!run || run.completedAt || !run.dungeonId) return false;
-    const data = getDungeonData(options);
     const objectives = ensureDungeonRunObjectives(run, options);
     let changed = false;
-    (data.DUNGEON_OBJECTIVES || []).forEach((objective) => {
+    getRunObjectives(run.dungeonId, options).forEach((objective) => {
       if (!objective || objective.type !== type) return;
       const entry = objectives[objective.id];
       if (!entry || entry.complete) return;
@@ -122,7 +128,7 @@
   function finalizeDungeonObjectiveRunState(run, options) {
     if (!run || !run.dungeonId) return;
     const settings = options || {};
-    const data = getDungeonData(settings);
+    const definitions = getRunObjectives(run.dungeonId, settings);
     const nowMs = Object.prototype.hasOwnProperty.call(settings, 'nowMs')
       ? Number(settings.nowMs || 0)
       : Date.now();
@@ -130,7 +136,7 @@
       ? Number(settings.fallbackStartedAt || 0)
       : Date.now();
     const elapsed = Math.max(0, (nowMs - Number(run.startedAt || fallbackStartedAt)) / 1000);
-    (data.DUNGEON_OBJECTIVES || []).forEach((objective) => {
+    definitions.forEach((objective) => {
       if (!objective || objective.type !== 'timedClear') return;
       const entry = ensureDungeonRunObjectives(run, settings)[objective.id];
       if (!entry) return;
@@ -139,7 +145,7 @@
       entry.complete = elapsed <= goal;
       entry.failed = elapsed > goal;
     });
-    const survival = (data.DUNGEON_OBJECTIVES || []).find((objective) => objective.type === 'partySurvival');
+    const survival = definitions.find((objective) => objective.type === 'partySurvival');
     if (survival) {
       const entry = ensureDungeonRunObjectives(run, settings)[survival.id];
       if (entry) {
@@ -152,8 +158,7 @@
 
   function awardDungeonObjectiveRunRewards(run, awardReward, options) {
     if (!run || !run.objectives || typeof awardReward !== 'function') return;
-    const data = getDungeonData(options);
-    (data.DUNGEON_OBJECTIVES || []).forEach((objective) => {
+    getRunObjectives(run.dungeonId, options).forEach((objective) => {
       const entry = run.objectives[objective.id];
       if (!entry || !entry.complete || entry.claimed || !objective.reward) return;
       awardReward(objective.reward);
@@ -376,9 +381,9 @@
   }
 
   function createDungeonObjectiveSnapshots(objectives, options) {
-    const data = getDungeonData(options);
+    const definitions = getRunObjectives(options && options.dungeonId, options);
     return Object.entries(objectives || {}).map(([id, entry]) => {
-      const objective = getById(data.DUNGEON_OBJECTIVES || [], id) || {};
+      const objective = getById(definitions, id) || {};
       const goal = Math.max(1, Number(objective.goal || 1));
       return Object.assign({}, objective, entry, {
         id,
@@ -416,7 +421,7 @@
       bossRespawnRemaining: respawn.remaining,
       bossRespawning: respawn.respawning,
       lockedReason: createDungeonStartBlockReason(dungeon, settings.player),
-      objectives: run ? createDungeonObjectiveSnapshots(objectives || run.objectives, settings) : []
+      objectives: run ? createDungeonObjectiveSnapshots(objectives || run.objectives, { ...settings, dungeonId: dungeon.id }) : []
     };
   }
 

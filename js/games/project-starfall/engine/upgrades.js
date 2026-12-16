@@ -88,7 +88,46 @@
       .some((outcome) => outcome.id === 'destroy' && Number(outcome.weight || 0) > 0);
   }
 
+  // Use the same plan for previews and commits. Pity belongs to this item at this rank.
+  function createUpgradePlan(item, aideIds, data, highRisk) {
+    const level = Math.max(0, Math.floor(Number(item && item.upgrade) || 0));
+    const rangeIndex = getUpgradeRangeIndex(level);
+    const remaining = data.MAX_GEAR_UPGRADE - level;
+    if (remaining <= 0) return { maxed: true, rangeIndex, cost: 0, outcomes: [], aides: [], successLevels: 0 };
+    const canRisk = upgradeHasDestroyChance(level, [], data);
+    const risky = highRisk === true && canRisk;
+    const failures = Number(item && item.upgradeFailureRank) === level
+      ? Math.min(5, Math.max(0, Math.floor(Number(item.upgradeFailures) || 0))) : 0;
+    const guaranteed = level < 5 || (!risky && failures >= 5);
+    const baseGain = risky ? 2 : 1;
+    const aides = getUpgradeAides(aideIds, data).filter((aide) =>
+      (!aide.protectsDestroy || risky) && (!aide.successBonus || !guaranteed) &&
+      (!aide.successUpgradeBonus || remaining > baseGain));
+    const weights = getModifiedUpgradeOutcomes(level, [], data);
+    const weight = (id) => (weights.find((outcome) => outcome.id === id) || {}).weight || 0;
+    const destroy = risky ? weight('destroy') : 0;
+    const success = guaranteed ? 100 : Math.min(100 - destroy, weight('success') + getUpgradeSuccessBonus(aides) + (risky ? 15 : 0));
+    const chance = { success, fail: 100 - success - destroy, destroy };
+    const floor = Math.min(15, Math.floor(level / 5) * 5);
+    const failLevel = risky ? Math.max(floor, level - 1) : level;
+    const protectedGear = hasUpgradeDestroyProtection(aides);
+    const cost = getUpgradeDustCost(level, data);
+    const successLevels = Math.min(remaining, baseGain + getUpgradeEnhancementBonus(aides));
+    const outcomes = data.UPGRADE_OUTCOMES.filter((outcome) => chance[outcome.id] > 0)
+      .map((outcome) => Object.assign({}, outcome, {
+        weight: chance[outcome.id], chance: chance[outcome.id],
+        label: outcome.id === 'destroy' && protectedGear ? 'Protected' : outcome.label,
+        resultLevel: outcome.id === 'success' ? level + successLevels
+          : outcome.id === 'destroy' && !protectedGear ? null : failLevel
+      }));
+    return {
+      maxed: false, canRisk, highRisk: risky, guaranteed, failures, floor, failLevel, successLevels,
+      rangeIndex, cost, salvageDust: getUpgradeFailureSalvageDust(cost), aides, outcomes
+    };
+  }
+
   const api = {
+    createUpgradePlan,
     getUpgradeRangeIndex,
     getUpgradeDustCost,
     getUpgradeFailureSalvageDust,

@@ -19,7 +19,8 @@
     "scope": "Full raw sheet inspected, 8 authored action rows, distinct contact/recovery, alpha and connected-component checks still required.",
     "animationReview": "pending-runtime-integration",
     "packedSheetReview": "All eight rows inspected for coherent anatomy, complete silhouettes, alpha isolation, deliberate action poses and fixed source scale. Runtime motion review remains pending integration.",
-    "reviewedAt": "2026-09-19"
+    "reviewedAt": "2026-09-19",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "output": "img/project-starfall/animations/enemies/clockwork-titan-sheet.png",
@@ -74,27 +75,174 @@
         "x": 981.3351235230934,
         "y": 183
       }
+    },
+    "6": {
+      "anchor": {
+        "x": 90.5,
+        "y": 357
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 272.9164876,
+        "y": 357
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 448.2505371,
+        "y": 357
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 629.2505371,
+        "y": 357
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 810.2505371,
+        "y": 357
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 985.5845865,
+        "y": 357
+      }
+    },
+    "15": {
+      "anchor": {
+        "x": 630.6670247,
+        "y": 532
+      }
+    },
+    "16": {
+      "anchor": {
+        "x": 807.4175618,
+        "y": 532
+      }
+    },
+    "17": {
+      "anchor": {
+        "x": 984.1680988,
+        "y": 532
+      }
+    },
+    "20": {
+      "anchor": {
+        "x": 446.8340494,
+        "y": 708
+      }
+    },
+    "21": {
+      "anchor": {
+        "x": 629.2505371,
+        "y": 708
+      }
+    },
+    "22": {
+      "anchor": {
+        "x": 804.5845865,
+        "y": 708
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 977.0856606,
+        "y": 708
+      }
+    },
+    "27": {
+      "anchor": {
+        "x": 629.2505371,
+        "y": 882
+      }
+    },
+    "28": {
+      "anchor": {
+        "x": 804.5845865,
+        "y": 882
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 981.3351235,
+        "y": 882
+      }
+    },
+    "31": {
+      "anchor": {
+        "x": 268.6670247,
+        "y": 1057
+      }
+    },
+    "32": {
+      "anchor": {
+        "x": 442.5845865,
+        "y": 1057
+      }
+    },
+    "33": {
+      "anchor": {
+        "x": 627.8340494,
+        "y": 1057
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 981.3351235,
+        "y": 1057
+      }
+    },
+    "39": {
+      "anchor": {
+        "x": 626.4175618,
+        "y": 1234
+      }
+    },
+    "40": {
+      "anchor": {
+        "x": 803.1680988,
+        "y": 1234
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 977.0856606,
+        "y": 1234
+      }
     }
   },
   "registrationReview": {
-    "scope": "idle-horizontal only",
     "status": "reviewed-horizontal",
-    "landmark": "Chest clock and torso, cross-checked against hips; arm articulation and steam motion retained.",
-    "correction": {
-      "source": "Explicit source-space horizontal anchors for six idle poses; equal-column centers are not anatomical anchors.",
-      "sourceScale": 0.7059715639810427,
-      "runtimeHorizontalTranslation": [
-        0,
-        3,
-        6,
-        8,
-        9,
-        10
-      ],
-      "verticalChanges": false,
-      "otherRowsChanged": false
-    },
-    "evidencePath": "output/enemy-idle-alignment/clockwork-titan/verification.json",
-    "limits": "Horizontal registration review only. Original authored anatomy and pose changes remain. Does not certify other action rows or transitions."
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "chest clock",
+    "fixedSharedScale": 0.7059715639810427,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md",
+    "previousIdleReview": {
+      "scope": "idle-horizontal only",
+      "status": "reviewed-horizontal",
+      "landmark": "Chest clock and torso, cross-checked against hips; arm articulation and steam motion retained.",
+      "correction": {
+        "source": "Explicit source-space horizontal anchors for six idle poses; equal-column centers are not anatomical anchors.",
+        "sourceScale": 0.7059715639810427,
+        "runtimeHorizontalTranslation": [
+          0,
+          3,
+          6,
+          8,
+          9,
+          10
+        ],
+        "verticalChanges": false,
+        "otherRowsChanged": false
+      },
+      "evidencePath": "output/enemy-idle-alignment/clockwork-titan/verification.json",
+      "limits": "Horizontal registration review only. Original authored anatomy and pose changes remain. Does not certify other action rows or transitions."
+    }
   }
 }

@@ -14,6 +14,7 @@
   const CoreAssets = (typeof require === 'function' ? require('./core/assets.js') : null) || global.ProjectStarfallCore || {};
   const getAssetRequestUrl = CoreAssets.getAssetRequestUrl || ((assetPath) => assetPath);
   const EngineModules = global.ProjectStarfallEngineModules || {};
+  const CombatGeometry = (typeof require === 'function' ? require('./engine/combat-geometry.js') : null) || EngineModules.combatGeometry;
   const EnemyHurtboxes = (typeof require === 'function' ? require('./engine/enemy-hurtboxes.js') : null) || EngineModules.enemyHurtboxes || {};
   const EquipmentAttachments = (typeof require === 'function' ? require('./engine/equipment-attachments.js') : null) || EngineModules.equipmentAttachments || {};
   const resolveEquipmentAtlasParts = typeof EquipmentAttachments.resolveEquipmentAtlasParts === 'function'
@@ -366,8 +367,8 @@
         : data.behavior === 'boss'
           ? 150
           : enemyId === 'mossback' || enemyId === 'orebackBeetle'
-            ? 92
-            : data.behavior === 'flyer' ? 76 : 86;
+            ? 62
+            : data.behavior === 'flyer' ? 48 : 54;
     const grounded = data.behavior !== 'flyer';
     return {
       x: Number(enemy && enemy.x || 0) + Number(enemy && enemy.w || 0) / 2 - size / 2,
@@ -741,7 +742,9 @@
   const shiftDailyLoginDateKey = CoreTime.shiftDailyLoginDateKey || function shiftDailyLoginDateKeyFallback(dateKey, deltaDays) {
     const timestamp = parseDailyLoginDateKey(dateKey);
     if (!timestamp) return '';
-    return getDailyLoginDateKey(timestamp + Math.floor(Number(deltaDays || 0) || 0) * DAILY_LOGIN_DAY_MS);
+    const date = new Date(timestamp);
+    date.setDate(date.getDate() + Math.floor(Number(deltaDays || 0) || 0));
+    return getDailyLoginDateKey(date.getTime());
   };
   const getDailyLoginDayDistance = CoreTime.getDailyLoginDayDistance || function getDailyLoginDayDistanceFallback(fromDateKey, toDateKey) {
     const fromMs = parseDailyLoginDateKey(fromDateKey);
@@ -798,12 +801,16 @@
   const VIEWPORT_HEIGHT_MAX = getEngineViewportValue('VIEWPORT_HEIGHT_MAX', 1080);
   const DEFAULT_WORLD_ZOOM = getEngineViewportValue('DEFAULT_WORLD_ZOOM', 1.32);
   const CAMERA_VERTICAL_ANCHOR = 0.58;
-  const CAMERA_HORIZONTAL_FRAME_ALPHA = 0.08;
-  const CAMERA_VERTICAL_FRAME_ALPHA = 0.1;
+  const CAMERA_HORIZONTAL_FRAME_ALPHA = 0.19;
+  const CAMERA_VERTICAL_FRAME_ALPHA = 0.15;
   const JUMP_BUFFER_SECONDS = 0.12;
+  const BUFFERED_STEP_SECONDS = 0.08;
+  const SPRINT_RAMP_SECONDS = 0.35;
+  const SPRINT_SPEED_SCALE = 1.7;
   const JUMP_COYOTE_SECONDS = 0.1;
   const BASIC_ATTACK_MELEE_RELEASE_SECONDS = 0.09;
   const BASIC_ATTACK_RANGED_RELEASE_SECONDS = 0.13;
+  const POSE_TIME_EPSILON_SECONDS = 0.00000025;
   const VIEWPORT_PRESETS = getEngineViewportValue('VIEWPORT_PRESETS', Object.freeze([
     Object.freeze({ id: 'compact', label: 'Compact', width: 1024, height: 704 }),
     Object.freeze({ id: 'standard', label: 'Standard', width: 1280, height: 806 }),
@@ -934,6 +941,7 @@
   const ENEMY_JUMP_COOLDOWN = 1.05;
   const ENEMY_STUCK_SECONDS = 0.72;
   const LOOT_DROP_GRAVITY = 980;
+  const LOOT_GROUND_OFFSET = getEngineLootValue('LOOT_GROUND_OFFSET', 18);
   const LOOT_DROP_SETTLE_SPEED = 90;
   const LOOT_HOLD_INTERVAL = 0.12;
   const LOOT_HOLD_MISS_INTERVAL = 0.2;
@@ -1040,7 +1048,7 @@
   const LOOT_PICKUP_BOTTOM_PADDING = 10;
   const LOOT_DRAW_BROAD_HALF_WIDTH = 32;
   const LOOT_DRAW_BROAD_TOP = 53;
-  const LOOT_DRAW_BROAD_BOTTOM = 15;
+  const LOOT_DRAW_BROAD_BOTTOM = LOOT_GROUND_OFFSET + 7;
   const GROUND_LOOT_DROP_CAP = 50;
   const MAP_CHANNEL_COUNT = getEngineChannelValue('MAP_CHANNEL_COUNT', 8);
   const DEFAULT_MAP_CHANNEL_ID = getEngineChannelValue('DEFAULT_MAP_CHANNEL_ID', 'ch1');
@@ -1292,6 +1300,7 @@
       disabledSummarySnapshotAt: 0
     };
   };
+  const SAMPLE_RENDERER_PACING = getEnginePerformanceHelper('sampleRendererPacing');
   const AVERAGE_PERFORMANCE_VALUE = getEnginePerformanceHelper('averagePerformanceValue');
   const averagePerformanceValue = AVERAGE_PERFORMANCE_VALUE || function averagePerformanceValueFallback(values) {
     const list = (values || []).filter((value) => Number.isFinite(Number(value)));
@@ -1462,7 +1471,18 @@
 	  const ADMIN_MAX_STACK_GRANT = 999999;
 	  const ADMIN_MAX_EQUIPMENT_GRANT = 100;
 	  const ADMIN_MAX_ENEMY_SPAWN_COUNT = 50;
-	  const ADMIN_MAX_ITEM_UPGRADE = 20;
+  const MAX_GEAR_UPGRADE = Data.MAX_GEAR_UPGRADE;
+  // Per-character rules. Keep XP requirements and already-earned XP intact.
+  const DIFFICULTIES = Object.freeze({
+    adventure: { name: 'Adventure', health: 0.9, damage: 0.68, reward: 1, elites: 0.4,
+      detail: 'Gentler hits and fewer elite enemies. Full story rewards.' },
+    veteran: { name: 'Veteran', health: 1, damage: 1, reward: 1, elites: 1,
+      detail: 'Standard encounters, elite enemies and rewards.' },
+    ascendant: { name: 'Ascendant', health: 1.2, damage: 1.32, reward: 1.25, elites: 2,
+      detail: 'Paired elite traits and harder hits. +25% combat XP and coins.' }
+  });
+  const FIELD_XP_CURVE = [[1, 0.4], [6, 0.39], [12, 0.35], [20, 0.245], [25, 0.19],
+    [32, 0.18], [50, 0.18], [60, 0.18], [75, 0.2], [85, 0.22], [100, 0.25]];
 	  const RARITY_ORDER = ['Common', 'Uncommon', 'Rare', 'Epic', 'Relic'];
 	  const INVENTORY_SELL_RARITIES = getEngineInventoryValue('INVENTORY_SELL_RARITIES', Object.freeze(RARITY_ORDER.filter((rarity) => rarity !== 'Relic')));
 	  const INVENTORY_SELL_THRESHOLD_MIN = getEngineInventoryValue('INVENTORY_SELL_THRESHOLD_MIN', -9999);
@@ -5817,6 +5837,8 @@
     });
     return {
       hidden: !!source.hidden,
+      pendingSkillTip: source.pendingSkillTip === true,
+      pendingGearTip: source.pendingGearTip === true,
       completedIds: Array.from(new Set(completedIds)),
       progressById
     };
@@ -6384,6 +6406,7 @@
 
   const GET_TRAINING_XP_MULTIPLIER = getEngineCombatFormulaHelper('getTrainingXpMultiplier');
   const GET_MONSTER_XP = getEngineCombatFormulaHelper('getMonsterXp');
+  const getMonsterCoinReward = getEngineCombatFormulaHelper('getMonsterCoinReward');
   const getMonsterXp = GET_MONSTER_XP || function getMonsterXpFallback(level, enemyData) {
     const normalizedLevel = Math.max(1, Number(level) || 1);
     const expMult = Number(enemyData && enemyData.expMult || 1) || 1;
@@ -6555,6 +6578,7 @@
     return 3;
   };
 
+  const CREATE_UPGRADE_PLAN = getEngineUpgradeHelper('createUpgradePlan');
   const GET_UPGRADE_DUST_COST = getEngineUpgradeHelper('getUpgradeDustCost');
   const getUpgradeDustCost = GET_UPGRADE_DUST_COST
     ? (upgradeLevel) => GET_UPGRADE_DUST_COST(upgradeLevel, Data)
@@ -7047,6 +7071,10 @@
 	      const base = getEquipmentDefinition(item.id);
 	      item.baseStats = cloneStats(base && base.stats ? base.stats : item.stats);
 	    }
+      // Earlier saves copied the Sniper scope onto the Duelist medal.
+      if (item.id === 'duelist_parry_medal' && (!item.visualId || item.visualId === 'deadeye_scope')) {
+        item.visualId = getEquipmentDefinition(item.id)?.visualId || item.visualId;
+      }
 	    const resolvedAsset = getItemAsset(item);
 	    if (resolvedAsset) item.asset = resolvedAsset;
 	    else if (isLegacyIndividualItemAsset(item.asset)) delete item.asset;
@@ -7252,9 +7280,10 @@
         return getEquipmentDropClassWeight(base, player) * ownedWeight;
       };
 
-  function makeBossDroppedItem(enemy, player, state) {
+  function makeBossDroppedItem(enemy, player, state, guaranteedItemId) {
     if (getEngineLootHelper('makeBossDroppedItem')) {
       return getEngineLootHelper('makeBossDroppedItem')(enemy, player, state, {
+        guaranteedItemId,
         bossEquipmentItems: Data.BOSS_EQUIPMENT_ITEMS || [],
         getBossEquipmentDropWeight,
         getBossEquipmentSource,
@@ -7268,6 +7297,7 @@
     if (!source) return null;
     const candidates = (Data.BOSS_EQUIPMENT_ITEMS || []).filter((item) => {
       if (!item || item.setId !== source.setId) return false;
+      if (guaranteedItemId && item.id !== guaranteedItemId) return false;
       return true;
     });
     const weightedCandidates = candidates.map((item) => ({
@@ -9661,7 +9691,7 @@
   };
 
   const getCurrentClimbableForMovement = getEngineMovementHelper('getCurrentClimbable') || function getCurrentClimbableFallback(climbable, climbables, climbableId) {
-    return climbable || climbables.find((item) => item.id === climbableId) || null;
+    return (climbableId && climbables.find((item) => item.id === climbableId)) || climbable || null;
   };
 
   const getClimbMovementStepPlanForMovement = getEngineMovementHelper('getClimbMovementStepPlan') || function getClimbMovementStepPlanFallback(player, climbable, input, delta, wasClimbing, options) {
@@ -9671,21 +9701,16 @@
     const centerTarget = climbable.x + climbable.w / 2 - player.w / 2;
     const topExitY = climbable.y - player.h;
     const bottomExitY = climbable.y + climbable.h - player.h;
-    let y = player.y;
-    if (!wasClimbing) {
-      const groundedPlatformId = normalizeId(player.groundedPlatformId);
-      if (vertical > 0 && groundedPlatformId === climbable.topPlatformId) y = topExitY;
-      else if (vertical < 0 && groundedPlatformId === climbable.bottomPlatformId) y = bottomExitY;
-    }
-    y += vertical * settings.climbSpeed * delta;
-    y = clamp(y, topExitY, bottomExitY);
+    // A jump retains its launch platform ID. Always catch at the feet, and
+    // reserve the wide input tolerance for grabbing, never for dismounting.
+    const y = clamp(player.y + vertical * settings.climbSpeed * delta, topExitY, bottomExitY);
     return {
       vertical,
       climbMoving: vertical !== 0,
       x: centerTarget,
       y,
-      nearTop: y <= topExitY + settings.mountTolerance,
-      nearBottom: y >= bottomExitY - settings.mountTolerance
+      nearTop: y <= topExitY + 1e-6,
+      nearBottom: y >= bottomExitY - 1e-6
     };
   };
 
@@ -9711,11 +9736,13 @@
 
   const getClimbDismountPlanForMovement = getEngineMovementHelper('getClimbDismountPlan') || function getClimbDismountPlanFallback(player, climbable, endpoint, platforms) {
     if (!player || !climbable || !Array.isArray(platforms)) return null;
-    const platformIndex = endpoint === 'top' ? climbable.topPlatformIndex : climbable.bottomPlatformIndex;
+    const platformIndex = Number.isInteger(endpoint) ? endpoint
+      : endpoint === 'top' ? climbable.topPlatformIndex : climbable.bottomPlatformIndex;
     const platform = platforms[platformIndex];
     if (!platform) return null;
     const ladderCenterX = climbable.x + climbable.w / 2 - player.w / 2;
-    const x = clamp(ladderCenterX, platform.x + 4, platform.x + platform.w - player.w - 4);
+    const x = Number.isInteger(endpoint) ? ladderCenterX
+      : clamp(ladderCenterX, platform.x + 4, platform.x + platform.w - player.w - 4);
     return {
       platform,
       platformIndex,
@@ -9817,8 +9844,8 @@
     });
     if (intent && !body.climbing) {
       if (!body.grounded) {
-        if (intent >= 0) return null;
         return climbables.find((climbable) => {
+          if (bottom < climbable.y - 1 || bottom > climbable.y + climbable.h + 1) return false;
           const metrics = getMountMetrics(climbable);
           const ladderCenter = metrics.ladderCenter;
           const mountWidth = metrics.mountWidth;
@@ -9839,6 +9866,8 @@
         });
         const onTopPlatform = endpointMatches.onTopPlatform;
         const onBottomPlatform = endpointMatches.onBottomPlatform;
+        if (bottom > climbable.y && bottom < climbable.y + climbable.h &&
+            ladderCenter >= bodyPlatform.x && ladderCenter <= bodyPlatform.x + bodyPlatform.w) return true;
         return intent < 0 ? onBottomPlatform : onTopPlatform;
       }) || null;
     }
@@ -9875,7 +9904,7 @@
     const mountWidth = metrics.mountWidth;
     if (Math.abs(centerX - ladderCenter) > mountWidth / 2) return false;
     if (!body.grounded) {
-      if (verticalIntent >= 0) return false;
+      if (bottom < climbable.y - 1 || bottom > climbable.y + climbable.h + 1) return false;
       const check = metrics.check;
       return bodyMatchesClimbableMountReachForMovement(check, climbable, bottom, {
         mountTolerance: settings.mountTolerance
@@ -9892,6 +9921,9 @@
     const onBottomPlatform = bodyPlatform &&
       bodyPlatform.id === climbable.bottomPlatformId &&
       isAtPlatformMountHeight(bodyPlatform);
+    if (bottom > climbable.y && bottom < climbable.y + climbable.h &&
+        isAtPlatformMountHeight(bodyPlatform) && ladderCenter >= bodyPlatform.x &&
+        ladderCenter <= bodyPlatform.x + bodyPlatform.w) return true;
     if (verticalIntent < 0) return !!onBottomPlatform;
     if (verticalIntent > 0) return !!onTopPlatform;
     return false;
@@ -9933,7 +9965,7 @@
     const surfaceY = getPlatformSurfaceY(platform, centerX);
     return {
       surfaceY,
-      canLand: previousBottom <= surfaceY + 10 && bottom >= surfaceY
+      canLand: previousBottom <= surfaceY + (platform.shape === 'slope' ? 10 : 0.001) && bottom >= surfaceY
     };
   };
 
@@ -10518,7 +10550,15 @@
   function createPlayerFeelRuntime() {
     return {
       jumpBufferUntil: 0,
+      jumpBeforeAttack: false,
+      jumpAfterCast: false,
+      bufferedDrop: false,
       coyoteUntil: 0,
+      queuedDirection: 0,
+      queuedFacing: 0,
+      stepRemaining: 0,
+      runSeconds: 0,
+      runDirection: 0,
       lastCancelReason: ''
     };
   }
@@ -10616,6 +10656,7 @@
       selectedUpgradeUid: '',
       lootDrops: [],
       bossSetMissesByBossId: {},
+      bossGearTargets: {},
       waveByMap: {},
       progress: createProgressState(null),
       routeProgress: createRouteProgressState(),
@@ -10660,12 +10701,15 @@
         questGuide: createQuestGuideState()
       }
     };
-    return ensureAdminConsoleItem(state);
+    return state;
   }
 
   class ProjectStarfallEngine {
-    constructor(canvas, data) {
+    constructor(canvas, data, options) {
       this.canvas = canvas || null;
+      // Developer access belongs to this launch and cannot be inherited from a save.
+      Object.defineProperty(this, 'developerTools', { value: options?.developerTools === true });
+      this.saveKey = this.developerTools ? `${SAVE_KEY}.dev` : SAVE_KEY;
       this.ctx = canvas && canvas.getContext ? canvas.getContext('2d') : null;
       this.data = data || Data;
       this.userSettings = createUserSettings();
@@ -10675,6 +10719,9 @@
       this.state.skills = {};
       this.runtime = createMapRuntime(this.state.mapId, this.viewport);
       this.enemies = [];
+      // Enemy IDs remain globally unique. Animation affects both locomotion
+      // and hurtboxes, so its phase must be independent of other simulations.
+      this.enemyPoseSequence = 0;
       this.projectiles = [];
       this.effects = [];
       this.chainPulses = [];
@@ -10685,9 +10732,10 @@
       this.rendererProjectileDrawBuffer = [];
       this.assets = {};
       this.failedAssets = {};
-      this.input = { left: false, right: false, up: false, jump: false, down: false, attack: false, loot: false };
+      this.input = { left: false, right: false, up: false, jump: false, down: false, sprint: false, attack: false, loot: false };
       this.playerFeel = createPlayerFeelRuntime();
       this.pendingPlayerAttack = null;
+      this.actionSkillIds = new WeakMap();
       this.heldSkillIds = new Set();
       this.heldSkillRetryAt = {};
       this.nextHeldLootAt = 0;
@@ -10703,6 +10751,7 @@
       this.activePrototypePartyMembersCache = null;
       this.camera = { x: 0, y: 0 };
       this.combatFeedback = CREATE_COMBAT_FEEDBACK_STATE();
+      this.combatGeometryDebug = false;
       this.lastFrame = 0;
       this.framePacingDeadline = 0;
       this.framePacingIntervalMs = 0;
@@ -10716,7 +10765,8 @@
       this.overlaySnapshotOptionsProvider = null;
       this.saveDataProvider = null;
       this.rendererBackend = null;
-      this.rendererBackendPreference = 'pixi';
+      this.rendererBackendPreference = 'auto';
+      this.rendererPacing = {};
       this.rendererBackendStatus = 'canvas';
       this.rendererBackendInfo = { backend: 'Canvas 2D', ready: false, failed: false, active: false };
       this.rendererBackendPromise = null;
@@ -10974,6 +11024,20 @@
       return paths;
     }
 
+    collectPortalAnimationPaths(runtime, paths) {
+      if (!this.state?.player?.classId) return;
+      const animations = (this.data || Data).PORTAL_ANIMATION_ASSETS;
+      const context = { routeState: this.state.routeProgress, dungeons: this.state.dungeons };
+      for (const portal of runtime.portals || []) {
+        if (portal.shopDoor || SceneryPlacement.isStarstoneGate(portal)) continue;
+        // Gates can open while the player is still on this map.
+        collectAnimationAssetPaths(animations?.[portal.bossPortal ? 'boss' : 'standard'], paths);
+        if (!portal.returnPortal && this.getPortalBlockReason(portal, context)) {
+          collectAnimationAssetPaths(animations?.locked, paths);
+        }
+      }
+    }
+
     getMapAssetSet(mapId) {
       const data = this.data || Data;
       const paths = [];
@@ -10984,10 +11048,16 @@
       addAssetPath(paths, data.GENERIC_PLAYER_ASSET);
       addAssetPath(paths, runtime.asset || map.asset);
       collectAnimationAssetPaths(data.PET_ANIMATION_ASSET, paths);
+      this.collectPortalAnimationPaths(runtime, paths);
       (runtime.stations || map.stations || []).forEach((station) => addAssetPath(paths, station && station.asset));
       (runtime.questNpcs || map.questNpcs || []).forEach((npc) => addAssetPath(paths, npc && npc.asset));
       collectMapEnvironmentAssetPaths(map, data, paths);
       collectAnimationAssetPaths(data.GENERIC_PLAYER_ANIMATION_ASSET, paths);
+      if (this.state?.player?.classId) {
+        addAssetPath(paths, data.CLASS_ACTION_SHEET);
+        addAssetPath(paths, EquipmentAttachments.SIGNATURE_ACTION_SHEET);
+        addAssetPath(paths, EquipmentAttachments.AERIAL_ACTION_SHEET);
+      }
       const player = this.state && this.state.player || {};
       const baseClass = player.classId && data.BASE_CLASSES && data.BASE_CLASSES[player.classId] || null;
       const activeClass = player.advancedClassId && data.ADVANCED_CLASSES && data.ADVANCED_CLASSES[player.advancedClassId] || baseClass;
@@ -11193,10 +11263,16 @@
       addAssetPath(paths, data.GENERIC_PLAYER_ASSET);
       addAssetPath(paths, runtime.asset || map.asset);
       collectAnimationAssetPaths(data.PET_ANIMATION_ASSET, paths);
+      this.collectPortalAnimationPaths(runtime, paths);
       (runtime.stations || map.stations || []).forEach((station) => addAssetPath(paths, station && station.asset));
       (runtime.questNpcs || map.questNpcs || []).forEach((npc) => addAssetPath(paths, npc && npc.asset));
       collectMapEnvironmentAssetPaths(map, data, paths);
       collectAnimationAssetPaths(data.GENERIC_PLAYER_ANIMATION_ASSET, paths);
+      if (this.state?.player?.classId) {
+        addAssetPath(paths, data.CLASS_ACTION_SHEET);
+        addAssetPath(paths, EquipmentAttachments.SIGNATURE_ACTION_SHEET);
+        addAssetPath(paths, EquipmentAttachments.AERIAL_ACTION_SHEET);
+      }
 
       const player = this.state && this.state.player || {};
       const baseClass = player.classId && data.BASE_CLASSES && data.BASE_CLASSES[player.classId] || null;
@@ -11362,14 +11438,15 @@
         const units = this.getAnimationFrameUnits(frameDef);
         const frameCount = Math.min(maxFrames, Math.max(1, Number(units && units.frameCount || frameDef.frames || 1) || 1));
         for (let frameIndex = 0; frameIndex < frameCount; frameIndex += 1) {
-          const baseFrame = this.getRendererAnimationFrameForIndex(animation, stateId, frameIndex);
+          const sourceFrame = this.getRendererAnimationFrameForIndex(animation, stateId, frameIndex);
+          const baseFrame = this.getClassActionFrame(options?.classId, stateId, sourceFrame);
           this.addRendererFramePrewarmJob(jobs, baseFrame);
           if (!baseFrame || !layers.length) continue;
           const legacyFrames = [];
           let insertedBaseFrame = false;
           layers.forEach((layer) => {
             if (layer.visual.renderMode === 'atlas' && layer.visual.atlas && layer.visual.atlas.sheet) {
-              resolveEquipmentAtlasParts(layer.visual, stateId, frameIndex).forEach((part) => {
+              resolveEquipmentAtlasParts(layer.visual, stateId, baseFrame.frameIndex, baseFrame.actionTrack || baseFrame.actionFamily).forEach((part) => {
                 this.addRendererFramePrewarmJob(jobs, part && part.frame);
               });
               return;
@@ -11410,7 +11487,7 @@
         this.getPlayerAnimation(),
         this.getEquippedVisualLayers(),
         ['idle', 'run', 'jump', 'fall', 'climb', 'basic', 'skill', 'party', 'hit', 'defeat'],
-        { maxFrames: settings.critical ? 1 : 2 }
+        { maxFrames: settings.critical ? 1 : 2, classId: this.state?.player?.classId }
       );
       this.getActivePrototypePartyMembers().forEach((member) => {
         this.addLayeredAnimationStatePrewarmJobs(
@@ -11418,7 +11495,7 @@
           this.getClassPlayerAnimation(member.classId),
           this.getEquippedVisualLayers(this.getPartyMemberEquipment(member)),
           ['idle', 'run', 'climb', 'basic', 'skill', 'party', 'hit', 'defeat'],
-          { maxFrames: settings.critical ? 1 : 2 }
+          { maxFrames: settings.critical ? 1 : 2, classId: member.classId }
         );
       });
       const enemyIds = Array.from(new Set((map.enemies || []).map(normalizeId).filter(Boolean))).slice(0, enemyLimit);
@@ -11462,7 +11539,7 @@
         this.getPlayerAnimation(),
         this.getEquippedVisualLayers(),
         ['idle', 'run', 'jump', 'fall', 'climb', 'basic', 'skill', 'party', 'hit', 'defeat'],
-        { maxFrames: 2 }
+        { maxFrames: 2, classId: this.state?.player?.classId }
       );
       this.getPartyRenderSnapshots().forEach((member) => {
         this.addActorFramePrewarmJobs(jobs, member);
@@ -11475,7 +11552,7 @@
           this.getClassPlayerAnimation(member.classId),
           memberVisualLayers,
           ['idle', 'run', 'climb', 'basic', 'skill', 'party', 'hit', 'defeat'],
-          { maxFrames: 2 }
+          { maxFrames: 2, classId: member.classId }
         );
       });
       const width = this.canvas && this.canvas.width || this.getViewportWidth();
@@ -11628,6 +11705,7 @@
         return this.rendererBackendPromise || Promise.resolve(true);
       }
       if (this.rendererBackendPreference === 'canvas') return Promise.resolve(false);
+      if (this.rendererBackend?.ready) return Promise.resolve(this.rendererBackendStatus === 'pixi');
       const factory = global.ProjectStarfallPixiRenderer && global.ProjectStarfallPixiRenderer.createRenderer;
       if (!this.canvas || typeof window === 'undefined' || typeof factory !== 'function') {
         this.rendererBackendStatus = 'canvas';
@@ -11639,6 +11717,7 @@
         anchorCanvas: this.canvas,
         data: this.data || Data,
         assetPaths: this.getCurrentPixiAssetSet(),
+        getPreviewImage: (path) => this.getAsset(path),
         getRenderScale: () => this.getRendererResolutionScale()
       });
       this.rendererBackend = renderer;
@@ -11690,6 +11769,19 @@
         ? 1
         : pixelArea >= 1500000 ? 1.25 : 1.5;
       return clamp(ratio, 0.75, maxResolution);
+    }
+
+    updateRendererPacing(frameMs, targetMs) {
+      if (!SAMPLE_RENDERER_PACING || this.rendererBackendPreference !== 'auto' ||
+          this.rendererPacing.finished || !this.rendererBackend?.ready || !this.state.player.classId ||
+          this.performanceBenchmark?.active || this.practiceMode) return;
+      const mode = SAMPLE_RENDERER_PACING(this.rendererPacing, frameMs, targetMs);
+      if (!mode || mode === this.rendererBackendStatus) return;
+      // The next draw in this same frame repaints the world and HUD. Do not
+      // run the simulation again or reset camera, actor, input or map state.
+      this.rendererBackendStatus = mode;
+      this.rendererBackend.setActive(mode === 'pixi');
+      this.rendererBackendInfo = this.getRendererBackendInfo();
     }
 
     setRendererBackend(value) {
@@ -11938,31 +12030,61 @@
       return this.applyUserSettings(next, options);
     }
 
+    // One clock sample per frame. Collision queries, attachments and either
+    // renderer must all see the same pose, including at a frame boundary.
+    getPoseTime() {
+      return this.poseTime ?? nowSeconds();
+    }
+
+    getReactionTime() {
+      return this.reactionTime ?? performanceNowMs();
+    }
+
+    syncPreparationPose(actor, windup, remaining) {
+      // Held casts can start inside the simulation tick that also advances
+      // preparation. The action timer, including its contact tick, owns time.
+      actor.animationStartedAt = this.getPoseTime() - Math.max(0, windup - Math.max(0, remaining));
+      actor.actionLockUntil = actor.animationStartedAt + Number(actor.animationDuration || 0);
+    }
+
     setActorAnimation(actor, state, duration, options) {
       if (!actor || !state) return;
       const config = options || {};
       const optionNow = Number(config.now);
-      const now = Number.isFinite(optionNow) ? optionNow : nowSeconds();
+      const now = Number.isFinite(optionNow) ? optionNow : this.getPoseTime();
+      if (!config.force && Number(actor.actionLockUntil || 0) > now) return;
       const nextDuration = Math.max(0, Number(duration) || 0);
       const nextLoop = !!config.loop;
       const shouldRestart = config.force ||
         actor.animationState !== state ||
         (!actor.animationLoop && actor.animationDuration && now - Number(actor.animationStartedAt || 0) > actor.animationDuration);
       if (shouldRestart) {
+        if (actor === this.state?.player && state !== 'skill' && this.pendingSkillActions?.length) {
+          this.cancelPendingSkillActions();
+        }
+        if (actor.classId) {
+          if (config.skillId) this.actionSkillIds.set(actor, config.skillId);
+          else this.actionSkillIds.delete(actor);
+          // A new action owns its entire windup, even when the previous one
+          // was already displaying a stride or landing during recovery.
+          const pose = this.locomotionPoses?.get(actor);
+          if (config.force && pose?.landing != null) this.locomotionPoses.delete(actor);
+          else if (pose?.showMovement) pose.showMovement = false;
+        }
         actor.animationState = state;
         actor.animationStartedAt = now;
         actor.animationDuration = nextDuration;
         actor.animationLoop = nextLoop;
       }
-      if (config.lock) {
-        actor.actionLockUntil = Math.max(Number(actor.actionLockUntil || 0), now + nextDuration);
-      }
+      // Forced reactions replace the earlier action and its remaining lock.
+      if (config.lock) actor.actionLockUntil = now + nextDuration;
+      else if (config.force) actor.actionLockUntil = 0;
     }
 
     getActorAnimationState(actor, fallback) {
       if (!actor) return fallback || 'idle';
       const state = actor.animationState || fallback || 'idle';
-      const now = nowSeconds();
+      const now = this.getPoseTime();
       if (Number(actor.actionLockUntil || 0) > now) return state;
       if (!actor.animationLoop && actor.animationDuration && now - Number(actor.animationStartedAt || 0) > actor.animationDuration) {
         return fallback || 'idle';
@@ -12009,7 +12131,9 @@
       const units = this.getAnimationFrameUnits(frameDef);
       const fps = Math.max(1, Number(frameDef && frameDef.fps || 1) || 1);
       const elapsed = Math.max(0, Number(elapsedSeconds || 0));
-      const tick = Math.floor(elapsed * fps);
+      // Epoch-second subtraction can lose a fraction of a microsecond, e.g.
+      // a 90ms strike becoming 89.999914ms and drawing the windup on contact.
+      const tick = Math.floor((elapsed + POSE_TIME_EPSILON_SECONDS) * fps);
       const loopDelayTicks = frameDef && frameDef.loop
         ? Math.max(0, Math.round(Math.max(0, Number(frameDef.loopDelay || 0) || 0) * fps))
         : 0;
@@ -12052,13 +12176,19 @@
             : '';
       const frameDef = animation.states[resolvedState];
       if (!frameDef) return null;
-      const now = nowSeconds();
-      const elapsed = getEngineVisualHelper('getActorAnimationElapsed')
+      const now = this.getPoseTime();
+      let elapsed = getEngineVisualHelper('getActorAnimationElapsed')
         ? getEngineVisualHelper('getActorAnimationElapsed')(frameDef, actor, now, (sourceFrameDef) => this.getAnimationDuration(sourceFrameDef))
         : Math.max(0, now - Number(actor && actor.animationStartedAt || 0));
-      let frameIndex = resolvedState === 'climb' && actor && actor.climbing && !actor.climbMoving
-        ? 0
-        : this.getWeightedAnimationFrameIndex(frameDef, elapsed);
+      if (!actor?.data && actor?.animationDuration && (resolvedState === 'basic' || resolvedState === 'skill')) {
+        // Fit the recovery to action speed without shifting contact or bow release.
+        const event = resolvedState === 'basic' ? BASIC_ATTACK_RANGED_RELEASE_SECONDS : SKILL_FX_CONTACT_DELAY_SECONDS;
+        if (elapsed > event && actor.animationDuration > event) {
+          elapsed = event + (elapsed - event) * (this.getAnimationDuration(frameDef) - event) / (actor.animationDuration - event);
+        }
+      }
+      let frameIndex = this.getLocomotionFrame(actor, resolvedState, frameDef.frames) ??
+        this.getWeightedAnimationFrameIndex(frameDef, elapsed);
       if (actor && actor.data && actor.data.behavior && !frameDef.loop) {
         if (resolvedState === 'telegraph' && Number(actor.telegraph || 0) > 0) {
           const total = Math.max(Number(actor.pendingAttack && actor.pendingAttack.windup || actor.animationDuration || 0), Number(actor.telegraph));
@@ -12066,9 +12196,9 @@
           const remaining = Number(actor.telegraph);
           const progress = clamp((total - remaining) / Math.max(0.001, total - commitment), 0, 1);
           frameIndex = remaining <= commitment ? frameDef.frames - 1 : Math.min(frameDef.frames - 2, Math.floor(progress * (frameDef.frames - 1)));
-        } else if (resolvedState !== 'buff' && Number(actor.animationDuration || 0) > 0) {
-          // Contact is frame zero. Fit the authored recovery poses into the real
-          // action duration so short attacks never cut straight back to idle.
+        } else if ((resolvedState !== 'buff' || actor.data.behavior === 'boss') && Number(actor.animationDuration || 0) > 0) {
+          // Fit recovery to the actual lock, including short boss phase changes.
+          // Healers have a separately timed pulse and keep their authored holds.
           frameIndex = this.getWeightedAnimationFrameIndex(frameDef, elapsed * this.getAnimationDuration(frameDef) / actor.animationDuration);
         }
       }
@@ -12127,20 +12257,79 @@
       return true;
     }
 
-    derivePlayerAnimationState() {
-      const player = this.state.player;
+    getLocomotionFrame(actor, state, frames) {
+      const pose = this.locomotionPoses?.get(actor);
+      if (pose?.state === state && pose.frame != null) return Math.floor(pose.frame * frames / 8);
+      if (state === 'climb' && actor?.climbing && !actor.climbMoving) return 0;
+      return null;
+    }
+
+    isPlayerStrikePose(player) {
+      if (this.pendingPlayerAttack || this.pendingSkillActions?.length) return true;
+      if (this.playerFeel?.jumpAfterCast && this.isGroundMagicCast(player)) return true;
+      const state = player.animationState;
+      if (state !== 'basic' && state !== 'skill') return false;
+      if (state === 'skill' && !(player.movementLockUntil > this.getPoseTime())) return false;
+      if (!(player.actionLockUntil > this.getPoseTime())) return false;
+      // Contact and follow-through face the committed side even if movement
+      // is already unlocked. Recovery can turn into the next attack.
+      return this.getAnimationFrame(this.getPlayerAnimation(), state, player)?.frameIndex <= 4;
+    }
+
+    derivePlayerAnimationState(player = this.state.player) {
       if (player.climbing) return 'climb';
-      if (!player.grounded && player.vy < -20) return 'jump';
-      if (!player.grounded && player.vy >= -20) return 'fall';
+      if (!player.grounded) return player.vy < 0 ? 'jump' : 'fall';
       if (Math.abs(player.vx) > 18) return 'run';
       return 'idle';
     }
 
-    updatePlayerAnimationState() {
-      const player = this.state.player;
-      if (!player || !player.classId) return;
-      if (Number(player.actionLockUntil || 0) > nowSeconds()) return;
-      this.setActorAnimation(player, this.derivePlayerAnimationState(), 0, { loop: true });
+    updatePlayerAnimationState(delta, start, jumpSpeed, actor = this.state.player) {
+      if (!actor?.classId) return;
+      if (!this.locomotionPoses) this.locomotionPoses = new WeakMap();
+      const locked = Number(actor.actionLockUntil || 0) > this.getPoseTime() || this.isPreparingPlayerSkill(actor);
+      const state = actor.animationState;
+      const acting = state === 'basic' || state === 'skill' || state === 'party';
+      if (locked && !acting) {
+        this.locomotionPoses.delete(actor);
+        return;
+      }
+      const previous = this.locomotionPoses.get(actor);
+      const advance = getEngineVisualHelper('advanceLocomotionPose');
+      const pose = start && advance
+        ? advance(actor, acting || previous?.state === state ? previous : null, start, delta, jumpSpeed)
+        : { state: this.derivePlayerAnimationState(actor) };
+      if (locked) {
+        // Keep tracking actual travel while the combat clock owns the actor.
+        // The first five authored poses include the melee follow-through and
+        // ranged release. Instant buffs can hand off after the opening gesture.
+        const pending = actor === this.state.player
+          ? this.pendingPlayerAttack || this.pendingSkillActions?.length
+          : this.pendingPartySkills?.has(actor);
+        pose.showMovement = !!previous?.showMovement;
+        const finishingCast = actor === this.state.player && this.playerFeel?.jumpAfterCast;
+        if (!pose.showMovement && !pending && !finishingCast && pose.state !== 'idle') {
+          const animation = this.getClassPlayerAnimation(actor.advancedClassId || actor.classId);
+          const frame = this.getAnimationFrame(animation, state, actor);
+          pose.showMovement = frame?.frameIndex >= (state === 'party' ? 2 : 5);
+        }
+        if (pose.showMovement && pose.state === 'idle') pose.frame = 0;
+        if (pose.landing != null && !pose.showMovement) pose.holdLanding = true;
+      }
+      this.locomotionPoses.set(actor, pose);
+      if (!locked) this.setActorAnimation(actor, pose.state, 0, { loop: true });
+    }
+
+    // Canvas and Pixi must agree on the same frame, family and equipment
+    // sockets without mutating the action tested by the combat simulation.
+    getPlayerDisplayPose(actor) {
+      const classId = actor.advancedClassId || actor.classId;
+      const pose = this.locomotionPoses?.get(actor);
+      const animationState = pose?.showMovement
+        ? pose.state
+        : this.getActorAnimationState(actor, this.derivePlayerAnimationState(actor));
+      const frame = this.getRendererAnimationFrame(this.getClassPlayerAnimation(classId), animationState, actor);
+      const animationFrame = this.getClassActionFrame(classId, animationState, frame, actor);
+      return { animationState, animationFrame };
     }
 
     deriveEnemyAnimationState(enemy) {
@@ -12154,11 +12343,39 @@
     updateEnemyAnimationState(enemy, time) {
       if (!enemy) return;
       const now = Number(time);
-      const currentTime = Number.isFinite(now) ? now : nowSeconds();
+      const currentTime = Number.isFinite(now) ? now : this.getPoseTime();
       if (Number(enemy.actionLockUntil || 0) > currentTime) return;
       const state = this.deriveEnemyAnimationState(enemy);
       if (enemy.animationState === state && enemy.animationLoop && !Number(enemy.animationDuration || 0)) return;
       this.setActorAnimation(enemy, state, 0, { loop: true, now: currentTime });
+    }
+
+    getClassActionFrame(classId, state, frame, actor) {
+      if (!frame || (state !== 'basic' && state !== 'skill') || !Data.CLASS_ACTION_SHEET) return frame;
+      if (!Data.BASE_CLASSES[classId] && !Data.ADVANCED_CLASSES[classId]) return frame;
+      const family = getPartyBaseClassId(classId);
+      const row = ['fighter', 'archer', 'mage'].indexOf(family);
+      if (row < 0) return frame;
+      const airborne = actor?.grounded === false && !actor.climbing && family !== 'mage';
+      const trackId = airborne ? `air_${family}` : this.actionSkillIds?.get(actor);
+      const track = EquipmentAttachments.ACTION_TRACKS?.[trackId];
+      // Only the owning advanced class uses its signature. Plain attacks and
+      // secondary skills keep the family action, including during asset loads.
+      if (track?.family === family && (airborne || getSkillDefinitionById(trackId)?.owner === classId)) {
+        const sheet = airborne ? EquipmentAttachments.AERIAL_ACTION_SHEET : EquipmentAttachments.SIGNATURE_ACTION_SHEET;
+        if (this.getAsset(sheet)) {
+          // Melee basics (including party strikes) hit on 3. Skills hit on 4.
+          let frameIndex = frame.frameIndex;
+          if (family === 'fighter' && airborne && state === 'skill') frameIndex = [0, 1, 2, 2, 3, 4, 5, 7][frameIndex];
+          if (family === 'fighter' && !airborne && state === 'basic') frameIndex = [0, 1, 2, 4, 5, 6, 6, 7][frameIndex];
+          return { ...frame, sheet, row: track.row, frameIndex, actionFamily: family, actionTrack: trackId };
+        }
+      }
+      if (!this.getAsset(Data.CLASS_ACTION_SHEET)) return frame;
+      // The melee strike lands one pose earlier than the shared skill contact.
+      const frameIndex = state === 'skill' && family === 'fighter'
+        ? [0, 1, 2, 2, 3, 4, 5, 7][frame.frameIndex] : frame.frameIndex;
+      return { ...frame, sheet: Data.CLASS_ACTION_SHEET, row, frameIndex, actionFamily: family };
     }
 
     getPlayerAnimation() {
@@ -12207,6 +12424,10 @@
       if (!enemy || !rect) return false;
       const hurtbox = this.getEnemyHurtbox(enemy);
       return hurtbox ? EnemyHurtboxes.intersectsRect(hurtbox, rect) : rectsOverlap(enemy, rect);
+    }
+
+    getAttackContactPoint(enemy, rect) {
+      return EnemyHurtboxes.getContactPoint(this.getEnemyHurtbox(enemy), rect, enemy) || this.enemyCenter(enemy);
     }
 
     enemyIntersectsCircle(enemy, x, y, radius) {
@@ -12313,11 +12534,22 @@
     getEquipmentRenderLayers(equipment, animationState, actor, baseFrame) {
       const state = normalizeId(animationState) || 'idle';
       const frameIndex = Math.max(0, Number(baseFrame && baseFrame.frameIndex || 0) || 0);
+      // Movement can resume before the strike lock ends. Keep returning the
+      // blade to carry on the same clock even after the legs start running.
+      const striking = actor?.animationState === 'basic' || actor?.animationState === 'skill';
+      const moving = this.locomotionPoses?.get(actor)?.showMovement && state !== 'climb';
+      const swing = striking && actor.animationDuration > 0 &&
+        (baseFrame?.actionFamily === 'fighter' || (moving && getPartyBaseClassId(actor.classId) === 'fighter')) ? {
+          elapsed: Math.max(0, this.getPoseTime() - Number(actor.animationStartedAt || 0)),
+          duration: actor.animationDuration,
+          contact: actor.animationState === 'basic' ? BASIC_ATTACK_MELEE_RELEASE_SECONDS : SKILL_FX_CONTACT_DELAY_SECONDS,
+          track: moving ? this.actionSkillIds?.get(actor) : baseFrame.actionTrack
+        } : null;
       const layers = [];
       this.getEquippedVisualLayers(equipment).forEach((layer) => {
         const visual = layer.visual;
         if (visual && visual.renderMode === 'atlas' && visual.atlas && visual.atlas.sheet) {
-          const parts = resolveEquipmentAtlasParts(visual, state, frameIndex);
+          const parts = resolveEquipmentAtlasParts(visual, state, frameIndex, baseFrame?.actionTrack || baseFrame?.actionFamily, swing);
           const fallbackFrame = visual.animation
             ? this.getRendererAnimationFrame(visual.animation, state, actor)
             : null;
@@ -12377,14 +12609,18 @@
       ctx.imageSmoothingEnabled = true;
       ctx.translate(Number(x || 0) + Number(width || 0) / 2, Number(y || 0) + Number(height || 0));
       ctx.scale((Number(facing || 1) < 0 ? -1 : 1) * scale, scale);
+      ctx.translate(Number(part.socket.x || 0) - Number(spriteRegistration.originX || 80),
+        Number(part.socket.y || 0) - Number(spriteRegistration.groundY || 154));
+      if (part.trailing) ctx.scale(-1, 1);
+      if (part.rotation) ctx.rotate(part.rotation);
       ctx.drawImage(
         image,
         Math.max(0, Number(frame.frameIndex || 0)) * frameWidth,
         Math.max(0, Number(frame.row || 0)) * frameHeight,
         frameWidth,
         frameHeight,
-        Number(part.socket.x || 0) - Number(spriteRegistration.originX || 80) - Number(part.pivot.x || 0) * scaleX,
-        Number(part.socket.y || 0) - Number(spriteRegistration.groundY || 154) - Number(part.pivot.y || 0) * scaleY,
+        -Number(part.pivot.x || 0) * scaleX,
+        -Number(part.pivot.y || 0) * scaleY,
         frameWidth * scaleX,
         frameHeight * scaleY
       );
@@ -12419,11 +12655,35 @@
       const look = getCharacterLook(player.lookId);
       return Rig.drawCharacter(ctx, player, rig, {
         state: animationState,
-        elapsed: Math.max(0, nowSeconds() - Number(player.animationStartedAt || 0)),
+        elapsed: this.getRigRenderFrame(rig, animationState, player)?.elapsed ?? 0,
         equipment: equipment || this.state.equipment || {},
         palette: look || {},
         scale: player.h / Math.max(1, Number(rig.height || player.h))
       });
+    }
+
+    getRangedReleasePoint(actor = this.state.player) {
+      const equipment = actor === this.state.player ? this.state.equipment : this.getPartyMemberEquipment(actor);
+      const weapon = this.getEquipmentVisual(equipment.weapon);
+      return EquipmentAttachments.getRangedReleasePoint(actor, getPartyBaseClassId(actor.classId), weapon?.kind);
+    }
+
+    getProjectileReleasePoint(w, h, actor = this.state.player) {
+      const tip = this.getRangedReleasePoint(actor);
+      if (getPartyBaseClassId(actor.classId) !== 'mage' || !this.enemies.length) return tip;
+      // A small enemy can stand between the casting hand and a long staff.
+      // Release on the visible obstruction so the projectile cannot skip it.
+      const grip = EquipmentAttachments.getRangedReleasePoint(actor, 'mage');
+      const dx = tip.x - grip.x;
+      const dy = tip.y - grip.y;
+      if (!dx) return tip;
+      const body = { x: grip.x - w / 2, y: grip.y - h / 2, w, h };
+      const [first] = this.getProjectileContacts(body, dx, dy, this.getEnemySpatialIndex(), [], []);
+      if (!first || this.enemyIntersectsRect(first.enemy, { x: tip.x - w / 2, y: tip.y - h / 2, w, h })) return tip;
+      // Step inside the open collision interval, leaving actual damage and
+      // piercing to the regular projectile simulation.
+      const t = Math.min(1, first.time + 1e-6);
+      return { x: grip.x + dx * t, y: grip.y + dy * t };
     }
 
     playerActionPoint(forward, yOffset) {
@@ -12436,7 +12696,7 @@
 
     pushPlayerActionEffect(type, options) {
       const settings = options || {};
-      const point = this.playerActionPoint(settings.forward, settings.yOffset);
+      const point = settings.origin || this.playerActionPoint(settings.forward, settings.yOffset);
       this.effects.push(Object.assign({}, settings, {
         type,
         x: point.x,
@@ -13208,7 +13468,7 @@
         this.chainPulses = clonePlain(captured.chainPulses || []);
         this.petRuntime = captured.petRuntime ? clonePlain(captured.petRuntime) : createPetRuntime();
         this.camera = captured.camera ? clonePlain(captured.camera) : { x: 0, y: 0 };
-        this.input = Object.assign({ left: false, right: false, up: false, jump: false, down: false, attack: false, loot: false }, captured.input || {});
+        this.input = Object.assign({ left: false, right: false, up: false, jump: false, down: false, sprint: false, attack: false, loot: false }, captured.input || {});
         this.heldSkillIds = new Set(captured.heldSkillIds || []);
         this.heldSkillRetryAt = Object.assign({}, captured.heldSkillRetryAt || {});
         this.nextHeldLootAt = Number(captured.nextHeldLootAt || 0);
@@ -13382,10 +13642,7 @@
       const player = this.state.player;
       const platform = this.getPerformanceBenchmarkPlatform(this.runtime);
       const viewportWidth = this.getViewportWidth();
-      this.enemies = [];
-      this.projectiles = [];
-      this.effects = [];
-      this.chainPulses = [];
+      this.clearMapCombatObjects();
       this.state.lootDrops = [];
       this.invalidateLootDropCaches();
       Object.keys(this.input || {}).forEach((key) => { this.input[key] = false; });
@@ -14381,6 +14638,9 @@
       // Browser startup must never fall back to body bounds while exact combat
       // data is still loading. Node/source consumers load that data synchronously.
       if (EnemyHurtboxes.isReady && !EnemyHurtboxes.isReady()) return false;
+      if (this.poseTime != null) this.holdCombatFeedbackClocks((nowSeconds() - this.poseTime) * 1000);
+      this.poseTime = null;
+      this.reactionTime = null;
       if (this.state.player && this.state.player.classId) this.snapCameraToPlayer();
       this.running = true;
       this.lastFrame = 0;
@@ -14391,6 +14651,10 @@
     }
 
     stop() {
+      if (this.running) {
+        this.poseTime = this.getPoseTime();
+        this.reactionTime = this.getReactionTime();
+      }
       this.running = false;
       if (this.frameRequestId && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
         window.cancelAnimationFrame(this.frameRequestId);
@@ -14402,13 +14666,13 @@
     chooseClass(classId, options) {
       if (!Data.BASE_CLASSES[classId]) return false;
       this.state = createInitialState(classId, options);
+      if (this.developerTools) ensureAdminConsoleItem(this.state);
+      this.fieldHunt = null;
+      this.state.playtest = { activeSeconds: 0, first: {}, returning: false, assisted: this.developerTools };
       this.resetPlayerFeelRuntime('class-change');
       this.runtime = createMapRuntime(this.state.mapId, this.getViewportMetrics());
       this.resetRiftCounterplay(this.state.mapId);
-      this.enemies = [];
-      this.projectiles = [];
-      this.effects = [];
-      this.chainPulses = [];
+      this.clearMapCombatObjects();
       this.heldSkillIds = new Set();
       this.heldSkillRetryAt = {};
       this.performanceDebug = createPerformanceDebugRuntime();
@@ -14423,10 +14687,15 @@
       this.ensureRuntimeState();
       this.nextHeldLootAt = 0;
       this.equipStarterWeapon();
+      // Existing saves have no pending tips. Only a fresh character gets
+      // these once, and manual actions also count before the quest claim.
+      this.state.onboarding.pendingSkillTip = true;
+      this.state.onboarding.pendingGearTip = true;
       this.placePlayerOnRuntimePlatform(0, 220);
       this.snapCameraToPlayer();
       this.setActorAnimation(this.state.player, 'idle', 0, { force: true, loop: true });
       this.recordOnboardingEvent('classSelected', { classId }, { silent: true });
+      this.recordPlayMilestone('start');
       this.startQuest('first_steps');
       if (this.getProgressState().activeQuestId === 'first_steps') {
         this.setQuestGuideTarget('quest', 'first_steps');
@@ -14456,28 +14725,90 @@
 
     resetPlayerFeelRuntime(reason) {
       const cancelReason = String(reason || '');
+      if (this.attackHitboxOverlay) this.attackHitboxOverlay.traces.length = 0;
       this.playerFeel = createPlayerFeelRuntime();
       this.playerFeel.lastCancelReason = cancelReason;
+      this.input.sprint = false;
       this.pendingPlayerAttack = null;
+      this.cancelPendingSkillActions();
+      this.pendingPartySkills = new WeakMap();
+      this.actionSkillIds = new WeakMap();
+      this.locomotionPoses = new WeakMap();
+      if (!this.running) {
+        this.poseTime = null;
+        this.reactionTime = null;
+      }
       return this.playerFeel;
+    }
+
+    isGroundMagicCast(player) {
+      if (player?.classId !== 'mage' || !player.grounded) return false;
+      if (this.pendingPlayerAttack || this.isPreparingPlayerSkill(player)) return true;
+      if (!(player.actionLockUntil > this.getPoseTime())) return false;
+      return player.animationState === 'basic' || (player.animationState === 'skill' &&
+        this.isOffensiveSkill(getSkillDefinitionById(this.actionSkillIds.get(player))));
     }
 
     queueJumpInput(time) {
       const feel = this.ensurePlayerFeelRuntime();
       const currentTime = Number.isFinite(Number(time)) ? Number(time) : nowSeconds();
-      feel.jumpBufferUntil = currentTime + JUMP_BUFFER_SECONDS;
+      const player = this.state.player;
+      // Strike recovery can outlast the normal landing buffer. A fresh
+      // press gets its full grace period once movement is allowed again.
+      feel.jumpAfterCast = this.isGroundMagicCast(player);
+      const unlock = Math.max(Number(player?.movementLockUntil || 0), feel.jumpAfterCast ? player.actionLockUntil : 0);
+      // Keydown starts attacks immediately, but takeoff runs on the next
+      // physics tick. A later strike cannot swallow an already valid jump.
+      feel.jumpBeforeAttack = !!(player?.grounded && !player.climbing && !player.mobility &&
+        !feel.jumpAfterCast && currentTime >= unlock);
+      feel.jumpBufferUntil = Math.max(currentTime, unlock) + JUMP_BUFFER_SECONDS;
+      // Keep a grounded Down + Jump together through an attack lock, even
+      // if both buttons have been released before the next movement tick.
+      feel.bufferedDrop = !!(this.input.down && this.state.player?.grounded);
       return feel.jumpBufferUntil;
     }
 
     consumeJumpInput() {
       const feel = this.ensurePlayerFeelRuntime();
       feel.jumpBufferUntil = 0;
+      feel.jumpBeforeAttack = false;
+      feel.jumpAfterCast = false;
+      feel.bufferedDrop = false;
       feel.coyoteUntil = 0;
+    }
+
+    // Neutral, combat and climbing interrupt acceleration. Only release or
+    // clearing the controls should cancel a still-held keyboard/touch input.
+    resetSprintSpeed() {
+      const feel = this.ensurePlayerFeelRuntime();
+      feel.runSeconds = 0;
+      feel.runDirection = 0;
+    }
+
+    clearMovementQueue({ preserveSprint = false } = {}) {
+      const feel = this.ensurePlayerFeelRuntime();
+      feel.queuedDirection = 0;
+      feel.queuedFacing = 0;
+      feel.stepRemaining = 0;
+      this.consumeJumpInput();
+      this.resetSprintSpeed();
+      if (!preserveSprint) this.input.sprint = false;
     }
 
     setInput(name, value) {
       if (!Object.prototype.hasOwnProperty.call(this.input, name)) return;
       const nextValue = !!value;
+      if (name === 'left' || name === 'right') {
+        const feel = this.ensurePlayerFeelRuntime();
+        if (nextValue && !this.input[name]) {
+          // Store a press edge, never fake a held key. A new press always
+          // supersedes the previous tap, including a step already playing.
+          feel.queuedDirection = this.isMovementLocked() ? (name === 'right' ? 1 : -1) : 0;
+          feel.stepRemaining = 0;
+        }
+        if (!nextValue && this.input[name] && !this.input[name === 'left' ? 'right' : 'left']) this.resetSprintSpeed();
+      }
+      if (name === 'sprint' && !nextValue) this.resetSprintSpeed();
 	      if (name === 'attack' && value && this.isPlayerClimbing()) {
 	        this.input.attack = false;
 	        return;
@@ -14521,12 +14852,15 @@
       const settings = options || {};
       const feedbackOptions = {
         critical: !!settings.critical,
+        finisher: !!settings.finisher,
+        visualOnly: !!settings.visualOnly,
         direction: Number(settings.direction || this.state && this.state.player && this.state.player.facing || 1),
         reducedEffects: this.shouldReduceCombatFeedback()
       };
       this.combatFeedback = TRIGGER_BASIC_HIT_FEEDBACK(this.combatFeedback, feedbackOptions);
+      if (feedbackOptions.visualOnly) return true;
       enemy.basicHitReaction = CREATE_ENEMY_HIT_REACTION(Object.assign({
-        startedAtMs: performanceNowMs()
+        startedAtMs: this.getReactionTime()
       }, feedbackOptions));
       return true;
     }
@@ -14544,15 +14878,22 @@
       if (!holdMs) return false;
       const holdSeconds = holdMs / 1000;
       const player = this.state && this.state.player;
-      const actors = [player].concat(Array.isArray(this.enemies) ? this.enemies : []).filter(Boolean);
+      const party = this.activePrototypePartyMembersCache?.value || this.state?.party?.members || [];
+      const actors = [player, this.petRuntime].concat(party, this.enemies || []).filter(Boolean);
       actors.forEach((actor) => {
         if (Number.isFinite(Number(actor.animationStartedAt))) actor.animationStartedAt += holdSeconds;
         if (Number(actor.actionLockUntil || 0) > 0) actor.actionLockUntil += holdSeconds;
       });
       if (player) {
+        if (this.playerFeel?.jumpBufferUntil > 0) this.playerFeel.jumpBufferUntil += holdSeconds;
         ['attackTimer', 'combatLockUntil', 'movementLockUntil'].forEach((field) => {
           if (Number(player[field] || 0) > 0) player[field] += holdSeconds;
         });
+      }
+      if (this.petRuntime) {
+        for (const field of ['teleportUntil', 'hopStartedAt']) {
+          if (this.petRuntime[field] > 0) this.petRuntime[field] += holdSeconds;
+        }
       }
       if (this.pendingPlayerAttack && Number(this.pendingPlayerAttack.releaseAt || 0) > 0) {
         this.pendingPlayerAttack.releaseAt += holdSeconds;
@@ -14563,8 +14904,62 @@
       return true;
     }
 
+    // The world uses delta time for motion, but wall deadlines for casts and
+    // status effects. Move just combat clocks forward during a menu hold.
+    // Calendar rewards, save times and shop resets continue to use real time.
+    holdMenuClocks(ms) {
+      if (!(ms > 0)) return;
+      this.holdCombatFeedbackClocks(ms);
+      const seconds = ms / 1000;
+      const shift = (target, keys, amount = seconds) => {
+        if (!target) return;
+        for (const key of keys || Object.keys(target)) {
+          if (Number.isFinite(target[key]) && target[key] > 0) target[key] += amount;
+        }
+      };
+      const player = this.state.player;
+      shift(player, ['skillTimer', 'partyTimer', 'invulnerableUntil', 'lastHpDamageAt', 'lastMpSpentAt',
+        'jumpBufferUntil', 'coyoteUntil', 'dropThroughUntil', 'climbLockUntil']);
+      shift(player.skillCooldowns);
+      shift(player.buffs);
+      shift(player.classMechanics, ['beastMarkExpiresAt', 'fighterComboExpiresAt', 'duelistTempoExpiresAt']);
+      for (const trap of player.activeSkillObjects || []) shift(trap, ['armedAt', 'expiresAt']);
+      for (const member of this.state.party?.members || []) {
+        shift(member, ['nextAttackAt', 'nextSkillAt', 'nextBuffAt', 'nextJumpAt', 'nextWanderAt',
+          'defeatedUntil', 'animationLockUntil', 'dropThroughUntil', 'targetClaimUntil', 'airRouteUntil']);
+        shift(member.skillCooldowns);
+      }
+      for (const buff of this.state.party?.groupBuffs || []) shift(buff, ['expiresAt']);
+      for (const enemy of this.enemies || []) {
+        shift(enemy, ['aggroResumeAt', 'aggroUntil', 'brokenUntil', 'chargeAttemptStartedAt', 'chargeAttemptUntil',
+          'hpBarUntil', 'nextImpactAt', 'nextJumpAt', 'wanderUntil', 'wanderPauseUntil', 'runeFieldDamageTakenUntil',
+          'grandInscriptionDamageTakenUntil', 'airRouteUntil', 'removeAt', 'defeatedAt', 'nextDamageSplatAt']);
+        shift(enemy.bossSpatialDamageResponse, ['createdAt', 'expiresAt']);
+      }
+      this.bossSpatialProjectileResponses?.forEach(response => shift(response, ['createdAt', 'expiresAt']));
+      for (const effect of this.effects || []) shift(effect, ['lastExtendedAt', 'lastPulseAt']);
+      shift(this.riftCounterplayState?.activeUntil);
+      const wave = this.state.waveByMap?.[this.state.mapId];
+      shift(wave, ['nextAt']);
+      for (const entry of wave?.pending || []) shift(entry, ['respawnAt']);
+      this.holdExpeditionClocks(ms);
+      shift(this.itemActionCooldowns, null, ms);
+    }
+
+    holdExpeditionClocks(ms) {
+      if (!(ms > 0)) return;
+      if (this.bossAttempt) this.bossAttempt.startedAt += ms;
+      const rift = this.state.rift;
+      if (rift?.active) {
+        if (rift.startedAt) rift.startedAt += ms;
+        if (rift.endsAt) rift.endsAt += ms;
+      }
+      const run = this.state.dungeons?.currentRun;
+      if (run?.startedAt && !run.completedAt) run.startedAt += ms;
+    }
+
     getCombatFeedbackCameraOffset() {
-      if (!GET_CAMERA_IMPULSE_OFFSET) return { x: 0, y: 0 };
+      if (!GET_CAMERA_IMPULSE_OFFSET || this.shouldReduceCombatFeedback()) return { x: 0, y: 0 };
       const offset = GET_CAMERA_IMPULSE_OFFSET(this.combatFeedback);
       return {
         x: Number.isFinite(Number(offset && offset.x)) ? Number(offset.x) : 0,
@@ -14578,7 +14973,7 @@
       }
       return GET_ENEMY_HIT_REACTION_STATE(
         enemy && enemy.basicHitReaction,
-        Number.isFinite(Number(timestampMs)) ? Number(timestampMs) : performanceNowMs()
+        Number.isFinite(Number(timestampMs)) ? Number(timestampMs) : this.getReactionTime()
       );
     }
 
@@ -14638,8 +15033,20 @@
       }
       const targetIntervalMs = this.getTargetFrameIntervalMs();
       const frameMs = this.lastFrame ? Math.max(0, nextTimestamp - this.lastFrame) : targetIntervalMs || 16;
-      const delta = this.lastFrame ? clamp(frameMs / 1000, 0.001, 0.033) : clamp(frameMs / 1000, 0.001, 0.033);
-      const feedbackFrame = this.advanceCombatFeedback(frameMs);
+      this.poseTime = nowSeconds();
+      this.reactionTime = performanceNowMs();
+      const delta = clamp(frameMs / 1000, 0.001, 1 / 30);
+      // On a stalled frame discard the same interval from pose and gameplay
+      // time. Never jump from a windup straight to recovery on tab return.
+      const paused = !!this.shouldPauseCombat?.();
+      // Discard the final paused interval too, including a hidden-tab gap.
+      const hold = paused || this.combatPaused;
+      this.combatPaused = paused;
+      if (!hold) this.updateRendererPacing(frameMs, targetIntervalMs);
+      if (hold) this.holdMenuClocks(frameMs);
+      else if (frameMs > 250) this.holdMenuClocks(frameMs - delta * 1000);
+      else if (frameMs > delta * 1000) this.holdCombatFeedbackClocks(frameMs - delta * 1000);
+      const feedbackFrame = hold ? { simulationScale: 0 } : this.advanceCombatFeedback(delta * 1000);
       const simulationDelta = delta * clamp(Number(feedbackFrame.simulationScale || 0), 0, 1);
       this.advanceFramePacingDeadline(nextTimestamp, targetIntervalMs);
       this.lastFrame = nextTimestamp;
@@ -14653,6 +15060,10 @@
         this.profilePerformancePhase('draw', 'drawTotal', () => this.draw());
       } finally {
         this.finishPerformanceFrame();
+        if (this.running) {
+          this.poseTime = null;
+          this.reactionTime = null;
+        }
       }
       this.scheduleNextFrame();
     }
@@ -14664,10 +15075,14 @@
 	      this.withBatchedChange(() => {
 	        const benchmarkComplete = this.profilePerformancePhase('update', 'benchmark', () => this.updatePerformanceBenchmark(delta));
 	        if (benchmarkComplete) return;
+        if (this.state.playtest && !this.practiceMode && !this.performanceBenchmark?.active && !this.state.playtest.assisted) {
+          this.state.playtest.activeSeconds += Math.max(0, Math.min(0.25, delta));
+        }
 	        this.profilePerformancePhase('update', 'riftOperation', () => this.updateRiftOperation());
 	        this.profilePerformancePhase('update', 'passiveRegen', () => this.updatePassiveRegen(delta));
 	        this.profilePerformancePhase('update', 'player', () => this.updatePlayer(delta));
         this.profilePerformancePhase('update', 'playerAttackRelease', () => this.advancePendingBasicAttack());
+        const castAtTickStart = Number(this.state.player.skillCastSerial || 0);
 	        this.profilePerformancePhase('update', 'heldAttack', () => this.updateHeldAttack());
 	        this.profilePerformancePhase('update', 'heldSkills', () => this.updateHeldSkills());
 	        this.profilePerformancePhase('update', 'heldLoot', () => this.updateHeldLoot());
@@ -14676,7 +15091,8 @@
 	        this.profilePerformancePhase('update', 'party', () => this.updatePrototypeParty(delta));
 	        this.profilePerformancePhase('update', 'projectiles', () => this.updateProjectiles(delta));
 	        this.profilePerformancePhase('update', 'lootDrops', () => this.updateLootDrops(delta));
-	        this.profilePerformancePhase('update', 'effects', () => this.updateEffects(delta));
+        this.profilePerformancePhase('update', 'effects', () => this.updateEffects(delta, castAtTickStart));
+        if (this.state.rift?.active) this.updateRiftSurge(delta);
 	        this.profilePerformancePhase('update', 'chainPulses', () => this.updateChainPulses(delta));
 	        this.profilePerformancePhase('update', 'skillObjects', () => this.updateSkillObjects(delta));
 	        this.profilePerformancePhase('update', 'dungeonRespawns', () => this.updateDungeonBossRespawns());
@@ -15531,8 +15947,100 @@
       return getLevelXp(level);
     }
 
+    getDifficultyId() {
+      const id = this.state.player.difficulty;
+      return Object.hasOwn(DIFFICULTIES, id) ? id : 'veteran';
+    }
+
+    // One elapsed-time sample per checkpoint. Never export names, chat,
+    // inventory, timestamps or a save identifier. The site analytics adapter
+    // applies its existing consent and environment checks to every event.
+    recordPlayMilestone(id, outcome) {
+      const run = this.state.playtest;
+      if (!run || run.assisted || this.practiceMode || this.performanceBenchmark?.active ||
+          Object.hasOwn(run.first, id) || this.state.dungeons?.currentRun?.adminEncounter) return;
+      const seconds = Math.round(run.activeSeconds);
+      run.first[id] = seconds;
+      if (typeof global.gaEvent !== 'function') return;
+      const player = this.state.player;
+      const hero = player.advancedClassId || player.classId;
+      if (!Object.hasOwn(Data.BASE_CLASSES, hero) && !Object.hasOwn(Data.ADVANCED_CLASSES, hero)) return;
+      const upper = [30, 60, 120, 240, 300, 600, 900, 1800, 3600, 5400, 9000].find(end => seconds <= end);
+      try {
+        global.gaEvent('game_milestone', {
+          game_id: 'project-starfall', milestone_id: (run.returning ? 'returning_' : '') + id,
+          action_type: hero, outcome: outcome || this.getDifficultyId(),
+          duration_bucket: upper ? 'up_to_' + upper + 's' : 'over_150m',
+          score_bucket: 'level_' + Math.floor(Math.min(100, player.level) / 5) * 5
+        });
+      } catch (_) { /* Optional measurement must never interrupt gameplay. */ }
+    }
+
+    getDifficultyOptions() {
+      return Object.entries(DIFFICULTIES).map(([id, mode]) => ({
+        id, name: mode.name, detail: mode.detail, selected: id === this.getDifficultyId()
+      }));
+    }
+
+    canSetDifficulty() {
+      return !!(this.state.player.classId && getMapDefinitionById(this.state.mapId)?.safeZone &&
+        !this.runtime.isTrialInstance && !this.state.rift?.active && !this.performanceBenchmark?.active);
+    }
+
+    setDifficulty(id) {
+      if (!Object.hasOwn(DIFFICULTIES, id) || !this.canSetDifficulty()) return false;
+      this.state.player.difficulty = id;
+      this.toast(DIFFICULTIES[id].name + ' selected. Applies on your next outing.', { noEmit: true });
+      this.emitUiChange({ domains: ['hud', 'settings', 'player'], reason: 'difficulty', persist: true });
+      return true;
+    }
+
+    getProgressionXpMultiplier(level) {
+      const value = Math.max(1, Number(level) || 1);
+      for (let i = 1; i < FIELD_XP_CURVE.length; i += 1) {
+        const [end, to] = FIELD_XP_CURVE[i];
+        if (value > end) continue;
+        const [start, from] = FIELD_XP_CURVE[i - 1];
+        return from + (to - from) * (value - start) / (end - start);
+      }
+      return FIELD_XP_CURVE[FIELD_XP_CURVE.length - 1][1];
+    }
+
+    getFieldProgressionScale(enemy) {
+      const map = getMapDefinitionById(this.state.mapId);
+      if (!map || map.safeZone || map.isDungeon || map.bossRoom || this.runtime.isTrialInstance ||
+          enemy.data?.behavior === 'boss') return 1;
+      return this.getProgressionXpMultiplier(Math.max(this.state.player.level, enemy.level || 1));
+    }
+
+    isOpenField(map) {
+      return !!(map?.spawnGroups?.length && !map.safeZone && !map.isDungeon && !map.bossRoom &&
+        !map.adminOnly && map.id !== 'endlessRift' && !this.runtime.isTrialInstance &&
+        !this.performanceBenchmark?.active && !this.practiceMode);
+    }
+
+    getFieldRunSpeed(stats, feel, direction, delta, blocked) {
+      const player = this.state.player;
+      if (!this.input.sprint || !direction || blocked || !player.grounded || player.climbing ||
+          this.input.attack || this.heldSkillIds.size || this.isPlayerStrikePose(player)) {
+        feel.runSeconds = 0;
+        return stats;
+      }
+      // Only the player's sprint hold changes travel speed. Passing enemies,
+      // crossing ramp seams and moving between towns and fields do not.
+      if (feel.runDirection !== direction) feel.runSeconds = 0;
+      feel.runDirection = direction;
+      feel.runSeconds = Math.min(SPRINT_RAMP_SECONDS, (feel.runSeconds || 0) + delta);
+      const t = feel.runSeconds / SPRINT_RAMP_SECONDS;
+      return { speed: stats.speed * (1 + (SPRINT_SPEED_SCALE - 1) * t * t * (3 - 2 * t)) };
+    }
+
     getMonsterXp(level, enemyData) {
       return getMonsterXp(level, enemyData);
+    }
+
+    getMonsterCoinReward(level, elite) {
+      return getMonsterCoinReward(level, elite);
     }
 
     getAverageLevelFromRange(levelRange, fallback) {
@@ -15782,7 +16290,9 @@
       const player = this.state.player;
       const time = nowSeconds();
       const cooldowns = [];
+      const partySkillId = this.getPartySkillId();
       Object.entries(player.skillCooldowns || {}).forEach(([id, readyAt]) => {
+        if (id === partySkillId) return;
         const remaining = Math.max(0, Number(readyAt || 0) - time);
         if (remaining <= 0) return;
         const metadata = this.getCooldownSkillMetadata(id);
@@ -15798,11 +16308,10 @@
           progress: this.getStatusProgress(remaining, metadata.baseCooldown)
         });
       });
-      const partySkillId = this.getPartySkillId();
       const partySkill = this.getCooldownSkillMetadata(partySkillId);
-      const partyRemaining = Math.max(0, Number(player.partyTimer || 0) - time);
-      if (partySkill && partyRemaining > 0 && !cooldowns.some((cooldown) => cooldown.id === partySkill.id)) {
-        const baseCooldown = Math.max(20, Number(partySkill.cooldown || 60));
+      const partyRemaining = Math.max(0, this.getPartySkillReadyAt(partySkillId) - time);
+      if (partySkill && partyRemaining > 0) {
+        const baseCooldown = Math.max(20, Number(player.partyCooldownDuration || partySkill.cooldown || 60));
         cooldowns.push({
           id: partySkill.id,
           skillId: partySkill.id,
@@ -15817,8 +16326,18 @@
       return cooldowns.sort((a, b) => a.remaining - b.remaining);
     }
 
+    isPreparingPlayerSkill(player) {
+      // Cooldowns use wall time, but windup advances by capped simulation
+      // steps. A late frame must not replace a paid cast before contact.
+      const cast = this.pendingSkillActions?.[0];
+      // An explicit lock reset still permits a new action.
+      return !!cast && player?.combatLockUntil > 0 && cast.player === player && cast.runtime === this.runtime &&
+        cast.serial === player.skillCastSerial && player.animationState === 'skill';
+    }
+
     isCombatLocked() {
-      return nowSeconds() < Number(this.state.player && this.state.player.combatLockUntil || 0);
+      const player = this.state.player;
+      return nowSeconds() < Number(player?.combatLockUntil || 0) || this.isPreparingPlayerSkill(player);
     }
 
     isMovementLocked() {
@@ -15837,6 +16356,17 @@
       const until = startedAt + duration;
       this.state.player.combatLockUntil = Math.max(Number(this.state.player.combatLockUntil || 0), until);
       if (settings.movementLock) {
+        this.resetSprintSpeed();
+        const feel = this.ensurePlayerFeelRuntime();
+        // A diagonal jump and strike may all arrive before the next movement
+        // tick. Face the held direction once, before committing the strike.
+        if (feel.jumpBeforeAttack && this.hasQueuedGroundJump(this.state.player)) {
+          const direction = getMovementInputIntentForMovement(this.input).rawDirection;
+          if (direction) this.state.player.facing = direction;
+        }
+        feel.queuedDirection = 0;
+        feel.queuedFacing = 0;
+        feel.stepRemaining = 0;
         const movementDuration = settings.movementLockSeconds == null
           ? duration
           : Math.max(0, Math.min(duration, Number(settings.movementLockSeconds) || 0));
@@ -15939,7 +16469,8 @@
 	    setSkillBuff(skill, effectBuffId, duration) {
       const durationSeconds = this.scaleBuffDuration(duration, this.getStats());
       const expiresAt = this.setTimedBuff(skill.id, durationSeconds);
-      if (effectBuffId) {
+      // Two skills can share an effect, such as Impact Guard and Shield Wall.
+      if (effectBuffId && expiresAt > Number(this.state.player.buffs[effectBuffId] || 0)) {
         this.state.player.buffs[effectBuffId] = expiresAt;
         this.state.player.buffDurations = this.state.player.buffDurations && typeof this.state.player.buffDurations === 'object'
           ? this.state.player.buffDurations
@@ -15966,6 +16497,7 @@
     }
 
     setAdminRate(rateId, value, options) {
+      if (!this.developerTools) return false;
       const id = rateId === 'dropRate' ? 'dropRate' : rateId === 'xpRate' ? 'xpRate' : '';
       if (!id) return false;
       this.ensureRuntimeState();
@@ -15986,7 +16518,7 @@
 
     canUseAdminTools() {
       const consumables = this.state && this.state.consumables;
-      return !!(consumables && Number(consumables[ADMIN_CONSOLE_ITEM_ID] || 0) > 0);
+      return this.developerTools && Number(consumables && consumables[ADMIN_CONSOLE_ITEM_ID] || 0) > 0;
     }
 
     getAdminCommandCatalog() {
@@ -16025,6 +16557,7 @@
     }
 
     completeAdminCommand(message, details) {
+      if (this.state.playtest) this.state.playtest.assisted = true;
       const result = this.createAdminCommandResult(true, message || 'Command complete.', details);
       this.toast(result.message);
       return result;
@@ -16416,6 +16949,7 @@
         this.toast('No matching live enemies.');
         return 0;
       }
+      this.bossAttempt = null;
       liveEnemies.forEach((enemy) => this.defeatEnemy(enemy));
       this.toast(`Admin defeated ${liveEnemies.length} ${liveEnemies.length === 1 ? 'enemy' : 'enemies'}.`);
       this.emitChange();
@@ -16485,10 +17019,13 @@
       if (!this.canUseAdminTools()) return this.failAdminCommand('Worldwright Console required.');
       this.ensureRuntimeState();
       this.cancelPendingBasicAttack('admin-reset');
+      this.cancelPendingSkillActions();
       const player = this.state.player || {};
       player.skillCooldowns = {};
       player.attackTimer = 0;
       player.skillTimer = 0;
+      player.partyTimer = 0;
+      player.partyCooldownDuration = 0;
       player.combatLockUntil = 0;
       player.movementLockUntil = 0;
       player.actionLockUntil = 0;
@@ -16579,6 +17116,10 @@
     }
 
     getBossSetDropChance(source) {
+      if (source?.bossId) {
+        const clears = this.state.bossGearTargets?.[source.bossId]?.clears ?? this.getBossSetMissCount(source.bossId);
+        if (clears + 1 >= getEngineLootHelper('getBossGearClearLimit')(source) && this.getBossGearTarget(source.bossId)?.guaranteed) return 1;
+      }
       if (getEngineLootHelper('getBossSetDropChance')) {
         return getEngineLootHelper('getBossSetDropChance')(source, this.state, {
           clamp,
@@ -16606,6 +17147,25 @@
       } else {
         misses[id] = this.getBossSetMissCount(id) + 1;
       }
+    }
+
+    getBossGearTarget(bossId) {
+      const source = getBossEquipmentSource(bossId);
+      if (!source) return null;
+      return getEngineLootHelper('getBossGearTarget')(source, this.state, {
+        items: Data.BOSS_EQUIPMENT_ITEMS,
+        matchesClass: (item) => itemMatchesPlayerClass(item, this.state.player),
+        initialMisses: this.getBossSetMissCount(source.bossId)
+      });
+    }
+
+    setBossGearTarget(bossId, itemId) {
+      const target = this.getBossGearTarget(bossId);
+      if (!target || !target.choices.some((item) => item.id === itemId)) return false;
+      this.state.bossGearTargets = Object.assign({}, this.state.bossGearTargets, {
+        [bossId]: { itemId, clears: target.clears }
+      });
+      return this.setTargetFarmTarget(bossId);
     }
 
     getBossDropPreview(encounter) {
@@ -16909,11 +17469,12 @@
         potentialMaxLineCount: POTENTIAL_MAX_LINE_COUNT,
         commands: this.getAdminCommandCatalog(),
         rarities: RARITY_ORDER.slice(),
-        maxUpgrade: ADMIN_MAX_ITEM_UPGRADE
+        maxUpgrade: MAX_GEAR_UPGRADE
       };
     }
 
     restoreAdminConsoleItem(options) {
+      if (!this.developerTools) return false;
       const settings = options || {};
       this.ensureRuntimeState();
       const item = getConsumableDefinitionById(ADMIN_CONSOLE_ITEM_ID);
@@ -16987,7 +17548,7 @@
           return false;
         }
         const rarity = RARITY_ORDER.includes(settings.rarity) ? settings.rarity : base.rarity || 'Common';
-        const upgrade = clamp(Math.floor(Number(settings.upgrade || 0) || 0), 0, ADMIN_MAX_ITEM_UPGRADE);
+        const upgrade = clamp(Math.floor(Number(settings.upgrade || 0) || 0), 0, MAX_GEAR_UPGRADE);
         for (let index = 0; index < count; index += 1) {
           this.state.inventory.push(makeItem(base, { rarity, upgrade, randomizeStats: true, source: 'Admin console' }));
         }
@@ -17039,6 +17600,7 @@
         this.toast('No live enemies on this map.');
         return 0;
       }
+      this.bossAttempt = null;
       liveEnemies.forEach((enemy) => this.defeatEnemy(enemy));
       this.toast(`Admin defeated ${liveEnemies.length} map ${liveEnemies.length === 1 ? 'enemy' : 'enemies'}.`);
       this.emitChange();
@@ -17059,6 +17621,7 @@
         const map = getById(Data.MAPS || [], encounter.mapId);
         const bossData = getById(Data.ENEMIES || [], encounter.bossId);
         if (!map || !bossData) return false;
+        this.resetBossSpatialResponses();
         const previousMapId = this.state.mapId;
         if (normalizeId(previousMapId) === 'endlessRift') {
           this.finishRiftOperation('exit', { silent: !!(options && options.silent) });
@@ -17066,10 +17629,7 @@
         this.state.mapId = map.id;
         this.runtime = createMapRuntime(map.id, this.getViewportMetrics());
         this.invalidateRuntimeSnapshotCache();
-        this.enemies = [];
-        this.projectiles = [];
-        this.effects = [];
-        this.chainPulses = [];
+        this.clearMapCombatObjects();
         this.pendingQuestNpcPrompt = null;
         this.lastInteractionOpenedQuestPrompt = false;
         const player = this.state.player;
@@ -17093,6 +17653,7 @@
         this.setActorAnimation(player, 'idle', 0, { force: true, loop: true });
         this.input.attack = false;
         this.clearHeldSkills();
+        this.clearMovementQueue();
         this.input.loot = false;
         this.nextHeldLootAt = 0;
         this.petRuntime = createPetRuntime();
@@ -17105,22 +17666,9 @@
         this.snapCameraToPlayer(player);
         const dungeons = this.getDungeonState();
         startBossEncounterRunState(map.dungeonId || `boss_${encounter.bossId}`, dungeons, encounter.id, !!(options && options.admin));
-        const boss = this.createEnemy(bossData, this.chooseBossSpawnPoint(0));
-        boss.bossEncounterId = encounter.id;
-        boss.isEncounterBoss = true;
-        boss.encounterHpScale = Math.max(1, Number(encounter.hpScale || 1) || 1);
-        if (boss.encounterHpScale > 1) {
-          boss.maxHp = Math.max(1, Math.round(Number(boss.maxHp || boss.hp || 1) * boss.encounterHpScale));
-          boss.hp = boss.maxHp;
-        }
-        boss.attackCd = Math.max(1.1, Number(encounter.introCombatDelay || 0));
-        boss.telegraph = 0;
-        boss.bossActionIndex = 0;
-        boss.bossPhaseIndex = 0;
-        boss.bossPhaseId = encounter.phases && encounter.phases[0] && encounter.phases[0].id || '';
-        this.enemies.push(boss);
-        this.spawnBossEncounterAdd(encounter, 0, { quiet: true });
-        this.spawnBossEncounterAdd(encounter, 1, { quiet: true });
+        if (options?.admin && this.state.playtest) this.state.playtest.assisted = true;
+        this.recordPlayMilestone(this.state.playtest?.first?.boss_clear != null ? 'boss_replay' : 'boss_start');
+        const boss = this.spawnEncounterGroup(encounter, bossData);
         this.pushBossPhaseEffect(boss, encounter, encounter.phases && encounter.phases[0]);
         this.beginMapAnalyticsVisit(map.id, { previousMapId });
         this.pruneRendererMapDerivedCaches(previousMapId);
@@ -17433,8 +17981,25 @@
       ].join('|');
     }
 
+    getOnboardingContextStep() {
+      const guide = this.state.onboarding;
+      if (guide.hidden || (!guide.pendingSkillTip && !guide.pendingGearTip) ||
+        !this.state.progress?.claimedQuestIds?.includes('first_steps')) return null;
+      if (guide.pendingSkillTip && getClassSkills(this.state).some((skill) =>
+        this.state.player[getSkillPoolId(this.state, skill)] > 0 &&
+        getRank(this.state, skill.id) < skill.maxRank && skillUnlocked(this.state, skill))) {
+        return Data.ONBOARDING_TIPS.skill;
+      }
+      if (guide.pendingGearTip && this.state.inventory.some((item) => this.canUseItem(item))) {
+        return Data.ONBOARDING_TIPS.gear;
+      }
+      return null;
+    }
+
     getOnboardingSnapshot() {
-      const cacheKey = this.getOnboardingSnapshotCacheKey();
+      const guideKey = this.getOnboardingSnapshotCacheKey();
+      const contextStep = this.getOnboardingContextStep();
+      const cacheKey = `${guideKey}|${contextStep ? contextStep.id : ''}`;
       if (this.onboardingSnapshotCache && this.onboardingSnapshotCache.key === cacheKey) {
         return this.onboardingSnapshotCache.value;
       }
@@ -17462,6 +18027,7 @@
               nextStep: steps.find((step) => !step.complete) || null
             };
           })();
+      value.contextStep = contextStep;
       this.onboardingSnapshotCache = { key: cacheKey, value };
       return value;
     }
@@ -17469,13 +18035,19 @@
     dismissOnboardingGuide() {
       const onboarding = this.getOnboardingState();
       onboarding.hidden = true;
-      this.toast('Guide hidden. Open the log or reset the demo to review flow milestones.');
+      this.toast('Guide hidden. Open the log to review your progress.');
       return true;
     }
 
     recordOnboardingEvent(type, payload, options) {
       const settings = options || {};
       const onboarding = settings.onboarding || this.getOnboardingState();
+      const tip = type === 'rankSkill' ? 'pendingSkillTip' : type === 'equip' ? 'pendingGearTip' : '';
+      if (tip && onboarding[tip]) {
+        onboarding[tip] = false;
+        if (!settings.silent) this.emitChange();
+        return true;
+      }
       const candidates = getOnboardingStepsByEventType(type)
         .filter((step) => stepMatchesEvent(step, type, payload || {}));
       if (!candidates.length) return false;
@@ -21210,6 +21782,62 @@
       return CREATE_RIFT_COUNTERPLAY_SNAPSHOT(this.getRiftCounterplayState(), now);
     }
 
+    getExpeditionRecordKey(id) {
+      const player = this.state.player;
+      return `${player.advancedClassId || player.classId}:${this.getDifficultyId()}:${id}`;
+    }
+
+    getExpeditionState() {
+      const state = this.state;
+      if (!state.expeditions || typeof state.expeditions !== 'object') state.expeditions = {};
+      const history = state.expeditions;
+      if (!history.records || typeof history.records !== 'object') history.records = {};
+      return history;
+    }
+
+    getRiftContracts() {
+      return getEngineMapMechanicHelper('getRiftContracts')?.(this.state.rift, { data: Data }) || [];
+    }
+
+    getExpeditionOverview() {
+      const history = this.getExpeditionState();
+      const rift = this.state.rift;
+      const run = this.state.dungeons?.currentRun;
+      const dungeon = getById(Data.DUNGEONS, run?.dungeonId);
+      const focus = dungeon?.focus;
+      const progress = focus && run.objectives?.[focus.id];
+      const player = this.state.player;
+      const character = Data.ADVANCED_CLASSES[player.advancedClassId] || Data.BASE_CLASSES[player.classId];
+      return {
+        label: `${character?.name || player.advancedClassId || player.classId} · ${DIFFICULTIES[this.getDifficultyId()].name}`,
+        riftActive: !!rift?.active,
+        choices: this.getRiftContracts(),
+        choice: history.riftChoice || '',
+        riftBest: history.records[this.getExpeditionRecordKey('rift')],
+        bossChallenge: !!history.bossChallenge,
+        canSetChallenge: !this.bossAttempt && !rift?.active && !this.runtime.isTrialInstance,
+        focus: focus && { ...focus, ...progress },
+        bosses: Data.BOSS_ENCOUNTERS.map((encounter) => ({
+          name: getById(Data.ENEMIES, encounter.bossId)?.name || encounter.name,
+          record: history.records[this.getExpeditionRecordKey(encounter.id)]
+        }))
+      };
+    }
+
+    setExpeditionChoice(id) {
+      const history = this.getExpeditionState();
+      if (this.state.rift?.active) return false;
+      if (id === 'boss') {
+        if (this.bossAttempt || this.runtime.isTrialInstance) return false;
+        history.bossChallenge = !history.bossChallenge;
+      } else {
+        if (id !== 'standard' && !getById(this.getRiftContracts(), id)) return false;
+        history.riftChoice = id;
+      }
+      this.emitUiChange({ domains: ['world', 'hud', 'guide', 'session'], reason: 'expedition', persist: true });
+      return true;
+    }
+
     getRiftMutationIds() {
       this.state.rift = createRiftState(this.state.rift);
       if (CREATE_RIFT_MUTATION_IDS) {
@@ -21336,9 +21964,16 @@
         this.state.rift.tier = Math.max(1, Math.floor(Number(settings.startTier || previousTier || 1) || 1));
         this.state.rift.mutationIds = previousMutationIds;
       }
+      const contract = getById(this.getRiftContracts(), this.state.expeditions?.riftChoice);
+      if (contract && !settings.preserveSetup) this.state.rift.mutationIds = [contract.id, contract.mutation];
       const riftMechanic = getMapMechanicDefinitionById('endlessRift');
       if (riftMechanic && this.state.rift.mapMechanics && this.state.rift.mapMechanics.byMapId) {
-        this.state.rift.mapMechanics.byMapId.endlessRift = createMapMechanicEntryState(riftMechanic);
+        const entry = createMapMechanicEntryState(riftMechanic);
+        if (contract) {
+          const offset = (this.state.rift.runCount + contract.dust) % Math.max(1, riftMechanic.activeSectionIds?.length || 1);
+          for (let step = 0; step < offset; step += 1) this.advanceMapMechanicActiveSection(riftMechanic, entry);
+        }
+        this.state.rift.mapMechanics.byMapId.endlessRift = entry;
       }
       this.resetRiftCounterplay('endlessRift');
       this.invalidateRiftRuntimeEffectsCache();
@@ -21386,9 +22021,22 @@
       } else {
         result = { changed: false, state: this.state.rift, summary: this.state.rift.lastRun, reward: null };
       }
+      const contract = getById(this.getRiftContracts(), this.state.expeditions?.riftChoice);
       this.state.rift = result.state;
       if (!result.changed) return result;
       this.invalidateRiftRuntimeEffectsCache();
+      const history = this.getExpeditionState();
+      const key = this.getExpeditionRecordKey('rift');
+      const previous = history.records[key] || {};
+      const success = !!(result.summary.cleared && contract && contract.value >= contract.goal);
+      history.records[key] = {
+        tier: Math.max(previous.tier || 1, result.summary.tier),
+        score: Math.max(previous.score || 0, result.summary.score),
+        clears: Number(previous.clears || 0) + Number(result.summary.cleared),
+        contracts: Number(previous.contracts || 0) + Number(success),
+        last: contract ? `${contract.name} · ${contract.value}/${contract.goal} ${contract.unit} · ${success ? `+${contract.dust} dust` : 'incomplete'}` : ''
+      };
+      if (success) this.awardProgressReward({ materials: { upgradeDust: contract.dust } });
       if (result.reward) this.awardProgressReward(result.reward);
       if (!settings.silent) {
         const summary = result.summary || {};
@@ -21397,9 +22045,55 @@
           : summary.reason === 'death'
             ? `Rift Operation failed at tier ${summary.tier}.`
             : `Rift Operation ended at tier ${summary.tier}.`;
-        this.toast(result.reward ? `${label} Weekly first-clear reward earned.` : label);
+        this.toast(label + (success ? ` ${contract.name} +${contract.dust} dust.` : '') + (result.reward ? ' Weekly first-clear reward earned.' : ''));
       }
       return result;
+    }
+
+    updateRiftSurge(delta) {
+      const rift = this.state.rift;
+      const choice = this.state.expeditions?.riftChoice;
+      if (!rift?.active || this.state.mapId !== 'endlessRift' || !choice || choice === 'standard') return;
+      if (this.riftSurge?.runId !== rift.runId) {
+        const contract = getById(this.getRiftContracts(), choice);
+        if (!contract) return;
+        this.riftSurge = { runId: rift.runId, contract, delay: 18, pending: null };
+      }
+      const surge = this.riftSurge;
+      if (surge.pending) {
+        const { cue, source, action } = surge.pending;
+        // The same cue drives the visible countdown and the locked footprint.
+        // A canceled or cleared cue must never deal an invisible hit.
+        if (cue.ttl > 0 && this.effects.includes(cue)) return;
+        surge.pending = null;
+        if (cue.ttl > 0) return;
+        this.effects.push(this.createBossFootprintEffect(source, action, false));
+        this.applyBossHazardDamage(source, action, action.profile);
+        return;
+      }
+      surge.delay -= delta;
+      if (surge.delay > 0) return;
+      const contract = surge.contract;
+      surge.delay = 32 - contract.dust * 2;
+      const player = this.state.player;
+      const x = player.x + player.w / 2;
+      const y = player.y + player.h / 2;
+      const enemy = getEnemyDefinitionById(contract.enemy);
+      const source = {
+        id: contract.enemy, name: 'Rift Surge', x, y, w: 0,
+        damage: getMonsterDamage(player.level, enemy) * this.getRiftRuntimeEffects().enemyDamageScale
+      };
+      const action = {
+        actionId: 'riftSurge', targetX: x, targetY: y, bossX: x, bossY: y, platformY: player.y + player.h,
+        profile: {
+          shape: contract.shape, label: contract.warning, telegraph: 1.6, radius: 100, width: 96,
+          color: '#F06A60', accent: '#FFD5D0', damageScale: 0.65
+        }
+      };
+      action.footprint = CombatGeometry.bossFootprint(action);
+      const cue = this.createBossFootprintEffect(source, action, true);
+      this.effects.push(cue);
+      surge.pending = { cue, source, action };
     }
 
     updateRiftOperation(options) {
@@ -21450,7 +22144,8 @@
         this.state.rift.tier += 1;
         this.state.rift.bestTier = Math.max(this.state.rift.bestTier, this.state.rift.tier);
         this.state.rift.personalBestTier = Math.max(this.state.rift.personalBestTier, this.state.rift.tier);
-        this.state.rift.mutationIds = [];
+        const contract = getById(this.getRiftContracts(), this.state.expeditions?.riftChoice);
+        this.state.rift.mutationIds = contract ? [contract.id, contract.mutation] : [];
         this.resetRiftCounterplay('endlessRift');
         this.syncLivingRiftEnemiesForCounterplay(previousEffects, this.getRiftRuntimeEffects());
         this.toast(`Rift Operation tier ${this.state.rift.tier}.`);
@@ -21491,7 +22186,10 @@
           data: Data,
           counterplayIds: counterplay.activeIds,
           nowMs: settings.nowMs
-        }), { counterplay });
+        }), {
+          counterplay,
+          contract: this.state.rift.active ? getById(this.getRiftContracts(), this.state.expeditions?.riftChoice) : null
+        });
       }
       const tier = Math.max(1, Number(this.state.rift.tier || 1));
       const mutationIds = this.getRiftMutationIds();
@@ -21746,10 +22444,17 @@
 
     getSkillModifierDamageScale(skill, enemy) {
       const modifier = this.getSkillModifierForSkill(skill);
+      const now = nowSeconds();
+      // The stronger pulse can expire between successive Ground Glyph pulses.
+      if (enemy?.grandInscriptionDamageTakenUntil && enemy.grandInscriptionDamageTakenUntil <= now) {
+        enemy.grandInscriptionDamageTakenUntil = 0;
+        enemy.runeFieldDamageTakenScale = enemy.runeFieldDamageTakenUntil > now
+          ? RUNE_FIELD_PROFILES.groundGlyph.enemyDamageTakenScale : 1;
+      }
       if (CREATE_SKILL_MODIFIER_DAMAGE_SCALE) {
         return CREATE_SKILL_MODIFIER_DAMAGE_SCALE(modifier, skill, enemy, {
           breakProfile: this.getBossBreakProfile(enemy),
-          nowSeconds: nowSeconds()
+          nowSeconds: now
         });
       }
       let scale = modifier ? Number(modifier.damageScale || 1) : 1;
@@ -22119,6 +22824,7 @@
         subtitle: profile.name || 'Boss exposed'
       });
       this.recordDungeonObjectiveProgress('bossBreak', 1);
+      if (this.bossAttempt) this.bossAttempt.breaks += 1;
       if (!enemy.breakRewardClaimed && profile.reward) {
         enemy.breakRewardClaimed = true;
         const reward = clonePlain(profile.reward);
@@ -22352,7 +23058,7 @@
 
     getPartyMemberSnapshot(member, time) {
       const classData = getPartyClassData(member.classId) || {};
-      const hpPercent = Math.round(clamp(Number(member.hp || 0) / Math.max(1, Number(member.maxHp || 1)), 0, 1) * 100);
+      const hpPercent = member.hp > 0 ? Math.max(1, Math.round(clamp(member.hp / Math.max(1, Number(member.maxHp || 1)), 0, 1) * 100)) : 0;
       return Object.assign({}, clonePlain(member), {
         className: classData.name || member.classId,
         asset: classData.asset || '',
@@ -22404,6 +23110,7 @@
       member.maxHp = Math.max(1, Math.round(Number(baseStats.hp || 150) * 0.72 + level * 10));
       member.hp = member.hp == null || !Number.isFinite(Number(member.hp))
         ? member.maxHp : clamp(Number(member.hp), 0, member.maxHp);
+      if (member.hp === 0 && member.animationState !== 'defeat') this.startPartyDefeatPose(member);
       member.w = Math.max(28, Number(member.w || 38) || 38);
       member.h = Math.max(48, Number(member.h || 70) || 70);
       if (!Number.isFinite(Number(member.x)) || !Number.isFinite(Number(member.y)) || (!member.x && !member.y)) {
@@ -23096,7 +23803,7 @@
       const party = this.getPartyState();
       const members = this.getActivePrototypePartyMembers();
       if (!members.length || !this.state.player.classId) return;
-      const time = nowSeconds();
+      const time = this.getPoseTime();
       this.getActivePartyGroupBuffs(time);
       const liveEnemies = this.enemies.filter((enemy) => enemy && enemy.hp > 0);
       const targetClaims = liveEnemies.length ? this.buildPartyTargetClaims(members, time, liveEnemies) : null;
@@ -23111,6 +23818,7 @@
       const command = this.getPartyCommand();
       let assisted = false;
       members.forEach((member, index) => {
+        if (member.hp <= 0) return;
         const assist = member.assist || {};
         const target = this.findNearestEnemy(player.x + player.w / 2, player.y + player.h / 2, 640, { requireEngaged: true });
         if (!target) return;
@@ -23169,7 +23877,10 @@
     }
 
     movePartyMemberToward(member, target, speed, delta) {
-      return this.moveGroundBodyToward(member, Object.assign({ w: member.w, h: member.h }, target || {}), speed, delta);
+      const start = { x: member.x, y: member.y };
+      const remaining = this.moveGroundBodyToward(member, Object.assign({ w: member.w, h: member.h }, target || {}), speed, delta);
+      this.updatePlayerAnimationState(delta, start, COMPANION_JUMP_VELOCITY, member);
+      return remaining;
     }
 
     getPartyMemberAttackRange(member) {
@@ -23345,18 +24056,14 @@
 
     pushPartyMemberSkillEffect(member, skill, target, targets) {
       const color = this.skillColor(skill.owner || member.classId);
-      const sourceX = Number(member.x || 0) + Number(member.w || 38) / 2;
-      const sourceY = Number(member.y || 0) + Number(member.h || 70) * 0.45;
       const center = this.enemyCenter(target);
       if (skill.targeting && skill.targeting.mode === 'chain') {
+        const { x: sourceX, y: sourceY } = this.getRangedReleasePoint(member);
         (targets || []).forEach((enemy, index) => {
           const enemyCenter = this.enemyCenter(enemy);
           this.effects.push({ type: 'chainLine', skillId: skill.id, combatFxState: 'projectile', visualId: skill.visualId || '', x: index ? center.x : sourceX, y: index ? center.y : sourceY, x2: enemyCenter.x, y2: enemyCenter.y, ttl: 0.18 + index * 0.035, duration: 0.24, color: '#7bdff2', accentColor: '#ffffff' });
         });
         return;
-      }
-      if (skill.targeting && skill.targeting.mode === 'projectile') {
-        this.effects.push({ type: skill.owner === 'archer' || getPartyBaseClassId(skill.owner) === 'archer' ? 'arrowRelease' : 'cast', x: sourceX, y: sourceY, r: 38, ttl: 0.28, duration: 0.28, color, facing: member.facing, skillId: skill.id, combatFxState: 'cast' });
       }
       if (targets && targets.length > 1 || skill.id.includes('trap') || skill.id.includes('glyph') || String(skill.type || '').toLowerCase().includes('area')) {
         this.effects.push({ type: 'field', x: center.x, y: center.y, r: skill.id.includes('wildfire') ? 136 : 104, ttl: 0.36, duration: 0.36, color, damage: 0, skillId: skill.id, combatFxState: 'area' });
@@ -23369,7 +24076,7 @@
 
     usePartyMemberSkill(member, target, time, distance) {
       if (!member || !target || target.hp <= 0) return false;
-      if (member.climbing) return false;
+      if (member.climbing || member.hp <= 0 || member.actionLockUntil > time || this.pendingPartySkills?.has(member)) return false;
       if (!this.actorsSharePlatform(member, target)) return false;
       if (Number(time || nowSeconds()) < Number(member.nextSkillAt || member.nextAttackAt || 0)) return false;
       const candidate = this.getPartyMemberReadySkillEntry(member, target, time, distance);
@@ -23387,40 +24094,106 @@
       const support = entry.support || isBuffSkill(skill) || skill.roleTags && skill.roleTags.includes('Party') && !this.isOffensiveSkill(skill);
       const animationDuration = this.getPartySkillAnimationDuration(member, skill, support);
       if (support) {
-        this.setActorAnimation(member, 'party', animationDuration, { force: true, lock: true, loop: false });
+        this.setActorAnimation(member, 'party', animationDuration, { force: true, lock: true, loop: false, now: time, skillId: skill.id });
         this.resolvePartyMemberSupportSkill(member, skill, target, time);
       } else {
-        const damageResult = this.getPartyMemberSkillDamageResult(member, skill, rank);
-        const source = `partySkill:${skill.id}`;
-        const targets = this.getPartyMemberSkillTargets(member, target, skill, rank);
-        const hitTargets = [];
-        targets.forEach((enemy, index) => {
-          if (!enemy || enemy.hp <= 0) return;
-          if (skill.targeting && skill.targeting.applyBurn || skill.id.includes('fire')) enemy.burning = Math.max(Number(enemy.burning || 0), 3.5);
-          if (skill.targeting && skill.targeting.applySlow || skill.id.includes('snare') || skill.id.includes('rune') || skill.id.includes('lure')) enemy.slowed = Math.max(Number(enemy.slowed || 0), 2.2);
-          if (skill.targeting && skill.targeting.applyMark || skill.id.includes('mark') || skill.id.includes('aimed')) enemy.marked = Math.max(Number(enemy.marked || 0), 4);
-          if (skill.targeting && skill.targeting.applyCrack || skill.id.includes('armor') || skill.id.includes('break')) enemy.cracked = true;
-          const falloff = index === 0 ? 1 : Math.max(0.45, 1 - index * 0.16);
-          if (this.damageEnemy(enemy, damageResult.damage * falloff, source, { attackerKind: 'party', attackerId: member.id, critical: damageResult.critical, skillId: skill.id, masteryApplied: true })) {
-            hitTargets.push(enemy);
-          }
+        const state = getPartyBaseClassId(member.classId) === 'fighter' ? 'basic' : 'skill';
+        this.setActorAnimation(member, state, animationDuration, { force: true, lock: true, loop: false, now: time, skillId: skill.id });
+        // Keep transient target references out of saved party members.
+        if (!this.pendingPartySkills) this.pendingPartySkills = new WeakMap();
+        this.pendingPartySkills.set(member, {
+          runtime: this.runtime, target, skill, rank, state,
+          remaining: state === 'basic' ? BASIC_ATTACK_MELEE_RELEASE_SECONDS : SKILL_FX_CONTACT_DELAY_SECONDS
         });
-        if (!hitTargets.length) {
-          this.updatePartyMemberNextSkillAt(member, time);
-          return false;
-        }
-        this.setActorAnimation(member, getPartyBaseClassId(member.classId) === 'fighter' ? 'basic' : 'skill', animationDuration, { force: true, lock: true, loop: false });
-        this.pushPartyMemberSkillEffect(member, skill, target, hitTargets);
       }
       this.setPartyMemberSkillCooldown(member, skill, entry, time);
       this.playAudioCue('partyAssist', 0.52);
       return true;
     }
 
+    advancePartySkill(member, delta) {
+      const action = this.pendingPartySkills?.get(member);
+      if (!action) return false;
+      const { target, skill, rank, state } = action;
+      if (this.runtime !== action.runtime || member.hp <= 0 || member.climbing || member.animationState !== state ||
+        target.hp <= 0 || !this.enemies.includes(target)) {
+        this.pendingPartySkills.delete(member);
+        return false;
+      }
+      action.remaining -= delta;
+      this.syncPreparationPose(member, state === 'basic' ? BASIC_ATTACK_MELEE_RELEASE_SECONDS : SKILL_FX_CONTACT_DELAY_SECONDS, action.remaining);
+      if (action.remaining > 0.000001) return true;
+      this.pendingPartySkills.delete(member);
+      const x = member.x + member.w / 2;
+      const y = member.y + member.h * 0.45;
+      const center = this.enemyCenter(target);
+      const distance = Math.hypot(center.x - x, center.y - y);
+      const range = this.getPartyMemberSkillRange(member, skill, rank);
+      if (!this.actorsSharePlatform(member, target) || distance > range + 28 ||
+        (center.x - x) * member.facing < -target.w / 2) return false;
+      if (state === 'basic') {
+        const reach = CombatGeometry.meleeReach(member, member.facing, range);
+        const hit = sameCombatLane(member, target, 38) && this.enemyIntersectsRect(target, reach);
+        this.pushMeleeSweep(reach, member);
+        this.attackHitboxOverlay?.record(reach);
+        if (!hit) return false;
+      }
+      const result = this.getPartyMemberSkillDamageResult(member, skill, rank);
+      if (skill.targeting?.mode !== 'projectile') return this.applyPartySkillContact(member, target, skill, rank, result);
+
+      const speed = Number(skill.targeting.speed || 600);
+      const origin = this.getProjectileReleasePoint(18, 10, member);
+      const dx = center.x - origin.x;
+      const dy = center.y - origin.y;
+      const travel = Math.hypot(dx, dy);
+      const ttl = (range + 28 - distance + travel) / speed;
+      const type = skill.targeting.projectileType || 'magic';
+      this.projectiles.push({
+        owner: 'party', type, sourceSkillId: skill.id, combatFxState: 'projectile',
+        x: origin.x - 9, y: origin.y - 5, w: 18, h: 10,
+        vx: travel ? dx * speed / travel : member.facing * speed,
+        vy: travel ? dy * speed / travel : 0,
+        ttl, totalTtl: ttl, pierce: 0, rank, damage: result.damage, critical: result.critical,
+        attackerId: member.id, classId: member.classId
+      });
+      this.effects.push({
+        type: type === 'arrow' ? 'arrowRelease' : 'cast', ...origin, r: 38, ttl: 0.28, duration: 0.28,
+        color: this.skillColor(skill.owner || member.classId), facing: member.facing, skillId: skill.id, combatFxState: 'cast'
+      });
+      return true;
+    }
+
+    handlePartyProjectileHit(projectile, target) {
+      const skill = getSkillDefinitionById(projectile.sourceSkillId);
+      if (!skill) return false;
+      const source = { id: projectile.attackerId, classId: projectile.classId };
+      return this.applyPartySkillContact(source, target, skill, projectile.rank, projectile);
+    }
+
+    applyPartySkillContact(member, target, skill, rank, result) {
+      const targets = this.getPartyMemberSkillTargets(member, target, skill, rank);
+      const hitTargets = [];
+      targets.forEach((enemy, index) => {
+        if (!enemy || enemy.hp <= 0) return;
+        const falloff = index === 0 ? 1 : Math.max(0.45, 1 - index * 0.16);
+        if (!this.damageEnemy(enemy, result.damage * falloff, `partySkill:${skill.id}`, {
+          attackerKind: 'party', attackerId: member.id, critical: result.critical, skillId: skill.id, masteryApplied: true
+        })) return;
+        hitTargets.push(enemy);
+        if (skill.targeting?.applyBurn || skill.id.includes('fire')) enemy.burning = Math.max(Number(enemy.burning || 0), 3.5);
+        if (skill.targeting?.applySlow || /snare|rune|lure/.test(skill.id)) enemy.slowed = Math.max(Number(enemy.slowed || 0), 2.2);
+        if (skill.targeting?.applyMark || /mark|aimed/.test(skill.id)) enemy.marked = Math.max(Number(enemy.marked || 0), 4);
+        if (skill.targeting?.applyCrack || /armor|break/.test(skill.id)) enemy.cracked = true;
+      });
+      if (hitTargets.length) this.pushPartyMemberSkillEffect(member, skill, target, hitTargets);
+      return hitTargets.length > 0;
+    }
+
     updatePartyMemberAi(member, index, delta, time, targetClaims) {
       const player = this.state.player || {};
       this.normalizePartyMemberRuntime(member, index);
       if (Number(member.hp || 0) <= 0) {
+        this.pendingPartySkills?.delete(member);
         if (Number(member.defeatedUntil || 0) <= Number(time || nowSeconds())) {
           const recovery = this.getPartyFormationPoint(member.slot);
           member.hp = Math.max(1, Number(member.maxHp || 1));
@@ -23436,6 +24209,8 @@
           member.vy = 0;
           member.mode = 'follow';
           member.defeatedUntil = 0;
+          member.climbMoving = false;
+          this.setActorAnimation(member, 'idle', 0, { force: true, loop: true });
         } else {
           member.mode = 'down';
           member.targetEnemyUid = '';
@@ -23444,9 +24219,22 @@
         }
       }
       if (this.recoverFallenBodyThroughTop(member, { kind: 'party' })) {
+        this.pendingPartySkills?.delete(member);
         member.mode = 'follow';
         member.targetEnemyUid = '';
-        this.setActorAnimation(member, 'run', 0, { loop: true });
+        this.setActorAnimation(member, 'run', 0, { loop: true, force: true });
+        this.syncPartyMemberRuntime(member);
+        return;
+      }
+      this.advancePartySkill(member, delta);
+      if (this.pendingPartySkills?.has(member) || (member.actionLockUntil > time && member.grounded)) {
+        // No movement step on this branch. Discard a stale stride, but let a
+        // companion finish landing if it reached the ground during recovery.
+        const pose = this.locomotionPoses?.get(member);
+        if (pose?.state === 'run') this.locomotionPoses.delete(member);
+        else if (member.grounded && pose?.state === 'fall') {
+          this.updatePlayerAnimationState(delta, member, COMPANION_JUMP_VELOCITY, member);
+        }
         this.syncPartyMemberRuntime(member);
         return;
       }
@@ -23456,8 +24244,7 @@
       const formation = this.getPartyFormationPoint(member.slot);
       if (Math.hypot(Number(member.x || 0) - Number(player.x || 0), Number(member.y || 0) - Number(player.y || 0)) > PARTY_AI_PLAYER_LEASH_RANGE) {
         member.mode = 'follow';
-        const remaining = this.movePartyMemberToward(member, formation, PARTY_AI_FOLLOW_SPEED + 80, delta);
-        this.setActorAnimation(member, member.climbing ? 'climb' : remaining > 4 || !member.grounded ? 'run' : 'idle', 0, { loop: true });
+        this.movePartyMemberToward(member, formation, PARTY_AI_FOLLOW_SPEED + 80, delta);
         this.syncPartyMemberRuntime(member);
         return;
       }
@@ -23466,7 +24253,6 @@
         const wanderTarget = this.getPartyMemberWanderTarget(member, index, time);
         const remaining = this.movePartyMemberToward(member, wanderTarget, PARTY_AI_WANDER_SPEED, delta);
         if (remaining <= 8) member.nextWanderAt = 0;
-        this.setActorAnimation(member, member.climbing ? 'climb' : remaining > 4 ? 'run' : 'idle', 0, { loop: true });
         this.syncPartyMemberRuntime(member);
         return;
       }
@@ -23476,7 +24262,6 @@
         member.mode = 'wander';
         const wanderTarget = this.getPartyMemberWanderTarget(member, index, time);
         this.movePartyMemberToward(member, wanderTarget, PARTY_AI_WANDER_SPEED, delta);
-        this.setActorAnimation(member, member.climbing ? 'climb' : 'run', 0, { loop: true });
         this.syncPartyMemberRuntime(member);
         return;
       }
@@ -23490,7 +24275,6 @@
       if (!samePlatform || distance > attackRange) {
         member.mode = 'engage';
         this.movePartyMemberToward(member, this.getPartyMemberEngagePoint(member, target, index, attackRange), PARTY_AI_FOLLOW_SPEED + 20, delta);
-        this.setActorAnimation(member, member.climbing ? 'climb' : 'run', 0, { loop: true });
       } else {
         member.mode = 'attack';
         member.facing = center.x >= memberCenterX ? 1 : -1;
@@ -23499,7 +24283,7 @@
       if (samePlatform && time >= Number(member.nextSkillAt || member.nextAttackAt || 0) && distance <= attackRange + 28) {
         this.usePartyMemberSkill(member, target, time, distance);
       }
-      if (time >= Number(member.nextBuffAt || 0)) {
+      if (time >= Number(member.nextBuffAt || 0) && !(member.actionLockUntil > time) && !member.climbing) {
         this.partyMemberBuff(member, target, time);
       }
       this.syncPartyMemberRuntime(member);
@@ -25194,6 +25978,10 @@
     buyCosmetic(cosmeticId) {
       const cosmetic = getById(Data.COSMETICS || [], cosmeticId);
       if (!cosmetic) return false;
+      if (cosmetic.masteryReward) {
+        this.toast(`${cosmetic.name} requires a flawless boss challenge.`);
+        return false;
+      }
       if (cosmetic.seasonReward) {
         this.toast(`${cosmetic.name} is a season reward.`);
         return false;
@@ -26702,6 +27490,17 @@
       return this.startClassTrial(trial.id, { source: 'quest' });
     }
 
+    clearMapCombatObjects() {
+      this.enemies = [];
+      this.projectiles = [];
+      this.effects = [];
+      this.chainPulses = [];
+      this.state.player.activeSkillObjects = [];
+      // Enemy identifiers belong to one encounter. Preserve the resource bar
+      // but discard combos, links and pack targets when changing maps.
+      this.state.player.classMechanics = createClassMechanicsState();
+    }
+
     resetActorForInstanceTravel() {
       const player = this.state.player;
       const travelResetState = getInstanceTravelResetStatePlanForMovement();
@@ -26796,10 +27595,7 @@
       this.state.mapId = 'starfallCrossing';
       this.runtime = createMapRuntime(createClassTrialInstanceMap(trial), this.getViewportMetrics());
       this.invalidateRuntimeSnapshotCache();
-      this.enemies = [];
-      this.projectiles = [];
-      this.effects = [];
-      this.chainPulses = [];
+      this.clearMapCombatObjects();
       this.pendingQuestNpcPrompt = null;
       this.lastInteractionOpenedQuestPrompt = false;
       this.resetActorForInstanceTravel();
@@ -26819,10 +27615,7 @@
       this.state.mapId = getById(Data.MAPS || [], instance.returnMapId) ? instance.returnMapId : 'starfallCrossing';
       this.runtime = createMapRuntime(this.state.mapId, this.getViewportMetrics());
       this.invalidateRuntimeSnapshotCache();
-      this.enemies = [];
-      this.projectiles = [];
-      this.effects = [];
-      this.chainPulses = [];
+      this.clearMapCombatObjects();
       this.pendingQuestNpcPrompt = null;
       this.lastInteractionOpenedQuestPrompt = false;
       this.resetActorForInstanceTravel();
@@ -26956,10 +27749,7 @@
           return changed;
         }
         this.resetBossSpatialResponses();
-        this.enemies = [];
-        this.projectiles = [];
-        this.effects = [];
-        this.chainPulses = [];
+        this.clearMapCombatObjects();
         this.runtime = createMapRuntime(map.id, this.getViewportMetrics());
         this.placePlayerAtMapEntry(options || {});
         this.spawnInitialEnemies();
@@ -27022,6 +27812,103 @@
       return true;
     }
 
+    spawnEncounterGroup(encounter, bossData) {
+      const boss = this.createEnemy(bossData, this.chooseBossSpawnPoint(0));
+      boss.bossEncounterId = encounter.id;
+      boss.isEncounterBoss = true;
+      boss.encounterHpScale = Math.max(1, Number(encounter.hpScale || 1) || 1);
+      if (boss.encounterHpScale > 1) {
+        boss.maxHp = Math.max(1, Math.round(Number(boss.maxHp || boss.hp || 1) * boss.encounterHpScale));
+        boss.hp = boss.maxHp;
+      }
+      boss.attackCd = Math.max(1.1, Number(encounter.introCombatDelay || 0));
+      boss.telegraph = 0;
+      boss.bossActionIndex = 0;
+      boss.bossPhaseIndex = 0;
+      boss.bossPhaseId = encounter.phases && encounter.phases[0] && encounter.phases[0].id || '';
+      this.enemies.push(boss);
+      this.spawnBossEncounterAdd(encounter, 0, { quiet: true });
+      this.spawnBossEncounterAdd(encounter, 1, { quiet: true });
+      return boss;
+    }
+
+    restoreExpeditionEnemies() {
+      const run = this.state.dungeons?.currentRun;
+      const encounter = run?.bossEncounterId && !run.completedAt && this.getBossEncounter(run.bossEncounterId);
+      const checkpoint = this.state.expeditions?.checkpoint;
+      if (checkpoint) delete this.state.expeditions.checkpoint;
+      if (encounter && encounter.mapId === this.state.mapId) {
+        this.spawnEncounterGroup(encounter, getById(Data.ENEMIES, encounter.bossId));
+      } else {
+        this.spawnInitialEnemies();
+      }
+      if (!checkpoint || checkpoint.mapId !== this.state.mapId || !this.bossAttempt) return;
+      const attempt = this.bossAttempt;
+      attempt.startedAt = Date.now() - Math.max(0, Number(checkpoint.elapsedMs) || 0);
+      for (const key of ['damage', 'dodges', 'responses', 'missed', 'breaks']) {
+        attempt[key] = Math.max(0, Number(checkpoint[key]) || 0);
+      }
+      // A split already recorded in the Vault cannot pay again on resume.
+      if (Array.isArray(checkpoint.pendingIds)) {
+        this.enemies = this.enemies.filter((enemy) => {
+          if (!attempt.pending.has(enemy.uid) || checkpoint.pendingIds.includes(enemy.id)) return true;
+          attempt.pending.delete(enemy.uid);
+          return false;
+        });
+      }
+    }
+
+    beginBossAttempt(enemy) {
+      const encounter = this.getBossEncounterForEnemy(enemy);
+      const dungeon = getDungeonDefinitionByMapId(this.state.mapId);
+      const run = this.state.dungeons?.currentRun;
+      if (!encounter || enemy.adminSpawned || run?.adminEncounter || this.runtime.isTrialInstance ||
+          this.performanceBenchmark?.active || !(encounter.mapId === this.state.mapId ||
+            dungeon && (dungeon.bossId === enemy.id || dungeon.bossIds?.includes(enemy.id)))) return;
+      // Both Vault bosses share a room. Count HP loss and mechanic calls for the
+      // room, and record the split at which each individual boss fell.
+      if (!this.bossAttempt || this.bossAttempt.mapId !== this.state.mapId) {
+        this.bossAttempt = {
+          mapId: this.state.mapId, startedAt: Date.now(), pending: new Set(),
+          challenge: !!this.state.expeditions?.bossChallenge,
+          damage: 0, dodges: 0, responses: 0, missed: 0, breaks: 0
+        };
+      }
+      this.bossAttempt.pending.add(enemy.uid);
+      if (this.bossAttempt.challenge) {
+        enemy.maxHp = Math.ceil(enemy.maxHp * 1.2);
+        enemy.hp = enemy.maxHp;
+      }
+    }
+
+    recordBossMastery(enemy, encounter) {
+      const attempt = this.bossAttempt;
+      if (!attempt || attempt.mapId !== this.state.mapId || !attempt.pending.delete(enemy.uid)) return null;
+      if (!attempt.pending.size) this.bossAttempt = null;
+      const { damage, dodges, responses, missed, breaks, challenge } = attempt;
+      const seconds = Math.max(1, Math.round((Date.now() - attempt.startedAt) / 1000));
+      const bonus = challenge && (breaks > 0 || responses > 0);
+      const flawless = bonus && damage === 0 && missed === 0;
+      const records = this.getExpeditionState().records;
+      const key = this.getExpeditionRecordKey(encounter.id);
+      const record = records[key] || {};
+      const best = Math.min(record.best || seconds, seconds);
+      const recap = { seconds, damage, dodges, responses, missed, breaks, challenge, bonus, flawless };
+      records[key] = {
+        clears: Number(record.clears || 0) + 1, best, last: recap,
+        clean: !!(record.clean || flawless),
+        challenges: Number(record.challenges || 0) + Number(bonus)
+      };
+      if (bonus) this.awardProgressReward({
+        materials: { upgradeDust: 2 },
+        cosmeticId: flawless && !record.clean ? 'crown_breaker_splat' : ''
+      });
+      const tip = flawless ? 'Crown Breaker · +2 dust' : bonus ? '+2 dust' :
+        missed ? 'Watch the lane cue' : !breaks && !responses ? 'Try a break or answer a call' : `Best ${best}s`;
+      recap.text = `${enemy.name} · ${seconds}s · ${damage} HP lost · ${dodges} dodged · ${missed} missed · ${tip}`;
+      return recap;
+    }
+
     recordBossClearSummary(enemy, xp, currency, droppedItems) {
       const encounter = this.getBossEncounterForEnemy(enemy);
       if (!encounter) return false;
@@ -27035,6 +27922,7 @@
       const now = nowSeconds();
       this.bossClearSummary = {
         encounterId: encounter.id,
+        recap: this.recordBossMastery(enemy, encounter),
         name: encounter.name || enemy.name,
         bossName: enemy.name,
         text: encounter.clearText || `${encounter.name || enemy.name} cleared.`,
@@ -27089,8 +27977,26 @@
       return true;
     }
 
+    getClimbExitPlatform(climbable, direction, fromY, toY) {
+      const center = climbable.x + climbable.w / 2;
+      const tolerance = fromY === toY ? 6 : 0;
+      for (const platform of this.runtime.platforms) {
+        if (platform.id === climbable.topPlatformId || platform.id === climbable.bottomPlatformId) continue;
+        if (center < platform.x || center > platform.x + platform.w) continue;
+        // At an edge, only step toward the side with walkable ground.
+        if (center + direction < platform.x || center + direction > platform.x + platform.w) continue;
+        const height = getPlatformSurfaceY(platform, center);
+        if (height <= climbable.y || height >= climbable.y + climbable.h) continue;
+        if (height >= Math.min(fromY, toY) - tolerance && height <= Math.max(fromY, toY) + tolerance) {
+          return platform;
+        }
+      }
+      return null;
+    }
+
     updatePlayerClimbing(delta, stats, direction, climbable) {
       const player = this.state.player;
+      const start = { x: player.x, y: player.y };
       this.cancelPendingBasicAttack('climb');
       const wasClimbing = !!player.climbing;
       const current = getCurrentClimbableForMovement(climbable, this.runtime.climbables, player.climbableId);
@@ -27102,6 +28008,7 @@
         return false;
       }
       const climbJumpExit = getClimbJumpExitPlanForMovement(this.input, stats, {
+        jumpRequested: this.ensurePlayerFeelRuntime().jumpBufferUntil >= this.getPoseTime(),
         climbLockDuration: 0.18
       });
       if (climbJumpExit) {
@@ -27115,6 +28022,12 @@
         return false;
       }
       const climbMountState = getClimbMountStatePlanForMovement(player, current, wasClimbing);
+      if (!wasClimbing) {
+        this.clearMovementQueue({ preserveSprint: true });
+        player.groundedPlatformId = '';
+        player.groundedPlatformIndex = -1;
+        this.setActorAnimation(player, 'climb', 0, { force: true, loop: true });
+      }
       player.climbing = climbMountState.climbing;
       player.climbableId = climbMountState.climbableId;
       if (climbMountState.debugEvent) {
@@ -27131,13 +28044,20 @@
       player.climbMoving = climbStep.climbMoving;
       player.x = climbStep.x;
       player.y = climbStep.y;
+      // Finish the tick here even after dismounting. A second full physics
+      // step can move a newly landed actor off a descending ramp.
       const climbStepDismountEndpoint = getClimbStepDismountEndpointForMovement(climbStep);
-      if (climbStepDismountEndpoint && this.dismountPlayerFromClimbable(current, climbStepDismountEndpoint)) return false;
+      if (climbStepDismountEndpoint) {
+        this.dismountPlayerFromClimbable(current, climbStepDismountEndpoint);
+      } else if (wasClimbing && direction) {
+        const landing = this.getClimbExitPlatform(current, direction, start.y + player.h, player.y + player.h);
+        if (landing) this.dismountPlayerFromClimbable(current, landing.index);
+      }
       const climbStepFinalization = getClimbStepFinalizationPlanForMovement(player, this.runtime.worldWidth);
       player.previousY = climbStepFinalization.previousY;
       player.x = climbStepFinalization.x;
       this.updateActiveStation();
-      this.updatePlayerAnimationState();
+      this.updatePlayerAnimationState(delta, start, stats.jump);
       return true;
     }
 
@@ -27146,13 +28066,30 @@
       return getMapMovementProfileForMovement(map);
     }
 
+    clearDuelistTempo() {
+      const mechanics = this.state.player.classMechanics;
+      mechanics.duelistTempo = 0;
+      mechanics.duelistTempoExpiresAt = 0;
+      mechanics.duelistTargetUid = '';
+    }
+
     updatePlayer(delta) {
       const player = this.state.player;
-      const movementTime = nowSeconds();
+      const movementTime = this.getPoseTime();
+      if (player.classMechanics?.duelistTempo && player.classMechanics.duelistTempoExpiresAt <= movementTime) {
+        this.clearDuelistTempo();
+      }
       const feel = this.ensurePlayerFeelRuntime();
       const wasGrounded = !!player.grounded;
       if (wasGrounded) feel.coyoteUntil = movementTime + JUMP_COYOTE_SECONDS;
-      const jumpRequested = Number(feel.jumpBufferUntil || 0) >= movementTime;
+      // Preparation advances on capped simulation steps. Follow its actual
+      // completion even when a slow frame shifts the animation deadline.
+      if (feel.jumpAfterCast && this.isGroundMagicCast(player)) {
+        feel.jumpBufferUntil = Math.max(movementTime, player.actionLockUntil) + JUMP_BUFFER_SECONDS;
+      } else {
+        feel.jumpAfterCast = false;
+      }
+      const jumpRequested = !feel.jumpAfterCast && Number(feel.jumpBufferUntil || 0) >= movementTime;
       const counterplayMovementStart = {
         x: Number(player.x || 0),
         y: Number(player.y || 0),
@@ -27163,17 +28100,33 @@
 	      const movementProfile = this.getCurrentMapMovementProfile();
 	      const movementIntent = getMovementInputIntentForMovement(this.input);
 	      if (movementIntent.dropJumpReleased) player.dropJumpConsumed = false;
-      const movementLocked = this.isMovementLocked();
+      const movementLocked = this.isMovementLocked() && !(jumpRequested && feel.jumpBeforeAttack);
+      let horizontalDelta = delta;
+      if (!movementLocked && feel.queuedDirection) {
+        if (this.input.left || this.input.right || player.climbing || player.mobility) {
+          feel.queuedDirection = 0;
+          feel.stepRemaining = 0;
+        } else {
+          movementIntent.rawDirection = feel.queuedDirection;
+          const remaining = feel.stepRemaining || BUFFERED_STEP_SECONDS;
+          horizontalDelta = Math.min(remaining, delta);
+          feel.stepRemaining = remaining - horizontalDelta;
+          if (feel.stepRemaining <= 1e-9) feel.queuedDirection = 0;
+        }
+      }
       const direction = movementLocked ? 0 : movementIntent.rawDirection;
       const mobility = this.getActiveMobility();
       const verticalIntent = movementIntent.verticalIntent;
+      const runStats = this.getFieldRunSpeed(stats, feel, direction, delta,
+        mobility || verticalIntent || jumpRequested || movementLocked);
       const climbable = this.getOverlappingClimbable(player, verticalIntent);
       // A grounded down+jump is a drop request, even at a ladder top.
       // Jumping while already climbing retains its normal upward exit.
-      const groundedDropRequested = jumpRequested && this.input.down && player.grounded &&
+      const jumpInput = jumpRequested && feel.bufferedDrop ? { ...this.input, down: true } : this.input;
+      const groundedDropRequested = jumpRequested && jumpInput.down && player.grounded &&
         !player.climbing && !player.dropJumpConsumed;
       const canAttemptClimbMount = !groundedDropRequested && !movementLocked &&
-        !mobility &&
+        !feel.jumpAfterCast && !mobility &&
         climbable &&
         verticalIntent !== 0;
       const climbMountReady = canAttemptClimbMount
@@ -27205,7 +28158,7 @@
         const airDashMomentumMovement = getAirDashMomentumMovementPlanForMovement(player, delta);
         player.x += airDashMomentumMovement.xDelta;
       } else {
-        const horizontalMovement = getHorizontalMovementStepPlanForMovement(player, stats, direction, delta, movementLocked, movementProfile, {
+        const horizontalMovement = getHorizontalMovementStepPlanForMovement(player, runStats, direction, horizontalDelta, movementLocked, movementProfile, {
           groundAcceleration: GROUND_ACCELERATION,
           airAcceleration: AIR_ACCELERATION,
           groundFrictionActive: GROUND_FRICTION_ACTIVE,
@@ -27213,12 +28166,20 @@
           airFriction: AIR_FRICTION
         });
         player.vx = horizontalMovement.vx;
-        if (typeof horizontalMovement.facing !== 'undefined') player.facing = horizontalMovement.facing;
+        // Finish a released tap at exactly 80 ms, even on a long frame.
+        if (direction && !this.input.left && !this.input.right && !feel.queuedDirection && player.grounded) player.vx = 0;
+        // A ranged release can outlast the entire buffered step. Keep the
+        // original aim through contact, then turn even if the step has ended.
+        if (horizontalMovement.facing) feel.queuedFacing = horizontalMovement.facing;
+        if (feel.queuedFacing && !this.isPlayerStrikePose(player)) {
+          player.facing = feel.queuedFacing;
+          feel.queuedFacing = 0;
+        }
         player.x += horizontalMovement.xDelta;
       }
-      const jumpMovement = getJumpMovementActionForMovement(player, this.input, stats, movementLocked, mobility, {
+      const jumpMovement = getJumpMovementActionForMovement(player, jumpInput, stats, movementLocked, mobility, {
         dropThroughVy: 90,
-        jumpRequested,
+        jumpRequested: jumpRequested && feel.jumpBufferUntil >= movementTime,
         coyoteActive: !player.grounded && Number(feel.coyoteUntil || 0) >= movementTime
       });
       if (jumpMovement && jumpMovement.type === 'drop-through') {
@@ -27240,11 +28201,18 @@
       player.previousY = verticalMovement.previousY;
       player.y = verticalMovement.y;
       player.grounded = verticalMovement.grounded;
-      this.resolvePlatforms(player);
+      // A one-way landing test cannot follow a descending slope whose surface
+      // recedes faster than one tick of gravity. Follow the supported seam
+      // only while walking. Jumps and drops must remain free to leave it.
+      if (wasGrounded && !jumpMovement && !climbActivation.shouldUpdateClimbing) {
+        this.resolveGroundMovement(player, counterplayMovementStart.x, counterplayMovementStart.y, true);
+      } else {
+        this.resolvePlatforms(player);
+      }
       const landed = !wasGrounded && player.grounded;
-      const bufferedAtLanding = Number(feel.jumpBufferUntil || 0) >= nowSeconds();
+      const bufferedAtLanding = jumpRequested && Number(feel.jumpBufferUntil || 0) >= movementTime;
       if (landed && bufferedAtLanding) {
-        const landingJump = getJumpMovementActionForMovement(player, this.input, stats, movementLocked, mobility, {
+        const landingJump = getJumpMovementActionForMovement(player, jumpInput, stats, movementLocked, mobility, {
           dropThroughVy: 90,
           jumpRequested: true,
           coyoteActive: false
@@ -27259,7 +28227,7 @@
       player.x = playerWorldClamp.x;
       this.recoverFallenBodyThroughTop(player, { kind: 'player' });
       this.updateActiveStation();
-      this.updatePlayerAnimationState();
+      this.updatePlayerAnimationState(delta, counterplayMovementStart, stats.jump);
       this.recordRiftCounterplayMovement(counterplayMovementStart, player, counterplayMovementTime);
     }
 
@@ -27588,6 +28556,7 @@
       player.activeQuestNpcId = normalizeId(player.activeQuestNpcId);
       player.activeShopVendorId = normalizeId(player.activeShopVendorId);
       player.classMechanics = createClassMechanicsState(player.classMechanics);
+      if (player.advancedClassId === 'guardian') player.classMechanics.guardianImpact = player.resource;
       player.activeSkillObjects = Array.isArray(player.activeSkillObjects)
         ? player.activeSkillObjects.filter(Boolean).map((object) => Object.assign({}, object, {
           uid: normalizeId(object.uid),
@@ -27836,7 +28805,12 @@
           enemy.id === entry.enemyId && Number(enemy.hp || 0) > 0).length;
         return alive < Math.max(0, Number(caps[entry.enemyId]) || 0);
       });
-      const selected = weightedItem(weights);
+      const featured = this.state.mapId === 'endlessRift' && this.state.expeditions?.riftChoice
+        ? getById(this.getRiftContracts(), this.state.expeditions.riftChoice)?.enemy
+        : '';
+      const selected = weightedItem(featured ? weights.map((entry) =>
+        entry.enemyId === featured ? { ...entry, weight: entry.weight * 2 } : entry
+      ) : weights);
       return normalizeId(selected && selected.enemyId || weights[Number(index || 0) % Math.max(1, weights.length)] && weights[Number(index || 0) % Math.max(1, weights.length)].enemyId);
     }
 
@@ -28556,6 +29530,46 @@
       if (!wave.nextAt || nextAt < wave.nextAt) wave.nextAt = nextAt;
     }
 
+    recordFieldHunt(enemy) {
+      if (!this.isOpenField(getMapDefinitionById(this.state.mapId)) || enemy.data?.behavior === 'boss') return;
+      if (enemy.fieldEvent) {
+        const amount = enemy.fieldEvent === 'treasure' ? 2 : 1;
+        const result = this.addStackableInventoryItem('etc', 'upgradeDust', amount, { source: 'field-hunt' });
+        if (result?.added) {
+          this.toast('Hunt complete · +' + result.added + ' Upgrade Dust', { noEmit: true });
+        } else {
+          this.dropLootItem(makeMaterialDrop('upgradeDust', amount, { rarity: 'Uncommon' }), enemy);
+          this.toast('Bag full · Upgrade Dust dropped nearby', { noEmit: true });
+        }
+        this.recordPlayMilestone('field_hunt', enemy.fieldEvent);
+      }
+      if (!this.fieldHunt) this.fieldHunt = { kills: 0, round: 0, remaining: 0 };
+      const hunt = this.fieldHunt;
+      if (hunt.remaining || ++hunt.kills < (this.getDifficultyId() === 'ascendant' ? 8 : 12)) return;
+      if (this.enemies.some(other => other.hp > 0 && other.fieldEvent)) return;
+      hunt.kills = 0;
+      hunt.round += 1;
+      hunt.remaining = hunt.round % 2 ? 1 : 2;
+    }
+
+    getFieldHuntSpawn(spawn, group) {
+      const hunt = this.fieldHunt;
+      if (!hunt?.remaining || !group || !this.isOpenField(getMapDefinitionById(this.state.mapId))) return spawn;
+      const treasure = hunt.round % 2 === 1;
+      const traits = treasure ? ['marked', 'swift', 'bulwark'] : ['swift', 'volatile', 'mender', 'bulwark'];
+      const index = (Math.floor((hunt.round - 1) / 2) + hunt.remaining - 1) % traits.length;
+      const trait = traits[index];
+      const affixes = [trait];
+      if (this.getDifficultyId() === 'ascendant') affixes.push(traits[(index + 1) % traits.length]);
+      hunt.remaining -= 1;
+      const label = treasure ? 'Treasure carrier' : 'Ambusher';
+      this.toast(label + ' · ' + group.label + ' · ' + affixes.map(id => getById(Data.ELITE_AFFIXES, id).name).join(' + ') +
+        ' · Optional hunt for Upgrade Dust', { noEmit: true });
+      // Consume a normal respawn slot. Keep its authored territory, leash,
+      // population cap and spawn safety checks, including during an ambush.
+      return { ...spawn, fieldEvent: treasure ? 'treasure' : 'ambush', label, affixes };
+    }
+
     updateWaveSpawns() {
       const map = getMapDefinitionById(this.state.mapId);
       if (!map || map.safeZone) return;
@@ -28581,7 +29595,7 @@
             : this.getWaveReplacementEnemyId(entry.replacement);
           const enemyData = getEnemyDefinitionById(enemyId) || getEnemyDefinitionById((map.enemies || [])[0]);
           if (!enemyData) return;
-          this.enemies.push(this.createEnemy(enemyData, entry.spawn));
+          this.enemies.push(this.createEnemy(enemyData, this.getFieldHuntSpawn(entry.spawn, spawnGroup)));
           this.addFieldSpawnPressure(wave, entry.spawn, FIELD_RESPAWN_SPAWN_PRESSURE, now);
           spawned += 1;
         });
@@ -28815,7 +29829,8 @@
         return;
       }
       const speed = Math.hypot(Number(runtime.vx || 0), Number(runtime.vy || 0));
-      if (speed > 28 || distance > 10) this.setPetAnimationState(runtime, 'run', time);
+      if (runtime.mode === 'loot' && distance <= PET_PICKUP_DISTANCE) this.setPetAnimationState(runtime, 'loot', time);
+      else if (speed > 28 || distance > 10) this.setPetAnimationState(runtime, 'run', time);
       else this.setPetAnimationState(runtime, 'idle', time);
       runtime.walkCycle = Number(runtime.walkCycle || 0) + Math.max(0, Math.abs(Number(runtime.vx || 0)) * Math.max(0, Number(delta || 0)) * 0.052);
       const vertical = Number(target && target.y || 0) - Number(runtime.y || 0);
@@ -28904,7 +29919,7 @@
         x: Number(target.x || 0),
         y: targetPlatform ? targetPlatform.y : Number(target.y || 0)
       };
-      this.updatePetAnimationState(petRuntime, animationTarget, remaining, frameDelta, nowSeconds());
+      this.updatePetAnimationState(petRuntime, animationTarget, remaining, frameDelta, this.getPoseTime());
       return Math.hypot(Number(target.x || 0) - petRuntime.x, Number(animationTarget.y || 0) - petRuntime.y);
     }
 
@@ -29123,11 +30138,11 @@
       if (!runtime || !drop) return false;
       if (getEngineLootHelper('petLootTouchBoxOverlapsDrop')) {
         return getEngineLootHelper('petLootTouchBoxOverlapsDrop')(this.getPetLootTouchBox(runtime), drop, {
-          rectsOverlap,
-          createLootDrawBox: (targetDrop) => this.lootDrawBox(targetDrop)
+          itemShouldShowTierAura,
+          rectOverlapsBox
         });
       }
-      return rectsOverlap(this.getPetLootTouchBox(runtime), this.lootDrawBox(drop));
+      return this.lootDrawBoxOverlapsBox(drop, this.getPetLootTouchBox(runtime));
     }
 
     hasCurrentMapLootDrop(uid) {
@@ -29145,7 +30160,7 @@
       this.currentMapLootDrops().forEach((drop) => {
         if (!this.canPetLootDrop(drop, filters) || !this.canLootDropFitInventory(drop, { admissionContext })) return;
         if (!this.lootDropCouldOverlapBox(drop, touchBox)) return;
-        if (!rectsOverlap(touchBox, this.lootDrawBox(drop))) return;
+        if (!this.lootDrawBoxOverlapsBox(drop, touchBox)) return;
         const createdAt = Number(drop.createdAt || 0);
         let insertAt = drops.length;
         while (insertAt > 0 && createdAt < Number(drops[insertAt - 1].drop.createdAt || 0)) insertAt -= 1;
@@ -29419,7 +30434,7 @@
       const nativeLevelMin = Number(enemyData.levelRange[0] || 1);
       const nativeLevelMax = Number(enemyData.levelRange[1] || nativeLevelMin);
       let level = clamp(this.state.player.level + Math.floor(Math.random() * 3) - 1, nativeLevelMin, nativeLevelMax);
-      if (map && map.scaleEnemies) {
+      if (map && (map.scaleEnemies || map.bossRoom && enemyData.behavior === 'boss' && map.bossId === enemyData.id)) {
         const mapLevelMin = Math.max(1, Number(map.levelRange && map.levelRange[0] || nativeLevelMin));
         const mapLevelMax = Math.max(mapLevelMin, Number(map.levelRange && map.levelRange[1] || mapLevelMin));
         const playerLevel = Math.max(1, Math.floor(Number(this.state.player.level || mapLevelMin)));
@@ -29428,6 +30443,9 @@
         } else {
           level = clamp(Math.max(mapLevelMin, playerLevel + Math.floor(Math.random() * 3) - 1), mapLevelMin, mapLevelMax);
         }
+      }
+      if (Number.isFinite(map?.maxEnemyLevelLead) && enemyData.behavior !== 'boss') {
+        level = Math.min(level, Math.max(map.levelRange[0], this.state.player.level + map.maxEnemyLevelLead));
       }
       const body = enemyData.behavior === 'boss'
         ? enemyData.id === 'stormbreakRoc'
@@ -29454,15 +30472,17 @@
       const riftRuntimeEffects = mapType === 'rift'
         ? this.getActiveRiftRuntimeEffects()
         : { tier: 0, mutationIds: [], enemyHealthScale: 1, enemyDamageScale: 1 };
-      const affixChance = Math.max(0, 0.035 + this.getMapModifierBonus('eliteChanceBonus') + (mapType === 'rift' ? 0.05 : 0));
+      const challenge = DIFFICULTIES[this.getDifficultyId()];
+      const affixChance = Math.max(0, 0.035 + this.getMapModifierBonus('eliteChanceBonus') + (mapType === 'rift' ? 0.05 : 0)) * challenge.elites;
       const nativeElite = enemyData.id === 'crackedMimic' || enemyData.behavior === 'elite' || enemyData.behavior === 'boss';
       const allowRandomAffixes = !(map && map.safeZone);
-      const affixIds = [];
-      if (nativeElite || (allowRandomAffixes && enemyData.behavior !== 'boss' && Math.random() < affixChance)) {
+      const affixIds = spawnPoint.fieldEvent ? spawnPoint.affixes.slice() : [];
+      if (!affixIds.length && (nativeElite || (allowRandomAffixes && enemyData.behavior !== 'boss' && Math.random() < affixChance))) {
         const options = (Data.ELITE_AFFIXES || []).filter((affix) => affix && (mapType === 'rift' || affix.id !== 'riftbound'));
         const first = randItem(options);
         if (first && first.id) affixIds.push(first.id);
-        if ((nativeElite || mapType === 'rift') && options.length > 1 && Math.random() < 0.28) {
+        if (options.length > 1 && (challenge === DIFFICULTIES.ascendant ||
+            (nativeElite || mapType === 'rift') && Math.random() < 0.28)) {
           const second = randItem(options.filter((affix) => affix.id !== first.id));
           if (second && second.id) affixIds.push(second.id);
         }
@@ -29472,9 +30492,9 @@
         return scale * Number(affix && affix[key] || 1);
       }, 1);
       const baseHp = getMonsterHp(level, enemyData);
-      const hp = Math.max(1, Math.round(baseHp * this.getMapModifierScale('enemyHpScale') * affixScale('hpScale') * riftRuntimeEffects.enemyHealthScale));
+      const hp = Math.max(1, Math.round(baseHp * this.getMapModifierScale('enemyHpScale') * affixScale('hpScale') * riftRuntimeEffects.enemyHealthScale * challenge.health));
       const defense = Math.max(0, Math.round(getMonsterDefense(level, enemyData) * this.getMapModifierScale('enemyDefenseScale') * affixScale('defenseScale')));
-      const damage = Math.max(1, Math.round(getMonsterDamage(level, enemyData) * this.getMapModifierScale('enemyDamageScale') * affixScale('damageScale') * riftRuntimeEffects.enemyDamageScale));
+      const damage = Math.max(1, Math.round(getMonsterDamage(level, enemyData) * this.getMapModifierScale('enemyDamageScale') * affixScale('damageScale') * riftRuntimeEffects.enemyDamageScale * challenge.damage));
       const speedScale = this.getMapModifierScale('enemySpeedScale') * affixScale('speedScale');
       const attackCooldownScale = affixScale('attackCooldownScale');
       const weakPoint = affixIds.reduce((duration, affixId) => {
@@ -29485,7 +30505,8 @@
       const enemy = {
         uid: enemyUid,
         id: enemyData.id,
-        name: enemyData.name,
+        name: spawnPoint.fieldEvent ? spawnPoint.label + ' · ' + enemyData.name : enemyData.name,
+        fieldEvent: spawnPoint.fieldEvent || '',
         data: enemyData,
         level,
         x,
@@ -29549,7 +30570,7 @@
         isEncounterBoss: false,
         animationState: 'idle',
         animationStartedAt: 0,
-        animationPhaseOffset: seededUnit(enemyData.id, enemyUid),
+        animationPhaseOffset: seededUnit(enemyData.id, `enemy-${++this.enemyPoseSequence}`),
         animationDuration: 0,
         animationLoop: true,
         actionLockUntil: 0,
@@ -29582,6 +30603,7 @@
         wanderDirection: Math.random() < 0.5 ? -1 : 1,
         removeAt: 0
       };
+      if (enemyData.behavior === 'boss') this.beginBossAttempt(enemy);
       this.recordMonsterGuideSighted(enemy, this.state.mapId);
       return enemy;
     }
@@ -29773,20 +30795,72 @@
     }
 
     resolveEnemyGroundMovement(enemy, previousX, previousY, wasGrounded) {
+      return this.resolveGroundMovement(enemy, previousX, previousY, wasGrounded);
+    }
+
+    getPlayerRampEntry(source, previousCenter, center) {
+      const { platforms, rampConnections } = this.runtime;
+      if (center === previousCenter || !rampConnections?.length) return null;
+      const right = center > previousCenter;
+      let landing = source;
+      if (isSlopePlatform(source)) {
+        if (center >= source.x && center <= source.x + source.w) return null;
+        // One step can cross a whole landing between two ramps. Continue
+        // along the connected path instead of falling or missing the ascent.
+        const exit = rampConnections.find(link => link.rampPlatformIndex === source.index);
+        if (!exit) return null;
+        const uphill = right === (source.y2 < source.y);
+        landing = platforms[uphill ? exit.upperPlatformIndex : exit.lowerPlatformIndex];
+        if (!landing) return null;
+      }
+      for (const link of rampConnections) {
+        if (link.lowerPlatformIndex !== landing.index && link.upperPlatformIndex !== landing.index) continue;
+        const ramp = platforms[link.rampPlatformIndex];
+        if (!ramp || ramp === source) continue;
+        const uphill = right === (ramp.y2 < ramp.y);
+        if ((uphill ? link.lowerPlatformIndex : link.upperPlatformIndex) !== landing.index) continue;
+        // The graph's entry hints sit slightly inside each surface. Cross
+        // the physical seam so low and high frame rates take the same path.
+        const seam = right ? ramp.x : ramp.x + ramp.w;
+        if ((previousCenter - seam) * (center - seam) > 0 && Math.abs(previousCenter - seam) > 2) continue;
+        if (!uphill) {
+          // Keep straight bridges walkable. Where the upper ledge ends
+          // above the ramp, start descending at its crest, before the lip.
+          const edge = right ? landing.x + landing.w : landing.x;
+          const beyond = right ? ramp.x + ramp.w : ramp.x;
+          if (right ? edge >= beyond : edge <= beyond) continue;
+          const bridge = platforms.some(p => p !== landing && !isSlopePlatform(p) &&
+            Math.abs(p.y - landing.y) <= 2 && p.x <= edge && p.x + p.w >= edge &&
+            (right ? p.x + p.w > edge : p.x < edge));
+          if (bridge) continue;
+        }
+        return ramp;
+      }
+      return null;
+    }
+
+    resolveGroundMovement(body, previousX, previousY, wasGrounded) {
       const platforms = this.runtime && this.runtime.platforms || [];
-      const source = platforms[Number(enemy && enemy.groundedPlatformIndex)];
-      const width = Number(enemy && enemy.w || 0);
-      const height = Number(enemy && enemy.h || 0);
+      const source = platforms[Number(body && body.groundedPlatformIndex)];
+      const width = Number(body && body.w || 0);
+      const height = Number(body && body.h || 0);
       const previousCenter = Number(previousX) + width / 2;
-      const center = Number(enemy && enemy.x || 0) + width / 2;
+      const center = Number(body && body.x || 0) + width / 2;
       const previousFoot = Number(previousY) + height;
       const sourceSupported = source && previousCenter >= source.x - 0.01 && previousCenter <= source.x + source.w + 0.01 &&
         Math.abs(previousFoot - getPlatformSurfaceY(source, previousCenter)) <= 2;
-      if (wasGrounded && Number(enemy.vy || 0) >= 0 && sourceSupported && !this.shouldSkipDropThroughPlatform(enemy, source)) {
-        const requested = platforms[Number(enemy.groundRoutePlatformIndex)];
+      if (wasGrounded && Number(body.vy || 0) >= 0 && sourceSupported && !this.shouldSkipDropThroughPlatform(body, source)) {
+        const player = body === this.state.player;
+        const requested = player ? this.getPlayerRampEntry(source, previousCenter, center)
+          : platforms[Number(body.groundRoutePlatformIndex)];
         const horizontalStep = Math.abs(center - previousCenter);
         const canFollow = (platform) => {
-          if (!platform || center < platform.x || center > platform.x + platform.w || this.shouldSkipDropThroughPlatform(enemy, platform)) return false;
+          if (!platform || center < platform.x || center > platform.x + platform.w || this.shouldSkipDropThroughPlatform(body, platform)) return false;
+          if (platform !== source && platform !== requested && player) {
+            const seam = center > previousCenter ? source.x + source.w : source.x;
+            if (seam < platform.x - 0.01 || seam > platform.x + platform.w + 0.01 ||
+              Math.abs(getPlatformSurfaceY(source, seam) - getPlatformSurfaceY(platform, seam)) > 2) return false;
+          }
           const slope = isSlopePlatform(platform) ? Math.abs(Number(platform.y2) - Number(platform.y)) / Math.max(1, Number(platform.w)) : 0;
           const sourceSlope = isSlopePlatform(source) ? Math.abs(Number(source.y2) - Number(source.y)) / Math.max(1, Number(source.w)) : 0;
           return Math.abs(getPlatformSurfaceY(platform, center) - previousFoot) <= 2 + horizontalStep * Math.max(slope, sourceSlope);
@@ -29794,19 +30868,28 @@
         // A descending actor remains attached to its surface. Falling/landing
         // tests alone alternate between air and ground as a slope recedes.
         let support = requested && requested !== source && canFollow(requested) ? requested : canFollow(source) ? source : null;
+        if (!support && player) {
+          support = platforms.find(platform => !isSlopePlatform(platform) &&
+            Math.abs(platform.y - previousFoot) <= 0.01 && canFollow(platform));
+        }
         if (!support) support = platforms.find((platform) => canFollow(platform)) || null;
+        // A ramp ending at an open edge still supports the trailing foot.
+        // Match the normal landing test's body overlap, avoiding a brief
+        // fall and second touchdown before leaving the edge for real.
+        if (!support && player && isSlopePlatform(source) &&
+            body.x + width > source.x && body.x < source.x + source.w) support = source;
         if (support) {
-          enemy.y = getPlatformSurfaceY(support, center) - height;
-          enemy.vy = 0;
-          enemy.grounded = true;
-          enemy.groundedPlatformId = support.id;
-          enemy.groundedPlatformIndex = support.index;
-          this.clearDropThroughState(enemy);
+          body.y = getPlatformSurfaceY(support, center) - height;
+          body.vy = 0;
+          body.grounded = true;
+          body.groundedPlatformId = support.id;
+          body.groundedPlatformIndex = support.index;
+          this.clearDropThroughState(body);
           return support;
         }
       }
-      this.resolvePlatforms(enemy);
-      return enemy.grounded ? this.getBodyPlatform(enemy) : null;
+      this.resolvePlatforms(body);
+      return body.grounded ? this.getBodyPlatform(body) : null;
     }
 
     getFallRecoveryThreshold(body) {
@@ -29932,6 +31015,7 @@
       const targetPlatform = this.getPlatformByIndex(link.to);
       if (!climbable || !targetPlatform) return false;
       body.climbing = true;
+      body.climbMoving = false;
       body.climbableId = climbable.id;
       body.pathTargetPlatformIndex = targetPlatform.index;
       body.grounded = false;
@@ -29949,6 +31033,7 @@
       const targetPlatform = this.getPlatformByIndex(body.pathTargetPlatformIndex);
       if (!climbable || !targetPlatform) {
         body.climbing = false;
+        body.climbMoving = false;
         body.climbableId = '';
         body.pathTargetPlatformIndex = -1;
         return false;
@@ -29959,9 +31044,10 @@
       const targetY = getPlatformSurfaceY(targetPlatform, targetCenterX) - Number(body.h || 0);
       const vertical = targetY > Number(body.y || 0) ? 1 : -1;
       const climbSpeed = Math.max(120, CLIMB_SPEED * 0.72 * (Number(speedScale) || 1));
-      body.facing = targetCenterX >= centerX ? 1 : -1;
+      if (Math.abs(targetCenterX - centerX) > 0.5) body.facing = targetCenterX >= centerX ? 1 : -1;
       body.x += clamp(targetCenterX - centerX, -climbSpeed * 0.45 * frameDelta, climbSpeed * 0.45 * frameDelta);
       body.y += vertical * climbSpeed * frameDelta;
+      body.climbMoving = true;
       body.vx = 0;
       body.vy = 0;
       body.grounded = false;
@@ -29970,6 +31056,7 @@
       if (vertical < 0 ? body.y <= targetY : body.y >= targetY) {
         body.y = targetY;
         body.climbing = false;
+        body.climbMoving = false;
         body.climbableId = '';
         body.pathTargetPlatformIndex = -1;
 	        body.grounded = true;
@@ -30246,7 +31333,7 @@
       return null;
     }
 
-    findEnemyPlatformLink(enemyPlatform, playerPlatform, enemy) {
+    findEnemyPlatformLink(enemyPlatform, playerPlatform, enemy, blockedLink) {
       if (!enemyPlatform || !playerPlatform || !this.runtime || !this.runtime.platformGraph) return null;
       const graph = this.runtime.platformGraph;
       if (!this.enemyPlatformLinkCache || this.enemyPlatformLinkCacheGraph !== graph) {
@@ -30255,20 +31342,18 @@
       }
       const policy = this.getEnemyTraversalPolicy(enemy);
       const key = `${Number(enemyPlatform.index)}:${Number(playerPlatform.index)}:${policy.key}:${Number(enemy && enemy.w || 40)}:${Number(enemy && enemy.data && enemy.data.speed || 0)}`;
-      if (this.enemyPlatformLinkCache.has(key)) return this.enemyPlatformLinkCache.get(key) || null;
+      if (!blockedLink && this.enemyPlatformLinkCache.has(key)) return this.enemyPlatformLinkCache.get(key) || null;
       const link = findPlatformRouteLink(graph, enemyPlatform.index, playerPlatform.index, {
         excludeTypes: policy.allowLadders ? [] : ['ladder-up', 'ladder-down'],
-        allowLink: (candidate, fromIndex) => this.isEnemyRouteLinkAllowed(enemy, candidate, fromIndex, policy)
+        allowLink: (candidate, fromIndex) => candidate !== blockedLink && this.isEnemyRouteLinkAllowed(enemy, candidate, fromIndex, policy)
       });
-      // Generic proximity links can duplicate an authored ramp connection at
-      // an interior point. Use its actual seam when both reach the same node.
-      const resolved = link && (graph[enemyPlatform.index] || []).find((candidate) => candidate.to === link.to &&
-        isRampRouteLink(candidate) && this.isEnemyRouteLinkAllowed(enemy, candidate, enemyPlatform.index, policy)) || link;
+      // A local obstruction must not poison the shared route cache.
+      if (blockedLink) return link;
       if (this.enemyPlatformLinkCache.size >= 512) {
         this.enemyPlatformLinkCache.delete(this.enemyPlatformLinkCache.keys().next().value);
       }
-      this.enemyPlatformLinkCache.set(key, resolved || false);
-      return resolved;
+      this.enemyPlatformLinkCache.set(key, link || false);
+      return link;
     }
 
     beginEnemyClimb(enemy, link) {
@@ -30519,7 +31604,12 @@
       }
       const frameDelta = Math.max(0.001, Number(delta || 0));
       const homeY = Number.isFinite(Number(enemy.spawnY)) ? Number(enemy.spawnY) : enemy.y;
-      const hoverY = target ? Number(target.y || 0) - 56 : homeY;
+      // Let players close the gap on the first field. Even at the top of
+      // the nine-pixel bob, a low pass stays inside the melee lane. The
+      // existing speed limit and windup/recovery locks still apply.
+      const lowPass = target && enemy.id === 'riftLantern' && this.state.mapId === 'greenrootMeadow' &&
+        Math.abs(target.x + target.w / 2 - enemy.x - enemy.w / 2) < 215;
+      const hoverY = !target ? homeY : lowPass ? target.y + target.h - enemy.h - 21 : Number(target.y || 0) - 56;
       const phase = Number(enemy.animationPhaseOffset || 0) * Math.PI * 2;
       const worldBottom = Number(this.runtime.worldHeight || WORLD_HEIGHT) - enemy.h - 24;
       const desiredY = clamp(hoverY + Math.sin(Number(time || 0) * 2 + phase) * 9, 32, worldBottom);
@@ -30600,13 +31690,30 @@
       if (!enemy || !player || enemy.data.behavior === 'flyer' || enemy.data.behavior === 'turret' || enemy.state === 'charging') return;
       enemy.groundRoutePlatformIndex = -1;
       if (!enemy.grounded) return;
-      if (playerPlatformOverride && enemy.groundedPlatformId && enemy.groundedPlatformId === playerPlatformOverride.id) return;
+      if (playerPlatformOverride && enemy.groundedPlatformId && enemy.groundedPlatformId === playerPlatformOverride.id) {
+        this.enemyRouteProgress?.delete(enemy);
+        return;
+      }
       const enemyPlatform = this.getBodyPlatform(enemy);
       const playerPlatform = playerPlatformOverride || this.getBodyPlatform(player);
-      if (!enemyPlatform || !playerPlatform || enemyPlatform.id === playerPlatform.id) return;
+      if (!enemyPlatform || !playerPlatform || enemyPlatform.id === playerPlatform.id) {
+        this.enemyRouteProgress?.delete(enemy);
+        return;
+      }
       const policy = this.getEnemyTraversalPolicy(enemy);
       if (policy.stationary) { enemy.vx = 0; return; }
-      const link = this.findEnemyPlatformLink(enemyPlatform, playerPlatform, enemy);
+      const progress = this.enemyRouteProgress?.get(enemy);
+      const sameRoute = progress && progress.source === enemyPlatform && progress.goal === playerPlatform &&
+        (!progress.blocked || (time || nowSeconds()) - progress.last < ENEMY_STUCK_SECONDS);
+      const blocked = sameRoute && progress.blocked;
+      const link = blocked ? progress.alternate : this.findEnemyPlatformLink(enemyPlatform, playerPlatform, enemy);
+      if (blocked && !link) {
+        // End an impossible chase. A returning enemy waits briefly before
+        // retrying its normal patrol path, without snapping back to spawn.
+        enemy.vx = 0;
+        if (!enemy.leashReturning && !enemy.returningHome) this.beginEnemyLeashReturn(enemy, time || nowSeconds());
+        return;
+      }
       const routeTarget = link && this.runtime && Array.isArray(this.runtime.platforms) ? this.runtime.platforms[Number(link.to)] : null;
       // A proximity fallback must not bypass an authored traversal restriction.
       const target = routeTarget || (!policy.limited && this.findEnemyStepPlatform(enemy, playerPlatform, enemyPlatform));
@@ -30633,6 +31740,29 @@
           Math.sign(target.x + target.w / 2 - (enemyPlatform.x + enemyPlatform.w / 2)) || Math.sign(linkExitX - centerX) || enemy.facing || 1;
         const seamTargetX = isSlopePlatform(target) && !isSlopePlatform(enemyPlatform)
           ? Number(linkEntryX) : linkExitX + entryDirection * 12;
+        // A pair of alternating steps moves every frame but makes no progress.
+        // Measure the closest approach to this seam, independent of frame rate.
+        const now = time || nowSeconds();
+        const distance = Math.abs(seamTargetX - centerX);
+        if (!sameRoute || progress.link !== link) {
+          if (!this.enemyRouteProgress) this.enemyRouteProgress = new WeakMap();
+          this.enemyRouteProgress.set(enemy, { source: enemyPlatform, goal: playerPlatform, link, best: distance, last: now, since: now });
+        } else {
+          if (progress.last + 0.12 < now || distance < progress.best - 1) {
+            progress.since = now;
+            progress.best = distance;
+          }
+          progress.last = now;
+          if (now - progress.since > ENEMY_STUCK_SECONDS) {
+            progress.blocked = true;
+            progress.alternate = blocked ? null : this.findEnemyPlatformLink(enemyPlatform, playerPlatform, enemy, link);
+            progress.link = progress.alternate;
+            progress.since = now;
+            progress.best = Infinity;
+            enemy.vx = 0;
+            return;
+          }
+        }
         enemy.facing = Math.sign(seamTargetX - centerX) || entryDirection;
         enemy.vx = enemy.facing * Math.max(Number(enemy.data.speed || 0), 150) * speedScale;
         enemy.groundRoutePlatformIndex = target.index;
@@ -30700,8 +31830,17 @@
       }
     }
 
+    startPartyDefeatPose(member) {
+      this.locomotionPoses?.delete(member);
+      // Restored companions resume the authored fall and hold its last pose.
+      const remaining = Number(member.defeatedUntil || 0) - nowSeconds();
+      const elapsed = clamp(PARTY_MEMBER_RECOVERY_SECONDS - remaining, 0, PARTY_MEMBER_RECOVERY_SECONDS);
+      this.setActorAnimation(member, 'defeat', 0, { force: true, loop: false, now: this.getPoseTime() - elapsed });
+    }
+
     damagePartyMember(member, amount, source, options) {
       if (!member || Number(member.hp || 0) <= 0) return false;
+      this.pendingPartySkills?.delete(member);
       const final = Math.max(1, Math.round(Number(amount || 0) || 1));
       const beforeHp = Number(member.hp || 0);
       member.hp = Math.max(0, Number(member.hp || 0) - final);
@@ -30730,6 +31869,7 @@
         member.defeatedUntil = nowSeconds() + PARTY_MEMBER_RECOVERY_SECONDS;
         member.mode = 'down';
         member.targetEnemyUid = '';
+        this.startPartyDefeatPose(member);
         if (beforeHp > 0 && this.state.dungeons && this.state.dungeons.currentRun && !this.state.dungeons.currentRun.completedAt) {
           this.state.dungeons.currentRun.partyDefeats = Math.max(0, Number(this.state.dungeons.currentRun.partyDefeats || 0)) + 1;
           this.failDungeonObjective('partySurvival');
@@ -30795,27 +31935,28 @@
 
     pushEnemyAttackTelegraph(enemy, pendingAttack) {
       if (!enemy || !pendingAttack) return null;
-      const duration = Math.max(0.01, Number(pendingAttack.windup || 0.01));
-      const facing = Number(pendingAttack.facing || enemy.facing || 1) >= 0 ? 1 : -1;
+      const duration = pendingAttack.windup;
       const melee = pendingAttack.kind === 'melee';
-      const width = melee ? Math.max(72, Number(enemy.w || 0) + 38) : Math.max(46, Number(enemy.w || 0) + 24);
-      const height = melee ? 14 : 9;
       const effect = {
         type: 'telegraph',
-        x: melee
-          ? (facing > 0 ? Number(enemy.x || 0) + Number(enemy.w || 0) - 8 : Number(enemy.x || 0) - width + 8)
-          : Number(enemy.x || 0) + Number(enemy.w || 0) / 2 - width / 2,
-        y: melee
-          ? Number(enemy.y || 0) + Number(enemy.h || 0) - height
-          : Number(enemy.y || 0) - 13,
-        w: width,
-        h: height,
-        ttl: duration,
-        duration,
+        ttl: duration, duration,
         color: '#F06A60',
         telegraphKind: melee ? 'melee' : 'projectile',
         sourceEnemyUid: String(enemy.uid || '')
       };
+      if (melee) {
+        pendingAttack.footprint = CombatGeometry.enemyMeleeReach(enemy, pendingAttack.facing);
+        Object.assign(effect, pendingAttack.footprint);
+      } else {
+        const shot = CombatGeometry.enemyShot(enemy, pendingAttack.projectileType, pendingAttack.aimPoint);
+        pendingAttack.shot = shot;
+        // Only indicate the initial heading. A projectile is dangerous on
+        // collision, not along its entire path at the moment of release.
+        const scale = 64 / Math.max(1, Math.hypot(shot.vx, shot.vy));
+        effect.x = shot.x;
+        effect.y = shot.y;
+        effect.shots = [{ x: shot.x, y: shot.y, targetX: shot.x + shot.vx * scale, targetY: shot.y + shot.vy * scale }];
+      }
       this.effects.push(effect);
       return effect;
     }
@@ -30881,14 +32022,9 @@
     }
 
     isEnemyMeleeImpactTarget(enemy, pendingAttack, targetCharacter) {
-      const target = targetCharacter && targetCharacter.actor;
-      if (!enemy || !pendingAttack || !target || !sameCombatLane(target, enemy, 38)) return false;
-      const facing = Number(pendingAttack.facing || enemy.facing || 1) >= 0 ? 1 : -1;
-      const enemyCenterX = Number(enemy.x || 0) + Number(enemy.w || 0) / 2;
-      const targetCenterX = Number(target.x || 0) + Number(target.w || 0) / 2;
-      const forwardDistance = (targetCenterX - enemyCenterX) * facing;
-      const reach = Math.max(64, Number(enemy.w || 0) * 0.72 + Number(target.w || 0) * 0.55);
-      return forwardDistance >= -10 && forwardDistance <= reach;
+      const actor = targetCharacter && targetCharacter.actor;
+      if (!enemy || !pendingAttack || !actor) return false;
+      return CombatGeometry.hazardHits(pendingAttack.footprint, CombatGeometry.characterBody(actor));
     }
 
     commitEnemyMeleeAttack(enemy, pendingAttack, targetCharacter) {
@@ -30908,8 +32044,8 @@
       this.setActorAnimation(enemy, 'attack', ENEMY_ATTACK_RECOVERY_SECONDS, { force: true, lock: true, loop: false });
       this.effects.push({
         type: 'slash',
-        x: enemy.x + enemy.w / 2 + enemy.facing * 28,
-        y: enemy.y + 24,
+        x: pendingAttack.footprint.x + pendingAttack.footprint.w / 2,
+        y: pendingAttack.footprint.y + pendingAttack.footprint.h / 2,
         r: 34,
         ttl: 0.24,
         duration: 0.24,
@@ -30919,6 +32055,7 @@
         combatFxState: 'melee'
       });
       const hit = this.isEnemyMeleeImpactTarget(enemy, pendingAttack, targetCharacter);
+      this.attackHitboxOverlay?.record(pendingAttack.footprint, { hostile: true, hit });
       if (hit) this.damageCombatCharacter(targetCharacter, enemy.damage, enemy.name, { attacker: enemy });
       enemy.lastAttackOutcome = hit ? 'hit' : 'whiff';
       return true;
@@ -30933,6 +32070,7 @@
       }
       if (pending.kind === 'heal') {
         enemy.vx = 0;
+        this.syncPreparationPose(enemy, pending.windup, enemy.telegraph);
         if (Number(enemy.telegraph || 0) > 0) return true;
         this.clearEnemyAttackTelegraphs(enemy);
         enemy.pendingAttack = null;
@@ -30940,7 +32078,10 @@
         enemy.attackRecovery = 0.3;
         for (const target of pending.recipients) {
           if (!this.enemies.includes(target) || !this.canEnemyHealRecipient(enemy, target)) continue;
-          target.hp = clamp(target.hp + Math.round(target.maxHp * 0.12), 1, target.maxHp);
+          // An encounter's long-fight HP multiplier must not turn one add's
+          // heal into minutes of lost progress. Heal the unscaled health pool.
+          const healthPool = target.maxHp / Math.max(1, Number(target.encounterHpScale || 1));
+          target.hp = clamp(target.hp + Math.max(1, Math.round(healthPool * 0.12)), 1, target.maxHp);
           this.effects.push({ type: 'recoveryPulse', recoveryKind: 'heal', ownership: 'enemy', sourceEnemyUid: String(enemy.uid || ''), recipientEnemyUid: String(target.uid || ''), x: target.x + target.w / 2, y: target.y + target.h - 4, r: 32, ttl: 0.5, duration: 0.5, color: '#62D995' });
         }
         this.effects.push({ type: 'recoveryPulse', recoveryKind: 'heal', ownership: 'enemy', sourceEnemyUid: String(enemy.uid || ''), x: enemy.x + enemy.w / 2, y: enemy.y + enemy.h - 4, r: 43, ttl: 0.5, duration: 0.5, color: '#62D995' });
@@ -30966,7 +32107,8 @@
         enemy.vx = Number(enemy.vx || 0) * 0.18;
         this.commitEnemyProjectile(enemy, pending.projectileType, target, {
           completedWindup: pending.windup,
-          aimPoint: pending.aimPoint
+          aimPoint: pending.aimPoint,
+          shot: pending.shot
         });
         enemy.lastAttackOutcome = 'released';
         return true;
@@ -30976,30 +32118,43 @@
 
     beginEnemyCharge(enemy, time) {
       if (!enemy || enemy.hp <= 0 || Number(enemy.staggered || 0) > 0) return false;
-      const now = Number(time || nowSeconds());
+      const now = Number(time || this.getPoseTime());
       enemy.state = 'charging';
       enemy.chargeFacing = Number(enemy.facing || 1) >= 0 ? 1 : -1;
       enemy.vx = 0;
       enemy.telegraph = ENEMY_CHARGE_TELEGRAPH_SECONDS;
       enemy.chargeAttemptStartedAt = now;
       enemy.chargeAttemptUntil = now + ENEMY_CHARGE_TELEGRAPH_SECONDS + ENEMY_CHARGE_ACTIVE_SECONDS;
+      enemy.chargeRemaining = ENEMY_CHARGE_ACTIVE_SECONDS;
       enemy.attackCd = ENEMY_CHARGE_COOLDOWN_SECONDS;
       this.setActorAnimation(enemy, 'telegraph', ENEMY_CHARGE_TELEGRAPH_SECONDS, { force: true, lock: true, loop: false });
-      const travel = ENEMY_CHARGE_SPEED * ENEMY_CHARGE_ACTIVE_SECONDS * Math.max(0.08, Number(enemy.speedScale || 1));
+      const distance = ENEMY_CHARGE_SPEED * ENEMY_CHARGE_ACTIVE_SECONDS * Math.max(0.08, Number(enemy.speedScale || 1));
+      const available = enemy.chargeFacing > 0 ? this.runtime.worldWidth - 12 - enemy.x - enemy.w : enemy.x - 12;
+      const travel = Math.min(distance, Math.max(0, available));
       const body = this.getEnemyContactHitbox(enemy) || enemy;
-      this.effects.push({
+      enemy.chargeWarning = {
         type: 'telegraph',
         x: enemy.chargeFacing > 0 ? body.x : body.x - travel,
-        y: enemy.y + enemy.h - 4,
+        y: enemy.y + enemy.h - 10,
         w: body.w + travel,
-        h: 8,
+        h: 10,
+        facing: enemy.chargeFacing,
         ttl: ENEMY_CHARGE_TELEGRAPH_SECONDS,
         duration: ENEMY_CHARGE_TELEGRAPH_SECONDS,
         color: '#F06A60',
         sourceEnemyUid: String(enemy.uid || ''),
         telegraphKind: 'charge'
-      });
+      };
+      this.effects.push(enemy.chargeWarning);
       return true;
+    }
+
+    resolveEnemyChargeContact(enemy, target) {
+      if (enemy.state !== 'charging' || enemy.telegraph > 0 || !target || !target.actor) return;
+      if (!sameCombatLane(target.actor, enemy, 34) || !this.enemyIntersectsRect(enemy, CombatGeometry.characterBody(target.actor))) return;
+      this.attackHitboxOverlay?.record(this.getEnemyHurtbox(enemy)?.bounds || enemy, { hostile: true, hit: true });
+      this.damageCombatCharacter(target, enemy.damage, enemy.name, { attacker: enemy, knockback: 260, verticalKnockback: 140 });
+      this.stopEnemyCharge(enemy, { rebound: -0.2 });
     }
 
     stopEnemyCharge(enemy, options) {
@@ -31010,8 +32165,17 @@
       enemy.chargeFacing = 0;
       enemy.chargeAttemptUntil = 0;
       enemy.chargeAttemptStartedAt = 0;
+      enemy.chargeRemaining = 0;
+      enemy.chargeWarning = null;
       enemy.vx = Number(enemy.vx || 0) * (options && Number.isFinite(Number(options.rebound)) ? Number(options.rebound) : 0);
-      if (options && options.forceAnimation) this.setActorAnimation(enemy, this.deriveEnemyAnimationState(enemy), 0, { force: true, loop: true });
+      if (enemy.animationState === 'attack' || enemy.animationState === 'telegraph') {
+        // A collision can end a charge well before its scheduled finish.
+        // Release the travel pose after a brief readable contact.
+        enemy.actionLockUntil = options && options.rebound ? this.getPoseTime() + 0.1 : 0;
+        if (!enemy.actionLockUntil && enemy.hp > 0) {
+          this.setActorAnimation(enemy, this.deriveEnemyAnimationState(enemy), 0, { force: true, loop: true });
+        }
+      }
       return true;
     }
 
@@ -31025,25 +32189,16 @@
         facing: enemy.facing,
         targetKind: targetCharacter.kind,
         targetId: targetCharacter.id,
-        point: { x: targetCenterX, y: Number(target.y || 0) + Number(target.h || 74) * 0.45 }
+        windup: RIFT_LANTERN_PROJECTILE_WINDUP_SECONDS,
+        projectileType: 'firebolt',
+        aimPoint: { x: targetCenterX, y: Number(target.y || 0) + Number(target.h || 74) * 0.45 }
       };
       enemy.state = 'riftLanternWindup';
       enemy.telegraph = RIFT_LANTERN_PROJECTILE_WINDUP_SECONDS;
       enemy.attackCd = Math.max(Number(enemy.attackCd || 0), RIFT_LANTERN_PROJECTILE_WINDUP_SECONDS);
       enemy.vx = 0;
       this.setActorAnimation(enemy, 'telegraph', RIFT_LANTERN_PROJECTILE_WINDUP_SECONDS, { force: true, lock: true, loop: false });
-      this.effects.push({
-        type: 'telegraph',
-        x: enemy.x - 10,
-        y: enemy.y - 12,
-        w: enemy.w + 20,
-        h: 8,
-        ttl: RIFT_LANTERN_PROJECTILE_WINDUP_SECONDS,
-        duration: RIFT_LANTERN_PROJECTILE_WINDUP_SECONDS,
-        color: '#F06A60',
-        sourceEnemyUid: String(enemy.uid || ''),
-        telegraphKind: 'projectile'
-      });
+      this.pushEnemyAttackTelegraph(enemy, enemy.riftLanternPendingAim);
       return true;
     }
 
@@ -31053,6 +32208,7 @@
       enemy.riftLanternPendingAim = null;
       enemy.state = 'idle';
       enemy.telegraph = 0;
+      if (enemy.animationState === 'telegraph') enemy.actionLockUntil = 0;
       enemy.attackCd = Math.max(Number(enemy.attackCd || 0), 0.35);
       return true;
     }
@@ -31075,13 +32231,14 @@
       enemy.telegraph = 0;
       enemy.facing = aim ? aim.facing : enemy.facing;
       return this.commitEnemyProjectile(enemy, 'firebolt', committedTarget, {
-        aimPoint: aim && aim.point
+        aimPoint: aim && aim.aimPoint,
+        shot: aim && aim.shot
       });
     }
 
     updateEnemies(delta) {
       const player = this.state.player;
-      const currentTime = nowSeconds();
+      const currentTime = this.getPoseTime();
 	      const combatCharacters = this.getCombatCharacters();
 	      let burnStats = null;
 	      const enemies = this.enemies || [];
@@ -31100,6 +32257,7 @@
         enemy.burning = Math.max(0, previousBurning - delta);
         enemy.slowed = Math.max(0, enemy.slowed - delta);
         enemy.staggered = Math.max(0, Number(enemy.staggered || 0) - delta);
+        if (enemy.interruptRecovery > 0) enemy.interruptRecovery = Math.max(0, enemy.interruptRecovery - delta);
         enemy.weakPoint = Math.max(0, Number(enemy.weakPoint || 0) - delta);
         enemy.packMarked = Math.max(0, Number(enemy.packMarked || 0) - delta);
         enemy.runeLinked = Math.max(0, Number(enemy.runeLinked || 0) - delta);
@@ -31208,19 +32366,25 @@
         } else if (data.behavior === 'charger' && distance < 520 && enemy.attackCd <= 0) {
           this.beginEnemyCharge(enemy, currentTime);
         } else if (enemy.state === 'charging' && enemy.telegraph <= 0) {
-          if (currentTime >= Number(enemy.chargeAttemptUntil || 0)) {
-            this.stopEnemyCharge(enemy, { forceAnimation: true });
+          if (!(enemy.chargeRemaining > 0)) {
+            // Only natural expiry is a miss. Stagger, death and lost targets cancel the charge separately.
+            if (enemy.chargeWarning?.active) this.attackHitboxOverlay?.record(this.getEnemyHurtbox(enemy)?.bounds || enemy, { hostile: true, hit: false });
+            this.stopEnemyCharge(enemy);
           } else {
-            if (Number(enemy.actionLockUntil || 0) <= currentTime) {
-              this.setActorAnimation(enemy, 'attack', 0.42, { force: true, lock: true, loop: false });
+            if (enemy.chargeWarning && !enemy.chargeWarning.active) {
+              enemy.chargeWarning.active = true;
+              enemy.chargeWarning.ttl = enemy.chargeRemaining;
+              enemy.chargeWarning.duration = enemy.chargeRemaining;
+              if (enemy.animationState !== 'attack') {
+                this.setActorAnimation(enemy, 'attack', enemy.chargeRemaining, { force: true, lock: true, loop: false });
+              }
             }
             enemy.facing = Number(enemy.chargeFacing || enemy.facing || 1) >= 0 ? 1 : -1;
-            enemy.vx = enemy.facing * ENEMY_CHARGE_SPEED * speedScale;
+            const step = Math.min(delta, enemy.chargeRemaining);
+            enemy.chargeRemaining = Math.max(0, enemy.chargeRemaining - step);
+            enemy.vx = enemy.facing * ENEMY_CHARGE_SPEED * speedScale * (delta > 0 ? step / delta : 1);
           }
-          if (enemy.state === 'charging' && this.enemyIntersectsRect(enemy, targetCharacter.kind === 'player' ? this.playerHitbox() : targetActor) && sameCombatLane(targetActor, enemy, 34)) {
-            this.damageCombatCharacter(targetCharacter, enemy.damage, enemy.name, { attacker: enemy, knockback: 260, verticalKnockback: 140 });
-            this.stopEnemyCharge(enemy, { rebound: -0.2 });
-          }
+          this.resolveEnemyChargeContact(enemy, targetCharacter);
         } else if (data.behavior === 'boss') {
           this.updateBoss(enemy, delta, distance, targetCharacter);
         } else {
@@ -31254,6 +32418,14 @@
 		          this.updateEnemyAnimationState(enemy, currentTime);
 		          return;
 	        }
+        if (enemy.state === 'charging' && enemy.chargeWarning && enemy.chargeWarning.active) {
+          enemy.chargeWarning.front = enemy.x + enemy.w / 2;
+          enemy.chargeWarning.y = enemy.y + enemy.h - enemy.chargeWarning.h;
+          // Check the arrival pose as well. A contact on the final step of
+          // the charge would otherwise be skipped when recovery starts.
+          this.resolveEnemyChargeContact(enemy, targetCharacter);
+          if (this.enemies !== enemies || this.runtime !== runtimeAtStart) return;
+        }
 	        if (!targetActor) this.clampEnemyWanderPosition(enemy, previousX);
 	        this.wakeEnemyOnContact(enemy, currentTime, combatCharacters);
 	        if (this.enemies !== enemies || this.runtime !== runtimeAtStart) return;
@@ -31509,6 +32681,7 @@
 
     cancelBossPendingActionEffects(enemy, pending) {
       if (!enemy || !pending || !Array.isArray(this.effects)) return 0;
+      if (enemy.animationState === 'telegraph' || enemy.animationState === 'buff') enemy.actionLockUntil = 0;
       const actionId = normalizeId(pending.actionId);
       const enemyId = normalizeId(enemy.id);
       const before = this.effects.length;
@@ -31711,6 +32884,8 @@
     }
 
     resetBossSpatialResponses() {
+      this.riftSurge = null;
+      this.bossAttempt = null;
       this.bossSpatialProjectileResponses = new Map();
       this.lastBossSpatialResponse = null;
       return true;
@@ -31763,6 +32938,10 @@
       if (!response || response.status !== 'pending') return false;
       response.status = 'success';
       response.completedAt = nowSeconds();
+      if (this.bossAttempt) {
+        this.bossAttempt.responses += 1;
+        if (response.type === 'dodgeProjectiles' || response.type === 'avoidHazard') this.bossAttempt.dodges += 1;
+      }
       response.progressAwarded = this.recordDungeonObjectiveProgress('spatialMechanic', 1);
       this.lastBossSpatialResponse = Object.assign({}, response, { expiresAt: response.completedAt + 3.2 });
       if (response.progressAwarded) {
@@ -31774,6 +32953,7 @@
     failBossSpatialResponse(response, reason) {
       if (!response || response.status !== 'pending') return false;
       response.status = 'failed';
+      if (this.bossAttempt) this.bossAttempt.missed += 1;
       response.completedAt = nowSeconds();
       response.failureReason = reason || 'responseMissed';
       this.lastBossSpatialResponse = Object.assign({}, response, { expiresAt: response.completedAt + 4.2 });
@@ -32014,6 +33194,43 @@
       return this.completeBossSpatialResponse(response);
     }
 
+    lockBossFootprint(enemy, pending) {
+      pending.footprint = CombatGeometry.bossFootprint(pending);
+      if (pending.profile.shape === 'volley') {
+        pending.shots = [[0, 0], [90, -30], [-90, 24]].map(([dx, dy]) => ({
+          x: pending.bossX, y: pending.bossY, targetX: pending.targetX + dx, targetY: pending.targetY + dy
+        }));
+      }
+      this.effects.push(this.createBossFootprintEffect(enemy, pending, true));
+    }
+
+    createBossFootprintEffect(enemy, pending, telegraph) {
+      const { profile, footprint, shots } = pending;
+      const duration = telegraph ? profile.telegraph : 0.62;
+      return {
+        type: 'bossHazard',
+        actionId: pending.actionId,
+        shape: profile.shape,
+        label: profile.label,
+        x: pending.bossX, y: pending.bossY,
+        ...footprint,
+        shots,
+        ttl: duration,
+        duration,
+        color: profile.color,
+        accentColor: profile.accent,
+        variant: profile.variant,
+        mechanicLabel: profile.mechanicLabel,
+        enemyFxId: enemy.id,
+        combatFxState: telegraph ? 'telegraph' : 'impact',
+        sourceEnemyUid: String(enemy.uid || ''),
+        telegraph,
+        hazardPolarity: profile.hazardPolarity || 'danger',
+        hitRule: profile.hitRule || '',
+        ...this.getBossSpatialEffectFields(pending)
+      };
+    }
+
     beginBossEncounterAction(enemy, encounter, phase, actionId, targetCharacter) {
       const profile = this.getBossActionProfile(actionId, encounter);
       const spatialHook = this.getBossSpatialActionHook(encounter, actionId);
@@ -32037,43 +33254,7 @@
         bossX: bossCenter.x,
         bossY: bossCenter.y
       }, spatialPayload);
-      const effect = {
-        type: 'bossHazard',
-        actionId,
-        shape: profile.shape,
-        label: profile.label,
-        x: target.x,
-        y: target.platformY,
-        x2: bossCenter.x,
-        y2: bossCenter.y,
-        w: profile.width || profile.radius || 160,
-        h: 22,
-        r: profile.radius || profile.width || 150,
-        ttl: profile.telegraph,
-        duration: profile.telegraph,
-        color: profile.color,
-        accentColor: profile.accent,
-        variant: profile.variant,
-        mechanicLabel: profile.mechanicLabel,
-        enemyFxId: enemy.id,
-        combatFxState: 'telegraph',
-        sourceEnemyUid: String(enemy.uid || ''),
-        telegraph: true
-      };
-      Object.assign(effect, this.getBossSpatialEffectFields(enemy.bossPendingAction));
-      if (profile.shape === 'lane' || profile.shape === 'charge') {
-        effect.x = Math.min(target.x, bossCenter.x) - 40;
-        effect.w = Math.max(profile.width || 360, Math.abs(target.x - bossCenter.x) + 120);
-      } else if (profile.shape === 'wall') {
-        effect.x = target.x - (profile.width || 74) / 2;
-        effect.w = profile.width || 74;
-        effect.h = 190;
-        effect.y = Math.max(140, target.platformY - 190);
-      } else if (profile.shape === 'add' || profile.shape === 'expose') {
-        effect.x = bossCenter.x;
-        effect.y = bossCenter.y;
-      }
-      this.effects.push(effect);
+      this.lockBossFootprint(enemy, enemy.bossPendingAction);
       this.setActorAnimation(enemy, profile.shape === 'expose' || profile.shape === 'add' ? 'buff' : 'telegraph', profile.telegraph, { force: true, lock: true, loop: false });
     }
 
@@ -32108,54 +33289,32 @@
       if (profile.shape === 'volley') {
         const projectileResponse = this.beginBossSpatialProjectileResponse(pending, 3);
         if (projectileResponse) pending.bossSpatialResponseId = projectileResponse.id;
-        this.spawnBossProjectile(enemy, pending, profile);
-        this.spawnBossProjectile(enemy, Object.assign({}, pending, { targetY: pending.targetY - 30, targetX: pending.targetX + 90 }), profile);
-        this.spawnBossProjectile(enemy, Object.assign({}, pending, { targetY: pending.targetY + 24, targetX: pending.targetX - 90 }), profile);
+        pending.shots.forEach((shot) => this.spawnBossProjectile(enemy, { ...pending, ...shot }, profile));
       }
       if (profile.shape === 'charge' && Number.isFinite(pending.targetX)) {
         const platform = this.getBodyPlatform(enemy) || this.runtime.platforms[0];
         const targetX = clamp(pending.targetX - enemy.w / 2, platform ? platform.x + 18 : 18, platform ? platform.x + platform.w - enemy.w - 18 : this.runtime.worldWidth - enemy.w - 18);
-        enemy.x += clamp(targetX - enemy.x, -360, 360);
         enemy.facing = targetX >= enemy.x ? 1 : -1;
+        enemy.x += clamp(targetX - enemy.x, -360, 360);
       }
-      this.effects.push(Object.assign({
-        type: 'bossHazard',
-        actionId: pending.actionId,
-        shape: profile.shape,
-        label: profile.label,
-        x: profile.shape === 'lane' || profile.shape === 'charge' ? Math.min(pending.targetX, pending.bossX) - 40 : pending.targetX,
-        y: profile.shape === 'wall' ? Math.max(140, pending.platformY - 190) : pending.platformY,
-        x2: pending.bossX,
-        y2: pending.bossY,
-        w: profile.shape === 'lane' || profile.shape === 'charge' ? Math.max(profile.width || 360, Math.abs(pending.targetX - pending.bossX) + 120) : profile.width || profile.radius || 160,
-        h: profile.shape === 'wall' ? 190 : 22,
-        r: profile.radius || profile.width || 150,
-        ttl: 0.62,
-        duration: 0.62,
-        color: profile.color,
-        accentColor: profile.accent,
-        variant: profile.variant,
-        mechanicLabel: profile.mechanicLabel,
-        enemyFxId: enemy.id,
-        combatFxState: profile.shape === 'volley' ? 'projectile' : 'impact'
-      }, this.getBossSpatialEffectFields(pending)));
       if (profile.shape === 'volley') return;
+      this.effects.push(this.createBossFootprintEffect(enemy, pending, false));
       const hitTargets = this.applyBossHazardDamage(enemy, pending, profile);
       this.resolveBossSpatialImmediateResponse(pending, hitTargets);
     }
 
     spawnBossProjectile(enemy, pending, profile) {
-      const startX = enemy.x + enemy.w / 2;
-      const startY = enemy.y + enemy.h * 0.42;
-      const dx = Number(pending.targetX || startX + enemy.facing * 180) - startX;
-      const dy = Number(pending.targetY || startY) - startY;
+      const startX = pending.bossX;
+      const startY = pending.bossY;
+      const dx = pending.targetX - startX;
+      const dy = pending.targetY - startY;
       const distance = Math.hypot(dx, dy) || 1;
       const speed = profile.projectileType === 'thorn' ? 265 : 240;
       const projectile = {
         owner: 'enemy',
         type: profile.projectileType || 'firebolt',
-        x: startX,
-        y: startY,
+        x: startX - 9,
+        y: startY - 6,
         vx: dx / distance * speed,
         vy: dy / distance * speed,
         w: 18,
@@ -32175,36 +33334,10 @@
 
     applyBossHazardDamage(enemy, pending, profile) {
       const amount = Math.max(1, Math.round(Number(enemy.damage || 1) * Number(profile.damageScale || 1)));
-      const bossX = Number(pending.bossX || enemy.x + enemy.w / 2);
-      const targetX = Number(pending.targetX || bossX);
-      const platformY = Number(pending.platformY || enemy.y + enemy.h);
-      const laneMin = Math.min(bossX, targetX) - 80;
-      const laneMax = Math.max(bossX, targetX) + 80;
-      const radius = Math.max(70, Number(profile.radius || 150));
-      const hitTargets = this.getCombatCharacters().filter((character) => {
-        const actor = character.actor;
-        const center = this.getCombatCharacterCenter(character);
-        const feetY = Number(actor.y || 0) + Number(actor.h || character.h || 70);
-        if (profile.hitRule === 'outsideRadius') {
-          return Math.hypot(center.x - targetX, center.y - Number(pending.targetY || center.y)) > radius;
-        }
-        if (profile.shape === 'lane' || profile.shape === 'charge') {
-          return center.x >= laneMin && center.x <= laneMax && Math.abs(feetY - platformY) <= 64;
-        }
-        if (profile.shape === 'wall') {
-          return Math.abs(center.x - targetX) <= 62 && Math.abs(feetY - platformY) <= 210;
-        }
-        if (profile.shape === 'sigils') {
-          return Math.abs(center.x - targetX) <= radius || Math.abs(center.x - bossX) <= radius;
-        }
-        if (profile.shape === 'pulse') {
-          const origin = profile.hitOrigin === 'target'
-            ? { x: targetX, y: Number(pending.targetY || center.y) }
-            : this.enemyCenter(enemy);
-          return Math.hypot(center.x - origin.x, center.y - origin.y) <= radius;
-        }
-        return Math.hypot(center.x - targetX, center.y - Number(pending.targetY || center.y)) <= radius;
-      });
+      const footprint = pending.footprint || CombatGeometry.bossFootprint({ ...pending, profile });
+      const hitTargets = this.getCombatCharacters().filter((character) =>
+        CombatGeometry.hazardHits(footprint, CombatGeometry.characterBody(character.actor)));
+      this.attackHitboxOverlay?.record(footprint, { hostile: true, hit: hitTargets.length > 0 });
       hitTargets.forEach((character) => {
         const direction = (character.actor.x + character.actor.w / 2) >= (enemy.x + enemy.w / 2) ? 1 : -1;
         this.damageCombatCharacter(character, amount, enemy.name, {
@@ -32220,7 +33353,14 @@
     spawnBossEncounterAdd(encounter, index, options) {
       if (!encounter || !Array.isArray(encounter.adds) || !encounter.adds.length) return false;
       const settings = options || {};
-      const enemyId = encounter.adds[Math.abs(Math.floor(Number(index || 0))) % encounter.adds.length];
+      const liveAdds = this.enemies.filter((enemy) => enemy.encounterMinion && enemy.hp > 0);
+      if (liveAdds.length >= 6) return false;
+      // Keep the pressure of a healer without stacking healers on every wave.
+      const hasHealer = liveAdds.some((enemy) => enemy.data?.behavior === 'healer');
+      const first = Math.abs(Math.floor(Number(index || 0))) % encounter.adds.length;
+      const enemyId = encounter.adds.slice(first).concat(encounter.adds.slice(0, first))
+        .find((id) => !hasHealer || getEnemyDefinitionById(id)?.behavior !== 'healer');
+      if (!enemyId) return false;
       const enemyData = getEnemyDefinitionById(enemyId);
       if (!enemyData) return false;
       const responseSpawn = settings.spatialResponse
@@ -32252,6 +33392,11 @@
     }
 
     updateGenericBoss(enemy, distance, targetCharacter) {
+      if (enemy.bossPendingAction) {
+        enemy.vx = 0;
+        if (enemy.telegraph <= 0) this.resolveBossEncounterAction(enemy, null, enemy.bossPendingAction);
+        return;
+      }
       if (enemy.attackCd > 0) {
         if (distance > 86) enemy.vx = enemy.facing * enemy.data.speed * 0.75;
         return;
@@ -32264,30 +33409,22 @@
         enemy.state = 'bossSlam';
         enemy.bossPendingAction = {
           actionId: 'bossSlam',
-          profile: { shape: 'lane', label: 'BOSS SLAM', damageScale: 1.1, color: '#ff8a3d', accent: '#ffffff' },
-          targetX: enemy.x + enemy.facing * 160,
+          profile: { shape: 'lane', label: 'BOSS SLAM', telegraph: 0.85, damageScale: 1.1, color: '#F06A60', accent: '#ffffff' },
+          targetX: enemy.x + enemy.w / 2 + enemy.facing * 160,
           targetY: enemy.y + enemy.h / 2,
           platformY: enemy.y + enemy.h,
           bossX: enemy.x + enemy.w / 2,
           bossY: enemy.y + enemy.h / 2
         };
-        this.effects.push({ type: 'telegraph', x: enemy.x - 80, y: enemy.y + enemy.h - 6, w: 260, h: 10, ttl: 0.85, color: '#ff8a3d' });
+        this.lockBossFootprint(enemy, enemy.bossPendingAction);
       } else if (roll < 0.72) {
-        enemy.state = 'charging';
-        this.effects.push({ type: 'telegraph', x: enemy.x - 40, y: enemy.y + enemy.h - 6, w: 360, h: 10, ttl: 0.85, color: '#ffbe55' });
+        this.beginEnemyCharge(enemy);
       } else {
         enemy.state = 'overheat';
         enemy.cracked = true;
         enemy.slowed = 2.4;
         this.setActorAnimation(enemy, 'buff', 0.8, { force: true, lock: true, loop: false });
         this.effects.push({ type: 'burst', x: enemy.x + enemy.w / 2, y: enemy.y + enemy.h / 2, r: 88, ttl: 0.8, color: '#ff7b3a' });
-      }
-      if (enemy.state === 'bossSlam' && enemy.bossPendingAction && enemy.telegraph <= 0) {
-        const target = targetCharacter && this.getCombatCharacterByTarget(targetCharacter.kind, targetCharacter.id) || this.getEnemyAggroTarget(enemy);
-        if (target && Math.abs(target.actor.x - enemy.x) < 180 && sameCombatLane(target.actor, enemy, 42)) {
-          this.damageCombatCharacter(target, enemy.damage + 10, enemy.name, { attacker: enemy, knockback: 240, verticalKnockback: 145 });
-        }
-        enemy.bossPendingAction = null;
       }
     }
 
@@ -32348,24 +33485,19 @@
         : baseCadence;
       enemy.telegraph = 0;
       this.setActorAnimation(enemy, 'projectile', 0.45, { force: true, lock: true, loop: false });
-      const speed = type === 'knife' ? 300 : type === 'firebolt' ? 220 : 240;
       const target = targetCharacter && targetCharacter.actor;
       const targetCenter = settings.aimPoint || (target ? {
         x: Number(target.x || 0) + Number(target.w || 40) / 2,
         y: Number(target.y || 0) + Number(target.h || 74) * 0.45
       } : null);
-      const startX = enemy.x + enemy.w / 2;
-      const startY = enemy.y + enemy.h * 0.45;
-      const dx = targetCenter ? targetCenter.x - startX : enemy.facing;
-      const dy = targetCenter ? targetCenter.y - startY : 0;
-      const distance = Math.hypot(dx, dy) || 1;
+      const shot = settings.shot || CombatGeometry.enemyShot(enemy, type, targetCenter);
       this.projectiles.push({
         owner: 'enemy',
         type,
-        x: startX,
-        y: startY,
-        vx: dx / distance * speed,
-        vy: type === 'knife' ? Math.min(80, dy / distance * speed - 55) : dy / distance * speed,
+        x: shot.x - 8,
+        y: shot.y - 5,
+        vx: shot.vx,
+        vy: shot.vy,
         w: 16,
         h: 10,
         damage: enemy.damage,
@@ -32381,8 +33513,8 @@
       });
       this.effects.push({
         type: type === 'knife' ? 'arrowRelease' : 'cast',
-        x: enemy.x + enemy.w / 2 + enemy.facing * 20,
-        y: enemy.y + enemy.h * 0.45,
+        x: shot.x,
+        y: shot.y,
         r: 38,
         ttl: 0.34,
         duration: 0.34,
@@ -32492,8 +33624,16 @@
         const dx = enemyCx - projectileCx;
         const forward = dx * direction;
         const vertical = enemyCy - projectileCy;
-        if (forward < -24 || forward > profile.range || Math.abs(vertical) > profile.verticalTolerance) return;
-        const score = forward + Math.abs(vertical) * 1.35;
+        // A tall boss's aim point can sit above an arrow's steering cone
+        // even on the same floor. Allow a small part of its height for
+        // steering only. Contact still requires a swept sprite hit.
+        const margin = enemy.isEncounterBoss && projectile.type === 'arrow' ? Math.min(24, enemy.h * 0.2) : 0;
+        if (forward < -24 || forward > profile.range || Math.abs(vertical) > profile.verticalTolerance + margin) return;
+        // Favor a prepared target in the existing steering cone. Walls of
+        // enemies can still intercept the projectile on its real path.
+        const prepared = (projectile.skillOwner === 'sniper' && enemy.weakPoint > 0) ||
+          (projectile.skillOwner === 'beastArcher' && enemy.packMarked > 0);
+        const score = forward + Math.abs(vertical) * 1.35 - (prepared ? 96 : 0);
         const distanceSq = dx * dx + vertical * vertical;
         if (score < matchScore || score === matchScore && distanceSq < matchDistanceSq) {
           match = enemy;
@@ -32556,11 +33696,39 @@
       }
     }
 
+    getProjectileContacts(projectile, dx, dy, spatialIndex, candidates, contacts) {
+      contacts.length = 0;
+      const path = {
+        x: projectile.x + Math.min(0, dx), y: projectile.y + Math.min(0, dy),
+        w: projectile.w + Math.abs(dx), h: projectile.h + Math.abs(dy)
+      };
+      this.getProjectileEnemyCandidates(path, PROJECTILE_COLLISION_SPATIAL_RADIUS, spatialIndex, candidates);
+      for (const entry of candidates) {
+        const enemy = entry && entry.enemy;
+        if (!enemy || enemy.hp <= 0 || this.projectileHasHitEnemy(projectile, enemy)) continue;
+        if (projectile.owner === 'party' && projectile.targetEnemyUid && projectile.targetEnemyUid !== enemy.uid) continue;
+        const hurtbox = this.getEnemyHurtbox(enemy);
+        const time = hurtbox
+          ? EnemyHurtboxes.sweepRect(hurtbox, projectile, dx, dy)
+          : CombatGeometry.sweepRect(projectile, dx, dy, enemy);
+        if (time < Infinity) contacts.push({ time, enemy });
+      }
+      if (contacts.length > 1) contacts.sort((a, b) => a.time - b.time);
+      return contacts;
+    }
+
+    finishProjectileFlight(projectile, hitCharacter = null) {
+      // A piercing shot can expire several steps after its last recorded hit.
+      if (!hitCharacter && !projectile.hitEnemies?.length) {
+        this.attackHitboxOverlay?.recordProjectile(projectile, false);
+      }
+      this.settleBossSpatialProjectile(projectile);
+    }
+
     updateProjectiles(delta) {
       const projectiles = Array.isArray(this.projectiles) ? this.projectiles : (this.projectiles = []);
       this.pruneBossSpatialProjectileResponses();
       if (!projectiles.length) return;
-      const playerBox = this.playerHitbox();
       let spatialIndex = null;
       let spatialIndexReady = false;
       let hasEnemyTargets = false;
@@ -32569,14 +33737,20 @@
       let playerProjectileStats = null;
       let playerProjectileAggroContext = null;
       const projectileEnemyCandidates = [];
+      const contacts = [];
       const initialLength = projectiles.length;
       let writeIndex = 0;
       for (let projectileIndex = 0; projectileIndex < initialLength; projectileIndex += 1) {
         const projectile = projectiles[projectileIndex];
         if (!projectile) continue;
-        projectile.ttl -= delta;
-        projectile.vy += projectile.owner === 'enemy' && projectile.type === 'knife' ? 420 * delta : 0;
-        if (projectile.owner === 'player') {
+        if (projectile.ttl <= 0) {
+          this.finishProjectileFlight(projectile);
+          continue;
+        }
+        const step = Math.min(delta, projectile.ttl);
+        const friendly = projectile.owner === 'player' || projectile.owner === 'party';
+        projectile.vy += projectile.owner === 'enemy' && projectile.type === 'knife' ? 420 * step : 0;
+        if (friendly) {
           if (!spatialIndexReady) {
             spatialIndex = this.getEnemySpatialIndex();
             spatialIndexReady = true;
@@ -32588,25 +33762,33 @@
               this.steerProjectileTowardTarget(
                 projectile,
                 this.findProjectileHomingTarget(projectile, spatialIndex, projectileEnemyCandidates, profile),
-                delta,
+                step,
                 profile
               );
             }
           }
         }
-        const moveX = projectile.vx * delta;
-        const moveY = projectile.vy * delta;
-        projectile.x += moveX;
-        projectile.y += moveY;
-        if (projectile.owner === 'player' && hasEnemyTargets) {
-          const candidates = this.getProjectileEnemyCandidates(projectile, PROJECTILE_COLLISION_SPATIAL_RADIUS, spatialIndex, projectileEnemyCandidates);
-          for (let index = 0; index < candidates.length; index += 1) {
+        const moveX = projectile.vx * step;
+        const moveY = projectile.vy * step;
+        const startX = projectile.x;
+        const startY = projectile.y;
+        let hitCharacter = null;
+        if (friendly && hasEnemyTargets) {
+          this.getProjectileContacts(projectile, moveX, moveY, spatialIndex, projectileEnemyCandidates, contacts);
+          for (const { time, enemy } of contacts) {
             if (projectile.ttl <= 0) break;
-            const enemy = candidates[index] && candidates[index].enemy;
-            if (!enemy || enemy.hp <= 0) continue;
-            if (!this.enemyIntersectsRect(enemy, projectile)) continue;
-            if (projectile.sourceSkillId) this.handleSkillProjectileHit(projectile, enemy);
+            if (enemy.hp <= 0) continue;
+            projectile.x = startX + moveX * time;
+            projectile.y = startY + moveY * time;
+            this.attackHitboxOverlay?.recordProjectile(projectile, true);
+            if (projectile.owner === 'party') {
+              this.markProjectileHitEnemy(projectile, enemy);
+              this.handlePartyProjectileHit(projectile, enemy);
+              projectile.pierce = Number(projectile.pierce || 0) - 1;
+              if (projectile.pierce < 0) projectile.ttl = 0;
+            } else if (projectile.sourceSkillId) this.handleSkillProjectileHit(projectile, enemy);
             else {
+              this.markProjectileHitEnemy(projectile, enemy);
               const directStats = playerProjectileStats || (playerProjectileStats = this.getStats());
               const attacker = playerProjectileAttacker || (playerProjectileAttacker = this.getCombatCharacterByTarget('player', 'player'));
               if (!playerProjectileAggroContext) {
@@ -32627,36 +33809,35 @@
                 attackerCharacter: attacker,
                 aggroContext: playerProjectileAggroContext,
                 basicHitFeedback: !!projectile.basicFxId,
+                contactPoint: this.getAttackContactPoint(enemy, projectile),
                 feedbackDirection: Math.sign(Number(projectile.vx || 0)) || Number(this.state.player.facing || 1)
               });
+              if (projectile.basicFxId) this.gainResource(11);
               if (projectile.applyMark) enemy.marked = 8;
               if (projectile.applyBurn) enemy.burning = 5;
               if (projectile.applySlow) enemy.slowed = 4;
-              projectile.pierce -= 1;
+              projectile.pierce = Number(projectile.pierce || 0) - 1;
               if (projectile.pierce < 0) projectile.ttl = 0;
             }
           }
-        } else {
-          let hit = null;
+        } else if (projectile.owner === 'enemy') {
           const targets = combatCharacters || (combatCharacters = this.getCombatCharacters());
-          const targetKind = projectile.targetKind;
-          const targetId = projectile.targetId;
-          const matchesTarget = (character) => !targetKind || character.kind === targetKind && character.id === targetId;
-          for (let pass = 0; pass < 2 && !hit; pass += 1) {
-            for (let index = 0; index < targets.length; index += 1) {
-              const character = targets[index];
-              const preferred = matchesTarget(character);
-              if (pass === 0 && !preferred) continue;
-              if (pass === 1 && (!targetKind || preferred)) continue;
-              if (rectsOverlap(projectile, character.kind === 'player' ? playerBox : character.actor)) {
-                hit = character;
-                break;
-              }
+          let earliest = Infinity;
+          for (const character of targets) {
+            if (character.actor.hp <= 0) continue;
+            const time = CombatGeometry.sweepRect(projectile, moveX, moveY, CombatGeometry.characterBody(character.actor));
+            if (time < earliest || (time < Infinity && time === earliest &&
+              character.kind === projectile.targetKind && character.id === projectile.targetId)) {
+              earliest = time;
+              hitCharacter = character;
             }
           }
-          if (hit) {
+          if (hitCharacter) {
+            projectile.x = startX + moveX * earliest;
+            projectile.y = startY + moveY * earliest;
+            this.attackHitboxOverlay?.recordProjectile(projectile, true);
             this.markBossSpatialProjectileHit(projectile);
-            this.damageCombatCharacter(hit, projectile.damage, projectile.type, {
+            this.damageCombatCharacter(hitCharacter, projectile.damage, projectile.type, {
               direction: Math.sign(projectile.vx || 0) || 1,
               knockback: projectile.type === 'knife' ? 180 : 160,
               verticalKnockback: projectile.type === 'knife' ? 105 : 90
@@ -32664,18 +33845,23 @@
             projectile.ttl = 0;
           }
         }
+        if (projectile.ttl > 0) {
+          projectile.x = startX + moveX;
+          projectile.y = startY + moveY;
+          projectile.ttl = Math.max(0, projectile.ttl - step);
+        }
         if (projectile.ttl > 0 && projectile.x > -120 && projectile.x < this.runtime.worldWidth + 120) {
           projectiles[writeIndex] = projectile;
           writeIndex += 1;
         } else {
-          this.settleBossSpatialProjectile(projectile);
+          this.finishProjectileFlight(projectile, hitCharacter);
         }
       }
       for (let index = initialLength; index < projectiles.length; index += 1) {
         const projectile = projectiles[index];
         if (!projectile) continue;
         if (projectile.ttl <= 0 || projectile.x <= -120 || projectile.x >= this.runtime.worldWidth + 120) {
-          this.settleBossSpatialProjectile(projectile);
+          this.finishProjectileFlight(projectile);
           continue;
         }
         projectiles[writeIndex] = projectile;
@@ -32684,15 +33870,23 @@
       projectiles.length = writeIndex;
     }
 
-    updateEffects(delta) {
-      this.updatePendingSkillActions(delta);
+    updateEffects(delta, castAtTickStart = Infinity) {
+      this.updatePendingSkillActions(delta, castAtTickStart);
       const effects = Array.isArray(this.effects) ? this.effects : (this.effects = []);
+      const numberMotion = this.userSettings?.accessibility?.reducedEffects ? 0.28 : 1;
       const initialLength = effects.length;
       let writeIndex = 0;
       for (let index = 0; index < initialLength; index += 1) {
         const effect = effects[index];
         if (!effect) continue;
         let activeDelta = Math.max(0, Number(delta || 0));
+        if (effect.playerCastSerial > castAtTickStart) activeDelta = 0;
+        // Enemy windups start during updateEnemies. Their first decrement
+        // happens next tick, so the cue must not expire a frame before them.
+        if (effect.sourceEnemyUid && (effect.type === 'telegraph' || effect.telegraph || effect.phase === 'prepare') && !effect.warningStarted) {
+          effect.warningStarted = true;
+          activeDelta = 0;
+        }
         const activationDelay = Math.max(0, Number(effect.activationDelay || 0));
         if (activationDelay > 0) {
           effect.activationDelay = Math.max(0, activationDelay - activeDelta);
@@ -32711,6 +33905,7 @@
           effect.visualAge = Math.max(0, Number(effect.visualAge || 0) + activeDelta);
         }
         effect.ttl -= activeDelta;
+        if (effect.playerCastSerial && effect.ttl <= 0.000001) continue;
         if (effect.type === 'damageSplat') {
           const previousAge = Number(effect.age) || 0;
           effect.age = previousAge + activeDelta;
@@ -32722,8 +33917,8 @@
             continue;
           }
           const visibleDelta = previousAge < 0 ? effect.age : activeDelta;
-          effect.x += (Number(effect.vx) || 0) * visibleDelta;
-          effect.y += (Number(effect.vy) || 0) * visibleDelta;
+          effect.x += (Number(effect.vx) || 0) * visibleDelta * numberMotion;
+          effect.y += (Number(effect.vy) || 0) * visibleDelta * numberMotion;
           effect.vy += 38 * visibleDelta;
         } else if (effect.type === 'field') {
           this.applyFieldTick(effect, Math.min(activeDelta, previousTtl));
@@ -32748,7 +33943,7 @@
       const radius = Math.max(1, Number(effect.r || 0));
       if (Math.abs(enemyFootY - Number(effect.y || 0)) > verticalTolerance) return false;
       if (!this.getEnemyAnimation(enemy)) return Math.abs(Number(enemy.x || 0) + Number(enemy.w || 0) / 2 - Number(effect.x || 0)) <= radius;
-      return this.enemyIntersectsRect(enemy, { x: Number(effect.x || 0) - radius, y: Number(effect.y || 0) - verticalTolerance, w: radius * 2, h: verticalTolerance * 2 });
+      return this.enemyIntersectsRect(enemy, CombatGeometry.fieldBounds(effect, verticalTolerance));
     }
 
     getFieldEnemyCandidatesByScan(effect, verticalTolerance) {
@@ -32784,6 +33979,10 @@
       return candidates;
     }
 
+    getFieldVerticalTolerance(effect, profile) {
+      return Math.max(1, Number(effect.verticalTolerance || profile && profile.verticalTolerance || 60));
+    }
+
     applyFieldTick(effect, activeDelta) {
       if (!effect || activeDelta <= 0) return;
       const damagePerSecond = Math.max(0, Number(effect.damage || 0) * FIELD_DAMAGE_PER_SECOND_SCALE);
@@ -32793,9 +33992,10 @@
       effect.fieldTickElapsed = elapsed;
       const runeProfile = effect.runeField ? this.getRuneFieldProfileForEffect(effect) : null;
       const cap = Object.prototype.hasOwnProperty.call(effect, 'targetCap') ? effect.targetCap : this.getSkillTargetCap(null, 'field');
-      const verticalTolerance = Math.max(1, Number(effect.verticalTolerance || runeProfile && runeProfile.verticalTolerance || 60));
+      const verticalTolerance = this.getFieldVerticalTolerance(effect, runeProfile);
       if (!runeProfile && Math.floor(Number(cap || 0)) <= 0) return;
       if (!runeProfile && !damagePerSecond && !effect.slow) return;
+      if (effect.ttl <= 0 && damagePerSecond) this.attackHitboxOverlay?.record(CombatGeometry.fieldBounds(effect, verticalTolerance));
       if (runeProfile) {
         this.applyRuneFieldPulseTick(effect, activeDelta, damagePerSecond, cap, verticalTolerance, runeProfile);
         return;
@@ -32836,13 +34036,16 @@
       const carry = effect.fieldDamageCarry && typeof effect.fieldDamageCarry === 'object' ? effect.fieldDamageCarry : {};
       effect.fieldDamageCarry = carry;
       const targets = this.findRuneFieldPulseTargets(effect, verticalTolerance);
+      const overlapping = this.getActiveRuneFields().filter((field) => field !== effect &&
+        (field.damage > effect.damage || field.damage === effect.damage && this.effects.indexOf(field) < this.effects.indexOf(effect)));
       targets.forEach((enemy) => this.applyRuneFieldEnemyDebuff(enemy, effect, runeProfile));
       let pulseHits = 0;
       let pulseDamage = 0;
       this.limitEnemiesByDistance(targets, effect.x, effect.y, cap).forEach((enemy) => {
         if (!damagePerSecond) return;
         const key = enemy.uid || enemy.id || `${enemy.x}:${enemy.y}`;
-        carry[key] = Math.max(0, Number(carry[key] || 0)) + damagePerSecond * pulseInterval;
+        const scale = overlapping.some((field) => this.isEnemyInsideRuneField(enemy, field)) ? 0.35 : 1;
+        carry[key] = Math.max(0, Number(carry[key] || 0)) + damagePerSecond * pulseInterval * scale;
         const damage = Math.floor(carry[key]);
         if (damage > 0) {
           carry[key] -= damage;
@@ -32854,13 +34057,15 @@
       effect.lastPulseAt = nowSeconds();
       effect.lastPulseHits = pulseHits;
       effect.lastPulseDamage = pulseDamage;
+      if (pulseHits && this.state.player.advancedClassId === 'runeMage') this.gainResource(Math.min(4, pulseHits));
       return { hits: pulseHits, damage: pulseDamage };
     }
 
     resolveRuneFieldPlayerRecoveryPulse(effect, recoveryInterval, runeProfile) {
       const player = this.state && this.state.player;
       const profile = runeProfile || this.getRuneFieldProfileForEffect(effect);
-      if (!player || !profile || !this.isBodyInsideRuneField(player, effect)) {
+      const activeAura = player && this.getActiveRuneFieldForPlayer();
+      if (!player || !profile || !this.isBodyInsideRuneField(player, effect) || activeAura && activeAura.field !== effect) {
         if (effect) effect.playerRecoveryCarry = { hp: 0, mp: 0 };
         return { hp: 0, mp: 0 };
       }
@@ -33051,9 +34256,12 @@
       if (!enemy || enemy.hp <= 0 || !effect || !effect.runeField) return;
       const fieldProfile = profile || this.getRuneFieldProfileForEffect(effect);
       enemy.slowed = Math.max(Number(enemy.slowed || 0), Number(fieldProfile.enemySlowDuration || 0.75));
-      const expiresAt = nowSeconds() + Math.max(0.2, Number(fieldProfile.enemyDebuffSeconds || 0.65));
+      const now = nowSeconds();
+      const expiresAt = now + Math.max(0.2, Number(fieldProfile.enemyDebuffSeconds || 0.65));
+      if (fieldProfile.id === 'grandInscription') enemy.grandInscriptionDamageTakenUntil = expiresAt;
       enemy.runeFieldDamageTakenUntil = Math.max(Number(enemy.runeFieldDamageTakenUntil || 0), expiresAt);
-      enemy.runeFieldDamageTakenScale = Math.max(Number(enemy.runeFieldDamageTakenScale || 1), Number(fieldProfile.enemyDamageTakenScale || 1));
+      enemy.runeFieldDamageTakenScale = enemy.grandInscriptionDamageTakenUntil > now
+        ? RUNE_FIELD_PROFILES.grandInscription.enemyDamageTakenScale : fieldProfile.enemyDamageTakenScale;
     }
 
     getRuneFieldLifeRatio(field) {
@@ -33069,7 +34277,7 @@
     }
 
     reduceRuneFieldSkillCooldown(field, enemy) {
-      if (!field || !field.skillId || !this.state || !this.state.player) return 0;
+      if (!field || !field.skillId || field.cooldownRefundClosed || !this.state || !this.state.player) return 0;
       const player = this.state.player;
       const skill = getSkillDefinitionById(field.skillId);
       if (!skill) return 0;
@@ -33153,8 +34361,7 @@
     }
 
     playerHitbox() {
-      const player = this.state.player;
-      return { x: player.x, y: player.y, w: player.w, h: player.h };
+      return CombatGeometry.characterBody(this.state.player);
     }
 
     canvasPointToWorld(clientX, clientY) {
@@ -33202,7 +34409,7 @@
       return best;
     }
 
-    contextInteractAtCanvasPoint(clientX, clientY) {
+    contextInteractAtCanvasPoint(clientX, clientY, options) {
       if (!this.state.player.classId) return { handled: false, panel: false };
       this.lastInteractionOpenedQuestPrompt = false;
       this.pendingQuestNpcPrompt = null;
@@ -33257,6 +34464,7 @@
       if (enemy) {
         return { handled: this.contextAttackEnemy(enemy), panel: false };
       }
+      if (options && options.onlyDirectTarget) return { handled: false, panel: false };
       if (this.state.player.activeStation) {
         const handled = this.interact();
         return { handled, panel: true, panelId: this.lastInteractionPanelId || this.state.session.selectedPanel || '' };
@@ -33267,20 +34475,26 @@
       return { handled: false, panel: false };
     }
 
+    isPlayerMeleeAligned(enemy) {
+      return sameCombatLane(this.state.player, enemy, 38);
+    }
+
     contextAttackEnemy(enemy) {
       if (this.blockClimbingAction('attack')) return false;
       if (!enemy || enemy.hp <= 0) return false;
       const player = this.state.player;
+      const classData = this.getBaseClassData();
+      if (this.getBasicAttackBlockReason(player, classData, this.getPoseTime())) return false;
       const stats = this.getStats();
-      const enemyCenter = enemy.x + enemy.w / 2;
+      const enemyCenter = this.enemyCenter(enemy).x;
       const playerCenter = player.x + player.w / 2;
       player.facing = enemyCenter >= playerCenter ? 1 : -1;
-      const classData = this.getBaseClassData();
       if (classData.weaponType === 'melee') {
-        const horizontalRange = Math.abs(enemyCenter - playerCenter);
-        const verticalRange = Math.abs((enemy.y + enemy.h / 2) - (player.y + player.h / 2));
-        if (horizontalRange > stats.range + enemy.w / 2 + 18 || verticalRange > 72) {
-          this.toast(`Move closer to ${enemy.name}.`);
+        const reach = CombatGeometry.meleeReach(player, player.facing, stats.range);
+        if (!this.isPlayerMeleeAligned(enemy) || !this.enemyIntersectsRect(enemy, reach)) {
+          const overhead = enemy.id === 'riftLantern' && this.state.mapId === 'greenrootMeadow' &&
+            !this.isPlayerMeleeAligned(enemy) && enemy.y + enemy.h < player.y + player.h;
+          this.toast(overhead ? 'Move closer and strike when the Lantern dips.' : `Move closer to ${enemy.name}.`);
           return false;
         }
       }
@@ -33291,13 +34505,13 @@
       const currentTime = Number.isFinite(Number(time)) ? Number(time) : nowSeconds();
       if (!player || !player.classId) return 'noClass';
       if (Number(player.attackTimer || 0) > currentTime) return 'cooldown';
-      if (currentTime < Number(player.combatLockUntil || 0)) return 'combatLock';
-      if (this.isMageAirborneBasicAttackBlocked(player, classData)) return 'airborne';
+      if (currentTime < Number(player.combatLockUntil || 0) || this.isPreparingPlayerSkill(player)) return 'combatLock';
+      if (this.isMageAirborneBasicAttackBlocked(this.getCastPosture(player), classData)) return 'airborne';
       return '';
     }
 
     shouldClearHeldBasicAttack(reason) {
-      return reason === 'noClass' || reason === 'airborne';
+      return reason === 'noClass';
     }
 
     cancelPendingBasicAttack(reason) {
@@ -33318,8 +34532,8 @@
     advancePendingBasicAttack(time) {
       const pending = this.pendingPlayerAttack;
       if (!pending) return false;
-      const currentTime = Number.isFinite(Number(time)) ? Number(time) : nowSeconds();
-      if (currentTime < Number(pending.releaseAt || 0)) return false;
+      const currentTime = Number.isFinite(Number(time)) ? Number(time) : this.getPoseTime();
+      if (currentTime + POSE_TIME_EPSILON_SECONDS < Number(pending.releaseAt || 0)) return false;
       this.pendingPlayerAttack = null;
       const player = this.state && this.state.player;
       if (!player ||
@@ -33340,51 +34554,45 @@
       player.facing = pending.facing;
       this.playAudioCue('attack');
       if (pending.weaponType === 'melee') {
-        const hitbox = {
-          x: player.facing > 0 ? player.x + player.w - 4 : player.x - stats.range,
-          y: player.y + 12,
-          w: stats.range,
-          h: 48
-        };
+        const hitbox = CombatGeometry.meleeReach(player, player.facing, stats.range);
         let hits = 0;
         this.enemies.forEach((enemy) => {
           if (!enemy || enemy.hp <= 0 || !this.enemyIntersectsRect(enemy, hitbox)) return;
-          if (!sameCombatLane(player, enemy, 38)) return;
+          if (!this.isPlayerMeleeAligned(enemy)) return;
           hits += 1;
           const damageResult = this.rollDamageResult(stats.power, enemy);
           this.damageEnemy(enemy, damageResult.amount, 'melee', {
             masteryApplied: true,
             critical: damageResult.critical,
             basicHitFeedback: true,
+            contactPoint: this.getAttackContactPoint(enemy, hitbox),
             feedbackDirection: player.facing
           });
-          enemy.vx += player.facing * 130;
+          if (!enemy.isEncounterBoss) enemy.vx += player.facing * 130;
         });
-        this.gainResource(10 + hits * 4);
-        this.pushPlayerActionEffect('slash', {
-          forward: Math.max(58, stats.range * 0.72),
-          yOffset: 34,
-          r: 50,
-          ttl: 0.24,
-          duration: 0.24,
-          color: '#f25f4c',
-          basicFxId: player.classId,
-          combatFxState: 'trail'
-        });
+        this.attackHitboxOverlay?.record(hitbox, { hit: hits > 0 });
+        if (hits) this.gainResource(10 + hits * 4);
+        this.pushMeleeSweep(hitbox);
       } else {
         const projectileType = player.classId === 'mage' ? 'magic' : 'arrow';
+        const projectileWidth = projectileType === 'magic' ? 18 : 26;
+        const origin = this.getProjectileReleasePoint(projectileWidth, 10);
+        const speed = projectileType === 'magic' ? 520 : 610;
+        const forward = Math.abs(origin.x - (player.x + player.w / 2));
+        // Moving the release out to the weapon must not extend maximum reach.
+        const ttl = 1.2 - (forward - projectileWidth / 2) / speed;
         this.projectiles.push({
           owner: 'player',
           type: projectileType,
-          x: player.x + player.w / 2,
-          y: player.y + 26,
-          vx: player.facing * (projectileType === 'magic' ? 520 : 610),
+          x: origin.x - projectileWidth / 2,
+          y: origin.y - 5,
+          vx: player.facing * speed,
           vy: 0,
-          w: projectileType === 'magic' ? 18 : 26,
+          w: projectileWidth,
           h: 10,
           damage: this.rollDamage(stats.power, null),
-          ttl: 1.2,
-          totalTtl: 1.2,
+          ttl,
+          totalTtl: ttl,
           basicFxId: player.classId,
           combatFxState: 'projectile',
           projectileIndex: 0,
@@ -33396,15 +34604,13 @@
           homingTurnRate: projectileType === 'magic' ? MAGIC_HOMING_TURN_RATE : ARROW_HOMING_TURN_RATE
         });
         this.pushPlayerActionEffect(projectileType === 'magic' ? 'cast' : 'arrowRelease', {
-          forward: projectileType === 'magic' ? 38 : 46,
-          yOffset: 26,
+          origin,
           r: projectileType === 'magic' ? 44 : 38,
           ttl: 0.36,
           duration: 0.36,
           basicFxId: player.classId,
           combatFxState: 'cast'
         });
-        this.gainResource(11);
       }
       this.emitHudChange({ skipOverlayInvalidate: true });
       return true;
@@ -33420,7 +34626,7 @@
       }
       const player = this.state.player;
       const classData = this.getBaseClassData();
-      const time = nowSeconds();
+      const time = this.getPoseTime();
       const blockReason = this.getBasicAttackBlockReason(player, classData, time);
       if (blockReason) {
         if (heldInput && this.shouldClearHeldBasicAttack(blockReason) && this.input) this.input.attack = false;
@@ -33710,6 +34916,18 @@
       return isMageAirborneBasicAttackBlockedForSkill(player, classData);
     }
 
+    hasQueuedGroundJump(player) {
+      return player.grounded && this.playerFeel?.jumpBufferUntil > 0 && this.playerFeel.jumpBufferUntil >= this.getPoseTime();
+    }
+
+    getCastPosture(player) {
+      // Key chords and touch slides can start the next action before physics
+      // sees the jump. Apply the same ground restrictions on that first tick.
+      return player.classId === 'mage' && this.hasQueuedGroundJump(player)
+        ? { classId: player.classId, grounded: false }
+        : player;
+    }
+
     getChainTargetCount(targeting, rank) {
       return getChainTargetCountForSkill(targeting, rank);
     }
@@ -33772,16 +34990,35 @@
       return { source, targets };
     }
 
+    arcEnergyRelease(center, radius, power, stats) {
+      const bolt = getSkillDefinitionById('storm_mage_chain_bolt');
+      const rank = getRank(this.state, bolt.id);
+      if (!rank) return;
+      const targeting = bolt.targeting;
+      const reach = targeting.chainRange + rank * targeting.chainRangePerRank + (this.hasBuff('stormfront') ? 44 : 0);
+      const candidates = this.findEnemiesNear(center.x, center.y, reach)
+        .filter(enemy => !this.enemyIntersectsCircle(enemy, center.x, center.y, radius));
+      const [enemy] = this.limitEnemiesByDistance(candidates, center.x, center.y, 1);
+      if (!enemy) return;
+      // Reuse bolt travel and impact timing. Never hit a target in the
+      // original circle twice or follow the arc with another automatic cast.
+      this.resolveChainPulse({
+        type: 'arc', enemy, skill: bolt, visualId: bolt.visualId, projectileSettings: targeting,
+        fromX: center.x, fromY: center.y, lineCount: getSkillLineCount(bolt),
+        damage: Math.min(power, this.getSkillBasePower(bolt, rank, stats)) * targeting.chainDamageFalloff
+      });
+    }
+
     executeChainSkill(skill, rank, stats, chainPlan) {
       const targeting = skill.targeting || {};
       const targets = chainPlan && Array.isArray(chainPlan.targets) ? chainPlan.targets : [];
       const projectileSettings = Object.assign({}, targeting, {
         markDuration: 7 + Math.max(0, Number(rank) || 0) * 0.4
       });
-      let from = chainPlan && chainPlan.source ? chainPlan.source : {
-        x: this.state.player.x + this.state.player.w / 2,
-        y: this.state.player.y + 28
-      };
+      // The target order is locked during preparation. The arc leaves the
+      // release pose, even if the caster moved during the windup.
+      const origin = this.getRangedReleasePoint();
+      let from = origin;
       const chainPressureBonus = targets.length > 1 ? 1 + Math.min(5, targets.length - 1) * 0.055 : 1;
       const baseDamage = this.getSkillBasePower(skill, rank, stats) * chainPressureBonus;
       const visual = this.getSkillVisual(skill, targeting.projectileType);
@@ -33798,6 +35035,7 @@
           projectileSettings,
           fromX: from.x,
           fromY: from.y,
+          fromEnemy: index > 0 ? targets[index - 1] : null,
           targetX: hitX,
           targetY: hitY,
           damage: baseDamage * Math.pow(chainDamageFalloff, index),
@@ -33811,7 +35049,7 @@
         });
         from = { x: hitX, y: hitY };
       });
-      this.pushSkillCastEffect(skill, { r: 52, ttl: 0.34, duration: 0.34 });
+      this.pushSkillCastEffect(skill, { ...origin, r: 52, ttl: 0.34, duration: 0.34 });
     }
 
     updateChainPulses(delta) {
@@ -33825,6 +35063,12 @@
         const pulse = pulses[index];
         if (!pulse) continue;
         pulse.remaining = Number(pulse.remaining || 0) - delta;
+        if (pulse.arc && pulse.enemy.hp > 0) {
+          const point = this.enemyCenter(pulse.enemy);
+          pulse.arc.x2 = point.x;
+          pulse.arc.y2 = point.y;
+          pulse.arc.flightProgress = clamp(1 - pulse.remaining / CHAIN_PULSE_IMPACT_DELAY, 0, 1);
+        }
         if (pulse.remaining <= 0) due.push(pulse);
         else {
           pulses[writeIndex] = pulse;
@@ -33861,19 +35105,25 @@
           accentColor: pulse.accentColor || '#7aa7ff'
         });
         this.pushSkillImpactEffect(hitX, hitY, pulse.skill, { r: 34 + Number(pulse.pulseIndex || 0) * 3, ttl: 0.24, duration: 0.24 });
-        this.damageEnemyWithSkillLines(enemy, pulse.damage, pulse.skill, {
+        this.attackHitboxOverlay?.record(this.getEnemyHurtbox(enemy)?.bounds || enemy, { hit: true });
+        // Only an actual one-target Chain Bolt can concentrate its unused
+        // jumps. Energy Release arcs and chains through adds stay unchanged.
+        const focused = pulse.skill?.id === 'storm_mage_chain_bolt' && pulse.pulseCount === 1 && enemy.isEncounterBoss;
+        if (focused && enemy.marked > 0) this.applyPlayerRecoveryTick({ mp: 3 }, { visual: false });
+        this.damageEnemyWithSkillLines(enemy, pulse.damage * (focused ? 2.25 : 1), pulse.skill, {
           lineCount: pulse.lineCount,
           projectile: pulse.projectileSettings
         });
-        enemy.vx += Math.sign(hitX - Number(pulse.fromX || hitX) || this.state.player.facing || 1) * 72;
-        this.gainResource(Number(pulse.pulseIndex || 0) ? 4 : 6);
+        if (!enemy.isEncounterBoss) enemy.vx += Math.sign(hitX - Number(pulse.fromX || hitX) || this.state.player.facing || 1) * 72;
+        this.gainResource((Number(pulse.pulseIndex || 0) ? 4 : 6) + (this.hasBuff('stormfront') ? 2 : 0));
         return;
       }
-      this.effects.push({
-        type: 'chainLine',
+      const from = pulse.fromEnemy && this.enemyCenter(pulse.fromEnemy);
+      const arc = {
+        type: 'chainLine', flightProgress: 0,
         visualId: pulse.visualId || '',
-        x: Number(pulse.fromX || hitX),
-        y: Number(pulse.fromY || hitY),
+        x: from?.x ?? pulse.fromX ?? hitX,
+        y: from?.y ?? pulse.fromY ?? hitY,
         x2: hitX,
         y2: hitY,
         ttl: CHAIN_PULSE_TRAVEL_SECONDS,
@@ -33882,10 +35132,12 @@
         pulseCount: Number(pulse.pulseCount || 1),
         color: pulse.color || '#d8f6ff',
         accentColor: pulse.accentColor || '#7aa7ff'
-      });
+      };
+      this.effects.push(arc);
       this.chainPulses = Array.isArray(this.chainPulses) ? this.chainPulses : [];
       this.chainPulses.push(Object.assign({}, pulse, {
         type: 'impact',
+        arc,
         remaining: CHAIN_PULSE_IMPACT_DELAY,
         targetX: hitX,
         targetY: hitY
@@ -33957,7 +35209,9 @@
       const speed = Math.max(1, Math.hypot(Number(projectile.vx || 0), Number(projectile.vy || 0)));
       const width = Math.max(4, Number(projectile.h || 10));
       const baseLength = Math.max(30, Math.min(132, Number(projectile.w || 18) * 2.2 + speed * 0.055));
-      const length = baseLength * (style.trail === 'tracer' || style.trail === 'pierceLine' ? 1.22 : 1);
+      const length = Math.min(getEngineVisualHelper('getProjectileTravelDistance')(projectile, speed),
+        baseLength * (style.trail === 'tracer' || style.trail === 'pierceLine' ? 1.22 : 1));
+      if (length < width) return false;
       const index = Number(projectile.projectileIndex || 0);
       const countOffset = (Number(projectile.projectileCount || 1) - 1) * 0.17;
       const wave = age * Math.PI * 2 + index * 0.71 + countOffset;
@@ -34156,6 +35410,7 @@
         ? Math.max(0, Number(options.activationDelay))
         : 0;
       this.pushPlayerActionEffect(type, {
+        origin: type === 'cast' || type === 'arrowRelease' ? this.getRangedReleasePoint() : null,
         forward,
         yOffset: Number(options.yOffset || (type === 'cast' ? 28 : 34)),
         r: Number(options.r || options.radius || (type === 'arrowRelease' ? 42 : type === 'cast' ? 48 : 58)),
@@ -34255,7 +35510,10 @@
         visualKind: visual && visual.kind || this.getSkillEffectKind(skill, 'area'),
         x,
         y,
-        r: Math.max(28, Number(radius || options.r || 72)),
+        r: Math.max(1, Number(radius ?? options.r ?? 72)),
+        // A placement flash and Rune Detonation are decorations. The latter
+        // affects linked targets individually, never a disc of nearby actors.
+        accentOnly: !!options.accentOnly || skill.id === 'rune_mage_rune_detonation',
         ttl,
         duration,
         activationDelay,
@@ -34277,11 +35535,12 @@
       const speed = Math.max(120, Number(targeting.speed || (projectileType === 'arrow' ? 760 : 600)));
       const range = this.getSkillProjectileRange(targeting, rank, stats);
       const baseDamage = this.getSkillBasePower(skill, rank, stats) / count;
-      const ttl = range / speed;
       const spreadY = Number(targeting.spreadY || 0);
-      const yOffset = Number(targeting.yOffset || 26);
       const projectileW = Math.max(8, Number(targeting.width || (projectileType === 'arrow' ? 30 : 20)));
       const projectileH = Math.max(6, Number(targeting.height || (projectileType === 'arrow' ? 8 : 14)));
+      const origin = this.getProjectileReleasePoint(projectileW, projectileH);
+      const forward = Math.abs(origin.x - (player.x + player.w / 2));
+      const ttl = Math.max(1, range + 16 + projectileW / 2 - forward) / speed;
       const explodeRadius = Math.max(0, Number(targeting.explodeRadius || 0) + Math.max(0, Number(rank) || 0) * Number(targeting.explodeRadiusPerRank || 0));
       const magicLike = isMagicProjectileType(projectileType);
       for (let index = 0; index < count; index += 1) {
@@ -34291,11 +35550,12 @@
           type: projectileType,
           sourceSkillId: skill.id,
           skillOwner: skill.owner,
+          releaseX: origin.x,
           skillRank: Math.max(0, Number(rank) || 0),
           visualId: skill.visualId || '',
           visualKind: skillVisual && skillVisual.kind || '',
-          x: player.x + player.w / 2 + direction * 16,
-          y: player.y + yOffset + offsetY,
+          x: origin.x - projectileW / 2,
+          y: origin.y - projectileH / 2 + offsetY,
           vx: direction * speed,
           vy: Number(targeting.vy || 0),
           w: projectileW,
@@ -34321,17 +35581,8 @@
           hitEnemyUids: {}
         });
       }
-      this.pushSkillCastEffect(skill, {
-        x: player.x + player.w / 2 + direction * 34,
-        y: player.y + yOffset,
-        r: projectileType === 'arrow' ? 36 : 46,
-        ttl: 0.3,
-        duration: 0.3,
-        facing: direction
-      });
       this.pushPlayerActionEffect(projectileType === 'arrow' ? 'arrowRelease' : 'cast', {
-        forward: projectileType === 'arrow' ? 52 : 42,
-        yOffset,
+        origin,
         r: projectileType === 'arrow' ? 40 : 48,
         ttl: 0.34,
         duration: 0.34,
@@ -34359,8 +35610,11 @@
         hitY,
         targetCap
       );
+      this.attackHitboxOverlay?.record({ x: hitX, y: hitY, r: radius }, { hit: targets.length > 0 });
       targets.forEach((target) => {
-        this.damageEnemyWithSkillLines(target, damage, sourceSkill, {
+        // The direct target has already taken a full Rune Mark. Reserve
+        // most of the explosion's power for the rest of the group.
+        this.damageEnemyWithSkillLines(target, damage * (target === enemy ? 0.25 : 0.6), sourceSkill, {
           lineCount: Math.max(1, Math.min(3, Number(projectile.lineCount || getSkillLineCount(sourceSkill) || 1))),
           projectile
         });
@@ -34377,7 +35631,7 @@
       if (this.projectileHasHitEnemy(projectile, enemy)) return;
       this.markProjectileHitEnemy(projectile, enemy);
       const sourceSkill = getSkillDefinitionById(projectile.sourceSkillId) || null;
-      const hitPoint = this.enemyCenter(enemy);
+      const hitPoint = this.getAttackContactPoint(enemy, projectile);
       const hitX = hitPoint.x;
       const hitY = hitPoint.y;
       this.pushSkillImpactEffect(hitX, hitY, sourceSkill, {
@@ -34390,13 +35644,32 @@
         projectile.ttl = 0;
         return;
       }
-      this.damageEnemyWithSkillLines(enemy, Number(projectile.damage || 1), sourceSkill, {
+      const id = projectile.sourceSkillId;
+      const perfect = id === 'sniper_one_perfect_shot';
+      const execution = id === 'sniper_execution_shot';
+      const precision = id === 'sniper_aimed_shot' && Math.abs(hitX - projectile.releaseX) >= 320;
+      let damage = Number(projectile.damage || 1);
+      // Check setup before this shot applies any new marks. Refund MP
+      // once on contact, independent of the number of damage lines.
+      if (enemy.marked > 0 && (id === 'mage_magic_bolt' || id === 'archer_quick_shot')) {
+        const bossBolt = enemy.isEncounterBoss && id === 'mage_magic_bolt';
+        damage *= bossBolt ? 1.4 : 1.2;
+        if (bossBolt) this.applyPlayerRecoveryTick({ mp: 3 }, { visual: false });
+      }
+      if (perfect) {
+        const aim = this.spendClassResource(this.state.player.resource);
+        damage *= 1 + 0.35 * aim / this.getStats().secondaryResourceMax;
+      } else if (execution && enemy.hp <= enemy.maxHp * 0.35) damage *= 1.2;
+      else if (precision) damage *= this.isBossEnemy(enemy) ? 1.12 : 1.35;
+      this.damageEnemyWithSkillLines(enemy, damage, sourceSkill, {
         lineCount: projectile.lineCount,
+        contactPoint: hitPoint,
         projectile
       });
       this.resolveRuneMarkFieldExplosion(projectile, enemy, sourceSkill);
-      enemy.vx += Math.sign(projectile.vx || this.state.player.facing || 1) * 110;
-      this.gainResource(6);
+      if (!enemy.isEncounterBoss) enemy.vx += Math.sign(projectile.vx || this.state.player.facing || 1) * 110;
+      if (perfect || execution) enemy.weakPoint = 0;
+      if (!perfect) this.gainResource(precision ? 10 : 6);
       projectile.pierce -= 1;
       if (projectile.pierce < 0) projectile.ttl = 0;
     }
@@ -34413,6 +35686,7 @@
 	        this.getSkillModifierDamageScale(skill, enemy) *
 	        skillEffectScale;
       const lineAmount = adjustedAmount / lineCount;
+      const contact = settings.contactPoint || this.enemyCenter(enemy);
       const lineGroupId = lineCount > 1
         ? `${skill && skill.id || 'skill'}-${enemy && enemy.uid || 'enemy'}-${Math.round(nowSeconds() * 1000)}-${this.effects.length}`
         : '';
@@ -34423,10 +35697,11 @@
           lineCount,
           lineGroupId,
           allowOverkillSplat: lineCount > 1,
+          contactPoint: contact,
           masteryApplied: true,
           critical: damageResult.critical
         });
-        this.pushSkillImpactEffect(enemy.x + enemy.w / 2, enemy.y + enemy.h * 0.45, skill, {
+        this.pushSkillImpactEffect(contact.x, contact.y, skill, {
           lineIndex: line,
           lineCount,
           projectile: settings.projectile || null
@@ -34449,11 +35724,13 @@
       if (targeting.applyCrack || id.includes('break') || id.includes('armor')) enemy.cracked = true;
       if (id.includes('weak_point')) enemy.weakPoint = Math.max(Number(enemy.weakPoint || 0), this.addStatDuration(8, stats, 'weakPointDuration'));
       if (id.includes('companion') || sourceSkill.owner === 'beastArcher') {
+        const coordinated = enemy.packMarked > 0;
         enemy.packMarked = Math.max(Number(enemy.packMarked || 0), 7);
         const mechanics = this.state.player.classMechanics;
         mechanics.beastMarkUid = normalizeId(enemy.uid);
         mechanics.beastMarkExpiresAt = nowSeconds() + 7;
-        const packCallBonus = this.hasBuff('packCall') ? 1.9 : 1;
+        if (coordinated) this.gainResource(6);
+        const packCallBonus = (this.hasBuff('packCall') ? 1.9 : 1) * (coordinated ? 1.5 : 1);
         this.state.player.hp = clamp(this.state.player.hp + Math.max(1, stats.maxHp * 0.006 * packCallBonus), 1, stats.maxHp);
         this.state.player.mp = clamp(this.state.player.mp + Math.max(1, stats.maxMp * 0.004 * packCallBonus), 0, stats.maxMp);
       }
@@ -34469,7 +35746,7 @@
         });
         enemy.slowed = Math.max(Number(enemy.slowed || 0), 4.5);
       }
-      if (sourceSkill.owner === 'runeMage' || id.includes('rune')) {
+      if (id !== 'rune_mage_rune_detonation' && (sourceSkill.owner === 'runeMage' || id.includes('rune'))) {
         enemy.runeLinked = Math.max(Number(enemy.runeLinked || 0), this.addStatDuration(7, stats, 'runeDuration'));
         const mechanics = this.state.player.classMechanics;
         const uid = normalizeId(enemy.uid);
@@ -34697,7 +35974,9 @@
           }
         }
       }
-      if (!exceededCap) return nearestEnemies;
+      // A focused strike needs the closest target first even in small packs,
+      // where the spatial query normally keeps its original order.
+      if (!exceededCap && !settings.nearestFirst) return nearestEnemies;
       for (let index = 1; index < nearestEnemies.length; index += 1) {
         const enemy = nearestEnemies[index];
         const distanceSq = nearestDistances[index];
@@ -34719,6 +35998,27 @@
       return nearestEnemies;
     }
 
+    pushMeleeSweep(footprint, actor = this.state.player) {
+      this.effects.push({
+        type: 'slash', footprint,
+        x: footprint.x + footprint.w / 2, y: footprint.y + footprint.h / 2,
+        facing: actor.facing, r: footprint.w / 2,
+        ttl: 0.24, duration: 0.24, color: '#f25f4c',
+        basicFxId: 'fighter', combatFxState: 'trail'
+      });
+    }
+
+    findMeleeSkillTarget(range, preferences) {
+      const player = this.state.player;
+      // Skill reach is authored from the player center. Start the swing at
+      // the same inset as a basic attack and keep the authored far edge.
+      const footprint = CombatGeometry.meleeReach(player, player.facing, range - player.w / 2 + 4);
+      const target = this.findRoleTarget(range, { ...preferences, footprint });
+      this.pushMeleeSweep(footprint);
+      this.attackHitboxOverlay?.record(footprint, { hit: !!target });
+      return { target, contactPoint: target && this.getAttackContactPoint(target, footprint) };
+    }
+
     findRoleTarget(range, options) {
       const player = this.state.player;
       const settings = options || {};
@@ -34736,11 +36036,14 @@
         const dx = aim.x - originX;
         const dy = aim.y - originY;
         const forward = dx * direction;
-        if (settings.forwardOnly && forward < -36) return;
         const distanceSq = dx * dx + dy * dy;
-        if (distanceSq > maxRangeSq) return;
+        if (settings.footprint) {
+          if (!this.isPlayerMeleeAligned(enemy) || !this.enemyIntersectsRect(enemy, settings.footprint)) return;
+        } else if ((settings.forwardOnly && forward < 0) || distanceSq > maxRangeSq) return;
         let score = Math.sqrt(distanceSq) + Math.abs(dy) * 0.35;
-        if (settings.preferMarked && enemy.marked > 0) score -= 360;
+        if (settings.requireMarked && !(enemy.marked > 0)) return;
+        if (settings.preferUid && enemy.uid === settings.preferUid) score -= maxRange + 800;
+        if (settings.preferMarked && enemy.marked > 0) score -= settings.footprint ? 360 : maxRange + 360;
         if (settings.preferWeakPoint && enemy.weakPoint > 0) score -= 420;
         if (settings.preferBurning && enemy.burning > 0) score -= 320;
         if (settings.preferPack && enemy.packMarked > 0) score -= 280;
@@ -34775,7 +36078,17 @@
       const options = settings || {};
       const stats = this.getStats();
       if (options.slow) enemy.slowed = Math.max(Number(enemy.slowed || 0), Number(options.slow));
-      if (options.stagger) enemy.staggered = Math.max(Number(enemy.staggered || 0), Number(options.stagger));
+      if (options.stagger) {
+        // Ordinary control already contributes to the break gauge. Only a heavy
+        // counter during an attack warning can interrupt between full breaks.
+        if (!this.isBossEnemy(enemy)) {
+          enemy.staggered = Math.max(Number(enemy.staggered || 0), Number(options.stagger));
+        } else if (options.stagger >= 2.5 && enemy.bossPendingAction && enemy.telegraph > 0 &&
+          !enemy.interruptRecovery && !enemy.staggered && !['add', 'expose'].includes(enemy.bossPendingAction.profile?.shape)) {
+          enemy.staggered = 0.65;
+          enemy.interruptRecovery = 10;
+        }
+      }
       if (options.crack) enemy.cracked = true;
       if (options.weakPoint) enemy.weakPoint = Math.max(Number(enemy.weakPoint || 0), this.addStatDuration(options.weakPoint, stats, 'weakPointDuration'));
       if (options.mark) enemy.marked = Math.max(Number(enemy.marked || 0), this.addStatDuration(options.mark, stats, 'markDuration'));
@@ -34788,7 +36101,8 @@
       if (!enemy || enemy.hp <= 0) return 0;
       const before = enemy.hp;
       const options = settings || {};
-      if (!options.suppressActionEffect) {
+      if (!options.area && !options.contactPoint) this.attackHitboxOverlay?.record(this.getEnemyHurtbox(enemy)?.bounds || enemy, { hit: true });
+      if (!options.suppressActionEffect && !options.contactPoint) {
         this.pushSkillActionTrailEffect(skill, {
           targetX: enemy.x + enemy.w / 2,
           r: options.r || 54,
@@ -34798,7 +36112,7 @@
       }
       this.damageEnemyWithSkillLines(enemy, amount, skill, Object.assign({}, options, { lineCount: options.lineCount || getSkillLineCount(skill) || 1 }));
       this.applyEnemyControl(enemy, options);
-      if (options.knockback) enemy.vx += (this.state.player.facing || 1) * Number(options.knockback);
+      if (options.knockback && !enemy.isEncounterBoss) enemy.vx += (this.state.player.facing || 1) * Number(options.knockback);
       return Math.max(0, before - Math.max(0, enemy.hp));
     }
 
@@ -34814,11 +36128,14 @@
         duration: options.duration || options.ttl || 0.34,
         actionKind: 'area'
       });
-      this.findEnemiesNear(x, y, radius, { skill, channel: options.channel || 'area' }).forEach((enemy) => {
+      this.findEnemiesNear(x, y, radius, { skill, channel: options.channel || 'area', nearestFirst: options.nearestFirst }).forEach((enemy) => {
         hits += 1;
-        this.hitRoleTarget(enemy, skill, adjustedAmount, Object.assign({}, options, { suppressActionEffect: true }));
+        const scale = hits > 1 && !this.isBossEnemy(enemy) ? (options.secondaryScale ?? 1) : 1;
+        this.hitRoleTarget(enemy, skill, adjustedAmount * scale, Object.assign({}, options, { suppressActionEffect: true, area: true }));
       });
-      this.gainResource(Math.min(36, hits * Number(options.resourcePerHit || 6)));
+      this.attackHitboxOverlay?.record({ x, y, r: radius }, { hit: hits > 0 });
+      if (hits && options.resourceCost) this.spendClassResource(options.resourceCost);
+      else if (hits) this.gainResource(Math.min(36, hits * Number(options.resourcePerHit ?? 6)));
       this.pushSkillAreaEffect(skill, x, y, radius, { ttl: options.ttl || 0.45, duration: options.duration || 0.45 });
       return hits;
     }
@@ -34849,6 +36166,7 @@
         uid: `skill-object-${Math.round(now * 1000)}-${Math.floor(Math.random() * 9999)}`,
         type: 'trap',
         skillId: skill.id,
+        insideEnemyIds: [],
         x,
         y,
         r: Number(options.radius || 82) + rank * Number(options.radiusPerRank || 2),
@@ -34861,17 +36179,24 @@
       };
       player.activeSkillObjects.push(object);
       this.effects.push({ type: 'field', x, y, r: object.r, ttl: Math.min(7, object.expiresAt - now), duration: Math.min(7, object.expiresAt - now), color: this.skillColor(skill.owner), damage: 0, slow: !!object.slow, targetCap: this.getSkillTargetCap(skill, 'field'), skillId: skill.id });
-      this.pushSkillAreaEffect(skill, x, y, object.r, { ttl: 0.5, duration: 0.5 });
+      this.pushSkillAreaEffect(skill, x, y, object.r, { ttl: 0.5, duration: 0.5, accentOnly: true });
       this.gainResource(4 + rank);
       return object;
     }
 
-    triggerSkillObject(object, enemy, forced) {
+    triggerSkillObject(object, enemy, forced, damageScale = 1) {
       if (!object || object.charges <= 0 || !enemy || enemy.hp <= 0) return 0;
       const skill = getSkillDefinitionById(object.skillId) || {};
       const center = this.enemyCenter(enemy);
       if (!forced && !this.enemyIntersectsCircle(enemy, object.x, object.y, object.r)) return 0;
-      const damage = this.hitRoleTarget(enemy, skill, object.damage, {
+      if (!forced) this.attackHitboxOverlay?.record(object, { hit: true });
+      // A single pack cannot take full damage from a stack of passive
+      // triggers. Manual detonation and boss pressure retain their payoff.
+      const triggerTime = nowSeconds();
+      const overlap = !forced && !this.isBossEnemy(enemy) && enemy.trapHitUntil > triggerTime;
+      if (!forced) enemy.trapHitUntil = triggerTime + 1.4;
+      const damage = this.hitRoleTarget(enemy, skill, object.damage * damageScale * (overlap ? 0.48 : 1), {
+        area: true,
         lineCount: object.lineCount,
         slow: Math.max(3.2, Number(object.slow || 0)),
         mark: 3.5,
@@ -34884,20 +36209,38 @@
       const activeObject = activeObjects.find((candidate) => candidate.uid === object.uid) || object;
       activeObject.charges -= 1;
       this.effects.push({ type: 'shockBurst', visualId: skill.visualId || '', x: center.x, y: center.y, w: enemy.w, h: enemy.h, r: Math.max(40, object.r * 0.5), ttl: 0.42, duration: 0.42, color: this.skillColor(skill.owner || 'trapper'), accentColor: '#ffffff' });
-      this.gainResource(8);
+      if (!forced) this.gainResource(8);
       return damage;
+    }
+
+    getActiveTraps(time) {
+      return (this.state.player.activeSkillObjects || []).filter((object) =>
+        object.type === 'trap' && object.charges > 0 && object.expiresAt > time);
     }
 
     updateSkillObjects() {
       const player = this.state.player;
       if (!player || !Array.isArray(player.activeSkillObjects) || !player.activeSkillObjects.length) return;
       const now = nowSeconds();
-      player.activeSkillObjects.forEach((object) => {
-        if (object.expiresAt <= now || object.charges <= 0 || object.armedAt > now) return;
-        const target = this.findEnemiesNear(object.x, object.y, object.r)
-          .sort((a, b) => Math.hypot(a.x + a.w / 2 - object.x, a.y + a.h / 2 - object.y) - Math.hypot(b.x + b.w / 2 - object.x, b.y + b.h / 2 - object.y))[0];
-        if (target) this.triggerSkillObject(object, target, false);
-      });
+      for (const object of player.activeSkillObjects) {
+        if (object.type !== 'trap' || object.expiresAt <= now || object.charges <= 0 || object.armedAt > now) continue;
+        // Spend one charge per entry, including enemies present on arming.
+        // Resolve simultaneous entrants together, nearest first if charges run out.
+        const inside = this.findEnemiesNear(object.x, object.y, object.r);
+        const previous = object.insideEnemyIds || [];
+        const entering = inside.filter((enemy) => !previous.includes(enemy.uid));
+        // Damage can normalize and replace the player's object list. Keep the
+        // same occupancy array on those shallow copies across multiple traps.
+        previous.length = 0;
+        for (const enemy of inside) previous.push(enemy.uid);
+        object.insideEnemyIds = previous;
+        let triggered = false;
+        for (const target of this.limitEnemiesByDistance(entering, object.x, object.y, object.charges)) {
+          const scale = triggered && !this.isBossEnemy(target) ? 0.75 : 1;
+          this.triggerSkillObject(object, target, false, scale);
+          triggered = true;
+        }
+      }
       player.activeSkillObjects = player.activeSkillObjects.filter((object) => object.expiresAt > now && object.charges > 0);
     }
 
@@ -34907,13 +36250,17 @@
       const power = this.getSkillBasePower(skill, rank, stats);
       const id = skill.id;
       if (id === 'fighter_heavy_strike') {
-        const target = this.findRoleTarget(stats.range + 54, { forwardOnly: true, preferMarked: true });
+        const { target, contactPoint } = this.findMeleeSkillTarget(stats.range + 54, {
+          preferMarked: true,
+          preferUid: mechanics.fighterComboExpiresAt > nowSeconds() && mechanics.fighterComboUid
+        });
         if (target) {
           const sameTarget = mechanics.fighterComboUid === target.uid && mechanics.fighterComboExpiresAt > nowSeconds();
           mechanics.fighterComboUid = target.uid;
           mechanics.fighterComboStacks = sameTarget ? clamp(Number(mechanics.fighterComboStacks || 0) + 1, 1, 3) : 1;
           mechanics.fighterComboExpiresAt = nowSeconds() + 4;
-          this.hitRoleTarget(target, skill, power * (0.86 + mechanics.fighterComboStacks * 0.08), { stagger: 0.8 + mechanics.fighterComboStacks * 0.25, knockback: 65 });
+          const comboBonus = target.isEncounterBoss && mechanics.fighterComboStacks === 3 ? 0.25 : 0;
+          this.hitRoleTarget(target, skill, power * (0.86 + mechanics.fighterComboStacks * 0.08 + comboBonus), { contactPoint, stagger: 0.8 + mechanics.fighterComboStacks * 0.25, knockback: 65 });
           this.gainResource(7 + rank + mechanics.fighterComboStacks);
         }
         return true;
@@ -34925,78 +36272,93 @@
         return true;
       }
       if (id === 'fighter_power_break') {
-        const target = this.findRoleTarget(stats.range + 72, { forwardOnly: true, preferBoss: true, preferMarked: true });
-        if (target) this.hitRoleTarget(target, skill, power * 1.22, { crack: true, stagger: 3.2, lineCount: 1, knockback: 115 });
+        const { target, contactPoint } = this.findMeleeSkillTarget(stats.range + 72, { preferBoss: true, preferMarked: true });
+        if (target) this.hitRoleTarget(target, skill, power * 1.22, { contactPoint, crack: true, stagger: 3.2, lineCount: 1, knockback: 115 });
         return true;
       }
       if (id === 'fighter_momentum_burst') {
         const center = this.getRoleAreaCenter(94, 4);
-        const spent = clamp(Number(player.resource || 0), 0, stats.secondaryResourceMax);
-        player.resource = Math.max(0, Number(player.resource || 0) - Math.min(spent, 45 + rank * 2));
-        this.roleAreaHit(center.x, center.y, 116 + rank * 4, power * (1.05 + spent / Math.max(100, stats.secondaryResourceMax) * 0.45), skill, { stagger: 1.8, knockback: 150, resourcePerHit: 2 });
+        const stored = clamp(Number(player.resource || 0), 0, stats.secondaryResourceMax);
+        const tempo = player.advancedClassId === 'duelist' && mechanics.duelistTempoExpiresAt > nowSeconds()
+          ? mechanics.duelistTempo : 0;
+        const hits = this.roleAreaHit(center.x, center.y, 116 + rank * 4 + 10 * tempo,
+          power * (1.05 + stored / Math.max(100, stats.secondaryResourceMax) * 0.45 + tempo * 0.05),
+          skill, { stagger: 1.8, knockback: 150, resourceCost: 45 + rank * 2 });
+        if (hits && tempo) this.clearDuelistTempo();
         return true;
       }
       if (id === 'mage_energy_release') {
         const stored = clamp(Number(player.resource || 0), 0, stats.secondaryResourceMax);
-        player.resource = Math.max(0, Number(player.resource || 0) - Math.min(stored, 45 + rank * 3));
-        const target = this.findRoleTarget(stats.range + 170, { preferMarked: true, preferLinked: true });
+        const target = this.findRoleTarget(Math.max(stats.range + 170, this.getSkillProjectileRange(skill.targeting, rank, stats)),
+          { preferMarked: true, preferLinked: true });
         const center = target ? this.enemyCenter(target) : this.getRoleAreaCenter(150, 0);
         const markedBonus = target && target.marked > 0 ? 0.28 : 0;
         const radius = 116 + rank * 3 + (target && target.marked > 0 ? 24 : 0);
-        this.roleAreaHit(center.x, center.y, radius, power * (0.9 + markedBonus + stored / Math.max(120, stats.secondaryResourceMax) * 0.5), skill, { slow: 2.4, stagger: 0.8, resourcePerHit: 2 });
+        const hits = this.roleAreaHit(center.x, center.y, radius, power * (0.9 + markedBonus + stored / Math.max(120, stats.secondaryResourceMax) * 0.5),
+          skill, { slow: 2.4, stagger: 0.8, resourceCost: 45 + rank * 3 });
+        if (hits && player.advancedClassId === 'stormMage' && stored >= 40) this.arcEnergyRelease(center, radius, power, stats);
         return true;
       }
       if (id === 'archer_focused_volley') {
-        const target = this.findRoleTarget(stats.range + 230, { preferMarked: true, preferBoss: true });
-        if (target && target.marked > 0) {
+        const target = this.findRoleTarget(Math.max(stats.range + 230, this.getSkillProjectileRange(skill.targeting, rank, stats)),
+          { requireMarked: true, preferBoss: true, preferPack: player.advancedClassId === 'beastArcher' });
+        if (target) {
           const spent = clamp(Number(player.resource || 0), 0, stats.secondaryResourceMax);
-          player.resource = Math.max(0, Number(player.resource || 0) - Math.min(spent, 40 + rank * 2));
+          this.spendClassResource(40 + rank * 2);
           this.hitRoleTarget(target, skill, power * (0.82 + spent / Math.max(120, stats.secondaryResourceMax) * 0.55), { lineCount: getSkillLineCount(skill) || 1, mark: 2.5, knockback: 90 });
-          this.gainResource(2);
           return true;
         }
       }
       if (id === 'guardian_impact_guard') {
-        mechanics.guardianImpact = clamp(mechanics.guardianImpact + 30 + rank * 5, 0, 140);
         player.shield = Math.max(player.shield, this.getScaledShieldAmount(stats.maxHp * (0.18 + rank * 0.014), stats));
         player.invulnerableUntil = Math.max(player.invulnerableUntil || 0, nowSeconds() + 0.68);
         this.setSkillBuff(skill, 'shieldWall', 3.8 + rank * 0.28);
         this.pushBuffCastEffect(skill, 'shieldWall', { r: 84, ttl: 0.58, duration: 0.58 });
-        this.gainResource(12 + rank);
+        this.gainResource(30 + rank * 5);
         return true;
       }
       if (id === 'guardian_oath_barrier') {
-        const stored = mechanics.guardianImpact;
-        mechanics.guardianImpact = Math.max(0, stored - 45);
+        const stored = Math.min(120, player.resource);
+        this.spendClassResource(45);
         player.shield = Math.max(player.shield, this.getScaledShieldAmount(stats.maxHp * (0.18 + rank * 0.014 + stored / 650), stats));
         this.setSkillBuff(skill, 'shieldWall', 5 + rank * 0.4);
         this.pushBuffCastEffect(skill, 'shieldWall', { r: 104, ttl: 0.66, duration: 0.66 });
         return true;
       }
       if (id === 'guardian_shield_bash') {
-        const target = this.findRoleTarget(stats.range + 78, { forwardOnly: true, preferBoss: true });
+        const { target, contactPoint } = this.findMeleeSkillTarget(stats.range + 78, { preferBoss: true });
         if (target) {
-          const stored = Number(mechanics.guardianImpact || 0);
+          const stored = Number(player.resource || 0);
           const bossGuardBonus = this.isBossEnemy(target) ? 1.18 : 1;
-          this.hitRoleTarget(target, skill, power * bossGuardBonus * (1.16 + Math.min(70, stored) / 500), { crack: true, stagger: this.isBossEnemy(target) ? 2.6 : 3.8, slow: 2.6, knockback: 130 });
-          player.classMechanics = createClassMechanicsState(player.classMechanics);
-          player.classMechanics.guardianImpact = clamp(player.classMechanics.guardianImpact + 16 + rank * 2.5, 0, 140);
+          this.hitRoleTarget(target, skill, power * bossGuardBonus * (1.16 + Math.min(70, stored) / 500), { contactPoint, crack: true, stagger: this.isBossEnemy(target) ? 2.6 : 3.8, slow: 2.6, knockback: 130 });
+          // A single Bash should not refill a 45-Impact counter. Absorbing
+          // a hit or timing Impact Guard still provides a faster recharge.
+          this.gainResource(10 + rank * 0.5);
         }
         return true;
       }
       if (id === 'guardian_retaliation_wave' || id === 'guardian_verdict') {
-        const stored = mechanics.guardianImpact;
-        if (id === 'guardian_verdict') mechanics.guardianImpact = 0;
-        else mechanics.guardianImpact = clamp(stored + 8 + rank, 0, 140);
-        const center = this.getRoleAreaCenter(id === 'guardian_verdict' ? 84 : 132, 0);
-        this.roleAreaHit(center.x, center.y, id === 'guardian_verdict' ? 178 : 146 + rank * 4, power * (id === 'guardian_verdict' ? 1.55 + stored / 115 : 1.16 + stored / 480), skill, { crack: true, stagger: 2.6, knockback: 145, resourcePerHit: 4 });
-        if (id === 'guardian_verdict') player.shield = Math.max(player.shield, this.getScaledShieldAmount(stats.maxHp * (0.12 + stored / 900), stats));
+        const stored = Math.min(120, player.resource);
+        const verdict = id === 'guardian_verdict';
+        // Verdict also spends Impact on its shield, even with no enemy nearby.
+        if (verdict) this.spendClassResource(player.resource);
+        const center = this.getRoleAreaCenter(verdict ? 84 : 132, 0);
+        this.roleAreaHit(center.x, center.y, verdict ? 178 : 146 + rank * 4, power * (verdict ? 1.55 + stored / 115 : 1.16 + stored / 480),
+          skill, {
+            crack: true, stagger: 2.6, knockback: 145, resourceCost: verdict ? 0 : 45, resourcePerHit: 0,
+            nearestFirst: true, secondaryScale: 0.5
+          });
+        if (verdict) player.shield = Math.max(player.shield, this.getScaledShieldAmount(stats.maxHp * (0.12 + stored / 900), stats));
         return true;
       }
       if (id === 'berserker_blood_cleave') {
         const hpPct = clamp(player.hp / Math.max(1, stats.maxHp), 0, 1);
         const center = this.getRoleAreaCenter(104, 0);
-        this.roleAreaHit(center.x, center.y, 112 + rank * 2.5, power * (0.82 + (1 - hpPct) * 0.7), skill, { stagger: 1.2, knockback: 115, resourcePerHit: 7 });
+        // Keep the low-health payoff and the full hit on the nearest target.
+        const cleave = 0.62 + (1 - hpPct) * 0.9;
+        const secondaryScale = 0.52 + 0.2 * clamp((1 - hpPct) / 0.5, 0, 1);
+        this.roleAreaHit(center.x, center.y, 112 + rank * 2.5, power * cleave, skill,
+          { stagger: 1.2, knockback: 115, resourcePerHit: 7, nearestFirst: true, secondaryScale });
         return true;
       }
       if (id === 'berserker_rage_surge') {
@@ -35006,59 +36368,74 @@
         return true;
       }
       if (id === 'berserker_crimson_recovery' || id === 'berserker_last_stand') {
-        const target = this.findRoleTarget(stats.range + 110, { forwardOnly: true, preferBoss: true, preferMarked: true });
+        const { target, contactPoint } = this.findMeleeSkillTarget(stats.range + 110, { preferBoss: true, preferMarked: true });
         if (target) {
           const hpPct = clamp(player.hp / Math.max(1, stats.maxHp), 0, 1);
           const bossBonus = this.isBossEnemy(target) ? 1.44 : 1;
-          const finisherBonus = id === 'berserker_last_stand' ? 1.9 + (1 - hpPct) * 1.0 : 1.28 + (1 - hpPct) * 0.58;
-          const dealt = this.hitRoleTarget(target, skill, power * bossBonus * finisherBonus, { stagger: 1.8, knockback: 120 });
-          const healRate = id === 'berserker_last_stand' ? 0.2 : 0.32;
+          const lastStand = id === 'berserker_last_stand';
+          const rage = this.spendClassResource(lastStand ? player.resource : 40);
+          const finisherBonus = lastStand ? 1.9 + (1 - hpPct) + 0.3 * rage / stats.secondaryResourceMax : 1.28 + (1 - hpPct) * 0.58;
+          const dealt = this.hitRoleTarget(target, skill, power * bossBonus * finisherBonus, { contactPoint, stagger: 1.8, knockback: 120 });
+          const healRate = lastStand ? 0.2 : 0.32 + rage * 0.002;
           const hpBefore = player.hp;
           player.hp = clamp(player.hp + Math.max(4, dealt * healRate), 1, stats.maxHp);
           if (player.hp > hpBefore) this.pushPlayerRecoveryEffect({ hp: player.hp - hpBefore }, { duration: 0.4 });
-          if (id === 'berserker_last_stand') player.invulnerableUntil = Math.max(player.invulnerableUntil || 0, nowSeconds() + 0.8);
+          if (lastStand) {
+            player.invulnerableUntil = Math.max(player.invulnerableUntil || 0, nowSeconds() + 0.8);
+            this.setSkillBuff(skill, null, 3);
+          }
         }
         return true;
       }
       if (id === 'duelist_quick_cut') {
-        const target = this.findRoleTarget(stats.range + 90, { forwardOnly: true, preferBoss: true, preferMarked: true });
+        const active = mechanics.duelistTempoExpiresAt > nowSeconds();
+        const { target, contactPoint } = this.findMeleeSkillTarget(stats.range + 90, {
+          preferBoss: true, preferMarked: true, preferUid: active && mechanics.duelistTargetUid
+        });
         if (target) {
-          const sameTarget = mechanics.duelistTargetUid === target.uid && mechanics.duelistTempoExpiresAt > nowSeconds();
+          // Rallying Flourish can prime the combo before the first cut.
+          const sameTarget = active && (!mechanics.duelistTargetUid || mechanics.duelistTargetUid === target.uid);
           mechanics.duelistTargetUid = target.uid;
           mechanics.duelistTempo = sameTarget ? clamp(mechanics.duelistTempo + 1, 1, 5) : 1;
           mechanics.duelistTempoExpiresAt = nowSeconds() + 5.5;
-          const focusBonus = this.isBossEnemy(target) ? 1.15 : 0.82;
+          const focusBonus = this.isBossEnemy(target) ? 1.15 : 0.92;
           const tempoScale = sameTarget ? 0.96 + mechanics.duelistTempo * 0.2 : 0.92;
-          this.hitRoleTarget(target, skill, power * focusBonus * tempoScale, { mark: sameTarget ? 2.4 : 0.8, stagger: 0.8, knockback: 70 });
+          this.hitRoleTarget(target, skill, power * focusBonus * tempoScale, { contactPoint, mark: sameTarget ? 2.4 : 0.8, stagger: 0.8, knockback: 70 });
           this.gainResource(5 + mechanics.duelistTempo * 2);
-        }
-        return true;
-      }
-      if (id === 'duelist_rallying_flourish') {
-        mechanics.duelistTempo = clamp(mechanics.duelistTempo + 2, 1, 5);
-        mechanics.duelistTempoExpiresAt = nowSeconds() + 7;
-        this.setSkillBuff(skill, 'rallyingFlourish', 8 + rank * 0.45);
-        this.pushBuffCastEffect(skill, 'rallyingFlourish', { r: 86, ttl: 0.62, duration: 0.62 });
+          // Defeating the target can normalize and replace classMechanics.
+          // Carry the short combo on the live state, not the pre-hit copy.
+          if (target.hp <= 0 && !this.isBossEnemy(target)) {
+            player.classMechanics.duelistTargetUid = '';
+            player.classMechanics.duelistTempo = Math.min(2, mechanics.duelistTempo);
+            player.classMechanics.duelistTempoExpiresAt = nowSeconds() + 2;
+          }
+        } else this.clearDuelistTempo();
         return true;
       }
       if (id === 'fire_mage_heat_vent') {
         const center = this.getRoleAreaCenter(138, 0);
-        this.roleAreaHit(center.x, center.y, 150 + rank * 3, power * 0.98, skill, { burn: 5.5, knockback: 90, resourcePerHit: 7 });
-        player.resource = Math.max(0, Number(player.resource || 0) - 25);
+        const vented = clamp(Number(player.resource || 0), 0, 25);
+        this.roleAreaHit(center.x, center.y, 150 + rank * 3, power * (0.98 + vented * 0.006), skill, { burn: 5.5, knockback: 90, resourceCost: vented, resourcePerHit: 0 });
         return true;
       }
       if (id === 'fire_mage_wildfire' || id === 'fire_mage_inferno_burst') {
-        const target = this.findRoleTarget(stats.range + 80, { preferBurning: true, preferMarked: true, forwardOnly: true });
+        const target = this.findRoleTarget(Math.max(stats.range + 80, this.getSkillProjectileRange(skill.targeting, rank, stats)),
+          { preferBurning: true, preferMarked: true, forwardOnly: true });
         const center = target ? this.enemyCenter(target) : this.getRoleAreaCenter(150, 0);
         const radius = id === 'fire_mage_inferno_burst' ? 205 + rank * 4 : 170 + rank * 4;
-        this.findEnemiesNear(center.x, center.y, radius, { skill, channel: id === 'fire_mage_inferno_burst' ? 'finisherArea' : 'area' }).forEach((enemy) => {
-          const burnBonus = enemy.burning > 0 ? 1.35 : 1;
-          this.hitRoleTarget(enemy, skill, power * (id === 'fire_mage_inferno_burst' ? 1.15 : 0.86) * burnBonus, { burn: 6.5, mark: 2.5, knockback: 70 });
+        const targets = this.findEnemiesNear(center.x, center.y, radius, { skill, channel: id === 'fire_mage_inferno_burst' ? 'finisherArea' : 'area' });
+        this.attackHitboxOverlay?.record({ x: center.x, y: center.y, r: radius }, { hit: targets.length > 0 });
+        const inferno = id === 'fire_mage_inferno_burst';
+        const heat = inferno && targets.length ? this.spendClassResource(player.resource) / stats.secondaryResourceMax : 0;
+        // Resolve the burn bonus from the state before this blast spreads fire.
+        const burning = targets.map(enemy => enemy.burning > 0);
+        targets.forEach((enemy, index) => {
+          const burnBonus = burning[index] ? (this.isBossEnemy(enemy) ? 1.35 : 1.23) : 1;
+          this.hitRoleTarget(enemy, skill, power * (inferno ? 1.15 + heat * 0.25 : 0.86) * burnBonus, { area: true, burn: 6.5, mark: 2.5, knockback: 70 });
           this.spreadBurnFromEnemy(enemy, skill, 132);
         });
-        this.gainResource(id === 'fire_mage_inferno_burst' ? 4 : 16);
+        if (!inferno && targets.length) this.gainResource(16);
         this.pushSkillAreaEffect(skill, center.x, center.y, radius, { ttl: 0.65, duration: 0.65 });
-        if (id === 'fire_mage_inferno_burst') player.resource = 0;
         return true;
       }
       if (id === 'rune_mage_ground_glyph' || id === 'rune_mage_grand_inscription') {
@@ -35131,6 +36508,7 @@
         }
         const targets = secondTarget ? [firstTarget, secondTarget] : firstTarget ? [firstTarget] : [];
         targets.forEach((enemy) => this.hitRoleTarget(enemy, skill, power * 0.9, { runeLink: 9, mark: 5, slow: 2 }));
+        this.gainResource(targets.length * 6);
         if (targets.length === 2) {
           const a = this.enemyCenter(targets[0]);
           const b = this.enemyCenter(targets[1]);
@@ -35144,20 +36522,22 @@
         const targets = linked.length
           ? this.limitEnemiesByDistance(linked, origin.x, origin.y, this.getSkillTargetCap(skill, 'runeDetonation'))
           : [this.findRoleTarget(stats.range + 120, { preferLinked: true, preferMarked: true })].filter(Boolean);
+        const energy = linked.length ? this.spendClassResource(40) : 0;
         targets.forEach((enemy) => {
           const center = this.enemyCenter(enemy);
-          this.hitRoleTarget(enemy, skill, power * (enemy.runeLinked > 0 ? 1.25 : 1), { slow: 2, mark: 0.1 });
+          this.hitRoleTarget(enemy, skill, power * ((enemy.runeLinked > 0 ? 1.25 : 1) + energy * 0.005), { slow: 2 });
           enemy.runeLinked = 0;
+          enemy.marked = 0;
           this.pushSkillAreaEffect(skill, center.x, center.y, 76, { ttl: 0.36, duration: 0.36 });
         });
-        this.gainResource(targets.length * 6);
+        player.classMechanics.runeLinkIds = player.classMechanics.runeLinkIds.filter(uid => !targets.some(enemy => enemy.uid === uid));
         return true;
       }
       if (id === 'trapper_snare_trap' || id === 'trapper_spike_trap' || id === 'trapper_tripwire' || id === 'trapper_kill_zone') {
-        const trapPower = power * (player.buffs.tacticalField > nowSeconds() ? 1.15 : 1);
+        // createTrapObject applies Tactical Field through the trapDamage stat.
         this.createTrapObject(skill, rank, stats, {
           radius: id === 'trapper_kill_zone' ? 196 : id === 'trapper_tripwire' ? 136 : id === 'trapper_spike_trap' ? 108 : 96,
-          damage: id === 'trapper_snare_trap' ? trapPower * 0.58 : id === 'trapper_kill_zone' ? trapPower * 1.28 : id === 'trapper_tripwire' ? trapPower * 1.02 : trapPower * 0.96,
+          damage: power * (id === 'trapper_snare_trap' ? 0.58 : id === 'trapper_kill_zone' ? 1.28 : id === 'trapper_tripwire' ? 1.02 : 0.96),
           charges: id === 'trapper_kill_zone' ? 6 : id === 'trapper_tripwire' ? 4 : id === 'trapper_snare_trap' ? 2 : 1,
           slow: id === 'trapper_snare_trap' ? 6 : 4,
           lineCount: getSkillLineCount(skill) || 1,
@@ -35166,39 +36546,36 @@
         return true;
       }
       if (id === 'trapper_detonate') {
-        const objects = Array.isArray(player.activeSkillObjects) ? player.activeSkillObjects.slice() : [];
+        // Detonation intentionally ignores entry history and the arming delay.
+        const objects = this.getActiveTraps(nowSeconds());
+        player.activeSkillObjects = player.activeSkillObjects.filter((object) => object.type !== 'trap');
         let hits = 0;
+        const preparation = Math.min(40, player.resource);
+        const blasted = new Set();
         let remainingTargets = this.getSkillTargetCap(skill, 'trapDetonate');
         objects.forEach((object) => {
-          if (remainingTargets <= 0) {
-            object.charges = 0;
-            return;
-          }
+          if (remainingTargets <= 0) return;
           const objectLimit = Math.min(remainingTargets, Math.max(0, Math.floor(Number(object.charges || 0))));
-          this.findEnemiesNear(object.x, object.y, object.r + 60, { limit: objectLimit }).forEach((enemy) => {
+          const targets = this.findEnemiesNear(object.x, object.y, object.r + 60, { limit: objectLimit });
+          if (objectLimit > 0) this.pushSkillAreaEffect(skill, object.x, object.y, object.r + 60);
+          this.attackHitboxOverlay?.record({ x: object.x, y: object.y, r: object.r + 60 }, { hit: targets.length > 0 });
+          targets.forEach((enemy) => {
             if (remainingTargets <= 0) return;
-            if (this.triggerSkillObject(object, enemy, true) > 0) {
+            const spillover = hits && !this.isBossEnemy(enemy) ? 0.8 : 1;
+            const preparedPower = 1 + preparation * (enemy.isEncounterBoss ? 0.04 : 0.005);
+            const scale = preparedPower * (blasted.has(enemy) ? 0.65 : 1) * spillover;
+            if (this.triggerSkillObject(object, enemy, true, scale) > 0) {
+              blasted.add(enemy);
               hits += 1;
               remainingTargets -= 1;
             }
           });
-          object.charges = 0;
         });
-        player.activeSkillObjects = player.activeSkillObjects.filter((object) => object.charges > 0);
-        if (!hits) {
+        if (hits) this.spendClassResource(preparation);
+        else {
           const center = this.getRoleAreaCenter(110, 0);
           this.roleAreaHit(center.x, center.y, 132, power * 0.78, skill, { slow: 3.5, knockback: 80 });
         }
-        return true;
-      }
-      if (id === 'beast_archer_pack_call') {
-        this.setSkillBuff(skill, 'packCall', 10 + rank * 0.45);
-        this.pushBuffCastEffect(skill, 'packCall', { r: 96, ttl: 0.66, duration: 0.66 });
-        const hpBefore = player.hp;
-        const mpBefore = player.mp;
-        player.hp = clamp(player.hp + Math.round(stats.maxHp * 0.08), 1, stats.maxHp);
-        player.mp = clamp(player.mp + Math.round(stats.maxMp * 0.08), 0, stats.maxMp);
-        if (player.hp > hpBefore || player.mp > mpBefore) this.pushPlayerRecoveryEffect({ hp: player.hp - hpBefore, mp: player.mp - mpBefore }, { duration: 0.4 });
         return true;
       }
       return false;
@@ -35214,23 +36591,26 @@
       }
       const player = this.state.player;
       if (!player) return false;
+      const partySkill = Data.ADVANCED_CLASSES[skill.owner]?.partySkillId === skill.id;
+      if (partySkill && skill.id !== this.getPartySkillId()) return false;
       if (isPassiveSkill(skill)) {
         if (!settings.silent) this.toast(`${skill.name} is passive.`);
         return false;
       }
       const teleportSkill = isTeleportSkill(skill);
       const skillModifier = this.getSkillModifierForSkill(skill);
-      if (this.blockClimbingAction('skill', { skill }, { silent: !!settings.silent })) return false;
+      if (this.blockClimbingAction(partySkill ? 'party' : 'skill', { skill }, { silent: !!settings.silent })) return false;
       if (!teleportSkill && this.blockActionLock('skill', { silent: !!settings.silent })) return false;
       player.skillCooldowns = player.skillCooldowns && typeof player.skillCooldowns === 'object' ? player.skillCooldowns : {};
       let movementPlan = null;
       let chainPlan = null;
       const time = nowSeconds();
-      const readyAt = Number(player.skillCooldowns[skill.id] || 0);
+      const readyAt = partySkill ? this.getPartySkillReadyAt(skill.id) : Number(player.skillCooldowns[skill.id] || 0);
       if (readyAt > time) {
         return false;
       }
-      if (this.isMageAirborneProjectileSkill(skill, player)) {
+      if (this.isMageAirborneProjectileSkill(skill, this.getCastPosture(player)) ||
+        (this.playerFeel?.jumpAfterCast && this.hasQueuedGroundJump(player))) {
         return false;
       }
       if (isMobilitySkill(skill)) {
@@ -35245,7 +36625,8 @@
         }
       }
       const stats = this.getStats();
-      const cost = this.getRuntimeSkillResourceCost(skill, rank, skillModifier, stats);
+      const partyTiming = partySkill ? this.getPartySkillTiming(skill, rank, skillModifier, stats) : null;
+      const cost = partyTiming ? partyTiming.mpCost : this.getRuntimeSkillResourceCost(skill, rank, skillModifier, stats);
       if (cost && player.mp < cost) {
         if (!settings.silent) this.toastSkillBlock(skill, 'MP is too low.', 'mp');
         return false;
@@ -35268,14 +36649,31 @@
         resourceBefore: resourceBeforeSkill,
         maxResource: Math.max(1, Number(stats.maxMp || 1))
       });
-      const runeFieldCooldownMultiplier = this.getRuneFieldSkillCooldownMultiplier(skill);
-      player.skillCooldowns[skill.id] = time + Math.max(0.25, this.getSkillCooldownDuration(skill, skillModifier, stats) * runeFieldCooldownMultiplier);
+      const cooldown = partyTiming ? partyTiming.cooldown
+        : Math.max(0.25, this.getSkillCooldownDuration(skill, skillModifier, stats) * this.getRuneFieldSkillCooldownMultiplier(skill));
+      if (skill.id === 'rune_mage_ground_glyph' || skill.id === 'rune_mage_grand_inscription') {
+        // Retire the previous cast's refund budget before the new windup.
+        // Its field can still pulse and extend, even if this cast is interrupted.
+        for (const field of this.getActiveRuneFields()) {
+          if (field.skillId === skill.id) field.cooldownRefundClosed = true;
+        }
+      }
+      player.skillCooldowns[skill.id] = time + cooldown;
       player.skillTimer = player.skillCooldowns[skill.id];
+      if (partySkill) {
+        player.partyTimer = player.skillTimer;
+        player.partyCooldownDuration = cooldown;
+      }
       this.startCombatLock(GLOBAL_COMBAT_ACTION_DELAY_SECONDS, { movementLock: this.isOffensiveSkill(skill) });
-      this.setActorAnimation(player, 'skill', 0.55, { force: true, lock: true, loop: false });
+      // Instant blinks may reposition a committed attack, but should not restart its pose.
+      if (!partySkill && (!teleportSkill || !this.isPlayerStrikePose(player))) {
+        this.setActorAnimation(player, 'skill', 0.55, { force: true, lock: true, loop: false, skillId: skill.id });
+      }
 
       const prepare = this.isOffensiveSkill(skill) && !isMobilitySkill(skill) && !isDefensiveSkill(skill);
-      if (prepare) {
+      if (partySkill) {
+        this.applyPlayerPartySkill(skill, rank, stats, settings);
+      } else if (prepare) {
         this.pendingSkillActions = Array.isArray(this.pendingSkillActions) ? this.pendingSkillActions : [];
         player.skillCastSerial = Number(player.skillCastSerial || 0) + 1;
         this.pendingSkillActions.push({ remaining: SKILL_FX_CONTACT_DELAY_SECONDS, player, runtime: this.runtime, serial: player.skillCastSerial, skill, rank, stats, movementPlan, chainPlan });
@@ -35289,6 +36687,7 @@
         noEmit: true
       });
       this.recordCombatSkillCast(skill.id);
+      this.recordPlayMilestone('cast');
       this.addClassMasteryXp(2 + rank * 0.2, skill.owner);
       if (!settings.suppressCombatEmit && !settings.fromHeldInput) {
         this.emitHudChange({ skipOverlayInvalidate: true });
@@ -35296,17 +36695,29 @@
       return true;
     }
 
-    updatePendingSkillActions(delta) {
-      const pending = Array.isArray(this.pendingSkillActions) ? this.pendingSkillActions : [];
+    cancelPendingSkillActions() {
+      if (!this.pendingSkillActions?.length) return;
+      this.pendingSkillActions.length = 0;
+      this.effects = this.effects.filter((effect) => !effect.playerCastSerial);
+    }
+
+    updatePendingSkillActions(delta, castAtTickStart = Infinity) {
+      const pending = this.pendingSkillActions;
+      if (!pending?.length) return;
       this.pendingSkillActions = [];
       for (const action of pending) {
         const player = this.state.player;
-        if (action.player !== player || action.runtime !== this.runtime || Number(player.hp || 0) <= 0 || action.serial !== player.skillCastSerial || player.animationState === 'hit' || player.animationState === 'defeat') {
+        if (action.player !== player || action.runtime !== this.runtime || Number(player.hp || 0) <= 0 ||
+          action.serial !== player.skillCastSerial || player.animationState !== 'skill' || player.climbing) {
           this.effects = this.effects.filter((effect) => effect.playerCastSerial !== action.serial);
           continue;
         }
-        action.remaining -= Math.max(0, Number(delta || 0));
-        if (action.remaining > 0.000001) this.pendingSkillActions.push(action);
+        // A held repeat starts at this tick's end. Neither the cast nor its
+        // preparation cue should consume time that elapsed before it began.
+        if (action.serial <= castAtTickStart) action.remaining -= Math.max(0, Number(delta || 0));
+        if (action.remaining <= 0.000001) action.remaining = 0;
+        this.syncPreparationPose(player, SKILL_FX_CONTACT_DELAY_SECONDS, action.remaining);
+        if (action.remaining > 0) this.pendingSkillActions.push(action);
         else this.resolvePreparedSkill(action.skill, action.rank, action.stats, action.movementPlan, action.chainPlan);
       }
     }
@@ -35316,7 +36727,7 @@
       if (this.tryUseSignatureSkill(skill, rank, stats)) {
         // Signature skills resolve through branch-specific role hooks.
       } else if (isDefensiveSkill(skill)) {
-        this.setActorAnimation(player, 'party', 0.8, { force: true, lock: true, loop: false });
+        this.setActorAnimation(player, 'party', 0.8, { force: true, lock: true, loop: false, skillId: skill.id });
         player.shield = Math.max(player.shield, this.getScaledShieldAmount(stats.maxHp * (0.12 + rank * 0.01), stats));
         player.invulnerableUntil = nowSeconds() + 0.45;
         this.setSkillBuff(skill, null, 2.8 + rank * 0.25);
@@ -35329,7 +36740,7 @@
       } else if (skill.targeting && skill.targeting.mode === 'chain') {
         this.executeChainSkill(skill, rank, stats, chainPlan);
       } else if (skill.id.includes('trap') || skill.id.includes('field') || skill.id.includes('glyph') || skill.id.includes('circle')) {
-        const fieldX = player.x + player.facing * 120;
+        const fieldX = player.x + player.w / 2 + player.facing * 120;
         const fieldY = player.y + player.h - 8;
         const fieldRadius = 105 + rank * 3;
         const fieldDuration = skill.owner === 'runeMage' ? RUNE_FIELD_GROUND_BASE_SECONDS : 7;
@@ -35364,7 +36775,7 @@
           cooldownRefundApplied: 0,
           cooldownRefundCount: 0
         });
-        this.pushSkillAreaEffect(skill, fieldX, fieldY, fieldRadius, { ttl: 0.66, duration: 0.66 });
+        this.pushSkillAreaEffect(skill, fieldX, fieldY, fieldRadius, { ttl: 0.66, duration: 0.66, accentOnly: true });
       } else if (skill.id.includes('mark')) {
         const target = this.closestEnemy(stats.range + 150);
         if (target) {
@@ -35378,19 +36789,30 @@
         }
       } else if (isBuffSkill(skill) || skill.id.includes('stance') || skill.id.includes('surge') || skill.id.includes('breath')) {
         const buffName = skill.id.includes('eagle') || skill.id.includes('breath') ? 'eagleEye' : 'warCry';
-        this.setActorAnimation(player, 'party', 0.8, { force: true, lock: true, loop: false });
+        this.setActorAnimation(player, 'party', 0.8, { force: true, lock: true, loop: false, skillId: skill.id });
         this.setSkillBuff(skill, buffName, 8 + rank * 0.4);
         this.pushBuffCastEffect(skill, buffName, { r: 82, ttl: 0.62, duration: 0.62 });
       } else {
         const radius = skill.roleTags.includes('Mobbing') || skill.type.includes('Area') || skill.type.includes('Finisher') ? 145 : 90;
         const power = this.getSkillBasePower(skill, rank, stats);
-        this.areaHit(player.x + player.facing * 96, player.y + 36, radius, power, skill, { channel: skill.type.includes('Finisher') ? 'finisherArea' : 'area' });
+        this.areaHit(player.x + player.w / 2 + player.facing * 96, player.y + 36, radius, power, skill, { channel: skill.type.includes('Finisher') ? 'finisherArea' : 'area' });
       }
       return true;
     }
 
     applySkillMovement(skill, rank, stats, movementPlan) {
       const player = this.state.player;
+      // A directional press and a dash can arrive between the same two
+      // physics ticks. Commit the new heading once, before placing the FX.
+      // Rolls retreat relative to facing and blinks have a separate target.
+      const mode = skill.movementEffect?.mode;
+      if ((mode === 'dash' || mode === 'leap') && skill.movementEffect.direction !== 'backward') {
+        const direction = getMovementInputIntentForMovement(this.input).rawDirection;
+        if (direction && !this.isPlayerStrikePose(player)) {
+          player.facing = direction;
+          this.ensurePlayerFeelRuntime().queuedFacing = 0;
+        }
+      }
       const movementApplication = getSkillMovementApplicationPlanForMovement(skill, rank, player);
       const effect = movementApplication.effect;
       if (effect.invulnerable) {
@@ -35468,8 +36890,9 @@
         if ((sourceSkill.id || '').includes('fire') || (sourceSkill.id || '').includes('burn')) enemy.burning = 5;
         if ((sourceSkill.id || '').includes('trap') || (sourceSkill.id || '').includes('glyph')) enemy.slowed = 4;
         if ((sourceSkill.id || '').includes('break') || (sourceSkill.id || '').includes('armor')) enemy.cracked = true;
-        enemy.vx += this.state.player.facing * 120;
+        if (!enemy.isEncounterBoss) enemy.vx += this.state.player.facing * 120;
       });
+      this.attackHitboxOverlay?.record({ x, y, r: radius }, { hit: hits > 0 });
       this.gainResource(Math.min(28, hits * 6));
       if (!this.pushSkillAreaEffect(sourceSkill, x, y, radius, { ttl: 0.42, duration: 0.42 })) {
         this.effects.push({ type: 'burst', x, y, r: radius, ttl: 0.35, color: this.skillColor(sourceSkill.owner || this.state.player.classId) });
@@ -35537,46 +36960,32 @@
       return advancedId && Data.ADVANCED_CLASSES[advancedId] ? Data.ADVANCED_CLASSES[advancedId].partySkillId : '';
     }
 
+    getPartySkillReadyAt(skillId) {
+      // Older characters can have an active deadline from either shortcut.
+      const player = this.state.player;
+      return Math.max(Number(player.partyTimer || 0), Number(player.skillCooldowns?.[skillId] || 0));
+    }
+
+    getPartySkillTiming(skill, rank, modifier = this.getSkillModifierForSkill(skill), stats = this.getStats()) {
+      return {
+        mpCost: this.getRuntimeSkillResourceCost(skill, rank, modifier, stats),
+        cooldown: Math.max(20, this.getSkillCooldownDuration(skill, modifier, stats))
+      };
+    }
+
     usePartySkill() {
       const skillId = this.getPartySkillId();
       if (!skillId) {
         this.toast('Advanced class party skill unlocks at level 25.');
         return false;
       }
-      const skill = getSkillDefinitionById(skillId);
-      if (!skill || !skillUnlocked(this.state, skill)) {
-        this.toast('Party skill prerequisites are not met.');
-        return false;
-      }
-      if (this.blockClimbingAction('party', { skill })) return false;
-      if (this.blockActionLock('party')) return false;
+      return this.useSkill(skillId);
+    }
+
+    applyPlayerPartySkill(skill, rank, stats, settings) {
       const player = this.state.player;
-      const time = nowSeconds();
-      if (player.partyTimer > time) return false;
-      const rank = Math.max(1, getRank(this.state, skill.id));
-      const stats = this.getStats();
-      const cost = this.getRuntimeSkillResourceCost(skill, rank, null, stats);
-      if (cost && player.mp < cost) {
-        this.toast('MP is too low.');
-        return false;
-      }
-      this.spendPlayerMp(cost, time);
-      const partyCooldownSkill = Object.assign({}, skill, { cooldown: skill.cooldown || 60 });
-      player.partyTimer = time + Math.max(20, this.getSkillCooldownDuration(partyCooldownSkill, null, stats));
-      this.startCombatLock(GLOBAL_COMBAT_ACTION_DELAY_SECONDS);
-      this.setActorAnimation(player, 'party', 0.8, { force: true, lock: true, loop: false });
-      const buffMap = {
-        guardian_shield_wall: 'shieldWall',
-        berserker_war_cry: 'warCry',
-        duelist_rallying_flourish: 'rallyingFlourish',
-        fire_mage_ignition_aura: 'ignitionAura',
-        rune_mage_rune_circle: 'runeCircle',
-        storm_mage_stormfront: 'stormfront',
-        sniper_eagle_eye: 'eagleEye',
-        trapper_tactical_field: 'tacticalField',
-        beast_archer_pack_call: 'packCall'
-      };
-      const buff = buffMap[skill.id] || 'partyBuff';
+      const buff = SKILL_EFFECT_BUFF_IDS[skill.id];
+      this.setActorAnimation(player, 'party', 0.8, { force: true, lock: true, loop: false, skillId: skill.id });
       this.setSkillBuff(skill, buff, skill.id === 'rune_mage_rune_circle' ? 20 : skill.id === 'trapper_tactical_field' ? 18 : 15);
       if (this.getActivePrototypePartyMembers().length) {
         this.addPartyGroupBuff({
@@ -35590,10 +36999,24 @@
         });
       }
       if (buff === 'shieldWall') player.shield = Math.max(player.shield, this.getScaledShieldAmount(stats.maxHp * 0.2, stats));
+      if (buff === 'rallyingFlourish') {
+        const mechanics = player.classMechanics = createClassMechanicsState(player.classMechanics);
+        mechanics.duelistTempo = clamp(mechanics.duelistTempo + 2, 1, 5);
+        mechanics.duelistTempoExpiresAt = nowSeconds() + 7;
+      }
+      if (buff === 'packCall') {
+        const hpBefore = player.hp;
+        const mpBefore = player.mp;
+        const recovery = 0.08 + this.spendClassResource(40) * 0.001;
+        player.hp = clamp(player.hp + Math.round(stats.maxHp * recovery), 1, stats.maxHp);
+        player.mp = clamp(player.mp + Math.round(stats.maxMp * recovery), 0, stats.maxMp);
+        if (player.hp > hpBefore || player.mp > mpBefore) this.pushPlayerRecoveryEffect({ hp: player.hp - hpBefore, mp: player.mp - mpBefore }, { duration: 0.4 });
+      }
       this.pushBuffCastEffect(skill, buff, { r: 126, ttl: 0.8, duration: 0.8 });
       this.playAudioCue('buff');
-      this.toast(`${skill.name} active${this.getActivePrototypePartyMembers().length ? ' with simulated party support' : ' as a solo self-buff'}.`);
-      return true;
+      if (!settings.silent) {
+        this.toast(`${skill.name} active${this.getActivePrototypePartyMembers().length ? ' with simulated party support' : ' as a solo self-buff'}.`, { noEmit: true });
+      }
     }
 
     rollDamageResult(amount, enemy, options) {
@@ -35612,13 +37035,16 @@
           ? skillId.includes('perfect') ? 2.05 : skillId.includes('execution') ? 1.85 : 1.45
           : 1.15;
       }
-      if (enemy && enemy.packMarked > 0 && (owner === 'beastArcher' || this.state.player.advancedClassId === 'beastArcher')) roleBonus *= 1.18;
+      if (enemy && enemy.packMarked > 0 && (owner === 'beastArcher' || this.state.player.advancedClassId === 'beastArcher')) roleBonus *= 1.28;
       if (enemy && enemy.runeLinked > 0 && owner === 'runeMage') roleBonus *= 1.16;
       if (enemy && enemy.staggered > 0 && (owner === 'guardian' || owner === 'fighter')) roleBonus *= 1.14;
       if (owner === 'berserker') {
         const hpPct = clamp(this.state.player.hp / Math.max(1, stats.maxHp), 0, 1);
         roleBonus *= 1 + (1 - hpPct) * 0.58;
-        if (enemy && this.isBossEnemy(enemy)) roleBonus *= skillId.includes('blood_cleave') ? 1.18 : 1.1;
+        if (enemy && this.isBossEnemy(enemy)) {
+          const rageBonus = enemy.isEncounterBoss ? Math.min(this.state.player.resource, 100) * 0.0025 : 0;
+          roleBonus *= skillId === 'berserker_blood_cleave' ? 1.18 + rageBonus : 1.1;
+        }
       }
       if (owner === 'duelist') {
         const mechanics = createClassMechanicsState(this.state.player.classMechanics);
@@ -35626,17 +37052,19 @@
         if (focusedTarget && mechanics.duelistTempoExpiresAt > nowSeconds()) roleBonus *= 1 + mechanics.duelistTempo * 0.04;
         else if (enemy && !this.isBossEnemy(enemy)) roleBonus *= 0.9;
       }
-      if (owner === 'sniper' && enemy && this.isBossEnemy(enemy)) {
+      // A weak point replaces the generic boss bonus with the stronger
+      // precision multiplier above, including on both finishing shots.
+      if (owner === 'sniper' && enemy && this.isBossEnemy(enemy) && !(enemy.weakPoint > 0)) {
         roleBonus *= skillId.includes('aimed') ? 1.22 : skillId.includes('execution') || skillId.includes('perfect') ? 1.35 : 1.12;
       }
-      if (owner === 'sniper' && enemy && !this.isBossEnemy(enemy) && (skillId.includes('aimed') || skillId.includes('execution') || skillId.includes('perfect'))) roleBonus *= 0.86;
+      if (owner === 'guardian' && enemy && !this.isBossEnemy(enemy) && this.state.player.shield > 0) roleBonus *= 1.08;
       if (owner === 'fireMage' && enemy && this.isBossEnemy(enemy)) {
-        roleBonus *= enemy.burning > 0 || skillId.includes('burning') ? 1.16 : 0.92;
+        const sustainedBurn = enemy.isEncounterBoss && enemy.burning > 0 && skillId === 'fire_mage_fireball';
+        roleBonus *= sustainedBurn ? 1.45 : enemy.burning > 0 || skillId.includes('burning') ? 1.16 : 0.92;
       }
       if (owner === 'runeMage' && enemy && this.isBossEnemy(enemy) && !(enemy.runeLinked > 0 || enemy.marked > 0)) roleBonus *= 0.9;
-      if (owner === 'stormMage' && enemy && this.isBossEnemy(enemy)) roleBonus *= 0.72;
+      if (owner === 'stormMage' && enemy && this.isBossEnemy(enemy)) roleBonus *= 0.93;
       if (owner === 'trapper' && enemy && !this.isBossEnemy(enemy)) roleBonus *= 1.08;
-      if (owner === 'beastArcher' && enemy && this.isBossEnemy(enemy)) roleBonus *= 0.92;
       roleBonus *= this.getActiveRiftRuntimeEffects().playerDamageScale;
       const bossDamageBonus = enemy && this.isAttunementBossEnemy(enemy) ? this.getAttunementBonusScale(stats, 'bossDamagePercent', ATTUNEMENT_DAMAGE_BONUS_CAP) : 1;
       const eliteDamageBonus = enemy && this.isAttunementEliteEnemy(enemy) ? this.getAttunementBonusScale(stats, 'eliteDamagePercent', ATTUNEMENT_DAMAGE_BONUS_CAP) : 1;
@@ -35660,11 +37088,22 @@
       return this.rollDamageResult(amount, enemy, options).amount;
     }
 
+    spendClassResource(amount) {
+      const player = this.state.player;
+      const spent = Math.min(Math.max(0, Number(player.resource || 0)), Math.max(0, Number(amount || 0)));
+      player.resource = Math.max(0, Number(player.resource || 0) - spent);
+      if (spent > 0) this.recordPlayMilestone('resource_spend');
+      if (player.advancedClassId === 'guardian') player.classMechanics.guardianImpact = player.resource;
+      return spent;
+    }
+
     gainResource(amount) {
+      if (!(amount > 0)) return;
       const player = this.state.player;
       const stats = this.getStats();
-      const gain = (Math.max(0, Number(amount || 0)) + stats.resourceGain * 0.15) * (1 + Math.max(0, Number(stats.resourceGainPercent || 0)) / 100);
+      const gain = (amount + Number(stats.resourceGain || 0) * 0.15) * (1 + Math.max(0, Number(stats.resourceGainPercent || 0)) / 100);
       player.resource = clamp(player.resource + gain, 0, stats.secondaryResourceMax);
+      if (player.advancedClassId === 'guardian') player.classMechanics.guardianImpact = player.resource;
     }
 
     findDropLandingPlatform(x, y, options) {
@@ -35726,7 +37165,7 @@
       return {
         platform,
         x: surfaceX,
-        y: clamp(getPlatformSurfaceY(platform, surfaceX) - 18, 120, worldHeight - 44)
+        y: clamp(getPlatformSurfaceY(platform, surfaceX) - LOOT_GROUND_OFFSET, 120, worldHeight - 44)
       };
     }
 
@@ -35752,7 +37191,7 @@
       );
       const landingSurface = this.findDropLandingSurface(desiredLandX, targetLandY, { allowNearest: true });
       const landX = landingSurface ? landingSurface.x : desiredLandX;
-      const landY = landingSurface ? landingSurface.y : clamp(baseY - 18, 120, worldHeight - 44);
+      const landY = landingSurface ? landingSurface.y : clamp(baseY - LOOT_GROUND_OFFSET, 120, worldHeight - 44);
       const verticalDistance = Math.max(0, landY - startY);
       const arcDuration = clamp(0.72 + Math.random() * 0.16 + Math.min(0.28, verticalDistance / 1500), 0.72, 1.18);
       const initialVy = (landY - startY - LOOT_DROP_GRAVITY * arcDuration * arcDuration * 0.5) / arcDuration;
@@ -35763,6 +37202,7 @@
         item,
         x: startX,
         y: startY,
+        launchY: Math.min(startY, targetLandY),
         landX,
         landY,
         vx: (landX - startX) / arcDuration,
@@ -36003,9 +37443,18 @@
       };
       const bossSource = getBossEquipmentSource(enemyData && enemyData.id);
       if (bossSource) {
-        const bossDropChance = this.getBossSetDropChance(bossSource);
-        const bossDropped = Math.random() < bossDropChance;
-        const bossItem = bossDropped ? makeBossDroppedItem(enemyData || {}, player || {}, this.state) : null;
+        const target = this.getBossGearTarget(bossSource.bossId);
+        const bossDropped = target.guaranteed || Math.random() < this.getBossSetDropChance(bossSource);
+        const bossItem = bossDropped ? makeBossDroppedItem(enemyData || {}, player || {}, this.state, target.guaranteed ? target.piece.id : '') : null;
+        // Only the chosen piece consumes its counter. Other set drops still reset the normal soft pity.
+        const fulfilled = bossItem && target.piece && bossItem.id === target.piece.id;
+        if (fulfilled) bossItem.bossGearTarget = true;
+        this.state.bossGearTargets = Object.assign({}, this.state.bossGearTargets, {
+          [bossSource.bossId]: {
+            itemId: target.piece && target.piece.id || '',
+            clears: fulfilled || !target.piece ? 0 : target.clears + (target.eligible ? 1 : 0)
+          }
+        });
 	        this.recordBossSetDropRoll(bossSource, !!bossItem);
 	        addGeneratedItem(bossItem);
 	      }
@@ -36212,7 +37661,10 @@
         const previousY = Number(drop.y || drop.landY || worldHeight - 44);
         drop.vy = Number(drop.vy || 0) + LOOT_DROP_GRAVITY * step;
         drop.x = clamp(Number(drop.x || 0) + Number(drop.vx || 0) * step, 32, this.runtime.worldWidth - 32);
-        const landingSurface = this.findDropLandingSurface(drop.x, previousY + 17, { allowNearest: true });
+        // A high loot toss can pass through an overhead bridge. Only land on
+        // surfaces at or below the release point, including a lower ledge.
+        const searchY = Math.max(previousY + LOOT_GROUND_OFFSET - 1, drop.launchY || 0);
+        const landingSurface = this.findDropLandingSurface(drop.x, searchY, { allowNearest: true });
         const landY = landingSurface ? landingSurface.y : worldHeight - 44;
         drop.landY = landY;
         if (landingSurface) drop.landX = landingSurface.x;
@@ -36250,39 +37702,31 @@
 
     lootDrawBox(drop) {
       if (getEngineLootHelper('createLootDrawBox')) {
-        return getEngineLootHelper('createLootDrawBox')(drop, {
-          nowSeconds,
-          itemShouldShowTierAura
-        });
+        return getEngineLootHelper('createLootDrawBox')(drop, { itemShouldShowTierAura });
       }
-      const hover = drop.airborne ? 0 : Math.sin(nowSeconds() * 3.2 + Number(drop.seed || 0)) * 5;
-      const size = itemShouldShowTierAura(drop && drop.item) ? 44 : 58;
-      const lift = itemShouldShowTierAura(drop && drop.item) ? 36 : 48;
+      const size = itemShouldShowTierAura(drop.item) ? 24 : 26;
       return {
         x: drop.x - size / 2,
-        y: drop.y - lift + hover,
+        y: drop.y + LOOT_GROUND_OFFSET + 3 - size,
+        shadowY: Number(drop.landY ?? drop.y) + LOOT_GROUND_OFFSET,
         w: size,
         h: size
       };
     }
 
-    lootDrawBoxOverlapsBox(drop, box, hoverPhase) {
+    lootDrawBoxOverlapsBox(drop, box) {
       if (!drop || !box) return false;
       if (getEngineLootHelper('lootDrawBoxOverlapsBox')) {
-        return getEngineLootHelper('lootDrawBoxOverlapsBox')(drop, box, hoverPhase, {
-          nowSeconds,
+        return getEngineLootHelper('lootDrawBoxOverlapsBox')(drop, box, {
           itemShouldShowTierAura,
           rectOverlapsBox
         });
       }
       const size = itemShouldShowTierAura(drop && drop.item) ? 44 : 58;
-      const lift = itemShouldShowTierAura(drop && drop.item) ? 36 : 48;
-      const phase = Number.isFinite(Number(hoverPhase)) ? Number(hoverPhase) : nowSeconds() * 3.2;
-      const hover = drop.airborne ? 0 : Math.sin(phase + Number(drop.seed || 0)) * 5;
       return rectOverlapsBox(
         box,
         Number(drop.x || 0) - size / 2,
-        Number(drop.y || 0) - lift + hover,
+        Number(drop.y || 0) + LOOT_GROUND_OFFSET - size,
         size,
         size
       );
@@ -36307,13 +37751,13 @@
 
     findLootAtWorldPoint(point) {
       if (!point) return null;
-      const hitBox = { x: point.x - 8, y: point.y - 8, w: 16, h: 16 };
+      const hitBox = { x: point.x - 10, y: point.y - 10, w: 20, h: 20 };
       let match = null;
       let matchCreatedAt = -Infinity;
       this.currentMapLootDrops().forEach((drop) => {
         if (!this.isLootCollectible(drop)) return;
         if (!this.lootDropCouldOverlapBox(drop, hitBox)) return;
-        if (!this.lootDrawBoxOverlapsBox(drop, hitBox)) return;
+        if (!rectsOverlap(this.lootDrawBox(drop), hitBox)) return;
         const createdAt = Number(drop.createdAt || 0);
         if (!match || createdAt > matchCreatedAt) {
           match = drop;
@@ -36362,13 +37806,12 @@
       };
       const playerCenterX = player.x + player.w / 2;
       const playerCenterY = player.y + player.h / 2;
-      const hoverPhase = nowSeconds() * 3.2;
       let match = null;
       let matchDistanceSq = Infinity;
       drops.forEach((drop) => {
         if (!this.isLootCollectible(drop)) return;
         if (!this.lootDropCouldOverlapBox(drop, pickupBox)) return;
-        if (!this.lootDrawBoxOverlapsBox(drop, pickupBox, hoverPhase)) return;
+        if (!this.lootDrawBoxOverlapsBox(drop, pickupBox)) return;
         const dx = (drop.x || 0) - playerCenterX;
         const dy = (drop.y || 0) - playerCenterY;
         const distanceSq = dx * dx + dy * dy;
@@ -36808,8 +38251,8 @@
           scale: critical ? (isLineStack ? 1.16 : 1.22) : isTickDamage ? 0.86 : isLineStack ? 0.98 : 1,
           duration: isTickDamage ? DAMAGE_SPLAT_TICK_DURATION : DAMAGE_SPLAT_DURATION,
           delay: isLineStack ? lineIndex * DAMAGE_SPLAT_LINE_DELAY : 0,
-          offsetX: isLineStack ? 0 : 0,
-          offsetY: isTickDamage ? -2 : isLineStack ? -12 - lineIndex * DAMAGE_SPLAT_LINE_STACK : -10,
+          // Leave room for the health meter and the quest/status row.
+          offsetY: this.getEnemyIndicatorTop(enemy) - enemy.y - (enemy.hp > 0 ? 74 : 22) - lineIndex * DAMAGE_SPLAT_LINE_STACK,
           scatter: isLineStack ? 0 : 18,
           vx: isLineStack ? 0 : undefined,
           vy: isLineStack ? -42 : undefined,
@@ -36861,6 +38304,7 @@
       const masteryBonus = settings.masteryApplied ? 0 : this.getMonsterGuideDamageBonus(enemy.id);
       const final = Math.max(1, Math.round((Number(amount) || 1) * (1 + masteryBonus)));
       this.recordCombatDamage(final);
+      this.recordPlayMilestone('hit');
       const skillMetricId = normalizeId(String(settings.skillId || source || '').replace(/^partySkill:/, ''));
       if (skillMetricId && getSkillDefinitionById(skillMetricId)) this.recordCombatSkillDamage(skillMetricId, final);
       const lineCount = Math.max(1, Math.floor(Number(settings.lineCount || 1) || 1));
@@ -36905,19 +38349,22 @@
           this.interruptRiftEnemyCast(enemy);
         }
       }
-      if (playerDirectHit && settings.basicHitFeedback) {
+      const majorDefeatVisual = enemy.hp <= 0 && this.isBossEnemy(enemy);
+      if (playerDirectHit) this.lastCombatTarget = enemy;
+      if (playerDirectHit && (settings.basicHitFeedback || settings.critical || majorDefeatVisual)) {
         this.triggerBasicHitFeedback(enemy, {
           critical: !!settings.critical,
+          finisher: majorDefeatVisual,
+          visualOnly: !settings.basicHitFeedback,
           direction: Number(settings.feedbackDirection || this.state.player.facing || 1)
         });
       }
       if (playerDirectHit) this.recoverPlayerOnHit(settings.stats || this.getStats(), settings);
       const time = nowSeconds();
       if (enemy.hp <= 0 && !isTickDamage) enemy.hpBarUntil = Math.max(Number(enemy.hpBarUntil || 0), time + ENEMY_COMBAT_HUD_SECONDS);
-      const majorDefeatVisual = enemy.hp <= 0 && this.isBossEnemy(enemy);
       if ((!isTickDamage || !enemy.nextImpactAt || enemy.nextImpactAt <= time) &&
         this.canSpawnCombatVisual('impact', { tickDamage: isTickDamage, critical: settings.critical, defeat: enemy.hp <= 0, major: majorDefeatVisual, targetType: 'enemy' })) {
-        const impactPoint = this.enemyCenter(enemy);
+        const impactPoint = settings.contactPoint || this.enemyCenter(enemy);
         this.effects.push({
           type: 'impact',
           x: impactPoint.x,
@@ -36925,7 +38372,10 @@
           r: enemy.id === 'emberjawGolem' ? 70 : 44,
           ttl: 0.28,
           duration: 0.28,
-          facing: this.state.player.facing
+          facing: Number(settings.feedbackDirection || this.state.player.facing || 1),
+          contact: (playerDirectHit && !settings.lineIndex) || majorDefeatVisual,
+          critical: !!settings.critical,
+          finisher: !!majorDefeatVisual
         });
         if (isTickDamage) enemy.nextImpactAt = time + 0.2;
       }
@@ -37168,14 +38618,15 @@
         return sum + Number(affix && affix.currencyBonus || 0);
       }, 0);
       const riftRewardScale = this.getActiveRiftRuntimeEffects().rewardScale;
-      const baseXp = Math.max(1, Math.round(getMonsterXp(enemy.level, enemy.data) *
+      const challengeReward = DIFFICULTIES[this.getDifficultyId()].reward;
+      const baseXp = Math.max(1, Math.round(getMonsterXp(enemy.level, enemy.data) * this.getFieldProgressionScale(enemy) * challengeReward *
         (1 + this.getMapModifierBonus('xpBonus') + affixXpBonus) *
         this.getAdminRate('xpRate') *
         this.getRateCouponMultiplier('xp') * this.getTrainingXpMultiplier(enemy)));
-      const baseCurrency = Math.max(0, Math.round((14 + enemy.level * 4 + (enemy.elite ? 90 : 0)) *
+      const baseCurrency = Math.max(0, Math.round(this.getMonsterCoinReward(enemy.level, enemy.elite) *
         (1 + this.getMapModifierBonus('currencyBonus') + affixCurrencyBonus)));
       const xp = Math.max(1, Math.round(baseXp * riftRewardScale));
-      const currency = Math.max(0, Math.round(baseCurrency * riftRewardScale));
+      const currency = Math.max(0, Math.round(baseCurrency * riftRewardScale * challengeReward));
       player.xp += xp;
       this.recordCombatXpGain(xp);
       this.notifyRewardToast(`+${formatIntegerWithCommas(xp)} XP`, 'xp');
@@ -37183,6 +38634,9 @@
       this.recordCombatCurrencyGain(currency);
       this.state.defeated += 1;
       this.recordCombatKill(enemy);
+      this.recordPlayMilestone('kill');
+      if (enemy.isEncounterBoss) this.recordPlayMilestone('boss_clear');
+      this.recordFieldHunt(enemy);
       this.recordMapAnalyticsDefeat(enemy);
       this.recordMonsterGuideDefeat(enemy);
       this.recordTargetFarmDefeat(enemy);
@@ -37252,6 +38706,7 @@
       while (player.level < LEVEL_CAP && player.xp >= getLevelXp(player.level)) {
         player.xp -= getLevelXp(player.level);
         player.level += 1;
+        if ([2, 10, 25, 50, 80, 100].includes(player.level)) this.recordPlayMilestone('level_' + player.level);
         const points = getSkillPointAwardForLevel(player.level);
         const poolId = player.level >= getAdvancedSkillPointStartLevel(player) ? 'advancedSkillPoints' : 'baseSkillPoints';
         grantSkillPointsToPool(this.state, poolId, points);
@@ -37311,6 +38766,8 @@
       const stats = this.getStats();
       let final = mitigatePlayerDamage(amount, stats.defense);
       final = Math.ceil(final * this.getAttunementReductionScale(stats, 'damageReductionPercent', ATTUNEMENT_DAMAGE_REDUCTION_CAP));
+      const guarding = this.hasBuff('fighter_guard');
+      if (guarding) final = Math.ceil(final * 0.8);
       if (this.hasBuff('shieldWall') || this.hasBuff('runeCircle')) final = Math.ceil(final * 0.78);
       if (this.hasBuff('tacticalField')) final = Math.ceil(final * 0.9);
       if (this.hasBuff('guardTonic')) final = Math.ceil(final * 0.84);
@@ -37320,10 +38777,26 @@
         player.shield -= absorbed;
         final -= absorbed;
       }
+      if (final > 0 && this.hasBuff('mage_mana_shield')) {
+        // Spend mana only on damage that would otherwise reach HP.
+        const converted = Math.min(Math.floor(final * 0.4), 2 * Math.floor(player.mp));
+        if (converted > 0) {
+          this.spendPlayerMp(Math.ceil(converted / 2), time);
+          absorbed += converted;
+          final -= converted;
+        }
+      }
+      if (final >= player.hp && player.hp > 0 && this.hasBuff('berserker_last_stand')) {
+        player.buffs.berserker_last_stand = 0;
+        absorbed += final - player.hp + 1;
+        final = player.hp - 1;
+        player.invulnerableUntil = Math.max(player.invulnerableUntil || 0, time + 0.8);
+      }
       if (final > 0) {
         this.cancelPendingBasicAttack('player-hit');
         this.recordPlayerHpDamage(time);
         this.recordCombatMetric('damageTaken', final + absorbed);
+        if (this.bossAttempt) this.bossAttempt.damage += Math.min(player.hp, final);
         this.setActorAnimation(player, 'hit', 0.36, { force: true, lock: true, loop: false });
         this.playAudioCue('damage');
         player.hp -= final;
@@ -37352,6 +38825,7 @@
         });
       }
       if (final > 0 || absorbed > 0) {
+        this.clearMovementQueue({ preserveSprint: true });
         this.applyPlayerHitKnockback(options);
         this.recordRiftCounterplayEvent({
           type: 'damage_taken',
@@ -37360,11 +38834,15 @@
         });
       }
       player.invulnerableUntil = Math.max(Number(player.invulnerableUntil || 0), time + PLAYER_DAMAGE_INVULNERABLE_SECONDS);
-      if (player.advancedClassId === 'guardian' || player.classId === 'fighter') this.gainResource(final * 0.6 + stats.block);
+      if (player.classId === 'fighter' && (player.advancedClassId !== 'duelist' || guarding)) {
+        const blocked = player.advancedClassId === 'guardian' || guarding ? absorbed : 0;
+        this.gainResource((final + blocked) * 0.6 + Number(stats.block || 0));
+      }
       let recovered = false;
       if (player.hp <= 0) {
         recovered = true;
         this.recordCombatMetric('death', 1);
+        this.recordPlayMilestone('death');
         player.hp = Math.max(1, Math.round(stats.maxHp * 0.45));
         player.mp = Math.round(stats.maxMp * 0.35);
         player.resource = Math.round(stats.secondaryResourceMax * 0.35);
@@ -37795,11 +39273,13 @@
         });
       }
       const base = getEquipmentDefinition(item && item.id);
+      if (base && !base.dropOnly && base.cost != null) return Math.round(base.cost * BULK_SELL_VALUE_RATE);
       const baseValue = Math.max(0, Number(item && item.baseCost || base && base.cost || 0)) || Math.max(1, getItemStrength(item) * 8);
       return Math.max(1, Math.round(baseValue * BULK_SELL_VALUE_RATE));
     }
 
     shouldAutoSellLootItem(drop, item) {
+      if (item && item.bossGearTarget) return false;
       this.ensureRuntimeState();
       const rules = createInventorySellRules(this.state.inventorySellRules);
       if (!rules.autoSell) return false;
@@ -39694,6 +41174,7 @@
       this.state.inventory = this.state.inventory.filter((candidate) => candidate.uid !== uid);
       if (existing) this.state.inventory.push(existing);
       this.state.equipment[item.slot] = item;
+      this.recordPlayMilestone('equip');
       this.state.selectedInventoryUid = '';
       this.reconcileInventorySlotOrder('equipment');
       this.recalculateVitals();
@@ -40461,17 +41942,18 @@
     upgradeItem(uid, options) {
       const item = this.findItem(uid);
       if (!item) return false;
+      if (Number(item.upgrade || 0) >= MAX_GEAR_UPGRADE) {
+        this.toast('This item is already at its maximum upgrade.', { noEmit: true });
+        return false;
+      }
       const settings = options || {};
-      const requestedAides = getUpgradeAides(settings.aideIds || settings.upgradeAides || []);
-      const nonProtectionAideIds = requestedAides
-        .filter((aide) => aide && !aide.protectsDestroy)
-        .map((aide) => aide.materialId || aide.id);
-      const hasDestroyChance = upgradeHasDestroyChance(item.upgrade || 0, nonProtectionAideIds);
-      const aides = requestedAides.filter((aide) => aide && (!aide.protectsDestroy || hasDestroyChance));
+      const plan = CREATE_UPGRADE_PLAN(item, settings.aideIds || settings.upgradeAides || [], Data, settings.highRisk);
+      const aides = plan.aides;
       const aideIds = aides.map((aide) => aide.materialId || aide.id);
       const id = normalizeId(uid);
-      const cost = getUpgradeDustCost(item.upgrade || 0);
-      if (this.state.materials.upgradeDust < cost) {
+      const cost = plan.cost;
+      const availableDust = Number(this.state.materials.upgradeDust);
+      if (!Number.isFinite(availableDust) || availableDust < cost) {
         this.toast('Upgrade Dust is too low.', { noEmit: true });
         return false;
       }
@@ -40488,20 +41970,22 @@
         const materialId = aide.materialId || aide.id;
         this.state.materials[materialId] = Math.max(0, Math.floor(Number(this.state.materials[materialId] || 0) || 0) - 1);
       });
-      const outcome = this.rollUpgradeOutcome(beforeUpgrade, aideIds);
+      const roll = this.rollUpgradeOutcome(beforeUpgrade, aideIds, plan);
+      const outcome = plan.outcomes.find((entry) => entry.id === roll.id) ||
+        plan.outcomes.find((entry) => entry.id === 'fail') || plan.outcomes[0];
       const protectedDestroy = outcome.id === 'destroy' && hasUpgradeDestroyProtection(aides);
       const finalOutcomeId = protectedDestroy ? 'protected' : outcome.id;
       const failureSalvageDust = finalOutcomeId === 'fail' || finalOutcomeId === 'protected'
         ? getUpgradeFailureSalvageDust(cost)
         : 0;
       if (outcome.id === 'success') {
-        const successLevels = 1 + getUpgradeEnhancementBonus(aides);
-        item.upgrade = Math.min(20, beforeUpgrade + successLevels);
-      } else if (outcome.id === 'fail') {
-        item.upgrade = Math.max(0, beforeUpgrade - 1);
-        this.state.materials.upgradeDust = Math.max(0, Number(this.state.materials.upgradeDust || 0)) + failureSalvageDust;
-      } else if (protectedDestroy) {
-        item.upgrade = Math.max(0, beforeUpgrade - 1);
+        item.upgrade = beforeUpgrade + plan.successLevels;
+      } else if (outcome.id === 'fail' || protectedDestroy) {
+        item.upgrade = plan.failLevel;
+        if (!plan.highRisk) {
+          item.upgradeFailureRank = beforeUpgrade;
+          item.upgradeFailures = plan.failures + 1;
+        }
         this.state.materials.upgradeDust = Math.max(0, Number(this.state.materials.upgradeDust || 0)) + failureSalvageDust;
       } else if (outcome.id === 'destroy') {
         this.state.inventory = this.state.inventory.filter((candidate) => candidate && candidate.uid !== id);
@@ -40510,6 +41994,7 @@
         });
         if (this.state.selectedUpgradeUid === id) this.selectNextUpgradeItem(id);
         if (this.state.selectedInventoryUid === id) this.state.selectedInventoryUid = '';
+        this.reconcileInventorySlotOrder('equipment');
         this.recalculateVitals();
         this.recordProgressEvent('upgrade', { uid: id, itemId: item.id, upgrade: beforeUpgrade, outcome: outcome.id, aides: aideIds }, { noEmit: true });
 	        this.playAudioCue('upgradeFail', 1.25);
@@ -40519,14 +42004,18 @@
 	        if (!settings.noEmit) this.emitUiChange({ domains: ['hud', 'inventory', 'equipment'], reason: 'itemUpgrade', persist: true });
 	        return true;
 	      }
+      if (item.upgrade !== beforeUpgrade) {
+        delete item.upgradeFailures;
+        delete item.upgradeFailureRank;
+      }
       this.state.selectedUpgradeUid = item.uid;
-      item.upgrade = clamp(item.upgrade || 0, 0, 20);
+      item.upgrade = clamp(item.upgrade || 0, 0, MAX_GEAR_UPGRADE);
       delete item.scars;
       delete item.fractures;
       this.recalculateVitals();
       this.recordProgressEvent('upgrade', { uid: item.uid, itemId: item.id, upgrade: item.upgrade, outcome: finalOutcomeId, rolledOutcome: outcome.id, aides: aideIds, salvageDust: failureSalvageDust }, { noEmit: true });
       this.playAudioCue(outcome.id === 'success' ? 'upgradeSuccess' : 'upgradeFail');
-      this.pushUpgradeResultEffect(finalOutcomeId, item.name, item.upgrade, { successLevels: outcome.id === 'success' ? 1 + getUpgradeEnhancementBonus(aides) : 1 });
+      this.pushUpgradeResultEffect(finalOutcomeId, item.name, item.upgrade, { successLevels: Math.max(1, item.upgrade - beforeUpgrade) });
 	      const label = protectedDestroy ? 'Protected' : outcome.label;
 	      this.startItemActionCooldown('upgrade');
 	      this.toast(`${label}: ${item.name} is now +${item.upgrade}.${failureSalvageDust ? ` Salvaged ${failureSalvageDust} Upgrade Dust.` : ''}`, { noEmit: true });
@@ -40534,8 +42023,8 @@
 	      return true;
 	    }
 
-    rollUpgradeOutcome(upgradeLevel, aideIds) {
-      const outcomes = getModifiedUpgradeOutcomes(upgradeLevel, aideIds);
+    rollUpgradeOutcome(upgradeLevel, aideIds, plan) {
+      const outcomes = (plan || CREATE_UPGRADE_PLAN({ upgrade: upgradeLevel }, aideIds, Data)).outcomes;
       const totalWeight = outcomes.reduce((sum, outcome) => sum + Math.max(0, Number(outcome.weight || 0)), 0);
       if (!totalWeight) return Data.UPGRADE_OUTCOMES[0];
       let roll = Math.random() * totalWeight;
@@ -40573,7 +42062,8 @@
 
     rankSkill(skillId) {
       const skill = getSkillDefinitionById(skillId);
-      if (!skill || !skillUnlocked(this.state, skill)) {
+      if (!skill || (skill.owner !== this.state.player.classId && skill.owner !== this.state.player.advancedClassId) ||
+        !skillUnlocked(this.state, skill)) {
         this.toast('Skill prerequisites are not met.');
         return false;
       }
@@ -40588,6 +42078,7 @@
         return false;
       }
       this.state.skills[skillId] = current + 1;
+      this.recordPlayMilestone('skill_rank');
       this.state.player[poolId] -= 1;
       this.state.player.skillPoints = getTotalSkillPoints(this.state.player);
       this.invalidateStatsCache();
@@ -40616,6 +42107,7 @@
         return false;
       }
       player.advancedClassId = advancedId;
+      this.recordPlayMilestone('advance');
       reconcileSkillPointPools(player, advancedId);
       Data.SKILLS.forEach((skill) => {
         if (skill.owner === advancedId && typeof this.state.skills[skill.id] === 'undefined') {
@@ -40627,13 +42119,14 @@
       this.recalculateVitals();
       this.recordProgressEvent('advancedClass', { advancedId, baseClass: player.classId }, { noEmit: true });
       this.syncRosterUnlocks({ silent: true });
-      this.toast(`${branch.name} advanced batch opened.`, { noEmit: true });
+      this.toast(`${branch.name} unlocked. Open Skills to set up your bar.`, { noEmit: true });
       this.queueCurrentAssetPreload(`advanced-class:${advancedId}`);
       this.emitUiChange({ domains: ['hud', 'skills'], reason: 'advancedClass', persist: true });
       return true;
     }
 
     grantPrototypeLevel(level) {
+      if (this.state.playtest) this.state.playtest.assisted = true;
       const requested = Math.max(1, Math.floor(Number(level) || 100));
       const target = Number.isFinite(LEVEL_CAP) ? clamp(requested, 1, LEVEL_CAP) : requested;
       if (!this.state.player.classId) return false;
@@ -40778,10 +42271,7 @@
         this.resetBossSpatialResponses();
         this.runtime = createMapRuntime(this.state.mapId, this.getViewportMetrics());
         this.invalidateRuntimeSnapshotCache();
-        this.enemies = [];
-        this.projectiles = [];
-        this.effects = [];
-        this.chainPulses = [];
+        this.clearMapCombatObjects();
         this.pendingQuestNpcPrompt = null;
         this.lastInteractionOpenedQuestPrompt = false;
         this.resetActorForInstanceTravel();
@@ -40846,6 +42336,7 @@
         }
         this.finishMapAnalyticsVisit(map.id);
         this.resetPlayerFeelRuntime('map-change');
+        this.fieldHunt = null;
         this.state.mapId = map.id;
         this.resetRiftCounterplay(map.id);
         if (map.id === 'endlessRift') {
@@ -40855,10 +42346,7 @@
         this.state.channelId = this.getCurrentChannelId();
         this.runtime = createMapRuntime(map.id, this.getViewportMetrics());
         this.invalidateRuntimeSnapshotCache();
-        this.enemies = [];
-        this.projectiles = [];
-        this.effects = [];
-        this.chainPulses = [];
+        this.clearMapCombatObjects();
         this.pendingQuestNpcPrompt = null;
         this.lastInteractionOpenedQuestPrompt = false;
         const mapChangeTravelState = getMapChangeTravelStatePlanForMovement(map);
@@ -40909,8 +42397,8 @@
       const payload = JSON.stringify(this.serialize());
       try {
         if (isStorageAvailable()) {
-          writeStorageText(SAVE_KEY, payload);
-          this.toast('Demo saved.');
+          writeStorageText(this.saveKey, payload);
+          this.toast('Character saved.');
           return true;
         }
       } catch (err) {
@@ -40927,22 +42415,22 @@
           this.toast('localStorage is unavailable.');
           return false;
         }
-        const raw = readStorageText(SAVE_KEY);
+        const raw = readStorageText(this.saveKey);
         if (!raw) {
-          this.toast('No saved demo found.');
+          this.toast('No saved character found.');
           return false;
         }
         const parsed = JSON.parse(raw);
         return this.restore(parsed);
       } catch (err) {
-        this.toast('Saved demo could not be loaded.');
+        this.toast('Could not load this character.');
         return false;
       }
     }
 
     resetGame() {
       try {
-        if (isStorageAvailable()) removeStorageItem(SAVE_KEY);
+        if (isStorageAvailable()) removeStorageItem(this.saveKey);
       } catch {}
       this.state = createInitialState('fighter');
       this.resetPlayerFeelRuntime('game-reset');
@@ -40951,10 +42439,7 @@
       this.resetRiftCounterplay(this.state.mapId);
       this.runtime = createMapRuntime(this.state.mapId, this.getViewportMetrics());
       this.invalidateRuntimeSnapshotCache();
-      this.enemies = [];
-      this.projectiles = [];
-      this.effects = [];
-      this.chainPulses = [];
+      this.clearMapCombatObjects();
       this.performanceDebug = createPerformanceDebugRuntime();
       this.nextHeldLootAt = 0;
       this.petRuntime = createPetRuntime();
@@ -40964,18 +42449,29 @@
       this.ensureRuntimeState();
       this.camera.x = 0;
       this.camera.y = 0;
-      this.toast('Demo reset.');
+      this.toast('Character reset.');
       return true;
     }
 
     serialize() {
       const state = clonePlain(this.state);
+      // Placed traps and their occupants belong to the live encounter.
+      state.player.activeSkillObjects = [];
       stripActorAnimationState(state.player);
       const payload = {
         version: 1,
         savedAt: Date.now(),
         state
       };
+      if (this.bossAttempt) {
+        const { mapId, startedAt, pending, damage, dodges, responses, missed, breaks } = this.bossAttempt;
+        state.expeditions = state.expeditions || {};
+        state.expeditions.checkpoint = {
+          mapId, damage, dodges, responses, missed, breaks,
+          elapsedMs: Math.max(0, payload.savedAt - startedAt),
+          pendingIds: this.enemies.filter((enemy) => pending.has(enemy.uid)).map((enemy) => enemy.id)
+        };
+      }
       const ui = this.getProvidedSaveData();
       if (ui && Object.keys(ui).length) payload.ui = ui;
       return payload;
@@ -40983,7 +42479,24 @@
 
     restore(payload) {
       if (!payload || !payload.state || !payload.state.player) return false;
-      this.state = payload.state;
+      this.state = clonePlain(payload.state);
+      if (!this.developerTools) {
+        // Legacy builds granted the console to every hero. Retire just that item
+        // and reset its rate overrides without changing earned gear or currency.
+        if (this.state.consumables) delete this.state.consumables[ADMIN_CONSOLE_ITEM_ID];
+        if (Array.isArray(this.state.inventorySlotOrder?.usable)) {
+          this.state.inventorySlotOrder.usable = this.state.inventorySlotOrder.usable.map((id) => id === ADMIN_CONSOLE_ITEM_ID ? '' : id);
+        }
+        this.state.adminSettings = createAdminSettings(Object.assign({}, this.state.adminSettings, { xpRate: 1, dropRate: 1 }));
+      }
+      this.fieldHunt = null;
+      const sample = this.state.playtest;
+      this.state.playtest = {
+        activeSeconds: Math.max(0, Number(sample?.activeSeconds) || 0),
+        first: sample?.first && typeof sample.first === 'object' ? { ...sample.first } : {},
+        returning: !sample || !!sample.returning, assisted: this.developerTools || !!sample?.assisted
+      };
+      if (Number(payload.savedAt) > 0) this.holdExpeditionClocks(Date.now() - Number(payload.savedAt));
       this.resetPlayerFeelRuntime('game-restore');
       stripActorAnimationState(this.state.player);
       this.state.channelId = normalizeMapChannelId(this.state.channelId || this.state.session && this.state.session.mapChannelId);
@@ -40994,24 +42507,21 @@
       this.loadedSaveData = payload.ui && typeof payload.ui === 'object' ? clonePlain(payload.ui) : null;
       this.runtime = createMapRuntime(this.state.mapId || 'starfallCrossing', this.getViewportMetrics());
       this.invalidateRuntimeSnapshotCache();
-      this.enemies = [];
-      this.projectiles = [];
-      this.effects = [];
-      this.chainPulses = [];
+      this.clearMapCombatObjects();
       this.performanceDebug = createPerformanceDebugRuntime();
       this.petRuntime = createPetRuntime();
       this.bossIntroSummary = null;
       this.bossClearSummary = null;
       this.resetBossSpatialResponses();
       this.ensureRuntimeState();
-      ensureAdminConsoleItem(this.state);
+      if (this.developerTools) ensureAdminConsoleItem(this.state);
       this.beginMapAnalyticsVisit(this.state.mapId, { preserveCurrent: true });
       this.setActorAnimation(this.state.player, 'idle', 0, { force: true, loop: true });
-      if (!this.restoreTrialInstanceRuntime()) this.spawnInitialEnemies();
+      if (!this.restoreTrialInstanceRuntime()) this.restoreExpeditionEnemies();
       this.recalculateVitals();
       this.snapCameraToPlayer();
       this.queueCurrentAssetPreload(`restore:${this.state.mapId || 'map'}`);
-      this.toast('Demo loaded.');
+      this.toast(this.state.player.name ? `Welcome back, ${this.state.player.name}.` : 'Character loaded.');
       return true;
     }
 
@@ -41259,14 +42769,35 @@
     }
 
     getMarkedEnemyCount() {
+      return this.getClassResourceTargets().markedEnemyCount;
+    }
+
+    // The HUD has no enemy array. Reuse the mark scan to count only the
+    // current class's active setups, never retaining enemy objects in the UI.
+    getClassResourceTargets() {
+      const player = this.state.player;
+      const classId = player.advancedClassId || player.classId;
+      const mechanics = player.classMechanics || {};
       const enemies = this.enemies || [];
+      let markedEnemyCount = 0;
+      let volleyTargets = 0;
+      let executionTargets = 0;
       let count = 0;
       for (let index = 0; index < enemies.length; index += 1) {
         const enemy = enemies[index];
         if (!enemy || enemy.hp <= 0) continue;
-        if (Number(enemy.marked || 0) > 0 || Number(enemy.weakPoint || 0) > 0) count += 1;
+        const marked = enemy.marked > 0;
+        if (marked || enemy.weakPoint > 0) markedEnemyCount += 1;
+        if (classId === 'beastArcher' && marked) volleyTargets += 1;
+        if (classId === 'sniper' && enemy.weakPoint > 0 && enemy.hp <= enemy.maxHp * 0.35) executionTargets += 1;
+        if ((classId === 'fighter' && enemy.uid && enemy.uid === mechanics.fighterComboUid) ||
+          ((classId === 'mage' || classId === 'archer') && marked) ||
+          (classId === 'fireMage' && enemy.burning > 0) ||
+          (classId === 'runeMage' && (marked || enemy.runeLinked > 0)) ||
+          (classId === 'sniper' && enemy.weakPoint > 0) ||
+          (classId === 'beastArcher' && enemy.packMarked > 0)) count += 1;
       }
-      return count;
+      return { classId, count, markedEnemyCount, volleyTargets, executionTargets };
     }
 
     getMinimapEnemySnapshot() {
@@ -41342,8 +42873,11 @@
       snapshot.enemies = [];
       snapshot.performanceBenchmark = this.getPerformanceBenchmarkSnapshot();
       const camera = snapshot.camera && typeof snapshot.camera === 'object' ? snapshot.camera : {};
-      camera.x = this.camera.x;
-      camera.y = this.camera.y;
+      // Use the same presentation offset as the sprites beneath world prompts.
+      const impulse = this.getCombatFeedbackCameraOffset();
+      const zoom = this.getWorldZoom();
+      camera.x = Math.round((this.camera.x + impulse.x) * zoom) / zoom;
+      camera.y = Math.round((this.camera.y + impulse.y) * zoom) / zoom;
       camera.w = this.getWorldViewWidth();
       camera.h = this.getWorldViewHeight();
       camera.zoom = this.getWorldZoom();
@@ -41359,6 +42893,7 @@
       const revisionChanged = Number(refreshState.questTrackerRevision || 0) !== questRevision;
       if (!revisionChanged && !this.isOverlaySnapshotFieldStale(snapshot, 'questTracker', nowMs, OVERLAY_SNAPSHOT_DYNAMIC_FAST_MS)) return;
       snapshot.progress = requirements.needsProgressDetail ? this.getProgressSnapshot() : this.getProgressTrackerSnapshot();
+      snapshot.onboarding = this.getOnboardingSnapshot();
       snapshot.mapKillQuest = this.getMapKillQuestSnapshot();
       snapshot.questGuidance = this.getQuestGuidanceSnapshot();
       snapshot.dungeon = requirements.needsDungeonDetail ? this.getDungeonSnapshot() : this.getDungeonTrackerSnapshot();
@@ -41378,7 +42913,7 @@
         'activeCooldowns',
         'minimapEnemies',
         'minimapPartyMembers',
-        'markedEnemyCount',
+        'resourceTargets',
         'bossEncounter',
         'nearbyLoot',
         'questNpcs',
@@ -41416,7 +42951,8 @@
       snapshot.enemies = [];
       this.refreshOverlaySnapshotCachedField(snapshot, 'minimapEnemies', nowMs, OVERLAY_SNAPSHOT_DYNAMIC_FAST_MS, () => this.getMinimapEnemySnapshot());
       this.refreshOverlaySnapshotCachedField(snapshot, 'minimapPartyMembers', nowMs, OVERLAY_SNAPSHOT_DYNAMIC_FAST_MS, () => this.getMinimapPartySnapshot());
-      this.refreshOverlaySnapshotCachedField(snapshot, 'markedEnemyCount', nowMs, OVERLAY_SNAPSHOT_DYNAMIC_FAST_MS, () => this.getMarkedEnemyCount());
+      this.refreshOverlaySnapshotCachedField(snapshot, 'resourceTargets', nowMs, OVERLAY_SNAPSHOT_DYNAMIC_FAST_MS, () => this.getClassResourceTargets());
+      snapshot.markedEnemyCount = snapshot.resourceTargets.markedEnemyCount;
       this.refreshOverlaySnapshotCachedField(snapshot, 'bossEncounter', nowMs, OVERLAY_SNAPSHOT_DYNAMIC_FAST_MS, () => this.getBossEncounterSnapshot());
       this.refreshOverlaySnapshotCachedField(snapshot, 'nearbyLoot', nowMs, OVERLAY_SNAPSHOT_DYNAMIC_FAST_MS, () => this.findReachableLoot(100));
       this.refreshOverlaySnapshotQuestTrackerFields(snapshot, requirements, nowMs);
@@ -41467,6 +43003,7 @@
 
     getHudSnapshot() {
       const stats = this.getStats();
+      const resourceTargets = this.getClassResourceTargets();
       if (this.state && this.state.player) {
         this.state.player.hp = clamp(this.state.player.hp, 1, stats.maxHp);
         this.state.player.mp = clamp(this.state.player.mp, 0, stats.maxMp);
@@ -41489,7 +43026,8 @@
         activeBuffs: this.getActiveBuffs(),
         activeCooldowns: this.getActiveCooldowns(),
         enemies: [],
-        markedEnemyCount: this.getMarkedEnemyCount(),
+        resourceTargets,
+        markedEnemyCount: resourceTargets.markedEnemyCount,
         bossEncounter: this.getBossEncounterSnapshot(),
         mapModifiers: this.getMapModifierSnapshot(),
         mapAnalytics: this.getMapAnalyticsSnapshot(),
@@ -41524,6 +43062,7 @@
         activeBuffs: this.getActiveBuffs(),
         activeCooldowns: this.getActiveCooldowns(),
         enemies: this.enemies.slice(),
+        resourceTargets: this.getClassResourceTargets(),
         minimapPartyMembers: this.getMinimapPartySnapshot(),
         bossEncounter: this.getBossEncounterSnapshot(),
         inventory: this.getOrderedInventoryItems(),
@@ -41650,6 +43189,7 @@
       const navigationContext = { routeState: this.state.routeProgress, dungeons: this.state.dungeons };
 
       this.profilePerformancePhase('draw', 'overlaySnapshot:base', () => {
+        const resourceTargets = this.getClassResourceTargets();
         Object.assign(snapshot, {
           cacheRevision: Number(this.overlaySnapshotRevision || 0),
           domainRevisions: this.getOverlaySnapshotDomainRevisionSnapshot(),
@@ -41668,7 +43208,8 @@
           enemies: [],
           minimapEnemies: this.getMinimapEnemySnapshot(),
           minimapPartyMembers: this.getMinimapPartySnapshot(),
-          markedEnemyCount: this.getMarkedEnemyCount(),
+          resourceTargets,
+          markedEnemyCount: resourceTargets.markedEnemyCount,
           bossEncounter: this.getBossEncounterSnapshot(),
           mapModifiers: needsGuideContext ? this.getMapModifierSnapshot() : { active: [], rift: {} },
           mapAnalytics: this.getMapAnalyticsSnapshot(),
@@ -42293,8 +43834,24 @@
       };
     }
 
+    getActiveTrapVisuals() {
+      // A trap can outlive its slowing field, or exhaust its charges first.
+      // Read the authoritative object each frame without extending either.
+      const now = nowSeconds();
+      const traps = [];
+      for (const object of this.getActiveTraps(now)) {
+        traps.push({
+          type: 'trapZone', x: object.x, y: object.y, r: object.r,
+          armed: now >= object.armedAt, ttl: object.expiresAt - now
+        });
+      }
+      return traps;
+    }
+
     prepareVisualDrawLists(width, playfieldHeight) {
-      const effects = this.effects || [];
+      const effects = this.state.player.activeSkillObjects?.length
+        ? (this.effects || []).concat(this.getActiveTrapVisuals())
+        : this.effects || [];
       const worldViewBox = this.getCurrentViewBox(width, playfieldHeight, EFFECT_VIEW_PADDING);
       const splatViewBox = this.getCurrentViewBox(width, playfieldHeight, DAMAGE_SPLAT_VIEW_PADDING);
       if (getEngineVisualHelper('createVisualDrawListState')) {
@@ -42318,7 +43875,7 @@
         this.visualBudgetStats = drawListState.visualBudgetStats;
         return {
           worldEffects: drawListState.worldEffects,
-          damageSplats: drawListState.damageSplats,
+          damageSplats: getEngineVisualHelper('layoutDamageSplats')(drawListState.damageSplats, this.camera.y),
           levelUpBursts: drawListState.levelUpBursts
         };
       }
@@ -42595,14 +44152,14 @@
           ? 'idle'
           : Object.keys(states)[0] || 'idle';
       const config = states[resolvedState] || {};
-      const elapsed = Math.max(0, nowSeconds() - Number(actor && actor.animationStartedAt || 0));
+      const elapsed = Math.max(0, this.getPoseTime() - Number(actor && actor.animationStartedAt || 0));
       const frames = Math.max(1, Number(config.frames) || 1);
       const fps = Math.max(1, Number(config.fps) || 1);
       const rawFrame = elapsed * fps;
       let frameIndex = config.loop
         ? Math.floor(rawFrame) % frames
         : Math.min(frames - 1, Math.floor(rawFrame));
-      if (resolvedState === 'climb' && actor && actor.climbing && !actor.climbMoving) frameIndex = 0;
+      frameIndex = this.getLocomotionFrame(actor, resolvedState, frames) ?? frameIndex;
       return {
         state: resolvedState,
         frameIndex,
@@ -42704,9 +44261,7 @@
     getPlayerRenderSnapshot() {
       const player = this.state && this.state.player || {};
       if (!player.classId) return { visible: false };
-      const animationState = this.getActorAnimationState(player, this.derivePlayerAnimationState());
-      const animation = this.getPlayerAnimation();
-      const animationFrame = this.getRendererAnimationFrame(animation, animationState, player);
+      const { animationState, animationFrame } = this.getPlayerDisplayPose(player);
       const registration = resolvePlayerSpriteRegistration(animationState, animationFrame && animationFrame.frameIndex, PLAYER_SPRITE_REGISTRATION);
       return {
         visible: true,
@@ -42726,7 +44281,7 @@
       };
     }
 
-    getEnemyRenderSnapshot(enemy, questGuidance) {
+    getEnemyRenderSnapshot(enemy, questGuidance, indicators = this.getEnemyCombatIndicators(enemy, questGuidance)) {
       if (!enemy || !enemy.data) return null;
       const family = String(enemy.data.family || '');
       let color = '#7fbe5d';
@@ -42737,7 +44292,7 @@
       if (enemy.id === 'emberjawGolem') color = '#373037';
       const animation = this.getEnemyAnimation(enemy);
       const animationState = this.getActorAnimationState(enemy, this.deriveEnemyAnimationState(enemy));
-      const feedbackTimestampMs = performanceNowMs();
+      const feedbackTimestampMs = this.getReactionTime();
       const hitReaction = this.getEnemyCombatFeedbackRenderState(enemy, feedbackTimestampMs);
       const renderBox = this.getEnemyCombatFeedbackRenderBox(enemy, createEnemySpriteRenderBox(enemy), feedbackTimestampMs);
       return {
@@ -42765,7 +44320,21 @@
         registration: animation && animation.registration || ENEMY_SPRITE_REGISTRATION,
         animationFrame: this.getRendererAnimationFrame(animation, animationState, enemy),
         renderBox,
-        questTarget: !!(questGuidance && questGuidance.active && Array.isArray(questGuidance.targetEnemyIds) && questGuidance.targetEnemyIds.includes(enemy.id))
+        questTarget: !!(questGuidance && questGuidance.active && Array.isArray(questGuidance.targetEnemyIds) && questGuidance.targetEnemyIds.includes(enemy.id)),
+        indicators
+      };
+    }
+
+    getPartyMemberIndicator(member) {
+      const name = String(member.name || 'Ally').split(' ')[0];
+      const down = member.hp <= 0;
+      const seconds = Math.max(1, Math.ceil(Number(member.defeatedUntil || 0) - nowSeconds()));
+      return {
+        text: down ? `${name} · Down ${seconds}s` : name,
+        color: down ? '#ffd9ac' : '#f4f7ff',
+        x: member.x + member.w / 2,
+        y: member.y - 19,
+        fill: (member.w - 6) * clamp(member.hp / Math.max(1, member.maxHp), 0, 1)
       };
     }
 
@@ -42773,16 +44342,15 @@
       if (!this.state.player.classId) return [];
       return this.getActivePrototypePartyMembers()
         .map((member) => {
-          const animationState = this.getActorAnimationState(member, member.animationState || (member.mode === 'engage' ? 'run' : 'idle'));
-          const animation = this.getClassPlayerAnimation(member.classId);
+          const { animationState, animationFrame } = this.getPlayerDisplayPose(member);
           const equipment = this.getPartyMemberEquipment(member);
-          const animationFrame = this.getRendererAnimationFrame(animation, animationState, member);
           const registration = resolvePlayerSpriteRegistration(animationState, animationFrame && animationFrame.frameIndex, PLAYER_SPRITE_REGISTRATION);
           return {
             kind: 'party',
             id: member.id || member.templateId || member.classId,
             classId: member.classId || '',
             name: member.name || '',
+            indicator: this.getPartyMemberIndicator(member),
             x: Number(member.x || 0),
             y: Number(member.y || 0),
             w: Number(member.w || 0),
@@ -42802,10 +44370,10 @@
 
     getPetRenderSnapshot() {
       const pet = createPetState(this.state && this.state.pet);
-      if (!pet.unlocked || !this.state.player.classId) return { visible: false };
-      const runtime = this.ensurePetRuntimePosition(this.petRuntime || (this.petRuntime = createPetRuntime()));
-      this.updatePetAnimationState(runtime, { x: runtime.x, y: runtime.y }, 0, 0.016, nowSeconds());
-      const animationState = runtime.mode === 'loot' ? 'loot' : runtime.animationState || 'idle';
+      const runtime = this.petRuntime;
+      if (!pet.unlocked || !this.state.player.classId || !runtime?.initialized) return { visible: false };
+      const animationState = runtime.animationState || 'idle';
+      const now = this.getPoseTime();
       const animation = Data.PET_ANIMATION_ASSET || null;
       return {
         visible: true,
@@ -42815,6 +44383,8 @@
         h: PET_BODY_HEIGHT,
         facing: Number(runtime.facing || 1),
         mode: runtime.mode || '',
+        hopOffset: this.getPetHopOffset(runtime, now),
+        alpha: now < Number(runtime.teleportUntil || 0) ? 0.72 + Math.sin(now * 42) * 0.18 : 1,
         animationState,
         animationFrame: this.getRendererAnimationFrame(animation, animationState, runtime)
       };
@@ -42856,10 +44426,24 @@
       return snapshots;
     }
 
+    getSkillZoneDrawState(effect) {
+      const profile = effect.runeField && this.getRuneFieldProfileForEffect(effect);
+      const bounds = effect.type === 'field'
+        ? CombatGeometry.fieldBounds(effect, this.getFieldVerticalTolerance(effect, profile))
+        : null;
+      const skill = effect.skillId && getSkillDefinitionById(effect.skillId);
+      return getEngineVisualHelper('createSkillZoneDrawState')(effect, bounds, skill && skill.category);
+    }
+
     getWorldEffectRenderSnapshot(effect) {
       if (!effect) return effect;
       if (Number(effect.activationDelay || 0) > 0) return null;
       if (effect.type === 'bossHazard') return setTransientRendererAnimationFrame(effect, null);
+      if (effect.type === 'skillArea' || effect.type === 'field' || effect.type === 'trapZone') {
+        const zone = this.getSkillZoneDrawState(effect);
+        setTransientRendererAnimationFrame(effect, zone.alpha ? this.getEffectRendererAnimationFrame(effect) : null);
+        return setTransientRendererCombatFxDrawState(effect, zone);
+      }
       const animation = this.getEffectCombatFxAnimation(effect);
       const state = animation ? this.getEffectCombatFxState(effect) : '';
       const animationFrame = this.getEffectRendererAnimationFrame(effect);
@@ -42902,9 +44486,11 @@
       };
       const navigationContext = { routeState: this.state.routeProgress, dungeons: this.state.dungeons };
       const visibleEnemies = this.getVisibleEnemiesForDraw(viewBox, this.rendererEnemyDrawBuffer);
+      const indicators = this.layoutEnemyCombatIndicators(visibleEnemies, questGuidance, worldViewWidth, worldViewHeight);
       const enemySnapshots = [];
       for (let index = 0; index < visibleEnemies.length; index += 1) {
-        const snapshot = this.getEnemyRenderSnapshot(visibleEnemies[index], questGuidance);
+        const enemy = visibleEnemies[index];
+        const snapshot = this.getEnemyRenderSnapshot(enemy, questGuidance, indicators.get(enemy) || null);
         if (snapshot) enemySnapshots.push(snapshot);
       }
       const visibleProjectiles = this.getVisibleProjectilesForDraw(viewBox, this.rendererProjectileDrawBuffer);
@@ -42958,9 +44544,10 @@
           climbables: runtime.climbables || [],
           stations: runtime.stations || [],
           questNpcs: runtime.questNpcs || [],
-          portals: (runtime.portals || []).map((portal) => Object.assign({}, portal, {
-            locked: !!this.getPortalBlockReason(portal, navigationContext)
-          }))
+          portals: (runtime.portals || []).map((portal) => {
+            const locked = !!this.getPortalBlockReason(portal, navigationContext);
+            return { ...portal, locked, animationDraw: this.getPortalAnimationDrawState(portal, locked) };
+          })
         },
         player: this.getPlayerRenderSnapshot(),
         partyMembers: this.getPartyRenderSnapshots(),
@@ -42972,6 +44559,7 @@
         damageSplats,
         bossEncounter: this.getBossEncounterSnapshot(),
         visualQuality: this.visualQuality || { level: 'normal' },
+        reducedEnvironmentMotion: !!this.userSettings?.accessibility?.reducedEffects,
         questGuidance
       };
     }
@@ -42981,6 +44569,84 @@
       Object.entries(timings).forEach(([name, ms]) => {
         this.recordPerformancePhase('draw', `pixiRenderer:${name}`, Number(ms || 0));
       });
+    }
+
+    get combatGeometryDebug() {
+      return !!this.attackHitboxOverlay;
+    }
+
+    set combatGeometryDebug(enabled) {
+      if (!enabled) this.attackHitboxOverlay = null;
+      else if (!this.attackHitboxOverlay) {
+        const AttackHitboxOverlay = getEngineVisualHelper('AttackHitboxOverlay');
+        this.attackHitboxOverlay = new AttackHitboxOverlay(performanceNowMs);
+      }
+    }
+
+    // Both backends composite the HUD through this world-space canvas.
+    drawCombatGeometry(ctx, enemies, projectiles) {
+      ctx.save();
+      ctx.lineWidth = 1.5;
+      const outline = (box, color) => {
+        ctx.strokeStyle = color;
+        ctx.strokeRect(box.x, box.y, box.w, box.h);
+      };
+      const mark = (point, color) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(point.x - 2, point.y - 2, 4, 4);
+      };
+      for (const { actor } of this.getCombatCharacters()) {
+        const body = CombatGeometry.characterBody(actor);
+        outline(body, '#63D7E8');
+        mark({ x: body.x + body.w / 2, y: body.y + body.h / 2 }, '#63D7E8');
+      }
+      for (const enemy of enemies) {
+        if (enemy.hp <= 0) continue;
+        const mask = this.getEnemyHurtbox(enemy);
+        if (mask) {
+          ctx.beginPath();
+          EnemyHurtboxes.forEachRect(mask, rect => ctx.rect(rect.x, rect.y, rect.w, rect.h));
+          ctx.fillStyle = 'rgba(240,106,96,0.4)';
+          ctx.fill();
+          mark(EnemyHurtboxes.getAimPoint(mask), '#fff');
+        } else outline(enemy, '#F06A60');
+        const attack = enemy.pendingAttack || enemy.riftLanternPendingAim;
+        if (attack && attack.aimPoint) mark(attack.aimPoint, '#F2C45E');
+      }
+      const overlay = this.attackHitboxOverlay;
+      if (!overlay) {
+        ctx.restore();
+        return;
+      }
+      overlay.drawHistory(ctx);
+      for (const projectile of projectiles) overlay.drawShape(ctx, projectile, projectile.owner === 'enemy' ? 'hostile' : 'friendly');
+      const pending = this.pendingPlayerAttack;
+      if (pending && pending.weaponType === 'melee') {
+        overlay.drawShape(ctx, CombatGeometry.meleeReach(this.state.player, pending.facing, pending.stats.range), 'warning');
+      }
+      const now = nowSeconds();
+      for (const object of this.getActiveTraps(now)) {
+        overlay.drawShape(ctx, object, object.armedAt > now ? 'warning' : 'friendly');
+      }
+      for (const effect of this.effects) {
+        if (effect.type !== 'telegraph' && effect.type !== 'bossHazard' && effect.type !== 'field') continue;
+        if (effect.type === 'field') {
+          if (!(effect.damage > 0)) continue;
+          const profile = effect.runeField && this.getRuneFieldProfileForEffect(effect);
+          const bounds = CombatGeometry.fieldBounds(effect, this.getFieldVerticalTolerance(effect, profile));
+          overlay.drawShape(ctx, bounds, effect.activationDelay > 0 ? 'warning' : 'friendly');
+        } else if (effect.type === 'bossHazard' && !effect.telegraph) {
+          continue;
+        } else if (effect.shots) {
+          for (const shot of effect.shots) mark({ x: shot.targetX, y: shot.targetY }, '#F2C45E');
+        } else if (effect.w && effect.h) {
+          const shape = effect.telegraphKind === 'charge' ? getEngineVisualHelper('createTelegraphEffectDrawState')(effect) : effect;
+          overlay.drawShape(ctx, shape, effect.active ? 'hostile' : 'warning');
+        } else if (effect.r && effect.shape !== 'add' && effect.shape !== 'expose') {
+          overlay.drawShape(ctx, effect, 'warning');
+        }
+      }
+      ctx.restore();
     }
 
     drawRendererFrame() {
@@ -43000,6 +44666,7 @@
         const timings = this.profilePerformancePhase('draw', 'pixiRenderer', () => this.rendererBackend.renderFrame(rendererSnapshot));
         this.recordRendererTimings(timings);
       } catch (error) {
+        this.rendererPacing.finished = true;
         this.rendererBackendStatus = 'canvas';
         this.rendererBackendInfo = {
           backend: 'Canvas 2D',
@@ -43022,12 +44689,15 @@
       ctx.save();
       ctx.scale(zoom, zoom);
       const cameraImpulse = this.getCombatFeedbackCameraOffset();
-      ctx.translate(-this.camera.x - cameraImpulse.x, -this.camera.y - cameraImpulse.y);
+      ctx.translate(-Math.round((this.camera.x + cameraImpulse.x) * zoom) / zoom,
+        -Math.round((this.camera.y + cameraImpulse.y) * zoom) / zoom);
       this.profilePerformancePhase('draw', 'levelUpBurst', () => {
         (visualDrawLists.levelUpBursts || []).forEach((effect) => this.drawEffect(ctx, effect));
       });
-      this.runtime.questNpcs.forEach((npc) => this.drawQuestNpcLabel(ctx, npc));
+      this.drawStationLabels(ctx);
+      this.drawQuestNpcLabels(ctx, rendererSnapshot.questGuidance);
       this.profilePerformancePhase('draw', 'questNavigationArrow', () => this.drawQuestNavigationArrow(ctx, rendererSnapshot.questGuidance));
+      if (this.combatGeometryDebug) this.drawCombatGeometry(ctx, this.rendererEnemyDrawBuffer, this.rendererProjectileDrawBuffer);
       ctx.restore();
       ctx.restore();
       const hudTop = Math.min(height, playfieldHeight + (this.getViewportMetrics().solidPlatformHeight || SOLID_PLATFORM_HEIGHT));
@@ -43067,25 +44737,30 @@
       ctx.rect(0, 0, width, solidBandBottom);
       ctx.clip();
       this.profilePerformancePhase('draw', 'background', () => this.drawBackground(ctx, width, solidBandBottom, palette, map));
+      this.drawAtmosphere(ctx, width, playfieldHeight, map);
       this.profilePerformancePhase('draw', 'worldBaseBand', () => this.drawWorldBaseBand(ctx, width, playfieldHeight, solidBandBottom, map));
       ctx.save();
       ctx.scale(zoom, zoom);
       const cameraImpulse = this.getCombatFeedbackCameraOffset();
-      ctx.translate(-this.camera.x - cameraImpulse.x, -this.camera.y - cameraImpulse.y);
+      ctx.translate(-Math.round((this.camera.x + cameraImpulse.x) * zoom) / zoom,
+        -Math.round((this.camera.y + cameraImpulse.y) * zoom) / zoom);
       const worldEffectsToDraw = visualDrawLists.worldEffects || [];
       const dynamicDrawViewBox = this.getCurrentViewBox(width, playfieldHeight, 140);
       const projectilesToDraw = this.getVisibleProjectilesForDraw(dynamicDrawViewBox, this.visibleProjectileDrawBuffer);
       const enemiesToDraw = this.getVisibleEnemiesForDraw(dynamicDrawViewBox, this.visibleEnemyDrawBuffer);
-      this.profilePerformancePhase('draw', 'mapGeometry', () => this.drawMap(ctx, map));
+      const questGuidance = this.getQuestGuidanceSnapshot();
+      this.profilePerformancePhase('draw', 'mapGeometry', () => this.drawMap(ctx, map, questGuidance));
+      this.drawActorShadows(ctx, enemiesToDraw);
       this.profilePerformancePhase('draw', 'worldEffects', () => {
-        worldEffectsToDraw.forEach((effect) => this.drawEffect(ctx, effect, 'ground'));
+        worldEffectsToDraw.forEach((effect) => {
+          if (effect.type !== 'telegraph') this.drawEffect(ctx, effect, 'ground');
+        });
       });
       this.profilePerformancePhase('draw', 'projectiles', () => {
         projectilesToDraw.forEach((projectile) => this.drawProjectile(ctx, projectile));
       });
-      const questGuidance = this.getQuestGuidanceSnapshot();
       this.profilePerformancePhase('draw', 'enemies', () => {
-        enemiesToDraw.forEach((enemy) => this.drawEnemy(ctx, enemy, questGuidance));
+        enemiesToDraw.forEach((enemy) => this.drawEnemy(ctx, enemy));
       });
       this.profilePerformancePhase('draw', 'lootDrops', () => {
         const viewBox = {
@@ -43106,9 +44781,18 @@
       if (this.state.player.classId) this.profilePerformancePhase('draw', 'partyActors', () => this.drawPartyMembers(ctx));
       if (this.state.player.classId) this.profilePerformancePhase('draw', 'player', () => this.drawPlayer(ctx));
       this.profilePerformancePhase('draw', 'recoverySymbols', () => {
+        const indicators = this.layoutEnemyCombatIndicators(enemiesToDraw, questGuidance, this.getWorldViewWidth(width), this.getWorldViewHeight(playfieldHeight));
+        enemiesToDraw.forEach(enemy => this.drawEnemyCombatHud(ctx, enemy, questGuidance, indicators.get(enemy) || null));
+        const reduced = !!this.visualQuality?.reduceEffects;
         worldEffectsToDraw.forEach((effect) => {
+          if (effect.type === 'impact' && effect.contact) this.drawContactAccent(ctx, effect, reduced);
           if (effect.type === 'recoveryPulse') this.drawEffect(ctx, effect, 'symbol');
+          else if (effect.type === 'telegraph') this.drawEffect(ctx, effect);
+          else if (effect.type === 'bossHazard' && effect.telegraph) this.drawBossWarningEdge(ctx, effect);
         });
+        for (const shot of projectilesToDraw) {
+          if (shot.owner === 'enemy') this.drawHostileCore(ctx, shot);
+        }
       });
       this.profilePerformancePhase('draw', 'levelUpBurst', () => {
         (visualDrawLists.levelUpBursts || []).forEach((effect) => this.drawEffect(ctx, effect));
@@ -43117,6 +44801,7 @@
       this.profilePerformancePhase('draw', 'damageSplats', () => {
         visualDrawLists.damageSplats.forEach((effect) => this.drawEffect(ctx, effect));
       });
+      if (this.combatGeometryDebug) this.drawCombatGeometry(ctx, enemiesToDraw, projectilesToDraw);
       ctx.restore();
       ctx.restore();
       const hudTop = Math.min(height, playfieldHeight + (this.getViewportMetrics().solidPlatformHeight || SOLID_PLATFORM_HEIGHT));
@@ -43135,6 +44820,68 @@
       }
     }
 
+    drawActorShadows(ctx, enemies) {
+      const platforms = this.runtime.platforms;
+      const scratch = this.shadowScratch || (this.shadowScratch = {});
+      const draw = (actor) => {
+        const shadow = SceneryPlacement.getActorShadow(actor, platforms, scratch);
+        if (!shadow) return;
+        ctx.globalAlpha = shadow.alpha;
+        ctx.beginPath();
+        ctx.ellipse(shadow.x, shadow.y, shadow.rx, shadow.ry, shadow.angle, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      ctx.save();
+      ctx.fillStyle = '#0a1828';
+      enemies.forEach(draw);
+      if (this.state.player.classId) {
+        this.getActivePrototypePartyMembers().forEach(draw);
+        draw(this.state.player);
+      }
+      ctx.restore();
+    }
+
+    drawSceneryDot(ctx, x, y, radius, tint, alpha) {
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = '#' + tint.toString(16);
+      ctx.beginPath();
+      ctx.arc(x, y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    drawSceneryGlow(ctx, x, y, radius, tint, alpha) {
+      // Cache one feathered disc per lamp colour, never per light or frame.
+      const cache = this.sceneryGlowCache || (this.sceneryGlowCache = new Map());
+      if (!cache.has(tint)) {
+        const disc = this.createRenderLayerCanvas(64, 64);
+        const paint = disc && disc.getContext('2d');
+        if (paint && paint.createRadialGradient) {
+          const gradient = paint.createRadialGradient(32, 32, 1, 32, 32, 32);
+          const color = '#' + tint.toString(16);
+          gradient.addColorStop(0, colorWithAlpha(color, 0.92));
+          gradient.addColorStop(0.42, colorWithAlpha(color, 0.34));
+          gradient.addColorStop(1, colorWithAlpha(color, 0));
+          paint.fillStyle = gradient;
+          paint.fillRect(0, 0, 64, 64);
+          cache.set(tint, disc);
+        } else cache.set(tint, null);
+      }
+      const disc = cache.get(tint);
+      if (!disc) return this.drawSceneryDot(ctx, x, y, radius, tint, alpha);
+      ctx.globalAlpha = alpha * 1.8;
+      const size = radius * 2.7;
+      ctx.drawImage(disc, x - size / 2, y - size / 2, size, size);
+    }
+
+    drawAtmosphere(ctx, width, height, map) {
+      const quality = this.visualQuality || {};
+      if (quality.reduceEffects || quality.level === 'reduced') return;
+      ctx.save();
+      SceneryPlacement.visitAtmosphere(width, height, map.id, this.camera, this.getPoseTime(), false,
+        (x, y, radius, tint, alpha) => this.drawSceneryDot(ctx, x, y, radius, tint, alpha));
+      ctx.restore();
+    }
+
     drawBackground(ctx, width, height, palette, map) {
       const backgroundImage = this.getAsset(map.asset);
       if (backgroundImage) {
@@ -43146,12 +44893,9 @@
         const parallaxY = Math.max(0, this.camera.y * MAP_BACKGROUND_PARALLAX);
         if (map.backgroundMode === 'panorama') {
           const worldWidth = Math.max(width, Number(this.runtime && this.runtime.worldWidth || width));
-          const cameraMax = Math.max(1, worldWidth - this.getWorldViewWidth(width));
-          const panoramaTravel = Math.max(0, drawWidth - width);
-          const panoramaProgress = clamp(Number(this.camera.x || 0) / cameraMax, 0, 1);
-          const drawX = -Math.round(panoramaTravel * panoramaProgress);
-          const drawY = -Math.round(parallaxY * 0.16);
-          ctx.drawImage(backgroundImage, drawX, drawY, drawWidth, drawHeight + Math.abs(drawY));
+          const box = SceneryPlacement.getPanoramaBox(width, height, imageWidth, imageHeight, this.camera,
+            this.getWorldViewWidth(width), worldWidth, this.userSettings?.accessibility?.reducedEffects);
+          ctx.drawImage(backgroundImage, box.x, box.y, box.w, box.h);
           ctx.fillStyle = 'rgba(8, 18, 31, 0.08)';
           ctx.fillRect(0, 0, width, height);
           return;
@@ -43485,33 +45229,30 @@
       };
     }
 
-    drawEnvironmentModularStrip(ctx, asset, image, leftCell, midCells, rightCell, x, y, w, h, seed, options) {
-      const width = Math.max(0, Number(w || 0));
-      if (!width || !asset || !image) return false;
-      const tileW = Math.max(1, Number(asset.cellSize || 64));
-      let midCell = this.pickEnvironmentCell(midCells, seed, 'mid');
-      if (midCell == null) midCell = leftCell == null ? rightCell : leftCell;
-      const fixedEdgeCells = !!(options && options.fullEdgeCells);
-      if ((!fixedEdgeCells && width <= tileW * 1.35) || (fixedEdgeCells && width < tileW * 2) || leftCell == null || rightCell == null) {
-        if (midCell == null) return false;
-        this.drawEnvironmentTileStrip(ctx, asset, image, midCell, x, y, width, h, `${seed}:mid`, null, options);
-        return true;
+    drawEnvironmentModularStrip(ctx, asset, image, surface, platform, y, h, seed, style) {
+      if (!image) return false;
+      if (!asset || !platform.w) return false;
+      const edges = SceneryPlacement.getTerrainEdges(this.runtime, platform);
+      edges.contactAligned = !!style.contactAligned;
+      let drew = false;
+      SceneryPlacement.forEachTerrainCell(platform.x, platform.w, asset.cellSize || 64, edges, (side, x, width, index) => {
+        const cell = this.pickEnvironmentCell(surface[side] ?? surface.mid, seed, index);
+        if (cell != null && this.drawEnvironmentCell(ctx, asset, image, cell, x, y, width, h)) drew = true;
+      });
+      if (drew && (edges.exposedLeft || edges.exposedRight)) {
+        const length = Math.min(18, platform.w / 3);
+        ctx.save();
+        ctx.fillStyle = 'rgba(255,242,204,0.54)';
+        if (edges.exposedLeft) ctx.fillRect(platform.x, platform.y, length, 2);
+        if (edges.exposedRight) ctx.fillRect(platform.x + platform.w - length, platform.y, length, 2);
+        ctx.restore();
       }
-      const edgeW = fixedEdgeCells ? tileW : Math.min(tileW, Math.max(28, Math.floor(width * 0.24)));
-      this.drawEnvironmentCell(ctx, asset, image, leftCell, x, y, edgeW, h, options);
-      this.drawEnvironmentCell(ctx, asset, image, rightCell, x + width - edgeW, y, edgeW, h, options);
-      const midX = x + edgeW;
-      const midW = Math.max(0, width - edgeW * 2);
-      if (midW > 0 && midCell != null) {
-        this.drawEnvironmentTileStrip(ctx, asset, image, midCells, midX, y, midW, h, `${seed}:mid`, null, options);
-      }
-      return true;
+      return drew;
     }
 
-    drawTerrainSurface(ctx, asset, image, cells, isGround, x, y, w, h, seed, options) {
+    drawTerrainSurface(ctx, asset, image, cells, isGround, platform, y, h, seed, style) {
       const surface = this.getTerrainSurfaceCells(cells, isGround);
-      const drawOptions = Object.assign({}, options || {}, { fullEdgeCells: true });
-      return this.drawEnvironmentModularStrip(ctx, asset, image, surface.left, surface.mid, surface.right, x, y, w, h, seed, drawOptions);
+      return this.drawEnvironmentModularStrip(ctx, asset, image, surface, platform, y, h, seed, style);
     }
 
     drawTerrainBodyBand(ctx, asset, image, cells, x, y, w, bodyH, undersideH, seed, alpha, options) {
@@ -43709,13 +45450,10 @@
     }
 
     drawFieldPlatformLedge(ctx, map, asset, image, platform, index, style, seed) {
-      const ledgeOverhang = Math.max(10, Math.min(18, Number(style.overhang || 12)));
       const topH = Math.max(14, Math.min(22, Math.round(Number(style.topHeight || 24) * 0.72)));
       const ledgeH = Math.max(38, Math.min(48, topH + Math.round(Number(style.platformBodyDepth || 30) * 0.82)));
-      const ledgeX = platform.x - ledgeOverhang;
-      const ledgeW = platform.w + ledgeOverhang * 2;
       const ledgeY = SceneryPlacement.getTerrainSurfaceTop(platform, style, topH, false);
-      this.drawTerrainSurface(ctx, asset, image, ENVIRONMENT_TERRAIN_CELLS, false, ledgeX, ledgeY, ledgeW, ledgeH, `${seed}:ledge`, { overlap: 0 });
+      this.drawTerrainSurface(ctx, asset, image, ENVIRONMENT_TERRAIN_CELLS, false, platform, ledgeY, ledgeH, `${seed}:ledge`, style);
       this.drawPlatformThemeTrim(ctx, map, platform, index);
     }
 
@@ -43871,7 +45609,20 @@
       return false;
     }
 
+    drawScenerySection(ctx, key, x, y, make) {
+      if (!this.scenerySectionCache) this.scenerySectionCache = new Map();
+      let surface = this.scenerySectionCache.get(key);
+      if (!surface) {
+        surface = make();
+        if (this.scenerySectionCache.size >= 96) this.scenerySectionCache.delete(this.scenerySectionCache.keys().next().value);
+        this.scenerySectionCache.set(key, surface);
+      }
+      ctx.drawImage(surface.canvas, x, y, surface.width, surface.height);
+    }
+
     drawClimbableVisual(ctx, map, climbable) {
+      if (SceneryPlacement.drawClimbableSection(this.runtime, map, climbable,
+        (key, x, y, make) => this.drawScenerySection(ctx, key, x, y, make))) return;
       const style = this.getClimbableVisualStyle(map, climbable);
       const left = climbable.x + climbable.w * 0.28;
       const right = climbable.x + climbable.w * 0.72;
@@ -43934,19 +45685,18 @@
       }
       const seed = `${map.id}:platform:${index}`;
       const style = this.getEnvironmentTerrainStyle(profile);
+      if (!this.isEclipseObservatoryDeck(map, profile) &&
+        SceneryPlacement.drawTerrainSections(this.runtime, platform, style, asset, image, null,
+          (key, x, y, make) => this.drawScenerySection(ctx, key, x, y, make))) return;
       if (this.drawFieldVisualPlatformTerrain(ctx, map, platform, index, asset, image, style, seed)) return;
       const isGround = index === 0;
-      const overhang = isGround ? Number(style.groundOverhang || 0) : Number(style.overhang || 12);
       const topH = isGround ? Number(style.groundTopHeight || 28) : Number(style.topHeight || 24);
       const platformList = this.runtime && Array.isArray(this.runtime.platforms) ? this.runtime.platforms : [];
       const bodyBaseH = this.getPlatformTerrainBodyDepth(platformList, platform, index, style, topH, isGround);
-      const left = platform.x - overhang;
-      const right = platform.x + platform.w + overhang;
       const topY = SceneryPlacement.getTerrainSurfaceTop(platform, style, topH, isGround);
       const layerH = Math.max(topH, Math.round(topH + bodyBaseH));
-      const terrainOverlap = 10;
 
-      this.drawTerrainSurface(ctx, asset, image, ENVIRONMENT_TERRAIN_CELLS, isGround, left, topY, right - left, layerH, `${seed}:single`, { overlap: terrainOverlap });
+      this.drawTerrainSurface(ctx, asset, image, ENVIRONMENT_TERRAIN_CELLS, isGround, platform, topY, layerH, `${seed}:single`, style);
       if (this.isEclipseObservatoryDeck(map, profile)) {
         this.drawEclipseObservatoryDeckTreatment(ctx, map, platform, index);
       }
@@ -44093,7 +45843,8 @@
       const cell = ENVIRONMENT_PROP_CELLS[kind] == null ? ENVIRONMENT_PROP_CELLS.grass : ENVIRONMENT_PROP_CELLS[kind];
       const alpha = layer === 'rear' ? 0.68 : 0.88;
       const flip = seededUnit(seed, 'flip') > 0.5;
-      this.drawEnvironmentPropCell(ctx, propAsset, propImage, cell, x, y, w, h, { alpha, flip });
+      const drawn = this.drawEnvironmentPropCell(ctx, propAsset, propImage, cell, x, y, w, h, { alpha, flip });
+      if (drawn) SceneryPlacement.collectSceneryLights(this.collectingSceneryLights, kind, x, y, w, h);
     }
 
     drawMapScenery(ctx, map, layer) {
@@ -44112,6 +45863,8 @@
     }
 
     isWorldDecorationVisible(x, y, w, h, padding) {
+      // A static layer covers the whole map even when the initial camera does not.
+      if (this.collectingSceneryLights) return true;
       const margin = Number(padding == null ? 160 : padding);
       const left = Number(this.camera && this.camera.x || 0) - margin;
       const right = Number(this.camera && this.camera.x || 0) + this.getWorldViewWidth() + margin;
@@ -44164,9 +45917,10 @@
       const baseY = station ? Number(station.y || 0) + 44 : groundY;
       const y = baseY - h + Number(entry.footOffset || 0);
       if (!this.isWorldDecorationVisible(x, y, w, h, 240)) return;
-      this.drawEnvironmentStructureCell(ctx, entry.cell, x, y, w, h, {
+      const drawn = this.drawEnvironmentStructureCell(ctx, entry.cell, x, y, w, h, {
         alpha: entry.alpha == null ? 0.96 : Number(entry.alpha)
       });
+      if (drawn) SceneryPlacement.collectSceneryLights(this.collectingSceneryLights, entry.cell, x, y, w, h);
     }
 
     drawTownStreetProp(ctx, propAsset, propImage, profile, entry, groundPlatform, seed) {
@@ -44499,19 +46253,23 @@
 
     drawStaticMapGeometry(ctx, map, layerId) {
       if (layerId === 'rear') {
+        this.rearSceneryLights = this.collectingSceneryLights = [];
         this.profilePerformancePhase('draw', 'mapGeometry:townStructuresRear', () => this.drawTownStructures(ctx, map, 'rear'));
         this.profilePerformancePhase('draw', 'mapGeometry:fieldLandmarksRear', () => this.drawFieldCompositionLandmarks(ctx, map));
         this.profilePerformancePhase('draw', 'mapGeometry:rearScenery', () => this.drawMapScenery(ctx, map, 'rear'));
+        this.collectingSceneryLights = null;
         return;
       }
       if (layerId === 'platforms') {
+        this.frontSceneryLights = this.collectingSceneryLights = [];
         this.profilePerformancePhase('draw', 'mapGeometry:platforms', () => {
-          this.runtime.platforms.forEach((platform, index) => {
+          SceneryPlacement.forEachTerrainPlatform(this.runtime.platforms, (platform, index) => {
             this.drawTiledPlatformTerrain(ctx, map, platform, index);
           });
         });
         this.profilePerformancePhase('draw', 'mapGeometry:frontScenery', () => this.drawMapScenery(ctx, map, 'front'));
         this.profilePerformancePhase('draw', 'mapGeometry:townStreetProps', () => this.drawTownStructures(ctx, map, 'front'));
+        this.collectingSceneryLights = null;
         return;
       }
       if (layerId === 'climbables') {
@@ -44521,10 +46279,11 @@
         return;
       }
       if (layerId === 'actors') {
+        // The Plinko Host shares a counter with the machine.
+        this.profilePerformancePhase('draw', 'mapGeometry:stations', () => this.drawMapStations(ctx));
         this.profilePerformancePhase('draw', 'mapGeometry:questNpcs', () => {
           this.runtime.questNpcs.forEach((npc) => this.drawQuestNpc(ctx, npc));
         });
-        this.profilePerformancePhase('draw', 'mapGeometry:stations', () => this.drawMapStations(ctx));
       }
     }
 
@@ -44536,16 +46295,28 @@
       });
     }
 
-    drawMap(ctx, map) {
+    drawMap(ctx, map, questGuidance) {
       this.profilePerformancePhase('draw', 'mapGeometry:staticLayer:rear', () => this.drawMapStaticLayer(ctx, map, 'rear'));
       this.profilePerformancePhase('draw', 'mapGeometry:bossAmbienceRear', () => this.drawBossRoomAmbience(ctx, map, 'rear'));
       this.profilePerformancePhase('draw', 'mapGeometry:staticLayer:platforms', () => this.drawMapStaticLayer(ctx, map, 'platforms'));
+      if (!this.visualQuality?.reduceEffects && this.visualQuality?.level !== 'reduced') {
+        const left = this.camera.x;
+        const right = left + this.getWorldViewWidth();
+        const now = this.getPoseTime();
+        const draw = (x, y, radius, tint, alpha) => this.drawSceneryGlow(ctx, x, y, radius, tint, alpha);
+        ctx.save();
+        SceneryPlacement.visitSceneryLights(this.rearSceneryLights, left, right, now, false, draw);
+        SceneryPlacement.visitSceneryLights(this.frontSceneryLights, left, right, now, false, draw);
+        ctx.restore();
+      }
       this.profilePerformancePhase('draw', 'mapGeometry:bossAmbienceFront', () => this.drawBossRoomAmbience(ctx, map, 'front'));
       this.profilePerformancePhase('draw', 'mapGeometry:staticLayer:climbables', () => this.drawMapStaticLayer(ctx, map, 'climbables'));
       this.profilePerformancePhase('draw', 'mapGeometry:portals', () => {
         this.runtime.portals.forEach((portal) => this.drawPortal(ctx, portal));
       });
       this.profilePerformancePhase('draw', 'mapGeometry:staticLayer:actors', () => this.drawMapStaticLayer(ctx, map, 'actors'));
+      this.drawStationLabels(ctx);
+      this.drawQuestNpcLabels(ctx, questGuidance);
     }
 
     drawMapStations(ctx) {
@@ -44555,21 +46326,38 @@
           const drawWidth = station.id === 'upgrade' ? 112 : 124;
           const drawHeight = 96;
           ctx.drawImage(stationImage, station.x - 18, station.y - 48, drawWidth, drawHeight);
-          ctx.fillStyle = '#091f3b';
-          ctx.font = '12px system-ui';
-          ctx.textAlign = 'center';
-          ctx.fillText(station.name.split(' ')[0], station.x + station.w / 2, station.y - 56);
           return;
         }
         ctx.fillStyle = station.id === 'upgrade' ? '#b76c40' : station.id === 'class' ? '#4b7f9e' : station.id === 'storage' ? '#2f9d8f' : station.id === 'slots' ? '#8a6bcb' : '#d7a84a';
         ctx.fillRect(station.x, station.y, station.w, station.h);
         ctx.fillStyle = '#fff8dc';
         ctx.fillRect(station.x + 10, station.y + 10, station.w - 20, 12);
-        ctx.fillStyle = '#091f3b';
-        ctx.font = '12px system-ui';
-        ctx.textAlign = 'center';
-        ctx.fillText(station.name.split(' ')[0], station.x + station.w / 2, station.y - 8);
       });
+    }
+
+    // Both renderers paint service names on the shared overlay. When the
+    // player reaches the counter its action prompt takes over the label.
+    drawStationLabels(ctx) {
+      const player = this.state.player;
+      if (!player.classId || !this.runtime.stations?.length) return;
+      for (const station of this.runtime.stations) {
+        if (station.id === player.activeStation || station.id === 'plinko') continue;
+        const x = station.x + station.w / 2;
+        const distance = Math.abs(x - player.x - player.w / 2);
+        if (distance > 280 || Math.abs(station.y + station.h - player.y - player.h) > 60) continue;
+        const y = station.y - 52;
+        ctx.save();
+        ctx.globalAlpha *= clamp((280 - distance) / 48, 0, 1);
+        ctx.font = '800 11px system-ui';
+        ctx.textAlign = 'center';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#0a1f35';
+        ctx.fillStyle = '#fff1c7';
+        ctx.strokeText(station.name, x, y);
+        ctx.fillText(station.name, x, y);
+        ctx.restore();
+      }
     }
 
     drawQuestNpc(ctx, npc) {
@@ -44593,7 +46381,6 @@
         ctx.imageSmoothingEnabled = false;
         ctx.drawImage(npcImage, sourceX, sourceY, cropWidth, cropHeight, npc.x, npc.y, npc.w, npc.h);
         ctx.imageSmoothingEnabled = previousSmoothing;
-        this.drawQuestNpcLabel(ctx, npc);
         ctx.restore();
         return;
       }
@@ -44608,8 +46395,24 @@
       ctx.fillStyle = '#263547';
       ctx.fillRect(npc.x + 7, npc.y + npc.h - 18, 9, 18);
       ctx.fillRect(npc.x + npc.w - 16, npc.y + npc.h - 18, 9, 18);
-      this.drawQuestNpcLabel(ctx, npc);
       ctx.restore();
+    }
+
+    drawQuestNpcLabels(ctx, guidance) {
+      const npcs = this.runtime.questNpcs || [];
+      if (!npcs.length) return;
+      const player = this.state.player;
+      const now = nowSeconds();
+      const busy = !this.runtime.safeZone && (this.isPlayerActivelyTraining() ||
+        this.enemies.some(enemy => enemy.hp > 0 && (enemy.aggroUntil > now || enemy.hpBarUntil > now || enemy.telegraph > 0)));
+      for (const npc of npcs) {
+        if (busy && npc.id !== player.activeQuestNpcId && !(guidance?.active && npc.id === guidance.targetNpcId)) {
+          const dx = npc.x + npc.w / 2 - player.x - player.w / 2;
+          const dy = npc.y + npc.h - player.y - player.h;
+          if (Math.abs(dx) > 120 || Math.abs(dy) > 80) continue;
+        }
+        this.drawQuestNpcLabel(ctx, npc);
+      }
     }
 
     drawQuestNpcLabel(ctx, npc) {
@@ -44632,21 +46435,21 @@
         this.drawShopDoorPortal(ctx, portal, locked);
         return;
       }
-      const cx = portal.x + portal.w / 2;
-      const cy = portal.y + portal.h / 2;
       const color = locked ? '#8a97a5' : portal.bossPortal ? '#b073ff' : '#36c5ff';
-      const variant = locked ? 'locked' : portal.bossPortal ? 'boss' : 'standard';
-      const animation = Data.PORTAL_ANIMATION_ASSETS && Data.PORTAL_ANIMATION_ASSETS[variant];
-      const portalFrame = this.getAnimationFrame(animation, 'idle', { animationStartedAt: -Number(portal.x || 0) * 0.017 });
-      const portalImage = portalFrame && animation ? this.getAsset(animation.sheet) : null;
-      const drawW = Math.max(96, portal.w * 1.82);
-      const drawH = Math.max(116, portal.h * 1.46);
+      const draw = this.getPortalAnimationDrawState(portal, locked);
+      if (SceneryPlacement.isStarstoneGate(portal)) {
+        this.drawStarstoneGate(ctx, portal, locked);
+        this.drawPortalLabel(ctx, portal, locked);
+        return;
+      }
+      const portalFrame = draw?.frame;
+      const portalImage = portalFrame && this.getAsset(portalFrame.sheet);
       if (portalImage) {
         ctx.save();
-        ctx.globalAlpha = locked ? 0.76 : 1;
+        ctx.globalAlpha = draw.alpha;
         ctx.shadowColor = color;
-        ctx.shadowBlur = locked ? 6 : 18;
-        if (this.drawAnimationFrame(ctx, portalImage, portalFrame, cx - drawW / 2, cy - drawH / 2 + 2, drawW, drawH, 1)) {
+        ctx.shadowBlur = draw.blur;
+        if (this.drawAnimationFrame(ctx, portalImage, portalFrame, draw.x - draw.w / 2, draw.y - draw.h / 2, draw.w, draw.h, 1)) {
           ctx.restore();
           this.drawPortalBaseShadow(ctx, portal, locked);
           this.drawPortalLabel(ctx, portal, locked);
@@ -44655,6 +46458,64 @@
         ctx.restore();
       }
       this.drawProceduralPortal(ctx, portal, locked, color);
+    }
+
+    getPortalAnimationDrawState(portal, locked) {
+      if (portal.shopDoor || SceneryPlacement.isStarstoneGate(portal)) return null;
+      const variant = locked ? 'locked' : portal.bossPortal ? 'boss' : 'standard';
+      const animation = Data.PORTAL_ANIMATION_ASSETS && Data.PORTAL_ANIMATION_ASSETS[variant];
+      const reduced = this.visualQuality?.reduceEffects || this.visualQuality?.level === 'reduced';
+      const pulse = SceneryPlacement.getPortalPulse(portal, this.getPoseTime(), reduced || locked);
+      const portalFrame = this.getAnimationFrame(animation, 'idle', { animationStartedAt: -Number(portal.x || 0) * 0.017 });
+      if (!portalFrame) return null;
+      if (reduced) portalFrame.frameIndex = 0;
+      portalFrame.sheet = animation.sheet;
+      // All three 160px sheets end at row 149. Keep the arch on the platform.
+      const h = portal.h * 160 / (variant === 'boss' ? 131 : 117);
+      return {
+        frame: portalFrame,
+        x: portal.x + portal.w / 2,
+        y: portal.y + portal.h - h * 70 / 160,
+        w: portal.w * 1.82,
+        h,
+        alpha: locked ? 0.76 : 1,
+        blur: reduced ? 0 : locked ? 6 : 12 + pulse * 8
+      };
+    }
+
+    drawStarstoneGate(ctx, portal, locked) {
+      const reduced = this.visualQuality?.reduceEffects || this.visualQuality?.level === 'reduced';
+      const pulse = SceneryPlacement.getPortalPulse(portal, this.getPoseTime(), reduced || locked);
+      const gate = SceneryPlacement.getStarstoneGate(portal, locked, pulse);
+      ctx.save();
+      ctx.fillStyle = 'rgba(7,16,30,0.48)';
+      ctx.beginPath();
+      ctx.ellipse(gate.cx, gate.baseY + 2, gate.w * 0.56, 7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      for (const path of gate.paths) {
+        ctx.beginPath();
+        ctx.moveTo(...path.points[0]);
+        for (let i = 1; i < path.points.length; i += 1) ctx.lineTo(...path.points[i]);
+        if (path.fill) {
+          ctx.closePath();
+          ctx.globalAlpha = 0.98;
+          ctx.fillStyle = path.fill;
+          ctx.fill();
+        }
+        ctx.globalAlpha = path.alpha;
+        ctx.strokeStyle = path.stroke;
+        ctx.lineWidth = path.width;
+        ctx.stroke();
+      }
+      ctx.globalAlpha = gate.coreAlpha;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(gate.cx, gate.coreY, gate.coreRadius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = '#101a28';
+      ctx.fillRect(gate.cx - gate.w / 2 + 4, gate.baseY - 7, gate.w - 8, 7);
+      ctx.restore();
     }
 
     drawShopDoorPortal(ctx, portal, locked) {
@@ -44707,9 +46568,9 @@
       ctx.arc(x + w * 0.62, y + h * 0.7, 3, 0, Math.PI * 2);
       ctx.fill();
       if (!locked) {
-        const pulse = 0.45 + Math.sin(nowSeconds() * 3.1 + x * 0.01) * 0.25;
+        const pulse = SceneryPlacement.getPortalPulse(portal, this.getPoseTime(), this.visualQuality?.reduceEffects);
         ctx.strokeStyle = palette[2];
-        ctx.globalAlpha = 0.6 + pulse;
+        ctx.globalAlpha = 0.55 + pulse * 0.3;
         ctx.lineWidth = 2;
         ctx.strokeRect(x + w * 0.29, y + h * 0.38, w * 0.42, h * 0.62);
       }
@@ -44718,13 +46579,14 @@
     }
 
     drawProceduralPortal(ctx, portal, locked, color) {
-      const pulse = 0.5 + Math.sin(nowSeconds() * 3.4 + portal.x * 0.01) * 0.5;
+      const reduced = this.visualQuality?.reduceEffects || this.visualQuality?.level === 'reduced';
+      const pulse = SceneryPlacement.getPortalPulse(portal, this.getPoseTime(), reduced || locked);
       const cx = portal.x + portal.w / 2;
       const cy = portal.y + portal.h / 2;
       ctx.save();
       ctx.globalAlpha = locked ? 0.72 : 1;
       ctx.shadowColor = color;
-      ctx.shadowBlur = locked ? 6 : 14 + pulse * 8;
+      ctx.shadowBlur = reduced ? 0 : locked ? 6 : 14 + pulse * 8;
       ctx.strokeStyle = color;
       ctx.lineWidth = locked ? 3 : 4;
       ctx.beginPath();
@@ -44732,7 +46594,7 @@
       ctx.stroke();
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.ellipse(cx, cy, portal.w * (0.18 + pulse * 0.04), portal.h * 0.28, nowSeconds() * 1.8, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy, portal.w * (0.18 + pulse * 0.04), portal.h * 0.28, reduced || locked ? 0 : this.getPoseTime() * 0.8, 0, Math.PI * 2);
       ctx.stroke();
       ctx.shadowBlur = 0;
       ctx.restore();
@@ -44749,26 +46611,21 @@
 
     drawPortalLabel(ctx, portal, locked) {
       const cx = portal.x + portal.w / 2;
-      const vendorType = normalizeId(portal && portal.shopVendorType);
-      const shopLabel = {
-        weapon: 'Weapon',
-        armor: 'Armor',
-        supply: 'Supply',
-        special: 'Special'
-      }[vendorType];
-      const rawLabel = String(shopLabel || portal.label || portal.destinationName || 'Portal');
-      const label = rawLabel.length > 22 ? `${rawLabel.slice(0, 21)}...` : rawLabel;
       const viewLeft = Number(this.camera && this.camera.x || 0);
       const viewRight = viewLeft + Math.max(1, this.getWorldViewWidth());
-      const edgePad = portal.shopDoor ? 70 : 62;
-      const labelX = clamp(cx, viewLeft + edgePad, Math.max(viewLeft + edgePad, viewRight - edgePad));
-      const labelY = portal.y - 10 - (vendorType === 'armor' || vendorType === 'special' ? 13 : 0);
+      const shop = portal.shopDoor && SceneryPlacement.getShopDoorLabel(portal, viewLeft, viewRight);
+      if (portal.shopDoor && !shop) return;
+      const rawLabel = String(shop?.label || portal.label || portal.destinationName || 'Portal');
+      const label = rawLabel.length > 22 ? `${rawLabel.slice(0, 21)}...` : rawLabel;
+      const labelX = shop ? shop.x : clamp(cx, viewLeft + 62, Math.max(viewLeft + 62, viewRight - 62));
+      const labelY = shop ? shop.y : portal.y - 10;
       ctx.save();
       ctx.fillStyle = locked ? '#d7dde3' : '#ffffff';
       ctx.strokeStyle = 'rgba(9,31,59,0.96)';
       ctx.lineWidth = 3;
       ctx.lineJoin = 'round';
-      ctx.font = `900 ${portal.shopDoor ? 10 : 10}px system-ui`;
+      ctx.font = '900 10px system-ui';
+      if (shop) ctx.textBaseline = 'middle';
       ctx.textAlign = 'center';
       ctx.strokeText(label, labelX, labelY);
       ctx.fillText(label, labelX, labelY);
@@ -44799,7 +46656,7 @@
       const itemImage = this.getAsset(itemAsset);
       const centerX = box.x + box.w / 2;
       const centerY = box.y + box.h / 2;
-      const shadowY = Number(drop.landY || drop.y) + 14;
+      const shadowY = box.shadowY;
       const pulse = rarityVisual.pulse
         ? 0.5 + Math.sin(nowSeconds() * 4.2 + Number(drop.seed || 0)) * 0.5
         : 0;
@@ -44810,7 +46667,7 @@
       }
       ctx.fillStyle = otherPlayerDrop ? 'rgba(196,204,210,0.48)' : drop.airborne ? 'rgba(9,31,59,0.28)' : 'rgba(9,31,59,0.58)';
       ctx.beginPath();
-      ctx.ellipse(centerX, shadowY, drop.airborne ? box.w * 0.28 : box.w * 0.42, drop.airborne ? 3 : 4, 0, 0, Math.PI * 2);
+      ctx.ellipse(centerX, shadowY, drop.airborne ? box.w * 0.28 : box.w * 0.42, drop.airborne ? 1.5 : 2, 0, 0, Math.PI * 2);
       ctx.fill();
       if (showTierAura) {
         ctx.globalAlpha = otherPlayerDrop ? 0.34 : Math.min(1, Number(rarityVisual.alpha || 0.5) + pulse * Number(rarityVisual.pulse || 0));
@@ -44825,19 +46682,16 @@
         }
         ctx.lineWidth = Number(rarityVisual.ring || 1.5);
         ctx.beginPath();
-        ctx.arc(centerX, centerY, box.w * 0.45 + pulse * 2, 0, Math.PI * 2);
+        ctx.arc(centerX, centerY, box.w * 0.44 + pulse, 0, Math.PI * 2);
         ctx.stroke();
         ctx.globalAlpha = otherPlayerDrop ? 0.18 : Math.min(0.4, Number(rarityVisual.alpha || 0.5) * 0.34 + pulse * 0.08);
         ctx.lineWidth = Math.max(1, Number(rarityVisual.ring || 1.5) * 0.55);
         ctx.beginPath();
-        ctx.arc(centerX, centerY, box.w * 0.56 + pulse * 2.5, 0, Math.PI * 2);
+        ctx.arc(centerX, centerY, box.w * 0.53 + pulse * 1.5, 0, Math.PI * 2);
         ctx.stroke();
       }
       if (itemImage) {
-        const iconPad = showTierAura ? 5 : 4;
-        const iconX = box.x + iconPad;
-        const iconY = box.y + iconPad;
-        const iconSize = box.w - iconPad * 2;
+        const { x: iconX, y: iconY, w: iconSize } = box;
         if (showTierAura) {
           ctx.globalAlpha = otherPlayerDrop ? 0.52 : Math.min(1, Number(rarityVisual.alpha || 0.5) * 0.9);
           if (otherPlayerDrop) {
@@ -44864,10 +46718,8 @@
     drawPlayer(ctx) {
       const player = this.state.player;
       const classColor = this.skillColor(player.advancedClassId || player.classId);
-      const animationState = this.getActorAnimationState(player, this.derivePlayerAnimationState());
-      const animation = this.getPlayerAnimation();
-      const animationFrame = this.getAnimationFrame(animation, animationState, player);
-      const animationImage = animationFrame && animation ? this.getAsset(animation.sheet) : null;
+      const { animationState, animationFrame } = this.getPlayerDisplayPose(player);
+      const animationImage = animationFrame ? this.getAsset(animationFrame.sheet) : null;
       const playerAsset = this.getClassPlayerAsset(player.advancedClassId || player.classId);
       const playerImage = this.getAsset(playerAsset) || (playerAsset !== Data.GENERIC_PLAYER_ASSET
         ? this.getAsset(Data.GENERIC_PLAYER_ASSET)
@@ -44964,11 +46816,8 @@
 
     drawPartyMember(ctx, member) {
       if (!member) return;
-      const fallbackState = member.climbing ? 'climb' : member.animationState || (member.mode === 'engage' ? 'run' : 'idle');
-      const animationState = this.getActorAnimationState(member, fallbackState);
-      const animation = this.getClassPlayerAnimation(member.classId);
-      const animationFrame = this.getAnimationFrame(animation, animationState, member);
-      const animationImage = animationFrame && animation ? this.getAsset(animation.sheet) : null;
+      const { animationState, animationFrame } = this.getPlayerDisplayPose(member);
+      const animationImage = animationFrame ? this.getAsset(animationFrame.sheet) : null;
       const equipment = this.getPartyMemberEquipment(member);
       const spriteDrawOptions = getPlayerSpriteDrawOptions(animationState, animationFrame);
       const registration = spriteDrawOptions.registration;
@@ -45003,7 +46852,7 @@
         const rigEquipment = this.getLegacyRigEquipment(equipment);
         Rig.drawCharacter(ctx, member, rig, {
           state: animationState,
-          elapsed: Math.max(0, nowSeconds() - Number(member.animationStartedAt || 0)),
+          elapsed: this.getRigRenderFrame(rig, animationState, member)?.elapsed ?? 0,
           equipment: rigEquipment,
           palette: equipment.palette,
           scale: member.h / Math.max(1, Number(rig.height || member.h))
@@ -45023,32 +46872,35 @@
         ctx.restore();
       }
       drawEquipmentLayers(false);
-      const hpRatio = clamp(Number(member.hp || 0) / Math.max(1, Number(member.maxHp || 1)), 0, 1);
+      const indicator = this.getPartyMemberIndicator(member);
       ctx.save();
       ctx.fillStyle = 'rgba(9,31,59,0.55)';
       ctx.fillRect(member.x + 3, member.y - 11, member.w - 6, 4);
       ctx.fillStyle = '#68d58d';
-      ctx.fillRect(member.x + 3, member.y - 11, (member.w - 6) * hpRatio, 4);
-      ctx.font = '9px system-ui';
+      if (indicator.fill) ctx.fillRect(member.x + 3, member.y - 11, indicator.fill, 4);
+      ctx.font = '700 10px system-ui';
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#102033';
-      ctx.fillText(member.name.split(' ')[0], member.x + member.w / 2, member.y - 16);
+      ctx.textBaseline = 'middle';
+      ctx.strokeStyle = 'rgba(9,31,59,0.92)';
+      ctx.lineWidth = 3;
+      ctx.strokeText(indicator.text, indicator.x, indicator.y);
+      ctx.fillStyle = indicator.color;
+      ctx.fillText(indicator.text, indicator.x, indicator.y);
       ctx.restore();
     }
 
     drawPet(ctx) {
-      const pet = createPetState(this.state.pet);
-      if (!pet.unlocked || !this.state.player.classId) return;
-      const runtime = this.ensurePetRuntimePosition(this.petRuntime || (this.petRuntime = createPetRuntime()));
-      this.updatePetAnimationState(runtime, { x: runtime.x, y: runtime.y }, 0, 0.016, nowSeconds());
+      const pet = this.getPetRenderSnapshot();
+      if (!pet.visible) return;
+      const runtime = this.petRuntime;
       const x = Number(runtime.x || 0);
       const y = Number(runtime.y || 0);
       const facing = Number(runtime.facing || 1) >= 0 ? 1 : -1;
-      const now = nowSeconds();
-      const state = runtime.mode === 'loot' ? 'loot' : runtime.animationState || 'idle';
-      const hopOffset = this.getPetHopOffset(runtime, now);
+      const now = this.getPoseTime();
+      const state = pet.animationState;
+      const hopOffset = pet.hopOffset;
       const animation = Data.PET_ANIMATION_ASSET || null;
-      const animationFrame = this.getAnimationFrame(animation, state, runtime);
+      const animationFrame = pet.animationFrame;
       const animationImage = animationFrame && animation ? this.getAsset(animation.sheet) : null;
       if (animationImage) {
         const drawW = 88;
@@ -45058,9 +46910,7 @@
         ctx.beginPath();
         ctx.ellipse(x, y + 5, Math.max(11, 19 - Math.abs(hopOffset) * 0.18), 4.6, 0, 0, Math.PI * 2);
         ctx.fill();
-        ctx.globalAlpha *= now < Number(runtime.teleportUntil || 0)
-          ? 0.72 + Math.sin(now * 42) * 0.18
-          : 1;
+        ctx.globalAlpha *= pet.alpha;
         this.drawAnimationFrame(ctx, animationImage, animationFrame, x - drawW / 2, y + hopOffset - drawH + 8, drawW, drawH, facing);
         ctx.restore();
         return;
@@ -45160,7 +47010,7 @@
       ctx.restore();
     }
 
-    drawEnemy(ctx, enemy, questGuidance) {
+    drawEnemy(ctx, enemy) {
       const x = enemy.x;
       const y = enemy.y;
       let color = '#7fbe5d';
@@ -45213,54 +47063,148 @@
         ctx.fillStyle = '#ff6b35';
         ctx.fillRect(x + 20, y + 42, enemy.w - 40, 10);
       }
-      if (enemy.marked > 0) {
-        ctx.strokeStyle = '#ffe16a';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(x + enemy.w / 2, y - 8, 10, 0, Math.PI * 2);
-        ctx.stroke();
-      }
       if (enemy.burning > 0) {
         ctx.fillStyle = 'rgba(255, 107, 53, 0.55)';
         ctx.beginPath();
         ctx.arc(x + enemy.w / 2, y + enemy.h * 0.2, 12, 0, Math.PI * 2);
         ctx.fill();
       }
-      this.drawQuestTargetMarker(ctx, enemy, questGuidance);
-      this.drawEnemyCombatHud(ctx, enemy);
     }
 
-    drawQuestTargetMarker(ctx, enemy, questGuidance) {
-      const guidance = questGuidance || {};
-      const targets = Array.isArray(guidance.targetEnemyIds) ? guidance.targetEnemyIds : [];
-      if (!guidance.active || !enemy || enemy.hp <= 0 || guidance.recommendedMapId && guidance.recommendedMapId !== this.state.mapId) return;
-      if (!targets.includes(enemy.id)) return;
-      const time = nowSeconds();
-      const pulse = (Math.sin(time * 5 + enemy.x * 0.015) + 1) / 2;
+    getEnemyIndicatorTop(enemy) {
+      // Movement boxes can be much shorter than the painted body. Keep an
+      // idle reference so crouching poses don't pull labels into the actor.
+      const box = createEnemySpriteRenderBox(enemy);
+      const animation = this.getEnemyAnimation(enemy);
+      const idle = animation?.states?.idle;
+      if (!idle || !EnemyHurtboxes.createEnemyHurtbox) return Math.min(enemy.y, box.y);
+      const rest = EnemyHurtboxes.createEnemyHurtbox(animation, {
+        row: idle.row, frameIndex: 0, frameWidth: animation.frameWidth, frameHeight: animation.frameHeight
+      }, box, enemy.facing);
+      const current = this.getEnemyHurtbox(enemy);
+      return Math.min(box.y, rest?.bounds.y ?? box.y, current?.bounds.y ?? box.y);
+    }
+
+    // One indicator layout for both backends. Only the latest direct target
+    // gets the expanded label. Other wounded enemies keep a compact meter.
+    getEnemyCombatIndicators(enemy, questGuidance) {
+      const primary = this.lastCombatTarget;
+      if (!primary || primary === enemy || primary.hp <= 0 || primary.hpBarUntil <= nowSeconds()) {
+        return this.createEnemyCombatIndicators(enemy, questGuidance);
+      }
+      return this.layoutEnemyCombatIndicators([primary, enemy], questGuidance).get(enemy) || null;
+    }
+
+    createEnemyCombatIndicators(enemy, questGuidance) {
+      if (!enemy || enemy.hp <= 0) return null;
+      const quest = !!(questGuidance?.active && (!questGuidance.recommendedMapId || questGuidance.recommendedMapId === this.state.mapId) &&
+        questGuidance.targetEnemyIds?.includes(enemy.id));
+      const marked = enemy.marked > 0;
       const cx = enemy.x + enemy.w / 2;
-      const cy = enemy.y - 24 - pulse * 4;
-      const size = enemy.data && enemy.data.behavior === 'boss' ? 16 : 13;
-      ctx.save();
-      ctx.shadowColor = 'rgba(255, 209, 102, 0.9)';
-      ctx.shadowBlur = 10 + pulse * 6;
+      const recent = enemy.hpBarUntil > nowSeconds();
+      const focused = recent && enemy === this.lastCombatTarget;
+      const hidden = this.visualQuality?.hideFarHpBars && !quest && !focused && !this.isBossEnemy(enemy) &&
+        Math.abs(cx - this.state.player.x) > Math.max(460, this.getWorldViewWidth() * 0.45);
+      const meter = !hidden && (recent || enemy.hp < enemy.maxHp);
+      if (!meter && !quest && !marked) return null;
+      const top = this.getEnemyIndicatorTop(enemy);
+      let bar = null;
+      if (meter) {
+        const title = focused ? `Lv ${Number(enemy.level || 1)} ${enemy.name || 'Enemy'}` : '';
+        const hpText = focused ? `${Math.max(0, Math.ceil(enemy.hp))}/${Math.max(1, Math.ceil(enemy.maxHp))}` : '';
+        const text = focused ? `${title}   ${hpText}` : '';
+        const w = focused ? clamp(text.length * 6.2 + 16, 124, 264) : clamp(enemy.w, 36, 82);
+        const h = focused ? 23 : 7;
+        const left = this.camera.x + 4;
+        const right = this.camera.x + this.getWorldViewWidth() - 4;
+        const x = focused && cx >= left && cx <= right ? clamp(cx - w / 2, left, right - w) : cx - w / 2;
+        bar = {
+          x, y: top - 8 - h, w, h, text,
+          fill: (w - 4) * clamp(enemy.hp / Math.max(1, enemy.maxHp), 0, 1),
+          color: enemy.elite ? '#ffbe55' : '#ff7968'
+        };
+      }
+      const markerY = (bar ? bar.y : top - 6) - 14;
+      return {
+        bar,
+        quest: quest ? { x: cx - (marked ? 10 : 0), y: markerY, size: enemy.data?.behavior === 'boss' ? 12 : 10 } : null,
+        mark: marked ? { x: cx + (quest ? 10 : 0), y: markerY } : null
+      };
+    }
+
+    layoutEnemyCombatIndicators(enemies, questGuidance, width, height) {
+      const layout = new Map();
+      const occupied = [];
+      const entries = [];
+      const left = width ? this.camera.x + 4 : -Infinity;
+      const right = width ? this.camera.x + width - 4 : Infinity;
+      const top = height ? this.camera.y + 4 : -Infinity;
+      const bottom = height ? this.camera.y + height - 4 : Infinity;
+      for (const enemy of enemies) {
+        if (!enemy || enemy.x + enemy.w < left || enemy.x > right || enemy.y + enemy.h < top || enemy.y > bottom) continue;
+        const indicators = this.createEnemyCombatIndicators(enemy, questGuidance);
+        if (!indicators) continue;
+        const { bar, quest, mark } = indicators;
+        const priority = bar?.text ? 3 : mark ? 2 : quest ? 1 : 0;
+        entries.push({ enemy, indicators, priority });
+      }
+      entries.sort((a, b) => b.priority - a.priority || a.enemy.x - b.enemy.x || a.enemy.y - b.enemy.y ||
+        String(a.enemy.uid).localeCompare(String(b.enemy.uid)));
+      for (const { enemy, indicators } of entries) {
+        const { bar, quest, mark } = indicators;
+        const x = Math.min(bar?.x ?? Infinity, quest ? quest.x - quest.size : Infinity, mark ? mark.x - 8 : Infinity);
+        const y = quest ? quest.y - quest.size - 1 : mark ? mark.y - 8 : bar.y;
+        const w = Math.max(bar ? bar.x + bar.w : -Infinity, quest ? quest.x + quest.size : -Infinity, mark ? mark.x + 8 : -Infinity) - x;
+        const h = (bar ? bar.y + bar.h : quest ? quest.y + quest.size + 1 : mark.y + 8) - y;
+        const baseX = clamp(x, left, right - w);
+        const baseY = clamp(y, top, bottom - h);
+        // Lift the complete group first, then try the nearest open side at
+        // the top edge. Never move a compact bar far from its own actor.
+        const offsets = [0];
+        for (const box of occupied) {
+          if (box.right < baseX - 96 || box.x > baseX + w + 96) continue;
+          offsets.push(box.right + 4 - baseX, box.x - 4 - w - baseX);
+        }
+        offsets.sort((a, b) => Math.abs(a) - Math.abs(b));
+        for (const dx of offsets) {
+          const nx = baseX + dx;
+          if (Math.abs(dx) > 96 || nx < left || nx + w > right) continue;
+          let ny = baseY;
+          for (const box of occupied) {
+            if (nx >= box.right + 4 || nx + w + 4 <= box.x || ny >= box.bottom + 4 || ny + h + 4 <= box.y) continue;
+            ny = box.y - 4 - h;
+          }
+          if (ny < top || baseY - ny > 108) continue;
+          for (const part of [bar, quest, mark]) {
+            if (!part) continue;
+            part.x += nx - x;
+            part.y += ny - y;
+          }
+          layout.set(enemy, indicators);
+          occupied.push({ x: nx, y: ny, right: nx + w, bottom: ny + h });
+          occupied.sort((a, b) => b.y - a.y);
+          break;
+        }
+      }
+      return layout;
+    }
+
+    drawQuestTargetMarker(ctx, marker) {
+      const { x, y, size } = marker;
       ctx.fillStyle = '#ffd166';
       ctx.strokeStyle = '#102033';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.moveTo(cx, cy - size);
-      ctx.lineTo(cx + size * 0.8, cy);
-      ctx.lineTo(cx, cy + size);
-      ctx.lineTo(cx - size * 0.8, cy);
+      ctx.moveTo(x, y - size);
+      ctx.lineTo(x + size * 0.8, y);
+      ctx.lineTo(x, y + size);
+      ctx.lineTo(x - size * 0.8, y);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      ctx.shadowBlur = 0;
       ctx.fillStyle = '#102033';
-      ctx.font = `900 ${Math.round(size * 1.15)}px system-ui`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('!', cx, cy + 1);
-      ctx.restore();
+      ctx.font = '900 11px system-ui';
+      ctx.fillText('!', x, y + 1);
     }
 
     drawQuestNavigationArrow(ctx, questGuidance) {
@@ -45268,6 +47212,8 @@
       const target = guidance.navigationTarget || null;
       const player = this.state && this.state.player;
       if (!guidance.active || guidance.complete || !target || !target.active || !player || !player.classId) return;
+      // A world-space prompt occupies the same space above the player.
+      if (player.activePortalId || player.activeStation || player.activeQuestNpcId) return;
       const playerCx = Number(player.x || 0) + Number(player.w || 0) / 2;
       const playerCy = Number(player.y || 0) + Number(player.h || 0) / 2;
       let dx = Number(target.x || playerCx) - playerCx;
@@ -45301,14 +47247,19 @@
       ctx.fill();
       ctx.stroke();
       ctx.restore();
-      const label = String(target.label || guidance.recommendedMapName || guidance.objectiveLabel || '').trim();
+      const gate = String(target.label || '').trim();
+      const destination = target.kind === 'portal' && target.destinationMapId
+        ? getMapDefinitionById(target.destinationMapId)?.name : '';
+      const label = destination && gate && gate !== destination
+        ? `${gate} → ${destination}`
+        : gate || destination || guidance.recommendedMapName || guidance.objectiveLabel || '';
       if (label && distance > 180) {
         ctx.save();
-        ctx.font = '900 10px system-ui';
+        ctx.font = '800 12px system-ui';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const text = label.length > 18 ? `${label.slice(0, 17)}...` : label;
-        const textW = Math.min(132, Math.max(52, ctx.measureText(text).width + 16));
+        const text = label.length > 40 ? `${label.slice(0, 39)}…` : label;
+        const textW = Math.min(300, Math.max(52, ctx.measureText(text).width + 16));
         const textX = clamp(arrowX, 10 + textW / 2, Math.max(10 + textW / 2, this.runtime.worldWidth - textW / 2 - 10));
         const textY = arrowY - 24;
         ctx.shadowColor = 'rgba(9,31,59,0.28)';
@@ -45323,49 +47274,86 @@
         }
         ctx.shadowBlur = 0;
         ctx.fillStyle = locked ? '#ffd166' : '#e9f7ff';
-        ctx.fillText(text, textX, textY + 1);
+        ctx.fillText(text, textX, textY + 1, textW - 12);
         ctx.restore();
       }
     }
 
-    drawEnemyCombatHud(ctx, enemy) {
-      if (!enemy || Number(enemy.hpBarUntil || 0) <= nowSeconds()) return;
-      const hpRatio = clamp(enemy.hp / Math.max(1, enemy.maxHp), 0, 1);
-      const hpText = `${Math.max(0, Math.ceil(enemy.hp))}/${Math.max(1, Math.ceil(enemy.maxHp))}`;
-      const title = `Lv ${Number(enemy.level || 1)} ${enemy.name || 'Enemy'}`;
-      const barW = clamp(Math.max(enemy.w + 62, enemy.elite ? 154 : 126), 118, enemy.elite ? 184 : 152);
-      const barH = 25;
-      const barX = clamp(enemy.x + enemy.w / 2 - barW / 2, 8, Math.max(8, this.runtime.worldWidth - barW - 8));
-      const barY = Math.max(12, enemy.y - barH - 14);
-      const fillColor = enemy.elite ? '#ffbe55' : '#66d79a';
+    drawEnemyCombatHud(ctx, enemy, questGuidance, indicators = this.getEnemyCombatIndicators(enemy, questGuidance)) {
+      if (!indicators) return;
+      const { bar, quest, mark } = indicators;
       ctx.save();
-      ctx.fillStyle = 'rgba(9,31,59,0.86)';
-      ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-      ctx.lineWidth = 1;
-      if (typeof ctx.roundRect === 'function') {
-        ctx.beginPath();
-        ctx.roundRect(barX, barY, barW, barH, 7);
-        ctx.fill();
-        ctx.stroke();
-      } else {
-        ctx.fillRect(barX, barY, barW, barH);
-        ctx.strokeRect(barX, barY, barW, barH);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      if (bar) {
+        ctx.fillStyle = 'rgba(9,31,59,0.9)';
+        ctx.fillRect(bar.x, bar.y, bar.w, bar.h);
+        ctx.fillStyle = bar.color;
+        ctx.fillRect(bar.x + 2, bar.y + bar.h - 5, bar.fill, 3);
+        if (bar.text) {
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '800 10px system-ui';
+          ctx.fillText(bar.text, bar.x + bar.w / 2, bar.y + 10, bar.w - 8);
+        }
       }
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '900 10px system-ui';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillText(title, barX + 7, barY + 4);
-      ctx.textAlign = 'right';
-      ctx.fillText(hpText, barX + barW - 7, barY + 4);
-      const trackX = barX + 7;
-      const trackY = barY + 17;
-      const trackW = barW - 14;
-      ctx.fillStyle = 'rgba(255,255,255,0.2)';
-      ctx.fillRect(trackX, trackY, trackW, 5);
-      if (hpRatio > 0) {
-        ctx.fillStyle = fillColor;
-        ctx.fillRect(trackX, trackY, Math.max(2, trackW * hpRatio), 5);
+      if (quest) this.drawQuestTargetMarker(ctx, quest);
+      if (mark) {
+        ctx.strokeStyle = '#ffe16a';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(mark.x, mark.y, 6, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    drawContactAccent(ctx, effect, reduced) {
+      const accent = getEngineVisualHelper('createContactAccent')(effect, reduced);
+      if (!accent) return;
+      ctx.save();
+      ctx.globalAlpha = accent.alpha;
+      ctx.lineCap = 'round';
+      for (const line of accent.lines) {
+        ctx.strokeStyle = line.color;
+        ctx.lineWidth = line.w;
+        ctx.beginPath();
+        ctx.moveTo(line.x, line.y);
+        ctx.lineTo(line.x2, line.y2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#fffdf2';
+      ctx.beginPath();
+      ctx.arc(accent.x, accent.y, accent.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    drawBossWarningEdge(ctx, effect) {
+      if (!(effect.shots || effect.w || effect.r)) return;
+      const state = getEngineVisualHelper('createBossHazardEffectDrawState')(effect);
+      ctx.save();
+      ctx.globalAlpha = state.alpha * 0.92;
+      ctx.strokeStyle = effect.w ? state.secondaryColor : state.primaryColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (effect.shots) {
+        for (const shot of effect.shots) {
+          ctx.moveTo(shot.x, shot.y);
+          ctx.lineTo(shot.targetX, shot.targetY);
+        }
+      } else if (effect.w) ctx.rect(effect.x, effect.y, effect.w, effect.h);
+      else ctx.arc(effect.x, effect.y, effect.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    drawHostileCore(ctx, projectile) {
+      ctx.save();
+      for (const disc of getEngineVisualHelper('createHostileCore')(projectile)) {
+        ctx.fillStyle = disc.color;
+        ctx.beginPath();
+        ctx.arc(disc.x, disc.y, disc.r, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.restore();
     }
@@ -45373,10 +47361,9 @@
     drawEnemyProjectile(ctx, projectile) {
       const centerX = projectile.x + projectile.w / 2;
       const centerY = projectile.y + projectile.h / 2;
-      const direction = Math.sign(projectile.vx || 1) || 1;
       ctx.save();
       ctx.translate(centerX, centerY);
-      ctx.scale(direction, 1);
+      ctx.rotate(Math.atan2(projectile.vy || 0, projectile.vx || 1));
       ctx.strokeStyle = '#ef5b4c';
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -45395,6 +47382,18 @@
 
     drawProjectile(ctx, projectile) {
       if (projectile.owner === 'enemy') {
+        ctx.save();
+        ctx.strokeStyle = '#f06a60';
+        const trail = getEngineVisualHelper('createProjectileTrail')(projectile, projectile.vx, projectile.vy, !!this.visualQuality?.reduceEffects);
+        for (const line of trail) {
+          ctx.globalAlpha = line.alpha;
+          ctx.lineWidth = line.w;
+          ctx.beginPath();
+          ctx.moveTo(line.x, line.y);
+          ctx.lineTo(line.x2, line.y2);
+          ctx.stroke();
+        }
+        ctx.restore();
         if (this.drawProjectileCombatFx(ctx, projectile)) return;
         this.drawEnemyProjectile(ctx, projectile);
         return;
@@ -45410,15 +47409,21 @@
       const accent = settings.accent || '#ffffff';
       const centerX = projectile.x + projectile.w / 2;
       const centerY = projectile.y + projectile.h / 2;
-      const direction = Math.sign(projectile.vx || 1) || 1;
+      const direction = Math.sign(projectile.vx || projectile.facing || 1);
       const age = clamp(1 - Number(projectile.ttl || 0) / Math.max(0.01, Number(projectile.totalTtl || projectile.ttl || 1)), 0, 1);
       const pulse = 0.5 + Math.sin((age * 24 + Number(projectile.projectileIndex || 0)) * Math.PI) * 0.5;
       ctx.save();
       ctx.translate(centerX, centerY);
       ctx.scale(direction, 1);
-      ctx.shadowColor = color;
-      ctx.shadowBlur = Number(settings.glow || 14);
-      this.drawProjectileTrail(ctx, projectile, settings, age, pulse);
+      if (!this.visualQuality?.reduceEffects) {
+        ctx.save();
+        ctx.globalAlpha *= 0.48;
+        if (projectile.vy && (projectile.owner === 'party' || projectile.type === 'arrow')) {
+          ctx.rotate(Math.atan2(projectile.vy, Math.abs(projectile.vx)));
+        }
+        this.drawProjectileTrail(ctx, projectile, settings, age, pulse);
+        ctx.restore();
+      }
       if (this.drawProjectileCombatFxLocal(ctx, projectile)) {
         ctx.restore();
         return;
@@ -45562,9 +47567,8 @@
       const fontSize = text.length > 4 ? 12 : stacked ? 15 : 17;
       const color = effect.color || '#fff4c7';
       const strokeColor = effect.stroke || 'rgba(9, 31, 59, 0.82)';
-      const drift = -progress * (stacked ? 8 : 14);
       ctx.save();
-      ctx.translate(Number(effect.x || 0), Number(effect.y || 0) + drift);
+      ctx.translate(Number(effect.x || 0), Number(effect.y || 0));
       ctx.globalAlpha = alpha;
       ctx.font = `850 ${fontSize}px system-ui`;
       ctx.textAlign = 'center';
@@ -45772,7 +47776,8 @@
       const subtext = String(effect.subtext || '');
       const baseScale = Number(effect.scale) || 1;
       const popProgress = clamp(progress / 0.2, 0, 1);
-      const popScale = baseScale * (0.92 + clamp(progress / 0.08, 0, 1) * 0.08 + Math.sin(popProgress * Math.PI) * 0.18);
+      const simplified = !!((this.visualBudgetStats || {}).simplifiedDamageSplats || this.shouldReduceEffects());
+      const popScale = simplified ? baseScale : baseScale * (0.92 + clamp(progress / 0.08, 0, 1) * 0.08 + Math.sin(popProgress * Math.PI) * 0.1);
       const stacked = !!effect.stacked && Number(effect.lineCount || 1) > 1;
       const fontSize = text.length > 4 ? 13 : stacked ? 18 : 20;
       const burstWidth = Math.max(stacked ? 34 : 28, text.length * fontSize * 0.34 + 18);
@@ -45781,13 +47786,12 @@
       const strokeColor = effect.stroke || 'rgba(9, 31, 59, 0.9)';
       const burstColor = effect.burstColor || 'rgba(255, 225, 106, 0.58)';
       const critical = !!effect.critical;
-      const simplified = !!((this.visualBudgetStats || {}).simplifiedDamageSplats || this.shouldReduceEffects());
       ctx.save();
       ctx.translate(effect.x, effect.y);
       ctx.scale(popScale, popScale);
       ctx.globalAlpha = alpha;
       ctx.shadowColor = burstColor;
-      ctx.shadowBlur = critical ? 24 : stacked ? 16 : 12;
+      ctx.shadowBlur = simplified ? 0 : critical ? 10 : 4;
       if (typeof ctx.createRadialGradient === 'function') {
         const glow = ctx.createRadialGradient(0, 3, 2, 0, 3, burstWidth + 8);
         glow.addColorStop(0, burstColor);
@@ -45800,7 +47804,7 @@
       ctx.ellipse(0, 3, burstWidth + 8, burstHeight + 6, -0.08, 0, Math.PI * 2);
       ctx.fill();
       ctx.shadowBlur = 0;
-      if (effect.damageSplatStyleId && (!simplified || critical)) {
+      if (effect.damageSplatStyleId && !simplified) {
         this.drawDamageSplatCosmeticAccent(ctx, effect, {
           alpha,
           progress,
@@ -45811,9 +47815,9 @@
           simplified
         });
       }
-      if (critical) {
+      if (critical && !simplified && progress < 0.42) {
         this.drawCriticalDamageSplatBurst(ctx, effect, {
-          alpha,
+          alpha: alpha * (1 - progress / 0.42),
           progress,
           burstWidth,
           burstHeight,
@@ -45826,31 +47830,7 @@
       ctx.beginPath();
       ctx.ellipse(0, 2, burstWidth, burstHeight, -0.04, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = colorWithAlpha('#ffffff', stacked ? 0.72 : 0.58);
-      ctx.lineWidth = stacked ? 1.8 : 1.4;
-      ctx.beginPath();
-      ctx.moveTo(-burstWidth - 3, 1);
-      ctx.lineTo(-burstWidth - 12, -5);
-      ctx.moveTo(burstWidth + 3, 1);
-      ctx.lineTo(burstWidth + 12, -5);
-      ctx.moveTo(-5, -11);
-      ctx.lineTo(0, -20);
-      ctx.moveTo(5, -11);
-      ctx.lineTo(12, -17);
-      ctx.stroke();
-      if (stacked) {
-        const markerX = -burstWidth - 8;
-        ctx.strokeStyle = colorWithAlpha(color, 0.58);
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(markerX, -9);
-        ctx.lineTo(markerX, 9);
-        ctx.stroke();
-        ctx.fillStyle = colorWithAlpha(color, 0.8);
-        ctx.beginPath();
-        ctx.arc(markerX, -7 + Math.min(Number(effect.lineIndex || 0), 4) * 3.5, 2, 0, Math.PI * 2);
-        ctx.fill();
-      }
+
       ctx.font = `900 ${fontSize}px system-ui`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -45860,10 +47840,7 @@
       ctx.strokeText(text, 0, 0);
       ctx.fillStyle = color;
       ctx.fillText(text, 0, 0);
-      ctx.globalAlpha = alpha * 0.72;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-      ctx.fillText(text, 0, -1.3);
-      ctx.globalAlpha = alpha;
+
       if (!critical && subtext) {
         ctx.font = '800 10px system-ui';
         ctx.lineWidth = 3;
@@ -46290,90 +48267,33 @@
     }
 
     drawSkillAreaEffect(ctx, effect) {
-      if (this.drawEffectCombatFx(ctx, effect, 'area')) return true;
-      const visual = this.getEffectSkillVisual(effect);
-      if (!visual) return false;
-      const duration = Math.max(0.01, Number(effect.duration || 0.42));
-      const progress = clamp(1 - Number(effect.ttl || 0) / duration, 0, 1);
-      const alpha = clamp(Number(effect.ttl || 0) / duration, 0, 1);
-      const radius = Math.max(32, Number(effect.r || 90));
-      const color = visual.color || '#69c8ff';
-      const accent = visual.accent || '#ffffff';
-      const kind = String(visual.kind || '');
+      const zone = this.getSkillZoneDrawState(effect);
+      if (!zone.edgeAlpha) return false;
       ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.translate(effect.x, effect.y);
-      ctx.shadowColor = color;
-      ctx.shadowBlur = Number(visual.glow || 14) * alpha;
-      if (kind.includes('flame') || kind.includes('fire') || kind.includes('wildfire') || kind.includes('inferno')) {
-        ctx.fillStyle = colorWithAlpha(color, 0.24);
-        ctx.beginPath();
-        ctx.ellipse(0, 14, radius * (0.45 + progress * 0.55), 24 + progress * 10, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = colorWithAlpha(accent, 0.7);
-        ctx.lineWidth = 3;
-        [-0.35, 0, 0.35].forEach((offset) => {
-          ctx.beginPath();
-          ctx.moveTo(offset * radius, 20);
-          ctx.quadraticCurveTo(offset * radius * 0.5, -radius * 0.42, offset * radius * 0.18, -radius * 0.12);
-          ctx.stroke();
-        });
-      } else if (kind.includes('rune') || kind.includes('glyph') || kind.includes('seal')) {
-        ctx.strokeStyle = colorWithAlpha(color, 0.78);
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.ellipse(0, 12, radius * (0.48 + progress * 0.42), 20 + progress * 8, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = colorWithAlpha(accent, 0.62);
-        for (let i = 0; i < 6; i += 1) {
-          const angle = i / 6 * Math.PI * 2 + progress * Math.PI;
-          ctx.save();
-          ctx.translate(Math.cos(angle) * radius * 0.45, 12 + Math.sin(angle) * 18);
-          ctx.rotate(angle);
-          ctx.fillRect(-4, -4, 8, 8);
-          ctx.restore();
-        }
-      } else if (kind.includes('shockwave') || kind.includes('slam') || kind.includes('slash') || kind.includes('cleave')) {
-        ctx.lineCap = 'round';
-        ctx.strokeStyle = colorWithAlpha(color, 0.78);
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.ellipse(0, 16, radius * (0.32 + progress * 0.52), 16 + progress * 14, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.strokeStyle = colorWithAlpha(accent, 0.5);
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.ellipse(0, 16, radius * (0.18 + progress * 0.38), 8 + progress * 9, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        for (let i = 0; i < 9; i += 1) {
-          const t = i / 8;
-          const x = -radius * 0.52 + t * radius * 1.04;
-          const lift = Math.sin((t + progress) * Math.PI) * (10 + progress * 8);
-          ctx.strokeStyle = colorWithAlpha(i % 2 ? color : accent, 0.34 + Math.sin(progress * Math.PI) * 0.24);
-          ctx.lineWidth = 1.5 + i % 3;
-          ctx.beginPath();
-          ctx.moveTo(x - 8, 18 + i % 2 * 4);
-          ctx.lineTo(x + 10 + progress * 16, 18 - lift * 0.28);
-          ctx.stroke();
-        }
-      } else if (kind.includes('trap') || kind.includes('Zone')) {
-        ctx.strokeStyle = colorWithAlpha(color, 0.7);
+      if (zone.shape !== 'accent') {
+        ctx.fillStyle = zone.color;
+        ctx.strokeStyle = zone.color;
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.ellipse(0, 14, radius * (0.5 + progress * 0.4), 22, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        for (let x = -radius * 0.5; x <= radius * 0.5; x += 22) {
-          ctx.beginPath();
-          ctx.moveTo(x, -2);
-          ctx.lineTo(x, 32);
-          ctx.stroke();
+        if (zone.bounds) {
+          const { x, y, w, h } = zone.bounds;
+          ctx.rect(x, y, w, h);
+        } else {
+          ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
         }
-      } else {
-        ctx.strokeStyle = colorWithAlpha(color, 0.8);
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(0, 0, radius * (0.24 + progress * 0.58), 0, Math.PI * 2);
+        ctx.globalAlpha = zone.fillAlpha;
+        ctx.fill();
+        ctx.globalAlpha = zone.edgeAlpha;
         ctx.stroke();
+      }
+      if (zone.alpha > 0) {
+        const frame = this.getEffectRendererAnimationFrame(effect);
+        const image = frame && this.getAsset(frame.sheet);
+        if (image) {
+          ctx.globalAlpha = zone.alpha;
+          this.drawAnimationFrame(ctx, image, frame, zone.x - zone.size / 2, zone.spriteY - zone.size / 2,
+            zone.size, zone.size, effect.facing || 1);
+        }
       }
       ctx.restore();
       return true;
@@ -46399,7 +48319,18 @@
       ctx.shadowColor = color;
       ctx.shadowBlur = 16 * alpha;
 
-      if (type === 'slash') {
+      if (type === 'slash' && effect.footprint) {
+        const { w, h } = effect.footprint;
+        ctx.beginPath();
+        ctx.moveTo(-w / 2, h / 2);
+        ctx.bezierCurveTo(-w / 6, h / 2, -w / 8, -h / 2, w / 2, -h / 2);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else if (type === 'slash') {
         const arcStart = -1.1 + progress * 0.42;
         const arcEnd = 0.74 + progress * 0.58;
         ctx.strokeStyle = colorWithAlpha(color, 0.34 + pulse * 0.36);
@@ -46483,7 +48414,7 @@
       if (!ctx || !animation || !animation.sheet) return false;
       const image = this.getAsset(animation.sheet);
       if (!image) return false;
-      const frame = Number.isFinite(Number(elapsedSeconds))
+      const frame = elapsedSeconds != null && Number.isFinite(Number(elapsedSeconds))
         ? this.getCombatFxAnimationFrame(animation, requestedState, Number(elapsedSeconds))
         : this.getTimedCombatFxAnimationFrame(animation, requestedState, ttl, duration);
       if (!frame) return false;
@@ -46506,10 +48437,11 @@
       return true;
     }
 
-    drawCombatFxFrame(ctx, animation, requestedState, x, y, size, facing, ttl, duration, alpha, elapsedSeconds) {
+    drawCombatFxFrame(ctx, animation, requestedState, x, y, size, facing, ttl, duration, alpha, elapsedSeconds, height = size) {
       if (!ctx || !animation) return false;
       const drawSize = Math.max(18, Number(size || 72));
-      const frame = Number.isFinite(Number(elapsedSeconds))
+      const drawHeight = Math.max(18, Number(height || drawSize));
+      const frame = elapsedSeconds != null && Number.isFinite(Number(elapsedSeconds))
         ? this.getCombatFxAnimationFrame(animation, requestedState, Number(elapsedSeconds))
         : this.getTimedCombatFxAnimationFrame(animation, requestedState, ttl, duration);
       const image = frame ? this.getAsset(animation.sheet) : null;
@@ -46517,7 +48449,7 @@
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha *= clamp(alpha == null ? 1 : Number(alpha), 0, 1);
-      this.drawAnimationFrame(ctx, image, frame, Number(x || 0) - drawSize / 2, Number(y || 0) - drawSize / 2, drawSize, drawSize, facing || 1);
+      this.drawAnimationFrame(ctx, image, frame, Number(x || 0) - drawSize / 2, Number(y || 0) - drawHeight / 2, drawSize, drawHeight, facing || 1);
       ctx.restore();
       return true;
     }
@@ -46543,19 +48475,24 @@
     }
 
     drawProjectileCombatFxLocal(ctx, projectile) {
-      const animation = this.getProjectileCombatFxAnimation(projectile);
-      if (!animation) return false;
-      const drawState = getEngineVisualHelper('createProjectileCombatFxDrawState')
-        ? getEngineVisualHelper('createProjectileCombatFxDrawState')(projectile, {
-          getProjectileCombatFxSize: (sourceProjectile) => this.getProjectileCombatFxSize(sourceProjectile)
-        })
-        : null;
-      const totalTtl = drawState ? drawState.totalTtl : Math.max(0.01, Number(projectile.totalTtl || projectile.ttl || 0.6));
-      const ttl = drawState ? drawState.ttl : Number(projectile.ttl || 0);
-      const size = drawState ? drawState.size : this.getProjectileCombatFxSize(projectile);
-      const state = drawState ? drawState.state : projectile.combatFxState || 'projectile';
-      const alpha = drawState ? drawState.alpha : 0.96;
-      return this.drawCombatFxFrameLocal(ctx, animation, state, ttl, totalTtl, size, alpha);
+      const frame = this.getProjectileRendererAnimationFrame(projectile);
+      const draw = getEngineVisualHelper('createFriendlyProjectileDrawState')(projectile, frame);
+      if (!draw) return false;
+      const image = this.getAsset(frame.sheet);
+      if (!image) {
+        // Keep the same contact bounds while the texture is loading.
+        ctx.fillStyle = '#f06a60';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, projectile.w / 2, projectile.h / 2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        return true;
+      }
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha *= draw.alpha;
+      ctx.drawImage(image, frame.frameIndex * frame.frameWidth, frame.row * frame.frameHeight,
+        frame.frameWidth, frame.frameHeight, -draw.anchorX * draw.width, -draw.anchorY * draw.height,
+        draw.width, draw.height);
+      return true;
     }
 
     drawProjectileCombatFx(ctx, projectile) {
@@ -46611,12 +48548,13 @@
         state,
         drawState ? drawState.x : effect.x,
         drawState ? drawState.y : effect.y,
-        size,
+        drawState ? drawState.width : size,
         drawState ? drawState.facing : Number(effect.facing || 1),
         ttl,
         duration,
         alpha,
-        elapsed
+        elapsed,
+        drawState ? drawState.height : size
       );
     }
 
@@ -47022,31 +48960,42 @@
       const accent = drawState ? drawState.accent : effect.accentColor || '#ffffff';
       const pulse = drawState ? drawState.pulse : Math.sin(progress * Math.PI);
       const shape = drawState ? drawState.shape : String(effect.shape || 'circle');
-      const variant = String(effect.variant || '');
+      const simplified = !!(this.visualQuality && this.visualQuality.reduceEffects);
+      const variant = simplified ? '' : String(effect.variant || '');
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.globalCompositeOperation = 'lighter';
       ctx.shadowColor = color;
-      ctx.shadowBlur = 18 * alpha;
+      ctx.shadowBlur = simplified ? 0 : 18 * alpha;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      if (shape === 'lane' || shape === 'charge') {
+      if (shape === 'volley') {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        for (const shot of effect.shots || []) {
+          ctx.beginPath();
+          ctx.moveTo(shot.x, shot.y);
+          ctx.lineTo(shot.targetX, shot.targetY);
+          ctx.stroke();
+        }
+      } else if (shape === 'lane' || shape === 'charge') {
         const x = Number(effect.x || 0);
-        const y = Number(effect.y || 0) - 14;
         const w = Math.max(120, Number(effect.w || 360));
         const h = Math.max(16, Number(effect.h || 22));
+        const y = effect.y + h / 2;
         ctx.fillStyle = colorWithAlpha(color, effect.telegraph ? 0.2 + pulse * 0.18 : 0.34);
         ctx.fillRect(x, y - h / 2, w, h);
         ctx.strokeStyle = colorWithAlpha(accent, effect.telegraph ? 0.7 : 0.92);
         ctx.lineWidth = effect.telegraph ? 2 : 4;
         ctx.strokeRect(x, y - h / 2, w, h);
-        for (let i = 0; i < 6; i += 1) {
-          const t = (i + progress) / 6;
+        const marks = simplified ? 3 : 6;
+        for (let i = 0; i < marks; i += 1) {
+          const t = (i + progress) / marks;
           ctx.strokeStyle = colorWithAlpha(accent, 0.44);
           ctx.lineWidth = 2;
           ctx.beginPath();
-          ctx.moveTo(x + t * w - 26, y - h * 0.8);
-          ctx.lineTo(x + t * w + 26, y + h * 0.8);
+          ctx.moveTo(x + Math.max(0, t * w - 12), y - h / 2);
+          ctx.lineTo(x + Math.min(w, t * w + 12), y + h / 2);
           ctx.stroke();
         }
         if (variant === 'bramble') {
@@ -47129,7 +49078,8 @@
         }
       } else if (shape === 'pulse' || shape === 'sigils' || shape === 'circle') {
         const radius = Math.max(56, Number(effect.r || 150));
-        ctx.translate(Number(effect.x || 0), Number(effect.y || 0) - 28);
+        ctx.save();
+        ctx.translate(Number(effect.x || 0), Number(effect.y || 0) - 20);
         if (drawState && drawState.family !== 'standard') {
           const boundaryRadiusX = drawState.boundaryWidth / 2;
           const boundaryRadiusY = drawState.boundaryHeight / 2;
@@ -47193,12 +49143,12 @@
           } else {
             ctx.fillStyle = colorWithAlpha('#101827', effect.telegraph ? 0.46 : 0.62);
             ctx.beginPath();
-            ctx.ellipse(0, 20, boundaryRadiusX * 1.12, boundaryRadiusY * 1.24, 0, 0, Math.PI * 2);
+            ctx.ellipse(0, 20, boundaryRadiusX, boundaryRadiusY, 0, 0, Math.PI * 2);
             ctx.fill();
             ctx.strokeStyle = colorWithAlpha(drawState.secondaryColor, 0.9);
             ctx.lineWidth = effect.telegraph ? 2 + drawState.urgency * 2 : 5;
             ctx.beginPath();
-            ctx.ellipse(0, 20, boundaryRadiusX * 1.1, boundaryRadiusY * 1.18, 0, 0, Math.PI * 2);
+            ctx.ellipse(0, 20, boundaryRadiusX, boundaryRadiusY, 0, 0, Math.PI * 2);
             ctx.stroke();
             ctx.fillStyle = colorWithAlpha(drawState.primaryColor, effect.telegraph ? 0.18 + drawState.urgency * 0.12 : 0.4);
             ctx.beginPath();
@@ -47222,12 +49172,12 @@
         } else {
         ctx.fillStyle = colorWithAlpha(color, effect.telegraph ? 0.12 + pulse * 0.14 : 0.28);
         ctx.beginPath();
-        ctx.ellipse(0, 20, radius * (0.54 + progress * 0.2), radius * 0.22, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 20, radius, radius, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = colorWithAlpha(accent, 0.72);
         ctx.lineWidth = effect.telegraph ? 2 : 4;
         ctx.beginPath();
-        ctx.ellipse(0, 20, radius * (0.5 + progress * 0.28), radius * 0.2, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 20, radius, radius, 0, 0, Math.PI * 2);
         ctx.stroke();
         const marks = shape === 'sigils' ? 8 : 5;
         for (let index = 0; index < marks; index += 1) {
@@ -47283,6 +49233,7 @@
           }
         }
         }
+        ctx.restore();
       } else if (shape === 'add' || shape === 'expose') {
         const radius = Math.max(64, Number(effect.r || 120));
         ctx.translate(Number(effect.x || 0), Number(effect.y || 0));
@@ -47401,130 +49352,16 @@
     }
 
     drawRuneFieldGroundVisual(ctx, effect, color, lifeRatio, options) {
-      const drawState = getEngineVisualHelper('createRuneFieldGroundVisualDrawState')
-        ? getEngineVisualHelper('createRuneFieldGroundVisualDrawState')(effect, color, lifeRatio, Object.assign({}, options || {}, {
-          nowSeconds: nowSeconds()
-        }))
-        : null;
-      if (ctx && drawState) {
-        ctx.save();
-        if (drawState.aura) {
-          ctx.globalAlpha = drawState.aura.alpha;
-          ctx.fillStyle = colorWithAlpha(drawState.color, drawState.aura.fillAlpha);
-          ctx.beginPath();
-          ctx.ellipse(
-            drawState.aura.fillEllipse.x,
-            drawState.aura.fillEllipse.y,
-            drawState.aura.fillEllipse.radiusX,
-            drawState.aura.fillEllipse.radiusY,
-            drawState.aura.fillEllipse.rotation,
-            0,
-            Math.PI * 2
-          );
-          ctx.fill();
-          ctx.strokeStyle = colorWithAlpha(drawState.color, drawState.aura.strokeAlpha);
-          ctx.lineWidth = drawState.aura.lineWidth;
-          ctx.shadowColor = drawState.aura.shadowColor;
-          ctx.shadowBlur = drawState.aura.shadowBlur;
-          ctx.beginPath();
-          ctx.ellipse(
-            drawState.aura.strokeEllipse.x,
-            drawState.aura.strokeEllipse.y,
-            drawState.aura.strokeEllipse.radiusX,
-            drawState.aura.strokeEllipse.radiusY,
-            drawState.aura.strokeEllipse.rotation,
-            0,
-            Math.PI * 2
-          );
-          ctx.stroke();
-          ctx.shadowBlur = 0;
-        }
-        if (drawState.pulse) {
-          ctx.globalAlpha = drawState.pulse.alpha;
-          ctx.strokeStyle = colorWithAlpha('#ffffff', drawState.pulse.strokeAlpha);
-          ctx.lineWidth = drawState.pulse.lineWidth;
-          ctx.shadowColor = drawState.pulse.shadowColor;
-          ctx.shadowBlur = drawState.pulse.shadowBlur;
-          ctx.beginPath();
-          ctx.ellipse(
-            drawState.pulse.ellipse.x,
-            drawState.pulse.ellipse.y,
-            drawState.pulse.ellipse.radiusX,
-            drawState.pulse.ellipse.radiusY,
-            drawState.pulse.ellipse.rotation,
-            0,
-            Math.PI * 2
-          );
-          ctx.stroke();
-          ctx.shadowBlur = 0;
-        }
-        if (drawState.impact) {
-          ctx.globalAlpha = drawState.impact.alpha;
-          ctx.strokeStyle = colorWithAlpha('#ffffff', drawState.impact.strokeAlpha);
-          ctx.lineWidth = drawState.impact.lineWidth;
-          ctx.beginPath();
-          ctx.ellipse(
-            drawState.impact.ellipse.x,
-            drawState.impact.ellipse.y,
-            drawState.impact.ellipse.radiusX,
-            drawState.impact.ellipse.radiusY,
-            drawState.impact.ellipse.rotation,
-            0,
-            Math.PI * 2
-          );
-          ctx.stroke();
-        }
-        ctx.restore();
-        return;
-      }
-      if (!ctx || !effect || Number(effect.ttl || 0) <= 0) return;
-      const settings = options || {};
-      const drawAura = settings.aura !== false;
-      const drawPulse = settings.pulse !== false;
-      const radius = Math.max(1, Number(effect.r || 80));
-      const fieldHeight = Math.max(22, Number(effect.verticalTolerance || radius * 0.18));
-      const x = Number(effect.x || 0);
-      const y = Number(effect.y || 0);
+      const state = getEngineVisualHelper('createRuneFieldGroundVisualDrawState')(effect, color, lifeRatio, {
+        ...options, nowSeconds: nowSeconds(), bounds: this.getSkillZoneDrawState(effect).bounds,
+        reduced: !!this.visualQuality?.reduceEffects
+      });
       ctx.save();
-      if (drawAura) {
-        ctx.globalAlpha = clamp(0.42 + lifeRatio * 0.36, 0, 0.82);
-        ctx.fillStyle = colorWithAlpha(color, 0.12 + lifeRatio * 0.14);
-        ctx.beginPath();
-        ctx.ellipse(x, y, radius, fieldHeight, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = colorWithAlpha(color, 0.26 + lifeRatio * 0.36);
-        ctx.lineWidth = 2.2;
-        ctx.shadowColor = color;
-        ctx.shadowBlur = 8 + lifeRatio * 12;
-        ctx.beginPath();
-        ctx.ellipse(x, y, radius * 0.98, fieldHeight * 0.98, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.shadowBlur = 0;
-      }
-      if (drawPulse) {
-        const progress = clamp(Number(effect.pulseProgress || 0), 0, 1);
-        if (progress > 0.02) {
-          const pulseAlpha = Math.sin(progress * Math.PI);
-          ctx.globalAlpha = clamp(0.18 + pulseAlpha * 0.7, 0, 0.88);
-          ctx.strokeStyle = colorWithAlpha('#ffffff', 0.22 + pulseAlpha * 0.54);
-          ctx.lineWidth = 1.4 + pulseAlpha * 3.2;
-          ctx.shadowColor = color;
-          ctx.shadowBlur = 10 + pulseAlpha * 18;
-          ctx.beginPath();
-          ctx.ellipse(x, y, Math.max(10, radius * progress), Math.max(8, fieldHeight * progress), 0, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.shadowBlur = 0;
-        }
-        const pulseAge = nowSeconds() - Number(effect.lastPulseAt || 0);
-        if (Number(effect.lastPulseHits || 0) > 0 && pulseAge >= 0 && pulseAge < 0.16) {
-          const impactAlpha = 0.46 * (1 - pulseAge / 0.16);
-          ctx.globalAlpha = impactAlpha;
-          ctx.strokeStyle = colorWithAlpha('#ffffff', 0.72);
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.ellipse(x, y, radius, fieldHeight, 0, 0, Math.PI * 2);
-          ctx.stroke();
-        }
+      ctx.strokeStyle = '#ffffff';
+      for (const stroke of state.strokes) {
+        ctx.globalAlpha = stroke.alpha;
+        ctx.lineWidth = stroke.width;
+        ctx.strokeRect(stroke.x, stroke.y, stroke.w, stroke.h);
       }
       ctx.restore();
     }
@@ -47572,7 +49409,7 @@
         this.drawSkillImpactEffect(ctx, effect);
         return;
       }
-      if (effect.type === 'skillArea') {
+      if (effect.type === 'skillArea' || effect.type === 'trapZone') {
         this.drawSkillAreaEffect(ctx, effect);
         return;
       }
@@ -47601,34 +49438,13 @@
         this.drawPotentialCubeResultEffect(ctx, effect);
         return;
       }
-      const isRuneFieldEffect = effect && effect.type === 'field' && effect.runeField;
-      const runeFieldColor = isRuneFieldEffect ? effect.color || '#28c7b7' : '';
-      const runeFieldDuration = isRuneFieldEffect ? Math.max(0.01, Number(effect.duration || effect.baseDuration || effect.ttl || 1)) : 1;
-      const runeFieldLifeRatio = isRuneFieldEffect ? clamp(Number(effect.ttl || 0) / runeFieldDuration, 0, 1) : 0;
-      if (isRuneFieldEffect) this.drawRuneFieldGroundVisual(ctx, effect, runeFieldColor, runeFieldLifeRatio, { pulse: false });
-      if (this.drawEffectCombatFx(ctx, effect)) {
-        if (effect.type === 'field' && effect.runeField) {
-          this.drawRuneFieldGroundVisual(ctx, effect, runeFieldColor, runeFieldLifeRatio, { aura: false });
-          this.drawRuneFieldTimerBar(ctx, effect, runeFieldColor, runeFieldLifeRatio);
-        }
-        return;
-      }
-      if (this.drawPlayerActionTrailEffect(ctx, effect)) {
-        if (this.drawFxAnimation(ctx, effect)) {
-          if (isRuneFieldEffect) {
-            this.drawRuneFieldGroundVisual(ctx, effect, runeFieldColor, runeFieldLifeRatio, { aura: false });
-            this.drawRuneFieldTimerBar(ctx, effect, runeFieldColor, runeFieldLifeRatio);
-          }
+      if (effect.type !== 'field') {
+        if (this.drawEffectCombatFx(ctx, effect)) return;
+        if (this.drawPlayerActionTrailEffect(ctx, effect)) {
+          this.drawFxAnimation(ctx, effect);
           return;
         }
-        return;
-      }
-      if (this.drawFxAnimation(ctx, effect)) {
-        if (isRuneFieldEffect) {
-          this.drawRuneFieldGroundVisual(ctx, effect, runeFieldColor, runeFieldLifeRatio, { aura: false });
-          this.drawRuneFieldTimerBar(ctx, effect, runeFieldColor, runeFieldLifeRatio);
-        }
-        return;
+        if (this.drawFxAnimation(ctx, effect)) return;
       }
       const alpha = clamp(effect.ttl, 0, 1);
       ctx.save();
@@ -47886,51 +49702,34 @@
 	          ctx.stroke();
 	        }
         }
-	      } else if (effect.type === 'field') {
-        const drawState = getEngineVisualHelper('createFieldEffectDrawState')
-          ? getEngineVisualHelper('createFieldEffectDrawState')(effect)
-          : null;
-        if (drawState) {
-          if (drawState.runeField) {
-            this.drawRuneFieldGroundVisual(ctx, effect, drawState.color, drawState.lifeRatio, { aura: false });
-            this.drawRuneFieldTimerBar(ctx, effect, drawState.color, drawState.lifeRatio);
-            ctx.restore();
-            return;
-          }
-          ctx.fillStyle = colorWithAlpha(drawState.color, drawState.fillAlpha);
-          ctx.beginPath();
-          ctx.ellipse(
-            drawState.ellipse.x,
-            drawState.ellipse.y,
-            drawState.ellipse.radiusX,
-            drawState.ellipse.radiusY,
-            drawState.ellipse.rotation,
-            0,
-            Math.PI * 2
-          );
-          ctx.fill();
-        } else {
-	        const color = effect.color || '#28c7b7';
-        const duration = Math.max(0.01, Number(effect.duration || effect.baseDuration || effect.ttl || 1));
-        const lifeRatio = clamp(Number(effect.ttl || 0) / duration, 0, 1);
-        if (effect.runeField) {
+      } else if (effect.type === 'field') {
+        const { color, lifeRatio, runeField } = getEngineVisualHelper('createFieldEffectDrawState')(effect);
+        this.drawSkillAreaEffect(ctx, effect);
+        if (runeField) {
           this.drawRuneFieldGroundVisual(ctx, effect, color, lifeRatio, { aura: false });
           this.drawRuneFieldTimerBar(ctx, effect, color, lifeRatio);
-          ctx.restore();
-          return;
-        }
-        ctx.fillStyle = colorWithAlpha(color, 0.33);
-        ctx.beginPath();
-        ctx.ellipse(effect.x, effect.y, effect.r, 22, 0, 0, Math.PI * 2);
-        ctx.fill();
         }
       } else if (effect.type === 'telegraph') {
         const drawState = getEngineVisualHelper('createTelegraphEffectDrawState')
           ? getEngineVisualHelper('createTelegraphEffectDrawState')(effect)
           : null;
         if (drawState) {
-          ctx.fillStyle = drawState.fillStyle;
-          ctx.fillRect(drawState.x, drawState.y, drawState.w, drawState.h);
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = colorWithAlpha(drawState.color, drawState.alpha);
+          ctx.lineWidth = drawState.thickness;
+          if (!effect.shots) {
+            ctx.fillStyle = colorWithAlpha(drawState.color, drawState.fillAlpha);
+            ctx.fillRect(drawState.x, drawState.y, drawState.w, drawState.h);
+            ctx.strokeRect(drawState.x, drawState.y, drawState.w, drawState.h);
+          }
+          if (drawState.lines.length) {
+            ctx.beginPath();
+            for (const line of drawState.lines) {
+              ctx.moveTo(line.x, line.y);
+              ctx.lineTo(line.x2, line.y2);
+            }
+            ctx.stroke();
+          }
         } else {
           ctx.fillStyle = `${effect.color || '#ef5b4c'}88`;
           ctx.fillRect(effect.x, effect.y, effect.w, effect.h);
@@ -47993,8 +49792,8 @@
     }
   }
 
-  function createProjectStarfallEngine(canvas, data) {
-    return new ProjectStarfallEngine(canvas, data || Data);
+  function createProjectStarfallEngine(canvas, data, options) {
+    return new ProjectStarfallEngine(canvas, data || Data, options);
   }
 
   global.ProjectStarfallEngine = ProjectStarfallEngine;

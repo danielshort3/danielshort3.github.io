@@ -292,9 +292,8 @@ try {
   }
 
   // Cinder's raised regroup shelf needs a shallow ramp, not a second deck just
-  // 40px beneath it. Descending player motion follows gravity, so unlike flat
-  // bridges it can briefly be airborne; retain that diagnostic explicitly.
-  for (const fps of [30, 60, 120]) {
+  // 40px beneath it. Both directions must stay attached to the incline.
+  for (const fps of [30, 60, 120, 240]) {
     for (const direction of [-1, 1]) {
       const rampEngine = runtimeEngine('cinderHollow');
       const ramp = rampEngine.runtime.platforms.find(platform => platform.id === 'cinder_hollow_hunting_ramp_1');
@@ -324,9 +323,9 @@ try {
       check(crossed && player.grounded && player.groundedPlatformId === destinationId,
         `${fps}FPS: shallow Cinder connection reaches the original destination in both directions`);
       check(maximumSurfaceGap < 5, `${fps}FPS: shallow connection stays close to its visible surface without falling through`);
+      check(airborneFrames === 0, `${fps}FPS: walking the shallow connection never triggers a falling pose`);
       connectorTraversalDiagnostics.push({ mapId: 'cinderHollow', platformId: ramp.id, fps, direction,
-        crossed, airborneFrames, maximumSurfaceGap: Math.round(maximumSurfaceGap * 1000) / 1000,
-        note: 'Player gravity can produce intermittent airborne flags while descending; this is not a continuous-grounding assertion.' });
+        crossed, airborneFrames, maximumSurfaceGap: Math.round(maximumSurfaceGap * 1000) / 1000 });
     }
   }
 

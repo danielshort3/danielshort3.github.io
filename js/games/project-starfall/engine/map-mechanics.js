@@ -366,6 +366,30 @@
     return result;
   }
 
+  // Rotate the objective and secondary danger together. The preview uses the
+  // next run number, so the choice survives a save without rolling new terms.
+  const RIFT_CONTRACTS = Object.freeze([
+    { id: 'guarded', name: 'Bulwark', risk: 'Tougher packs', dust: 3 },
+    { id: 'burning', name: 'Wildfire', risk: 'Harder hits', dust: 4 },
+    { id: 'volatile', name: 'Overdrive', risk: 'Harder hits, higher costs', dust: 5 }
+  ]);
+  const RIFT_ROTATIONS = Object.freeze([
+    { mutation: 'focused', enemy: 'lumenSentinel', stat: 'kills', goal: 20, unit: 'kills', shape: 'wall', warning: 'Sidestep the wall' },
+    { mutation: 'echoing', enemy: 'indexScribe', stat: 'score', goal: 1200, unit: 'score', shape: 'circle', warning: 'Leave the circle' },
+    { mutation: 'splintering', enemy: 'eclipseDuelist', stat: 'tier', goal: 3, unit: 'tier', shape: 'lane', warning: 'Jump the sweep' }
+  ]);
+
+  function getRiftContracts(rift, options) {
+    const data = getMapMechanicData(options);
+    const runIndex = Math.max(0, Math.floor(Number(rift?.runCount) || 0) - (rift?.active ? 1 : 0));
+    return RIFT_CONTRACTS.map((contract, index) => {
+      const rotation = RIFT_ROTATIONS[(runIndex + index) % RIFT_ROTATIONS.length];
+      const enemy = (data.ENEMIES || []).find((row) => row.id === rotation.enemy);
+      const value = rift?.active ? Number(rift[rotation.stat === 'score' ? 'runScore' : rotation.stat] || 0) : 0;
+      return { ...contract, ...rotation, value, enemyName: enemy?.name || rotation.enemy };
+    });
+  }
+
   function createRiftMutationIds(rift, options) {
     const data = getMapMechanicData(options);
     const state = createRiftState(rift, options);
@@ -569,6 +593,7 @@
     getMapMechanicRewardScale,
     createScaledMapMechanicReward,
     createRiftMutationIds,
+    getRiftContracts,
     createRiftTierRuntimeEffects,
     createRiftRuntimeEffects,
     createRiftSnapshot,

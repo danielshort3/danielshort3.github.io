@@ -21,7 +21,8 @@
     "status": "approved-for-import",
     "notes": "Raw visually reviewed: eight rows and coherent identity, no baked external FX; imported atlas registration pending.",
     "packedSheetReview": "All eight rows inspected for coherent anatomy, complete silhouettes, alpha isolation, deliberate action poses and fixed source scale. Runtime motion review remains pending integration.",
-    "reviewedAt": "2026-09-19"
+    "reviewedAt": "2026-09-19",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "output": "img/project-starfall/animations/enemies/shardling-sheet.png",
@@ -33,5 +34,113 @@
     "width": 1086,
     "height": 1448,
     "hasAlpha": true
+  },
+  "frames": {
+    "0": {
+      "anchor": {
+        "x": 90.5,
+        "y": 177
+      }
+    },
+    "1": {
+      "anchor": {
+        "x": 270.325188,
+        "y": 177
+      }
+    },
+    "2": {
+      "anchor": {
+        "x": 450.1503759,
+        "y": 177
+      }
+    },
+    "3": {
+      "anchor": {
+        "x": 627.6259398,
+        "y": 177
+      }
+    },
+    "4": {
+      "anchor": {
+        "x": 813.325188,
+        "y": 177
+      }
+    },
+    "5": {
+      "anchor": {
+        "x": 991.9755639,
+        "y": 177
+      }
+    },
+    "6": {
+      "anchor": {
+        "x": 94.0244361,
+        "y": 361
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 269.1503759,
+        "y": 361
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 448.9755639,
+        "y": 361
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 632.325188,
+        "y": 361
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 813.325188,
+        "y": 361
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 991.9755639,
+        "y": 361
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 988.4511278,
+        "y": 701
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 988.4511278,
+        "y": 872
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 991.9755639,
+        "y": 1046
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 990.8007519,
+        "y": 1227
+      }
+    }
+  },
+  "sharedScale": 0.8512,
+  "registrationReview": {
+    "status": "reviewed-horizontal",
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "face and inner crystal",
+    "fixedSharedScale": 0.8512,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md"
   }
 }

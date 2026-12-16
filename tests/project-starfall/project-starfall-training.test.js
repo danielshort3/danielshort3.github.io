@@ -87,6 +87,18 @@ const tuning = report.mapTuning.maps.find((map) => map.mapId === field.id);
 assert.strictEqual(field.evidenceKind, 'formula-estimate');
 assert.strictEqual(report.maps.find((map) => map.id === 'cinderHollow').trainingXpMultiplier, 0.93, 'formula estimates disclose the same authored multiplier as measured kills');
 assert(Math.abs(tuning.metrics.routeCycleSeconds - field.waveMax / tuning.metrics.killsPerMinute * 60) < 0.3, 'route cycle converts kills/minute to seconds');
+{
+  const engine = createProjectStarfallEngine(null, data);
+  engine.changeMap(field.id, { silent: true });
+  const { rampConnections, climbables, trainingRoute } = engine.runtime;
+  const links = trainingRoute.traversalMix.links;
+  assert(rampConnections.length > 0 && climbables.length > 0, 'Greenroot must exercise both ramp and ladder travel');
+  assert.strictEqual(links['ramp-up'] + links['ramp-down'], rampConnections.length * 4, 'routing retains both legs in each direction');
+  const verticalTrips = (rampConnections.length + climbables.length) * 2;
+  const allTrips = verticalTrips + (links.walk || 0) + links.jump + links.drop;
+  assert.strictEqual(tuning.metrics.nonCombatTraversalPercent, Math.round(1000 * verticalTrips / allTrips) / 10,
+    'Greenroot travel counts one traversal per ramp or ladder direction, including each ramp exactly once');
+}
 
 const originalRandom = Math.random;
 const originalNow = Date.now;

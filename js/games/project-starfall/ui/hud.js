@@ -124,7 +124,7 @@
     const hpRatio = clamp(Number(player.hp || 0) / maxHp, 0, 1);
     const healthState = Number(player.hp || 0) <= 0 ? 'defeated' : hpRatio <= 0.25 ? 'critical' : 'stable';
     const onboarding = source.onboarding || {};
-    const nextStep = onboarding.hidden ? null : onboarding.nextStep;
+    const nextStep = onboarding.hidden ? null : onboarding.nextStep || onboarding.contextStep;
     const stepId = nextStep && (nextStep.id || nextStep.panelId || nextStep.title) || '';
     const riftCounterplay = source.mapModifiers && source.mapModifiers.rift && source.mapModifiers.rift.counterplay || {};
     const activeRiftResponses = Array.isArray(riftCounterplay.active) ? riftCounterplay.active : [];
@@ -295,7 +295,7 @@
         x: x + w / 2,
         y: y + h / 2,
         color: settings.color || (active ? '#f4fbff' : theme.ink),
-        font: settings.font || '900 10px system-ui',
+        font: settings.font || '800 14px system-ui',
         align: 'center',
         baseline: 'middle',
         maxWidth: w - 10,
@@ -519,7 +519,7 @@
         x: x + 9,
         y: y + h / 2,
         color: '#ffffff',
-        font: '900 10px system-ui',
+        font: '800 16px system-ui',
         baseline: 'middle',
         maxWidth: Math.max(40, w * 0.35),
         maxLines: 1,
@@ -530,7 +530,7 @@
         x: x + w / 2,
         y: y + h / 2,
         color: '#ffffff',
-        font: '950 12px system-ui',
+        font: '800 14px system-ui',
         align: 'center',
         baseline: 'middle',
         maxWidth: Math.max(42, w * 0.22),
@@ -542,10 +542,10 @@
         x: x + w - 9,
         y: y + h / 2,
         color: '#ffffff',
-        font: label === 'XP' ? '900 10px system-ui' : '900 11px system-ui',
+        font: label === 'XP' ? '800 14px system-ui' : '800 16px system-ui',
         align: 'right',
         baseline: 'middle',
-        maxWidth: Math.max(56, label === 'XP' ? w * 0.34 : w * 0.45),
+        maxWidth: Math.max(56, label === 'XP' ? w * 0.36 : w * 0.72),
         maxLines: 1,
         lineHeight: 12
       }
@@ -979,7 +979,7 @@
     const color = panel.color || boss.color || '#ffbe55';
     const accent = panel.accentColor || boss.accentColor || '#ffffff';
     const title = clear ? 'Boss Cleared' : (boss.bossName || boss.name || 'Boss Encounter');
-    const body = clear ? panel.text || 'Encounter cleared.' : boss.intro && (boss.intro.text || boss.intro.intro) || boss.summary || '';
+    const body = clear ? panel.recap?.text || panel.text || 'Encounter cleared.' : boss.intro && (boss.intro.text || boss.intro.intro) || boss.summary || '';
     const detail = clear
       ? `+${formatNumber(panel.xp || 0)} XP  +${formatNumber(panel.coins || 0)} coins`
       : boss.mechanic || '';
@@ -1548,7 +1548,7 @@
       const rawLabel = channel.label || channel.name || channel.id;
       const compactChannelMatch = /^Ch\.\s*(\d+)$/i.exec(String(rawLabel || ''));
       return {
-        label: compactChannelMatch ? `Signal ${compactChannelMatch[1]}` : rawLabel || `Signal ${index + 1}`,
+        label: compactChannelMatch ? `Channel ${compactChannelMatch[1]}` : rawLabel || `Channel ${index + 1}`,
         action: 'changeChannel',
         channelId: channel.id,
         iconId: 'worldmap',
@@ -1563,51 +1563,38 @@
     const getChannelItems = typeof settings.getCanvasChannelMenuItems === 'function'
       ? settings.getCanvasChannelMenuItems
       : () => getCanvasChannelMenuItems(source.channel || {});
+    const windows = (typeof require === 'function' ? require('./canvas-windows.js') : null) || global.ProjectStarfallUiModules.canvasWindows;
+    const panel = (id) => ({ panel: id, iconId: id, label: windows.getWindowTitle(id) });
+    const back = { label: 'Back to menu', action: 'mainMenu', iconId: 'logout' };
+    if (settings.page === 'channels') {
+      return [{ title: 'CHANNELS', items: getChannelItems() }, { title: 'MENU', items: [back] }];
+    }
+    if (settings.page === 'more') {
+      return [
+        { title: 'ACTIVITIES', items: ['daily', 'plinko', 'cashShop', 'beta'].map(panel) },
+        { title: 'REFERENCE', items: ['monsters', 'guide', 'log'].concat(settings.developerTools ? ['admin'] : []).map(panel) },
+        { title: 'MENU', items: [back] }
+      ];
+    }
     return [
-      {
-        title: 'OPERATIVE',
-        items: [
-          { label: 'Operative', panel: 'character', iconId: 'character' },
-          { label: 'Loadout', panel: 'equipment', iconId: 'equipment' },
-          { label: 'Squad', panel: 'partyPanel', iconId: 'partyPanel' },
-          { label: 'Inventory', panel: 'inventory', iconId: 'inventory' },
-          { label: 'Techniques', panel: 'skills', iconId: 'skills' },
-          { label: 'Assignments', panel: 'quests', iconId: 'quests' }
-        ]
-      },
-      {
-        title: 'FIELD SYSTEMS',
-        items: [
-          { label: 'Starfall Atlas', panel: 'worldmap', iconId: 'worldmap' },
-          { label: 'Archive Index', panel: 'monsters', iconId: 'monsters' },
-          { label: 'Field Market', panel: 'shop', iconId: 'shop' },
-          { label: 'Forge', panel: 'upgrade', iconId: 'upgrade' },
-          { label: 'Signal Drop', panel: 'plinko', iconId: 'plinko' },
-          { label: source.dailyLogin && source.dailyLogin.claimable ? 'Beacon Ready!' : 'Beacon Check-In', panel: 'daily', iconId: 'daily' },
-          { label: 'Token Exchange', panel: 'cashShop', iconId: 'cashShop' },
-          { label: 'Fracture Ops', panel: 'beta', iconId: 'beta' },
-          { label: 'Field Manual', panel: 'guide', iconId: 'guide' },
-          { label: 'Field Log', panel: 'log', iconId: 'log' }
-        ]
-      },
-      {
-        title: 'SIGNAL LINKS',
-        items: getChannelItems()
-      },
-      {
-        title: 'COMMAND',
-        items: [
-          { label: 'Focus Stage', action: 'fullscreen', iconId: 'fullscreen' },
-          { label: 'System Settings', panel: 'settings', iconId: 'settings' },
-          { label: 'Keybinds', panel: 'keybinds', iconId: 'keybinds' },
-          { label: 'Worldwright Tools', panel: 'admin', iconId: 'admin' }
-        ]
-      }
+      { title: 'CHARACTER', items: ['character', 'inventory', 'equipment', 'skills', 'partyPanel', 'pet'].map(panel) },
+      { title: 'PROGRESSION', items: [
+        panel('quests'), panel('worldmap'), panel('shop'), panel('upgrade'),
+        { label: 'Channels', action: 'channelsMenu', iconId: 'worldmap' },
+        { label: source.dailyLogin && source.dailyLogin.claimable ? 'Activities · Reward ready' : 'More activities', action: 'moreMenu', iconId: 'daily' }
+      ] },
+      { title: 'SETTINGS', items: [panel('settings'), panel('keybinds')] },
+      { title: 'SESSION', items: [
+        { label: 'Fullscreen', action: 'fullscreen', iconId: 'fullscreen' },
+        { label: 'Save character', action: 'save', iconId: 'character' },
+        { label: 'Save & return to title', action: 'title', iconId: 'logout' },
+        { label: 'Resume game', action: 'menu', iconId: 'menu' }
+      ] }
     ];
   }
 
   function getCanvasMenuFooterAction() {
-    return { label: 'Return to Observatory', action: 'load', iconId: 'logout', danger: true };
+    return { label: 'Character Select', action: 'load', iconId: 'logout', danger: true };
   }
 
   function getCanvasHudQuickActions(panelIds, options) {
@@ -1648,10 +1635,12 @@
     const contentW = Math.max(220, contentRight - contentLeft - 8);
     const infoW = Math.min(214, Math.max(154, Math.floor(contentW * 0.25)));
     const meterX = contentLeft + infoW + 12;
-    const meterW = Math.min(660, Math.max(160, contentRight - meterX - 8));
+    const skillSize = 52;
+    const skillX = contentRight - 4 * (skillSize + 6) - 10;
+    const meterW = Math.min(660, Math.max(160, skillX - meterX - 12));
     const halfW = Math.max(58, Math.floor((meterW - halfGap) / 2));
-    const meterTopY = hudBox.y + 14;
-    const xpY = hudBox.y + 44;
+    const meterTopY = hudBox.y + 13;
+    const xpY = hudBox.y + 46;
     const chipY = hudBox.y + 30;
     const levelW = 58;
     return {
@@ -1684,10 +1673,15 @@
       coinsW: Math.max(72, infoW - levelW - 6),
       resource: { x: contentLeft, y: hudBox.y + 56, w: infoW, h: 18 },
       meters: {
-        hp: { x: meterX, y: meterTopY, w: halfW, h: 18 },
-        mp: { x: meterX + halfW + halfGap, y: meterTopY, w: halfW, h: 18 },
-        xp: { x: meterX, y: xpY, w: meterW, h: 16 }
+        hp: { x: meterX, y: meterTopY, w: halfW, h: 23 },
+        mp: { x: meterX + halfW + halfGap, y: meterTopY, w: halfW, h: 23 },
+        xp: { x: meterX, y: xpY, w: meterW, h: 21 }
       },
+      skillSlots: Array.from({ length: 4 }, (_, index) => ({
+        x: skillX + index * (skillSize + 6),
+        y: menuY,
+        size: skillSize
+      })),
       quickButtons: actions.map((action, index) => ({
         action,
         x: quickX + index * (quickSize + quickGap),
@@ -1807,7 +1801,7 @@
       state.mapId || '',
       player.classId || '',
       player.advancedClassId || '',
-      source.commandOpen ? 1 : 0,
+      source.commandOpen ? source.commandPage || 1 : 0,
       windows,
       source.overlayModalKey == null ? '' : source.overlayModalKey,
       hoverTarget && hoverTarget.key || '',
@@ -1898,24 +1892,24 @@
   function getCanvasMenuLayout(width, height, bottomY, groups, options) {
     const settings = options || {};
     const compactMenu = Number(width || 0) < 700;
-    const w = compactMenu ? Math.min(430, Math.max(352, width - 32)) : 352;
+    const w = Math.min(548, width - 32);
     const columns = 2;
-    const rowH = Number(settings.rowHeight || 24);
+    const rowH = Number(settings.rowHeight || 42);
     const rowGap = Number(settings.rowGap || 4);
     const columnGap = Number(settings.columnGap || 6);
     const sourceGroups = Array.isArray(groups) ? groups : [];
     const footer = settings.footer || getCanvasMenuFooterAction();
     const cellW = Math.floor((w - 24 - columnGap) / columns);
     const groupRowCount = (group) => Math.max(1, Math.ceil((group.items || []).length / columns));
-    const contentH = sourceGroups.reduce((sum, group) => sum + 18 + groupRowCount(group) * (rowH + rowGap) + 3, 14) + 12 + rowH + 12;
+    const contentH = sourceGroups.reduce((sum, group) => sum + 22 + groupRowCount(group) * (rowH + rowGap) + 5, 14) + 12 + rowH + 12;
     const bottomLimit = Math.max(118, Number(bottomY || height - 18));
     const h = Math.min(height - 34, Math.max(90, bottomLimit - 24), contentH);
-    const x = compactMenu ? Math.round((width - w) / 2) : width - w - 18;
-    const y = Math.max(14, bottomLimit - h - 10);
+    const x = Math.round((width - w) / 2);
+    const y = Math.max(14, Math.round((bottomLimit - h) / 2));
     let cy = y + 12;
     const groupLayouts = sourceGroups.map((group) => {
       const titleY = cy;
-      cy += 15;
+      cy += 21;
       const rows = (group.items || []).map((item, index) => {
         const col = index % columns;
         const row = Math.floor(index / columns);
@@ -1928,7 +1922,7 @@
         };
       });
       cy += groupRowCount(group) * (rowH + rowGap);
-      cy += 3;
+      cy += 6;
       return {
         title: group.title,
         titleX: x + 12,
@@ -1968,31 +1962,38 @@
     const portalId = player.activePortalId;
     const questNpcId = player.activeQuestNpcId;
     if (!stationId && !portalId && !questNpcId) return null;
-    const station = stationId ? ((source.map && source.map.stations) || []).find((candidate) => candidate.id === stationId) : null;
+    // The map authored the platform index. Only the runtime has the aligned bounds.
+    const stations = (source.runtime && source.runtime.stations) || (source.map && source.map.stations) || [];
+    const station = stationId ? stations.find((candidate) => candidate.id === stationId) : null;
     const portal = portalId ? (source.portals || []).find((candidate) => candidate.id === portalId) : null;
     const questNpc = questNpcId && source.questNpcs
       ? (source.questNpcs.npcs || []).find((candidate) => candidate.id === questNpcId && ((candidate.iconStates || []).length || candidate.servicePanelId))
       : null;
     const openWindows = settings.openWindows || [];
     if (openWindows.includes('plinko') && ((stationId === 'plinko') || (questNpc && questNpc.servicePanelId === 'plinko'))) return null;
-    const title = questNpc ? questNpc.name : station ? station.name : portal ? portal.label : '';
-    if (!title) return null;
+    const target = questNpc || station || portal;
+    if (!target) return null;
+    // Derive the action and its label from the same nearby object.
+    const travel = target === portal;
     return {
-      title,
-      promptAction: portal ? 'portal' : questNpc ? 'npcTalk' : 'interact',
-      hint: portal
-        ? `${keyLabels.moveUp || 'Up'} Travel`
-        : questNpc
-          ? `${keyLabels.npcTalk || 'Y'} Talk`
-          : `${keyLabels.interact || 'F'} Use`,
-      hintColor: portal ? '#74ddff' : '#8ef0ba',
-      kindLabel: questNpc && questNpc.servicePanelId ? 'Service NPC' : questNpc ? 'Quest NPC' : portal ? 'Portal' : 'Station',
-      target: questNpc || station || portal || null,
+      title: travel ? portal.label : target.name,
+      promptAction: travel ? 'portal' : questNpc ? 'npcTalk' : 'interact',
+      hint: settings.touch
+        ? (travel ? 'Tap to travel' : questNpc ? 'Tap to talk' : 'Tap to use')
+        : travel ? `${keyLabels.moveUp || 'Up'} Travel`
+          : questNpc ? `${keyLabels.npcTalk || 'Y'} Talk` : `${keyLabels.interact || 'F'} Use`,
+      hintColor: travel ? '#74ddff' : '#8ef0ba',
+      kindLabel: travel ? portal.lockedReason || portal.destinationName || 'Portal'
+        : questNpc ? (questNpc.servicePanelId ? 'Service NPC' : 'Quest NPC') : station.serviceSummary || 'Station',
+      target,
       station,
       portal,
       questNpc
     };
   }
+
+  // Keep quest action buttons between the prompt and the NPC nameplate.
+  const QUEST_ICON_TOP_OFFSET = 62;
 
   function getStationPromptLayout(width, height, bottomY, target, options) {
     const settings = options || {};
@@ -2002,14 +2003,34 @@
     const zoom = Math.max(1, Number(camera.zoom || 1));
     let x = Math.round((width - boxW) / 2);
     let y = Math.max(18, Math.min(height - boxH - 18, Number(bottomY || height) - boxH - 14));
+    let above;
+    let below;
     if (target) {
       const centerX = (Number(target.x || 0) + Number(target.w || 0) / 2 - Number(camera.x || 0)) * zoom;
-      const topY = (Number(target.y || 0) - Number(camera.y || 0)) * zoom;
+      const topY = (Number(target.y || 0) - Number(camera.y || 0) - Number(settings.artOffset || 0)) * zoom;
       const bottomTargetY = (Number(target.y || 0) + Number(target.h || 0) - Number(camera.y || 0)) * zoom;
       x = Math.round(clamp(centerX - boxW / 2, 12, width - boxW - 12));
-      y = topY - boxH - 12 >= 12
-        ? Math.round(topY - boxH - 12)
-        : Math.round(clamp(bottomTargetY + 10, 18, height - boxH - 18));
+      // The nameplate is drawn in world units, while the quest icons are
+      // drawn in screen pixels. Service NPCs can have no icons at all.
+      const nameplate = target.servicePanelId ? 22 * zoom : 0;
+      const icons = target.iconStates?.length ? QUEST_ICON_TOP_OFFSET : 0;
+      above = topY - boxH - Math.max(12, nameplate + 8, icons + 8);
+      below = bottomTargetY + 10;
+      const player = settings.player;
+      if (player && (player.x - camera.x) * zoom < x + boxW && (player.x + player.w - camera.x) * zoom > x) {
+        above = Math.min(above, (player.y - camera.y) * zoom - boxH - 8);
+        below = Math.max(below, (player.y + player.h - camera.y) * zoom + 10);
+      }
+      y = Math.round(above >= 12 ? above : below);
+    }
+    const maxY = Math.max(12, Number(bottomY || height) - boxH - 12);
+    y = clamp(y, 12, maxY);
+    for (const panel of settings.obstacles || []) {
+      if (!panel || x >= panel.x + panel.w || x + boxW <= panel.x || y >= panel.y + panel.h || y + boxH <= panel.y) continue;
+      const next = panel.y + panel.h + 8;
+      // A top HUD panel may force a prompt below the actors instead.
+      const clear = target && next > above && next < below ? Math.ceil(below) : next;
+      y = clear <= maxY ? clear : Math.max(12, panel.y - boxH - 8);
     }
     return { x, y, w: boxW, h: boxH };
   }
@@ -2042,7 +2063,7 @@
         x: box.x + 12,
         y: box.y + 7,
         color: '#eef9ff',
-        font: '900 12px system-ui',
+        font: '850 14px system-ui',
         maxWidth: box.w - 112,
         lineHeight: 13,
         maxLines: 1
@@ -2052,7 +2073,7 @@
         x: box.x + box.w - 12,
         y: box.y + 8,
         color: prompt.hintColor,
-        font: '900 11px system-ui',
+        font: '850 13px system-ui',
         align: 'right',
         maxWidth: 98,
         lineHeight: 12
@@ -2061,8 +2082,9 @@
         value: prompt.kindLabel,
         x: box.x + 12,
         y: box.y + 25,
-        color: '#b8c8d3',
-        font: '10px system-ui',
+        color: '#cde5f5',
+        font: '650 11px system-ui',
+        maxLines: 1,
         maxWidth: box.w - 24,
         lineHeight: 11
       }
@@ -2077,7 +2099,7 @@
     const zoom = Math.max(1, Number(camera.zoom || 1));
     const size = Number(settings.size || 28);
     const gap = Number(settings.gap || 7);
-    const topOffset = Number(settings.topOffset || 47);
+    const topOffset = Number(settings.topOffset || QUEST_ICON_TOP_OFFSET);
     const entries = [];
     questNpcs.forEach((npc) => {
       const iconStates = Array.isArray(npc.iconStates) ? npc.iconStates : [];
@@ -2168,17 +2190,18 @@
     const activeDungeon = source.dungeon && source.dungeon.activeDungeon;
     const mapKillQuest = source.mapKillQuest;
     const onboarding = source.onboarding || {};
-    const nextStep = onboarding.hidden ? null : onboarding.nextStep;
+    const nextStep = onboarding.hidden ? null : onboarding.nextStep || onboarding.contextStep;
     const claimableQuests = progress && Array.isArray(progress.claimableQuests) ? progress.claimableQuests.slice(0, 2) : [];
     const showMapKillQuest = mapKillQuest && (mapKillQuest.active || mapKillQuest.claimable);
     const guideEntry = nextStep ? {
-      title: `Guide ${Number(onboarding.completeCount || 0) + 1}/${Number(onboarding.total || 0)}: ${nextStep.title}`,
+      title: onboarding.nextStep ? `Guide ${Number(onboarding.completeCount || 0) + 1}/${Number(onboarding.total || 0)}: ${nextStep.title}` : nextStep.title,
       guideType: 'guide',
       guideId: nextStep.id || nextStep.panelId || nextStep.title,
       objectives: [{ label: nextStep.summary || 'Continue the guide.', value: 0, goal: 1, complete: false, status: '' }]
     } : null;
     if (!guideEntry && (!progress || (!progress.activeQuest && !progress.activeTrial && !activeDungeon && !showMapKillQuest && !claimableQuests.length))) return [];
     const dungeonRespawnLabel = formatDungeonRespawnLabel(activeDungeon);
+    const featured = !dungeonRespawnLabel && activeDungeon?.objectives?.find((objective) => objective.featured);
     const dungeonEntry = activeDungeon ? {
       title: activeDungeon.name,
       guideType: 'dungeon',
@@ -2188,7 +2211,11 @@
         value: 0,
         goal: 1,
         complete: false
-      }, dungeonRespawnLabel ? { status: '' } : {})]
+      }, dungeonRespawnLabel ? { status: '' } : {}), ...(featured ? [{
+        label: featured.type === 'timedClear' ? featured.summary : featured.name,
+        value: featured.type === 'timedClear' ? Number(featured.complete) : featured.progress,
+        goal: featured.type === 'timedClear' ? 1 : featured.goal, complete: featured.complete
+      }] : [])]
     } : null;
     const mapKillEntry = showMapKillQuest ? {
       title: `${mapKillQuest.title} · ${mapKillQuest.completions} done`,
@@ -2210,7 +2237,7 @@
       guideType: 'trial',
       guideId: progress.activeTrial.id
     }) : null;
-    return [guideEntry, ...claimEntries, mapKillEntry, activeQuest, activeTrial, dungeonEntry].filter(Boolean);
+    return [guideEntry, dungeonEntry, ...claimEntries, mapKillEntry, activeQuest, activeTrial].filter(Boolean);
   }
 
   function getQuestTrackerNaturalHeight(entries, guidance) {
@@ -2229,14 +2256,14 @@
     const settings = options || {};
     const entries = Array.isArray(settings.entries) ? settings.entries : getQuestTrackerEntries(source, settings);
     const compact = !!(trackerState && trackerState.compact);
-    const boxW = compact ? 154 : Math.min(312, Math.max(238, width * 0.31));
+    const boxW = Math.min(compact ? 340 : 360, width - 24);
     const guidance = settings.guidance || source.questGuidance;
-    const naturalH = compact ? 44 : getQuestTrackerNaturalHeight(entries, guidance);
+    const naturalH = compact ? 66 : getQuestTrackerNaturalHeight(entries, guidance);
     const uiBottom = typeof settings.getCanvasUiBottom === 'function'
       ? settings.getCanvasUiBottom(width, height, 8)
       : height;
     const maxBottom = Number(bottomY || uiBottom);
-    const boxH = compact ? 44 : Math.min(naturalH, Math.max(82, maxBottom - 16 - 8));
+    const boxH = compact ? 66 : Math.min(naturalH, Math.max(82, maxBottom - 16 - 8));
     const defaultX = 16;
     const defaultY = 16;
     const rawX = trackerState.userPlaced ? Number(trackerState.x || defaultX) : defaultX;
@@ -2268,7 +2295,7 @@
 
   function getCanvasSkillCooldownOverlayMetadata(x, y, size, cooldown) {
     const progress = getStatusTileProgress(cooldown);
-    const textSize = Math.max(8, Math.min(12, Math.floor(size * 0.28)));
+    const textSize = Math.max(10, Math.min(16, Math.floor(size * 0.36)));
     const lineHeight = Math.max(9, Math.min(13, Math.floor(size * 0.3)));
     return {
       progress,
@@ -2310,6 +2337,15 @@
     ctx.clip();
     drawCanvasFillRectEntry(ctx, overlay.shade);
     drawCanvasFillRectEntry(ctx, overlay.progressShade);
+    if (size >= 24 && overlay.progress > 0 && ctx.arc && ctx.stroke) {
+      // The ring and number both show time remaining, including partial seconds.
+      ctx.beginPath();
+      ctx.lineWidth = size >= 38 ? 2.5 : 1.5;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = overlay.progress <= 0.2 ? '#ffe3a2' : '#83ddff';
+      ctx.arc(x + size / 2, y + size / 2, size / 2 - 2, -Math.PI / 2, Math.PI * (2 * overlay.progress - 0.5));
+      ctx.stroke();
+    }
     ctx.restore();
     drawCanvasTextEntry(drawCanvasText, overlay.text);
     return true;

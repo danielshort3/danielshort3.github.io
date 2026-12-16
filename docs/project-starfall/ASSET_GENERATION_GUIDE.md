@@ -177,6 +177,20 @@ Verify the packed pixels independently of the anchors used to pack them. Review 
 
 Record the exact reviewed actions, axes, landmarks, intended motion, evidence paths and remaining limitations in `source.json` under `registrationReview`; carry that scope into the import report. An `idle-horizontal only` review must not be described as approval of all eight rows, vertical stability, anatomy or gameplay timing. For a packing-only correction, retain before files and verify unchanged raw-source hashes, shared scale, unaffected axes and unaffected row pixels; compare the corrected pixels after undoing the intended translation. See the [Lava Tick follow-up](ASSET_ALIGNMENT_FOLLOWUP.md) for the defect that established this requirement.
 
+### Player action poses and equipment
+
+The [movement keys](../../asset-sources/project-starfall/overhaul-v1/players/movement-poses.js) drive the first five rows of the shared player sheet. The approved class profile supplies the head. A single back profile from `player-idle-climb.png` supplies the ladder view. Keep the original study images unchanged. Rebuild with `node build/process-project-starfall-overhaul-players.js --movement-only` after changing either profile or the movement rig. Run `node tests/project-starfall/project-starfall-equipment-fit.test.js` to check the actual packed pixels and grip transforms.
+
+Keep both boots fixed through a 3.5-second idle breath. The head rises by two pixels and the eyes close for one 125 ms pose. In a run, the head keeps one horizontal position. The planted foot travels 31 source pixels between contact poses, offsetting 16.5 world units at the default 74/140 scale. Recheck this distance if the stride or player scale changes.
+
+Carry the blade in the near hand, with the shield in the far hand. A bow or staff uses the far grip. The two renderers reflect the trailing blade around its grip, then apply the actor's facing. Stow the weapon while climbing so both hands can reach. Check the launch, apex, touchdown and return to standing in full gear and without armor.
+
+The [supplemental pose source](../../asset-sources/project-starfall/overhaul-v1/players/action-poses.js) supplies eight keys per action. The [sheet builder](../../build/lib/starfall-action-sheets.js) combines the approved profile from the family sheet with jointed torso, limb and hand drawings. It writes the same hand, head, torso and boot positions to the equipment module. Run `node build/process-project-starfall-overhaul-players.js --supplemental-actions` after changing either source or repacking the family sheet. Check the [ledger](../../asset-sources/project-starfall/overhaul-v1/players/supplemental-actions.json) and run `node tests/project-starfall/project-starfall-class-actions.test.js`.
+
+Both sheets retain 160 × 160 cells, eight columns, ten rows, origin X 80 and ground Y 150. The first nine signature rows cover Shield Bash, Blood Cleave, Quick Cut, Fireball, Rune Mark, Chain Bolt, Aimed Shot, Snare Trap and Companion Strike. The aerial rows cover Fighter and Archer. Secondary grounded attacks use the family sheet. Keep weapons and effects on independent layers. Check equipment in Practice as the local comparison viewer intentionally isolates body motion.
+
+Use zero-based columns. Grounded signature skills contact on 4 at 166.7 ms. A melee companion using the basic clock reaches that same column at 90 ms. Airborne basic attacks reach 3 at 90 ms for Fighter and 4 at 130 ms for Archer. Drawn bows use the two-hand grip on 2 and 3, then release at the shared family anchor. Snare Trap keeps the bow relaxed. Mage projectiles require a grounded cast.
+
 ### Enemy Combat Body Masks
 
 An enemy's combat body follows the visible actor in its current animation frame. Generate exact one-source-pixel occupancy from the production PNG at **alpha >= 64/255**, preserving transparent gaps between limbs and inside the silhouette. Use the same animation frame, registration, shared scale, facing and hit-reaction render transform as Canvas and Pixi. Do not enlarge the combat body to the full cell, a silhouette bounding rectangle, or an arbitrary interaction margin. Transparent packing gutters, shadows, auras and separate FX do not count as enemy anatomy.
@@ -272,7 +286,8 @@ When this guide changes a dimension, folder, source sheet, processor, naming rul
 
 | Domain | Authoritative sources and evidence | Writer / processor |
 | --- | --- | --- |
-| Shared player, portrait, and fox | `overhaul-v1/players/ledger.json`, `registration.json`, plus immutable approved run/strike studies | `build/process-project-starfall-overhaul-players.js` |
+| Shared player, portrait, and fox | `overhaul-v1/players/ledger.json`, `registration.json`, `movement-poses.js`, plus immutable approved run/strike studies | `build/process-project-starfall-overhaul-players.js` |
+| Family, signature and aerial actions | `overhaul-v1/players/class-actions.json`, `action-poses.js` and `supplemental-actions.json` | `build/process-project-starfall-overhaul-players.js --class-actions`, then `--supplemental-actions` |
 | Enemy actors and portraits | `overhaul-v1/enemies/inventory.json`, per-identity `source.json`, `source.png`, prompt and import report | `build/process-project-starfall-overhaul-enemies.js --enemy <file-id>`; reviewed imports add `--import` |
 | Global FX, portals, projectile | `overhaul-v1/fx/ledger.json` and raw masters | `build/process-project-starfall-overhaul-fx.js` |
 | Basic, skill, and enemy combat FX | Native editable `build/lib/starfall-combat-language-art.js`; output hashes in `overhaul-v1/fx/ledger.json` | `build/generate-project-starfall-combat-fx.js` |

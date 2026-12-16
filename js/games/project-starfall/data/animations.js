@@ -23,12 +23,14 @@
     const ENEMY_COMBAT_FX_ANIMATION_ROWS = Object.freeze(['telegraph', 'melee', 'projectile', 'buff', 'impact']);
 
     const PLAYER_ANIMATION_CONFIG = Object.freeze({
-      idle: { frames: 8, fps: 8, loop: true },
+      // One relaxed breath every 3.5 seconds. Pose 6 is a 125 ms blink.
+      idle: { frames: 8, fps: 8, loop: true, holds: [5, 3, 4, 3, 5, 3, 1, 4] },
       run: { frames: 8, fps: 40 / 3, loop: true },
       jump: { frames: 8, fps: 16, loop: false, holds: [1, 1, 1, 1, 2, 2, 4, 4] },
       fall: { frames: 8, fps: 12, loop: false },
       climb: { frames: 8, fps: 10, loop: true },
-      basic: { frames: 8, fps: 100, loop: false, holds: [1, 4, 4, 5, 6, 7, 5, 6] },
+      // Frame 3 contacts at 90ms. Frame 4 switches the bow to release at 130ms.
+      basic: { frames: 8, fps: 100, loop: false, holds: [1, 4, 4, 4, 7, 7, 5, 6] },
       skill: { frames: 8, fps: 24, loop: false },
       party: { frames: 8, fps: 80, loop: false, holds: [7, 7, 7, 7, 5, 5, 5, 5] },
       hit: { frames: 8, fps: 24, loop: false },
@@ -265,6 +267,7 @@
       return makeSheetAnimation(`${ANIMATION_ROOT}/portals/${fileId}-sheet.png`, ['idle'], PORTAL_ANIMATION_CONFIG);
     }
 
+    const CLASS_ACTION_SHEET = `${ANIMATION_ROOT}/players/class-actions-v1.png`;
     const GENERIC_PLAYER_ANIMATION_ASSET = makePlayerAnimationAsset('generic-player');
 
     const PLAYER_FAMILY_ANIMATION_ASSETS = Object.freeze(CLASS_FAMILY_IDS.reduce((assets, familyId) => {
@@ -677,6 +680,7 @@
       FX_ANIMATION_CONFIG,
       COMBAT_FX_ANIMATION_CONFIG,
       PORTAL_ANIMATION_CONFIG,
+      CLASS_ACTION_SHEET,
       GENERIC_PLAYER_ANIMATION_ASSET,
       PLAYER_FAMILY_ANIMATION_ASSETS,
       PLAYER_ANIMATION_ASSETS,

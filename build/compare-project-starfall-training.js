@@ -17,7 +17,7 @@ function round(value) {
 }
 
 function key(row) {
-  return `${row.routeScope || 'full'}:${row.level}:${row.mapId}:${row.party ? 'party' : row.classId}`;
+  return `${row.routeScope || 'full'}:${row.level}:${row.mapId}:${row.classId}:${row.party}`;
 }
 
 function compareTrainingReports(current, previous) {
@@ -26,8 +26,10 @@ function compareTrainingReports(current, previous) {
   const ordinaryFieldRoles = ['starterField', 'trainingField', 'deepField'];
   const layoutRole = (row) => data.MAPS.find((map) => map.id === row.mapId)?.layoutRole;
   const sourceHashKeys = ['runtimeSourceHash', 'runtimeDependencySourceHash', 'harnessSourceHash', 'runnerSourceHash', 'balanceHarnessSourceHash', 'routePlanSourceHash'];
+  if (current.combatProfileSourceHash || previous?.combatProfileSourceHash) sourceHashKeys.push('combatProfileSourceHash');
   const referenceRun = current.runs && current.runs[0];
   const matchingSamples = (report) => !!referenceRun && Array.isArray(report && report.runs) && report.runs.length > 0 && report.runs.every((run) =>
+    !run.encounter && ['skillProfile', 'gearProfile', 'supplyProfile', 'difficulty'].every((field) => run.loadout?.[field] === referenceRun.loadout?.[field]) &&
     ['warmupSeconds', 'measuredSeconds', 'fps'].every((field) => Number.isFinite(run[field]) && run[field] === referenceRun[field]));
   // The CLI's protocol field describes defaults; use the actual run windows and
   // frame rate when judging a controlled before/after comparison.

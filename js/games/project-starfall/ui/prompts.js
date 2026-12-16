@@ -33,6 +33,7 @@
       tone: settings.tone || '',
       quantity: normalizeConfirmPromptQuantity(settings.quantity),
       messageBuilder: typeof settings.messageBuilder === 'function' ? settings.messageBuilder : null,
+      onDiscard: typeof settings.onDiscard === 'function' ? settings.onDiscard : null,
       onConfirm: settings.onConfirm
     };
   }
@@ -65,6 +66,7 @@
       ? (name) => source.getAttribute(name)
       : () => null;
     if (hasAttribute('data-starfall-confirm-cancel')) return { handled: true, type: 'cancel' };
+    if (hasAttribute('data-starfall-confirm-discard')) return { handled: true, type: 'discard' };
     if (hasAttribute('data-starfall-confirm-accept')) return { handled: true, type: 'confirm' };
     const delta = getAttribute('data-starfall-confirm-quantity-delta');
     if (delta) return { handled: true, type: 'adjustQuantity', delta };
@@ -146,6 +148,9 @@
     }
     if (source.type === 'confirm-prompt-cancel') {
       return { handled: true, group: 'confirm', type: 'cancelConfirmPrompt' };
+    }
+    if (source.type === 'confirm-prompt-discard') {
+      return { handled: true, group: 'confirm', type: 'discardConfirmPrompt' };
     }
     if (source.type === 'confirm-prompt-quantity-decrease') {
       return { handled: true, group: 'confirm', type: 'adjustConfirmQuantity', delta: -1 };

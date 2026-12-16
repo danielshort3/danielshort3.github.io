@@ -20,7 +20,8 @@
   "visualReview": {
     "status": "approved-for-import",
     "scope": "Raw and packed contact sheets visually inspected; 48 coherent actors, transparent gutters, no clipped silhouette, consistent identity. In-game playback QA remains required.",
-    "animationReview": "pending-runtime-integration"
+    "animationReview": "pending-runtime-integration",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "frameWidth": 160,
@@ -42,10 +43,10 @@
   "rowPoseOrder": {
     "attack": [
       1,
+      0,
       2,
       3,
       4,
-      0,
       5
     ],
     "projectile": [
@@ -73,5 +74,156 @@
       "projectile": 2
     },
     "note": "Peak then authored follow-through then reverse-order preparation poses retract toward rest. No synthesized interpolation."
+  },
+  "frames": {
+    "0": {
+      "anchor": {
+        "x": 90.5,
+        "y": 167
+      }
+    },
+    "1": {
+      "anchor": {
+        "x": 279.8378088,
+        "y": 167
+      }
+    },
+    "2": {
+      "anchor": {
+        "x": 458.0585392,
+        "y": 167
+      }
+    },
+    "3": {
+      "anchor": {
+        "x": 636.2792696,
+        "y": 167
+      }
+    },
+    "4": {
+      "anchor": {
+        "x": 820.0585392,
+        "y": 167
+      }
+    },
+    "5": {
+      "anchor": {
+        "x": 995.5,
+        "y": 167
+      }
+    },
+    "6": {
+      "anchor": {
+        "x": 97.448174,
+        "y": 342
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 279.8378088,
+        "y": 342
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 459.448174,
+        "y": 342
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 641.8378088,
+        "y": 342
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 822.8378088,
+        "y": 342
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 998.2792696,
+        "y": 342
+      }
+    },
+    "13": {
+      "anchor": {
+        "x": 278.448174,
+        "y": 526
+      }
+    },
+    "17": {
+      "anchor": {
+        "x": 1001.0585392,
+        "y": 526
+      }
+    },
+    "20": {
+      "anchor": {
+        "x": 452.5,
+        "y": 701
+      }
+    },
+    "21": {
+      "anchor": {
+        "x": 637.6689044,
+        "y": 701
+      }
+    },
+    "22": {
+      "anchor": {
+        "x": 818.6689044,
+        "y": 701
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 995.5,
+        "y": 701
+      }
+    },
+    "24": {
+      "anchor": {
+        "x": 93.2792696,
+        "y": 883
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 995.5,
+        "y": 883
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 995.5,
+        "y": 1065
+      }
+    },
+    "40": {
+      "anchor": {
+        "x": 811.7207304,
+        "y": 1246
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 995.5,
+        "y": 1246
+      }
+    }
+  },
+  "sharedScale": 0.7196135265700483,
+  "registrationReview": {
+    "status": "reviewed-horizontal",
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "head and stem",
+    "fixedSharedScale": 0.7196135265700483,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md",
+    "order": "Place the half-open jaw after the wide bite instead of flashing it open during recovery."
   }
 }

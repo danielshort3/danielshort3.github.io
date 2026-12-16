@@ -191,7 +191,7 @@
           label: 'Cinder Hollow',
           destinationMapId: 'cinderHollow',
           routeId: 'cinder',
-          x: 2660,
+          x: 2470,
           platformIndex: 0,
         }),
         Object.freeze({
@@ -353,7 +353,7 @@
           label: 'Stormbreak Cliffs',
           destinationMapId: 'stormbreakCliffs',
           routeId: 'ascension',
-          x: 2660,
+          x: 2470,
           platformIndex: 0,
         }),
         Object.freeze({
@@ -391,7 +391,7 @@
           label: 'Astral Archive',
           destinationMapId: 'astralArchive',
           routeId: 'ascension',
-          x: 2660,
+          x: 2470,
           platformIndex: 0,
         }),
       ]),

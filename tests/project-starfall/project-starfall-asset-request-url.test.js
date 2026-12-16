@@ -10,7 +10,8 @@ const Data = require('../../js/games/project-starfall/project-starfall-data.js')
 const { ProjectStarfallEngine } = require('../../js/games/project-starfall/project-starfall-engine.js');
 const { createRenderer } = require('../../js/games/project-starfall/project-starfall-renderer-pixi.js');
 
-const revision = '?v=illustrated-v1-maps-20260919';
+const revision = '?v=stride-20261215';
+const classic = '?v=illustrated-v1-maps-20260919';
 const portrait = Data.GENERIC_PLAYER_ASSET;
 const sheet = Data.GENERIC_PLAYER_ANIMATION_ASSET.sheet;
 
@@ -30,9 +31,28 @@ async function main() {
   ];
   for (const assetPath of restored) {
     assert(!assetPath.includes('?'), 'canonical data paths must remain usable as cache keys and filesystem paths');
-    assert.strictEqual(assets.getAssetRequestUrl(assetPath), assetPath + revision);
-    assert.strictEqual(assets.getAssetRequestUrl(assetPath + revision), assetPath + revision,
+    const aligned = /\/enemies\/(slimelet|ember-wisp)\.png$/.test(assetPath) ||
+      /\/equipment-atlases\/[^/]*(bow|recurve|repeater)-atlas(-v2)?\.png$/.test(assetPath);
+    const expected = [sheet, portrait].includes(assetPath) ? revision : assetPath.includes('/animations/enemies/') ? '?v=motion-20261215'
+      : assetPath.endsWith('/players/class-actions-v1.png') ? '?v=grip-20261215'
+      : assetPath.endsWith('/players/signature-actions-v1.png') ? '?v=carry-20261215'
+      : aligned ? '?v=aligned-20261214' : classic;
+    assert.strictEqual(assets.getAssetRequestUrl(assetPath), assetPath + expected);
+    assert.strictEqual(assets.getAssetRequestUrl(assetPath + expected), assetPath + expected,
       'request revision should be idempotent');
+  }
+  for (const prefix of ['class', 'signature']) {
+    const path = 'img/project-starfall/animations/players/' + prefix + '-actions-v1.png';
+    assert.strictEqual(assets.getAssetRequestUrl(path + '?v=old'), path + (prefix === 'class' ? '?v=grip-20261215' : '?v=carry-20261215'));
+  }
+  for (const name of ['simple-bow', 'oak-longbow', 'ranger-recurve', 'ratchet-repeater']) {
+    const atlas = 'img/project-starfall/equipment-atlases/' + name + '-atlas-v2.png';
+    assert.strictEqual(assets.getAssetRequestUrl(atlas + revision), atlas + '?v=aligned-20261214');
+  }
+  for (const id of ['ember-wisp', 'slimelet', 'index-scribe', 'snowglare-wisp', 'eclipse-sovereign']) {
+    const path = `img/project-starfall/animations/enemies/${id}-sheet.png`;
+    assert.strictEqual(assets.getAssetRequestUrl(path + revision + '#frame=0,0,96,96'),
+      path + '?v=motion-20261215#frame=0,0,96,96');
   }
   for (const untouched of [
     '', 'img/games/icons/project-starfall.webp',
@@ -48,7 +68,7 @@ async function main() {
   assert.deepStrictEqual(revisedFrame, Object.assign({}, before, { path: sheet + revision }),
     'cache revision must preserve sprite crop coordinates and sheet dimensions');
   assert.strictEqual(assets.getAssetRequestUrl(`${sheet}?preview=1&v=old#frame=0,0,160,160`),
-    `${sheet}?preview=1&v=illustrated-v1-maps-20260919#frame=0,0,160,160`);
+    `${sheet}?preview=1&v=stride-20261215#frame=0,0,160,160`);
   assert(rendering.renderAssetImage(portrait, 'Player', 'portrait').includes(`src="${portrait}${revision}"`));
   assert(rendering.renderAssetImage(framePath, 'Player', 'portrait').includes(`${sheet}${revision}`));
   const animationStyle = preview.getAssetPreviewAnimationStyle({
@@ -91,6 +111,22 @@ async function main() {
   renderer.releaseBaseTexture(sheet, texture);
   assert.deepStrictEqual(requests, [['load', sheet + revision], ['unload', sheet + revision]],
     'Pixi load/unload must use the same revised URL without duplicate network loads');
+  const image = {};
+  let released = false;
+  const sharedRenderer = createRenderer({
+    getPreviewImage: () => image,
+    PIXI: {
+      Texture: { from: (source, skipCache) => {
+        assert.equal(source, image);
+        assert(skipCache);
+        return { destroy: () => { released = true; } };
+      } },
+      Assets: { load: () => { throw Error('duplicate request'); } }
+    }
+  });
+  assert(await sharedRenderer.loadTexture(Data.CLASS_ACTION_SHEET));
+  sharedRenderer.deleteBaseTexture(Data.CLASS_ACTION_SHEET);
+  assert(released, 'the renderer should release only its private preview texture');
   const fallbackRenderer = createRenderer({ PIXI: { Texture: {
     from: (url) => { assert.strictEqual(url, portrait + revision); return texture; }
   } } });
@@ -98,7 +134,7 @@ async function main() {
 
   const css = fs.readFileSync(path.join(__dirname, '../../css/games/project-starfall/loading.css'), 'utf8');
   for (const extension of ['png', 'webp', 'avif']) {
-    assert(css.includes(`start-screen.${extension}${revision}`), 'title artwork must use the same restored-art revision');
+    assert(css.includes(`start-screen.${extension}${classic}`), 'title artwork must use the same restored-art revision');
   }
   console.log('Project Starfall restored asset request URL checks passed.');
 }

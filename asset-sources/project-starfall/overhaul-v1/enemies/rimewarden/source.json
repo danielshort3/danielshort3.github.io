@@ -20,7 +20,8 @@
     "scope": "Full raw sheet inspected, 8 authored action rows, distinct contact/recovery, alpha and connected-component checks still required.",
     "animationReview": "pending-runtime-integration",
     "packedSheetReview": "All eight rows inspected for coherent anatomy, complete silhouettes, alpha isolation, deliberate action poses and fixed source scale. Runtime motion review remains pending integration.",
-    "reviewedAt": "2026-09-19"
+    "reviewedAt": "2026-09-19",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "output": "img/project-starfall/animations/enemies/rimewarden-sheet.png",
@@ -75,27 +76,102 @@
         "x": 983.5236305048335,
         "y": 168
       }
+    },
+    "6": {
+      "anchor": {
+        "x": 90.5,
+        "y": 349
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 275.9911386,
+        "y": 349
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 458.4881847,
+        "y": 349
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 633.5,
+        "y": 349
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 817.4940924,
+        "y": 349
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 991.0088614,
+        "y": 349
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 991.0088614,
+        "y": 716
+      }
+    },
+    "28": {
+      "anchor": {
+        "x": 811.5059076,
+        "y": 889
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 982.0265843,
+        "y": 889
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 991.0088614,
+        "y": 1075
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 988.0147691,
+        "y": 1254
+      }
     }
   },
   "registrationReview": {
-    "scope": "idle-horizontal only",
     "status": "reviewed-horizontal",
-    "landmark": "Crown, face and chest armor; hammer and arm articulation retained.",
-    "correction": {
-      "source": "Explicit source-space horizontal anchors for six idle poses; equal-column centers are not anatomical anchors.",
-      "sourceScale": 0.6679820627802691,
-      "runtimeHorizontalTranslation": [
-        0,
-        2,
-        3,
-        5,
-        5,
-        8
-      ],
-      "verticalChanges": false,
-      "otherRowsChanged": false
-    },
-    "evidencePath": "output/enemy-idle-alignment/rimewarden/verification.json",
-    "limits": "Horizontal registration review only. Original authored anatomy and pose changes remain. Does not certify other action rows or transitions."
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "face and upper chest",
+    "fixedSharedScale": 0.6679820627802691,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md",
+    "previousIdleReview": {
+      "scope": "idle-horizontal only",
+      "status": "reviewed-horizontal",
+      "landmark": "Crown, face and chest armor; hammer and arm articulation retained.",
+      "correction": {
+        "source": "Explicit source-space horizontal anchors for six idle poses; equal-column centers are not anatomical anchors.",
+        "sourceScale": 0.6679820627802691,
+        "runtimeHorizontalTranslation": [
+          0,
+          2,
+          3,
+          5,
+          5,
+          8
+        ],
+        "verticalChanges": false,
+        "otherRowsChanged": false
+      },
+      "evidencePath": "output/enemy-idle-alignment/rimewarden/verification.json",
+      "limits": "Horizontal registration review only. Original authored anatomy and pose changes remain. Does not certify other action rows or transitions."
+    }
   }
 }

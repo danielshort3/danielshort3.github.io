@@ -477,28 +477,37 @@
 
   function getHorizontalMovementStepPlan(player, stats, direction, delta, movementLocked, movementProfile, options) {
     const settings = options || {};
-    let vx = player.vx;
-    let facing;
-    if (movementLocked && player.grounded) vx = 0;
-    if (direction) {
-      const groundAcceleration = settings.groundAcceleration * (movementProfile && player.grounded ? movementProfile.groundAccelerationScale : 1);
-      const acceleration = player.grounded ? groundAcceleration : settings.airAcceleration;
-      vx += direction * stats.speed * acceleration * delta;
-      facing = direction > 0 ? 1 : -1;
-    }
+    const initial = movementLocked && player.grounded ? 0 : player.vx;
+    const facing = direction ? Math.sign(direction) : undefined;
+    const groundAcceleration = settings.groundAcceleration * (movementProfile && player.grounded ? movementProfile.groundAccelerationScale : 1);
+    const acceleration = direction ? direction * stats.speed * (player.grounded ? groundAcceleration : settings.airAcceleration) : 0;
     const friction = player.grounded
       ? (movementProfile
           ? (direction ? movementProfile.activeFriction : movementProfile.idleFriction)
           : (direction ? settings.groundFrictionActive : settings.groundFrictionIdle))
       : settings.airFriction;
-    vx *= getFrameRateIndependentRetention(friction, delta, 60);
-    if (!direction && Math.abs(vx) < 2) vx = 0;
     const maxSpeed = stats.speed * (movementProfile ? movementProfile.maxSpeedScale : 1);
-    vx = clamp(vx, -maxSpeed, maxSpeed);
+    // Integrate the authored 60 Hz acceleration and drag together. Applying
+    // friction after a variable-size thrust changed both run-up and braking.
+    const retention = getFrameRateIndependentRetention(friction, delta, 60);
+    const drag = friction > 0 && friction < 1 ? -60 * Math.log(friction) : 0;
+    const terminal = drag ? acceleration * friction / (60 * (1 - friction)) : 0;
+    const raw = drag ? terminal + (initial - terminal) * retention : (initial + acceleration * delta) * retention;
+    let vx = clamp(raw, -maxSpeed, maxSpeed);
+    let moving = delta;
+    if (vx !== raw && Math.abs(initial) <= maxSpeed) {
+      if (drag) moving = Math.log((initial - terminal) / (vx - terminal)) / drag;
+      else if (acceleration) moving = (vx - initial) / acceleration;
+    }
+    const distance = drag
+      ? terminal * moving + (initial - terminal) * -Math.expm1(-drag * moving) / drag
+      : (initial + vx) * moving / 2;
+    const xDelta = Math.abs(initial) > maxSpeed ? vx * delta : distance + vx * (delta - moving);
+    if (!direction && Math.abs(vx) < 2) vx = 0;
     return {
       vx,
       facing,
-      xDelta: vx * delta
+      xDelta
     };
   }
 
@@ -530,7 +539,7 @@
     return {
       vy,
       previousY,
-      y: player.y + vy * delta,
+      y: player.y + (player.vy + vy) * delta / 2,
       grounded: false
     };
   }
@@ -557,8 +566,8 @@
   }
 
   function getClimbJumpExitPlan(input, stats, options) {
-    if (!input.jump) return null;
     const settings = options || {};
+    if (!(settings.jumpRequested ?? input.jump)) return null;
     return {
       climbing: false,
       climbMoving: false,
@@ -592,7 +601,7 @@
   }
 
   function getCurrentClimbable(climbable, climbables, climbableId) {
-    return climbable || climbables.find((item) => item.id === climbableId) || null;
+    return (climbableId && climbables.find((item) => item.id === climbableId)) || climbable || null;
   }
 
   function getClimbMovementStepPlan(player, climbable, input, delta, wasClimbing, options) {
@@ -602,21 +611,16 @@
     const centerTarget = climbable.x + climbable.w / 2 - player.w / 2;
     const topExitY = climbable.y - player.h;
     const bottomExitY = climbable.y + climbable.h - player.h;
-    let y = player.y;
-    if (!wasClimbing) {
-      const groundedPlatformId = normalizeId(player.groundedPlatformId);
-      if (vertical > 0 && groundedPlatformId === climbable.topPlatformId) y = topExitY;
-      else if (vertical < 0 && groundedPlatformId === climbable.bottomPlatformId) y = bottomExitY;
-    }
-    y += vertical * settings.climbSpeed * delta;
-    y = clamp(y, topExitY, bottomExitY);
+    // A jump retains its launch platform ID. Always catch at the feet, and
+    // reserve the wide input tolerance for grabbing, never for dismounting.
+    const y = clamp(player.y + vertical * settings.climbSpeed * delta, topExitY, bottomExitY);
     return {
       vertical,
       climbMoving: vertical !== 0,
       x: centerTarget,
       y,
-      nearTop: y <= topExitY + settings.mountTolerance,
-      nearBottom: y >= bottomExitY - settings.mountTolerance
+      nearTop: y <= topExitY + 1e-6,
+      nearBottom: y >= bottomExitY - 1e-6
     };
   }
 
@@ -642,11 +646,13 @@
 
   function getClimbDismountPlan(player, climbable, endpoint, platforms) {
     if (!player || !climbable || !Array.isArray(platforms)) return null;
-    const platformIndex = endpoint === 'top' ? climbable.topPlatformIndex : climbable.bottomPlatformIndex;
+    const platformIndex = Number.isInteger(endpoint) ? endpoint
+      : endpoint === 'top' ? climbable.topPlatformIndex : climbable.bottomPlatformIndex;
     const platform = platforms[platformIndex];
     if (!platform) return null;
     const ladderCenterX = climbable.x + climbable.w / 2 - player.w / 2;
-    const x = clamp(ladderCenterX, platform.x + 4, platform.x + platform.w - player.w - 4);
+    const x = Number.isInteger(endpoint) ? ladderCenterX
+      : clamp(ladderCenterX, platform.x + 4, platform.x + platform.w - player.w - 4);
     return {
       platform,
       platformIndex,
@@ -748,8 +754,8 @@
     });
     if (intent && !body.climbing) {
       if (!body.grounded) {
-        if (intent >= 0) return null;
         return climbables.find((climbable) => {
+          if (bottom < climbable.y - 1 || bottom > climbable.y + climbable.h + 1) return false;
           const metrics = getMountMetrics(climbable);
           const ladderCenter = metrics.ladderCenter;
           const mountWidth = metrics.mountWidth;
@@ -770,6 +776,8 @@
         });
         const onTopPlatform = endpointMatches.onTopPlatform;
         const onBottomPlatform = endpointMatches.onBottomPlatform;
+        if (bottom > climbable.y && bottom < climbable.y + climbable.h &&
+            ladderCenter >= bodyPlatform.x && ladderCenter <= bodyPlatform.x + bodyPlatform.w) return true;
         return intent < 0 ? onBottomPlatform : onTopPlatform;
       }) || null;
     }
@@ -806,7 +814,7 @@
     const mountWidth = metrics.mountWidth;
     if (Math.abs(centerX - ladderCenter) > mountWidth / 2) return false;
     if (!body.grounded) {
-      if (verticalIntent >= 0) return false;
+      if (bottom < climbable.y - 1 || bottom > climbable.y + climbable.h + 1) return false;
       const check = metrics.check;
       return bodyMatchesClimbableMountReach(check, climbable, bottom, {
         mountTolerance: settings.mountTolerance
@@ -823,6 +831,9 @@
     const onBottomPlatform = bodyPlatform &&
       bodyPlatform.id === climbable.bottomPlatformId &&
       isAtPlatformMountHeight(bodyPlatform);
+    if (bottom > climbable.y && bottom < climbable.y + climbable.h &&
+        isAtPlatformMountHeight(bodyPlatform) && ladderCenter >= bodyPlatform.x &&
+        ladderCenter <= bodyPlatform.x + bodyPlatform.w) return true;
     if (verticalIntent < 0) return !!onBottomPlatform;
     if (verticalIntent > 0) return !!onTopPlatform;
     return false;
@@ -864,9 +875,13 @@
     const horizontal = bodyX + bodyW > platform.x && bodyX < platform.x + platform.w && platformContainsX(platform, centerX, bodyW / 2);
     if (!horizontal) return null;
     const surfaceY = getPlatformSurfaceY(platform, centerX);
+    // The slope buffer accommodates a rising surface during horizontal travel.
+    // On a flat floor the feet must actually cross the top. Otherwise a jump
+    // peaking just below an overhead ledge gets pulled up through it.
+    const tolerance = platform.shape === 'slope' ? 10 : 0.001;
     return {
       surfaceY,
-      canLand: previousBottom <= surfaceY + 10 && bottom >= surfaceY
+      canLand: previousBottom <= surfaceY + tolerance && bottom >= surfaceY
     };
   }
 

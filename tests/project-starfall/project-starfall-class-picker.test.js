@@ -6,6 +6,8 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const data = require(path.join(ROOT, 'js/games/project-starfall/project-starfall-data.js'));
+const { createProjectStarfallEngine } = require(path.join(ROOT, 'js/games/project-starfall/project-starfall-engine.js'));
+const { getClassPreview } = require(path.join(ROOT, 'js/games/project-starfall/ui/character-roster.js'));
 const { ProjectStarfallUi } = require(path.join(ROOT, 'js/games/project-starfall/project-starfall-ui.js'));
 
 const starterCatalog = new Map((data.SHOP_ITEMS || []).map((item) => [item.id, item]));
@@ -386,4 +388,89 @@ assert(css.includes('@media (max-width: 720px)') &&
 assert(css.includes('button:focus-visible'),
   'class controls should retain a high-contrast keyboard focus treatment');
 
-console.log('Project Starfall class picker tests passed.');
+function clickPath(panel, id, trialId) {
+  const attributes = { 'data-starfall-advanced': id, 'data-starfall-advanced-trial': trialId };
+  const target = {
+    closest(selector) { return selector.includes('data-starfall-advanced') ? target : null; },
+    getAttribute(key) { return attributes[key] || null; },
+    hasAttribute(key) { return !!attributes[key]; }
+  };
+  panel.handleClick({ target });
+}
+
+function testPath(branch) {
+  const engine = createProjectStarfallEngine(null, data);
+  assert(engine.chooseClass(branch.baseClass));
+  const player = engine.state.player;
+  const base = getClassPreview(branch.baseClass, { data });
+  const path = getClassPreview(branch.id, { data });
+  const trial = data.CLASS_TRIALS.find((entry) => entry.advancedId === branch.id);
+  const labels = [];
+  const buttons = [];
+  const panel = Object.assign(Object.create(ProjectStarfallUi.prototype), {
+    engine, elements: {}, root: { contains: () => true }, openWindows: [],
+    characterCreateDraft: { active: true, name: 'Nova', step: 'class', classId: branch.baseClass },
+    refreshConfirmPromptUi() {}, requestCanvasDraw() {}, queueUiRefresh() {}, renderCommandPanel() {},
+    drawRoundRect() {}, drawIconBadge() {}, addCanvasRegion() {},
+    drawCanvasText(ctx, text, x, y) { labels.push(text); return y + 14; },
+    drawCanvasButton(ctx, label, x, y, w, h, region) { buttons.push({ label, region }); }
+  });
+  const refresh = () => {
+    panel.snapshot = engine.snapshot();
+    labels.length = 0;
+    buttons.length = 0;
+    const context = panel.getCharacterPanelContext();
+    panel.drawCharacterAdvancedCanvas({}, 0, 0, 486, context);
+    return panel.renderCharacterAdvancedPanel(context);
+  };
+  const picker = panel.renderCharacterCreateModal();
+  assert(picker.includes(base.style) && picker.includes(base.tip) && picker.includes(base.starter.name));
+  assert(picker.includes(branch.name) && picker.includes('level ' + branch.levelRequirement));
+  assert.equal(engine.state.skills[base.starter.id], 1);
+  const locked = refresh();
+  assert(locked.includes('Trial at level ' + trial.levelRequirement) && locked.includes(path.tip));
+  assert(labels.some((line) => line.includes(path.starter.name) && line.includes(path.tip)));
+  assert(!buttons.length && !panel.reviewAdvancedClass(branch.id));
+  player.level = trial.levelRequirement;
+  const available = refresh();
+  assert(available.includes('data-starfall-advanced-trial="' + trial.id + '"'));
+  assert(buttons.some(({ region }) => region.type === 'start-trial' && region.trialId === trial.id));
+  if (branch.id === 'guardian') {
+    clickPath(panel, branch.id, trial.id);
+    assert.equal(engine.getProgressState().activeTrialId, trial.id);
+    assert(!player.advancedClassId, 'trying a class cannot commit the character');
+    refresh();
+    panel.executeCanvasRegion(buttons[0].region);
+    assert(panel.confirmPrompt && panel.cancelConfirmPrompt(), 'switching trials requires a decision');
+    assert.equal(engine.getProgressState().activeTrialId, trial.id);
+    engine.returnFromClassTrialInstance({ silent: true });
+  }
+  const progress = engine.getProgressState();
+  progress.activeTrialId = '';
+  progress.completedTrials[branch.id] = true;
+  assert(refresh().includes('Choose at level ' + branch.levelRequirement));
+  assert(!panel.reviewAdvancedClass(branch.id));
+  player.level = branch.levelRequirement;
+  const ready = refresh();
+  assert(ready.includes('permanent') && ready.includes('Review'));
+  clickPath(panel, branch.id);
+  assert(panel.confirmPrompt.title.includes(branch.name) && panel.confirmPrompt.message.includes('permanent'));
+  assert(panel.confirmPrompt.message.includes(path.starter.name) && panel.confirmPrompt.message.includes(branch.resourceName));
+  assert(panel.cancelConfirmPrompt() && !player.advancedClassId);
+  labels.length = 0;
+  buttons.length = 0;
+  panel.drawQuestTrialsCanvas({}, 0, 0, 460, panel.snapshot.progress);
+  const choose = buttons.find(({ region }) => region.type === 'advanced' && region.advancedId === branch.id);
+  assert(choose && choose.label === 'Review');
+  panel.executeCanvasRegion(choose.region);
+  assert(!player.advancedClassId, 'the Trials tab must also wait for confirmation');
+  assert(panel.confirmInGamePrompt());
+  assert(!panel.confirmInGamePrompt(), 'a second confirmation cannot repeat advancement');
+  assert.equal(player.advancedClassId, branch.id);
+  assert.equal(engine.state.skills[base.starter.id], 1);
+  assert.equal(engine.state.skills[path.starter.id], 1);
+  assert(refresh().includes('Chosen') && !buttons.length);
+}
+
+for (const branch of Object.values(data.ADVANCED_CLASSES)) testPath(branch);
+console.log('Project Starfall starting classes, nine trial paths and permanent confirmations passed.');

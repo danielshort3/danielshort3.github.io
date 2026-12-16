@@ -272,8 +272,8 @@ Object.entries(data.BOSS_SPATIAL_MECHANICS).forEach(([mapId, mechanic]) => {
     projectile.vx = 0;
     projectile.vy = 0;
     projectile.ttl = index === 0 ? 1 : 0.01;
-    projectile.x = index === 0 ? engine.state.player.x : engine.runtime.worldWidth - 220;
-    projectile.y = index === 0 ? engine.state.player.y : 80;
+    projectile.x = index === 0 ? engine.playerHitbox().x : engine.runtime.worldWidth - 220;
+    projectile.y = index === 0 ? engine.playerHitbox().y : 80;
   });
   engine.updateProjectiles(0.02);
   assert.strictEqual(spatialProgress(engine), 0,

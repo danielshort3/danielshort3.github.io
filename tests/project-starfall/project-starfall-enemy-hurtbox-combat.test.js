@@ -112,13 +112,19 @@ async function testEmptySpaceAndActualCombat() {
   assert.strictEqual(pixels.snapshot.animationFrame.frameIndex, 0);
   const empty = { x: enemy.x + 45.5, y: enemy.y + 45.5 };
   assert(rectanglesOverlap(enemy, projectileAt(empty)), 'regression probe must overlap the old generic body');
-  assert(!pixelsIntersectCircle(pixels, empty.x, empty.y, 20),
+  // The compact pose leaves this very corner empty, but a 20px blast there
+  // reaches the shell. Slide the blast diagonally, still touching the body.
+  const emptyArea = { x: empty.x + 8, y: empty.y + 8 };
+  assert(pixelsIntersectCircle(pixels, empty.x, empty.y, 20) &&
+    engine.enemyIntersectsCircle(enemy, empty.x, empty.y, 20), 'the closer blast must clip the shell');
+  assert(Math.hypot(emptyArea.x - enemy.x - enemy.w, emptyArea.y - enemy.y - enemy.h) < 20);
+  assert(!pixelsIntersectCircle(pixels, emptyArea.x, emptyArea.y, 20),
     'Lava Tick fixture must have a proven 20px transparent gap in original production pixels');
-  assert.strictEqual(engine.enemyIntersectsCircle(enemy, empty.x, empty.y, 20), false,
+  assert.strictEqual(engine.enemyIntersectsCircle(enemy, emptyArea.x, emptyArea.y, 20), false,
     'a 20px empty-space circle must not hit the enemy');
   assert.strictEqual(engine.getContextEnemyAtWorldPoint(empty), null,
     'click targeting must not select the old invisible corner');
-  assert.deepStrictEqual(engine.findEnemiesNear(empty.x, empty.y, 20), [],
+  assert.deepStrictEqual(engine.findEnemiesNear(emptyArea.x, emptyArea.y, 20), [],
     'AoE target acquisition must reject a circle entirely inside transparent space');
   const hp = enemy.hp;
   engine.projectiles = [projectileAt(empty)];
@@ -126,9 +132,9 @@ async function testEmptySpaceAndActualCombat() {
   assert.strictEqual(enemy.hp, hp, 'real projectile update must pass through transparent padding');
   assert.strictEqual(engine.projectiles.length, 1, 'missing the sprite must not consume a projectile');
   assert.strictEqual(engine.combatFeedback.hitstopRemainingMs, 0, 'a transparent-space miss must not trigger hitstop');
-  engine.areaHit(empty.x, empty.y, 20, 20, { id: 'hurtbox_test', owner: 'fighter' });
+  engine.areaHit(emptyArea.x, emptyArea.y, 20, 20, { id: 'hurtbox_test', owner: 'fighter' });
   assert.strictEqual(enemy.hp, hp, 'actual area damage must not apply inside transparent padding');
-  assert.strictEqual(engine.roleAreaHit(empty.x, empty.y, 20, 20, { id: 'hurtbox_test', owner: 'fighter' }), 0,
+  assert.strictEqual(engine.roleAreaHit(emptyArea.x, emptyArea.y, 20, 20, { id: 'hurtbox_test', owner: 'fighter' }), 0,
     'role AoE must use the same silhouette contact predicate');
   assert.strictEqual(enemy.hp, hp);
 
@@ -136,7 +142,9 @@ async function testEmptySpaceAndActualCombat() {
   assertVisiblePoint(pixels, visible, 'homing and target effects must aim at visible artwork');
   assert.strictEqual(engine.getContextEnemyAtWorldPoint(visible), enemy,
     'click targeting must select the visible body');
-  assert.deepStrictEqual(engine.findEnemiesNear(visible.x, visible.y, 1), [enemy],
+  const exposed = pixels.rectangles.find(pixel => pixel.y + pixel.h < enemy.y);
+  assert(exposed, 'the pose must extend beyond its movement dimensions');
+  assert.deepStrictEqual(engine.findEnemiesNear(exposed.x, exposed.y, 1), [enemy],
     'AoE acquisition must reach visible pixels above the old physics body');
   engine.projectiles = [projectileAt(visible)];
   engine.updateProjectiles(0);
@@ -146,7 +154,7 @@ async function testEmptySpaceAndActualCombat() {
     'visible projectile contact must retain authored hit feedback');
 
   const areaFixture = createFixture('lavaTick', 'telegraph');
-  const areaPoint = areaFixture.engine.enemyCenter(areaFixture.enemy);
+  const areaPoint = exposed;
   const areaHp = areaFixture.enemy.hp;
   areaFixture.engine.areaHit(areaPoint.x, areaPoint.y, 1, 20, { id: 'hurtbox_test', owner: 'fighter' });
   assert(areaFixture.enemy.hp < areaHp, 'actual AoE must damage visible pixels outside the old physics body');

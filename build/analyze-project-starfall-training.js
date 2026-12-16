@@ -21,7 +21,8 @@ for (const [option, source] of [['baseline-spawns', 'map-publication'], ['baseli
 }
 const data = require('../js/games/project-starfall/project-starfall-data.js');
 const { createProjectStarfallEngine } = require('../js/games/project-starfall/project-starfall-engine.js');
-const { TRAINING_PROTOCOL, getTrainingCohorts, getEligibleTrainingClasses, runTrainingScenario, summarizeTrainingRuns } = require('../tests/project-starfall/project-starfall-training-harness.js');
+const { TRAINING_PROTOCOL, getTrainingCohorts, getEligibleTrainingClasses, runTrainingScenario, summarizeTrainingRuns, summarizeClassBalance } = require('../tests/project-starfall/project-starfall-training-harness.js');
+const { COMBAT_SEEDS, getCombatProfile } = require('../tests/project-starfall/project-starfall-combat-profiles.js');
 const hash = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const runtimeRoot = path.resolve(__dirname, '../js/games/project-starfall');
 const comparisonOverrides = new Set(['map-publication.js', 'map-builders.js']);
@@ -34,6 +35,7 @@ const sourceHashes = {
   spawnProfileSourceHash: hash(args['baseline-spawns'] ? path.resolve(String(args['baseline-spawns'])) : require.resolve('../js/games/project-starfall/data/map-publication.js')),
   layoutSourceHash: hash(args['baseline-layouts'] ? path.resolve(String(args['baseline-layouts'])) : require.resolve('../js/games/project-starfall/data/map-builders.js')),
   harnessSourceHash: hash(require.resolve('../tests/project-starfall/project-starfall-training-harness.js')),
+  combatProfileSourceHash: hash(require.resolve('../tests/project-starfall/project-starfall-combat-profiles.js')),
   balanceHarnessSourceHash: hash(require.resolve('../tests/project-starfall/project-starfall-balance-harness.js')),
   routePlanSourceHash: args['route-plans'] ? hash(path.resolve(String(args['route-plans']))) : 'authored-map-trainingRoute'
 };
@@ -46,24 +48,38 @@ if (args.worker) {
 } else main().catch((error) => { process.stderr.write(`${error.stack}\n`); process.exitCode = 1; });
 
 async function main() {
+  // Use a real level-one inventory and stop when the first level is earned.
+  if (args.starter) {
+    if (args.boss || args['route-gate'] || args.levels || args.level && args.level !== '1' ||
+        args.gear || args.supplies || args.skill || args['all-parties'] || args.warmup && args.warmup !== '0') {
+      throw new Error('Use --starter by itself for a solo level-one loadout with no warmup.');
+    }
+    Object.assign(args, { level: '1', warmup: '0', 'no-party': true, seconds: args.seconds || '360' });
+  }
 
   const cohorts = getTrainingCohorts(data);
   const selectedMaps = args.maps ? args.maps.split(',') : null;
   const selectedClasses = args.classes ? args.classes.split(',') : args['route-gate'] ? ['fighter', 'mage', 'archer'] : null;
-  const seeds = args.seeds ? args.seeds.split(',').map(Number) : args['route-gate'] ? [TRAINING_PROTOCOL.seeds[2]] : TRAINING_PROTOCOL.seeds;
+  const seeds = args.seeds === 'ten' ? COMBAT_SEEDS : args.seeds ? args.seeds.split(',').map(Number) : args['route-gate'] ? [TRAINING_PROTOCOL.seeds[2]] : TRAINING_PROTOCOL.seeds;
+  if (new Set(seeds).size !== seeds.length || seeds.some((n) => !Number.isInteger(n) || n < 0 || n > 0xffffffff)) throw new Error('Use unique unsigned integer seeds.');
+  const profile = getCombatProfile({ starter: args.starter, skillProfile: args.skill, gearProfile: args.gear, supplyProfile: args.supplies, difficulty: args.difficulty });
   const levels = args.levels ? args.levels.split(',').map(Number) : args.level ? [Number(args.level)] : null;
   const routeScope = args.route || (args['route-gate'] ? 'full' : 'main');
   const routePlans = args['route-plans'] ? JSON.parse(fs.readFileSync(path.resolve(String(args['route-plans'])), 'utf8')) : null;
   const fields = data.MAPS.filter((map) => !map.safeZone && !map.adminOnly && !map.isDungeon && map.spawnGroups?.length && (!selectedMaps || selectedMaps.includes(map.id)));
-  const selectedCohorts = args['route-gate'] ? fields.map((map) => ({ id: `route-${map.id}`, level: Math.floor((map.levelRange[0] + map.levelRange[1]) / 2), mapIds: [map.id] })) : levels ? levels.map((level) => ({ id: `level-${level}`, level, mapIds: fields.filter((map) => map.levelRange[0] <= level && map.levelRange[1] >= level).map((map) => map.id) })) : cohorts;
+  const selectedCohorts = args.boss ? data.BOSS_ENCOUNTERS.filter((entry) => args.boss === 'all' || entry.id === args.boss).map((entry) => {
+    const [min, max] = data.MAPS.find((map) => map.id === entry.mapId).levelRange;
+    return { id: entry.id, bossId: entry.id, mapIds: [entry.mapId], level: levels?.[0] ?? Math.min(100, Math.floor((min + max) / 2)) };
+  }) : args['route-gate'] ? fields.map((map) => ({ id: `route-${map.id}`, level: Math.floor((map.levelRange[0] + map.levelRange[1]) / 2), mapIds: [map.id] })) : levels ? levels.map((level) => ({ id: `level-${level}`, level, mapIds: fields.filter((map) => map.levelRange[0] <= level && map.levelRange[1] >= level).map((map) => map.id) })) : cohorts;
   const jobs = [];
   for (const cohort of selectedCohorts) {
     for (const mapId of cohort.mapIds.filter((id) => !selectedMaps || selectedMaps.includes(id))) {
       const classIds = getEligibleTrainingClasses(data, cohort.level).filter((id) => !selectedClasses || selectedClasses.includes(id));
-      const modes = [...classIds.map((classId) => ({ classId, party: false })), ...(args['no-party'] || args['route-gate'] ? [] : [{ classId: 'fighter', party: true }])];
+      const partyClasses = args['no-party'] || args['route-gate'] ? [] : args.boss || args['all-parties'] ? classIds : classIds.filter((id) => id === 'fighter');
+      const modes = [...classIds.map((classId) => ({ classId, party: false })), ...partyClasses.map((classId) => ({ classId, party: true }))];
       for (const mode of modes) {
         for (const seed of seeds) {
-          jobs.push({ mapId, level: cohort.level, ...mode, seed, routeScope, ...(routePlans ? { routePlan: routePlans[mapId] } : {}), ...(args.warmup ? { warmupSeconds: Number(args.warmup) } : {}), ...(args.seconds ? { measuredSeconds: Number(args.seconds) } : {}), ...(args.fps ? { fps: Number(args.fps) } : {}) });
+          jobs.push({ mapId, bossId: cohort.bossId, ...profile, level: cohort.level, ...mode, seed, routeScope, ...(routePlans ? { routePlan: routePlans[mapId] } : {}), ...(args.warmup ? { warmupSeconds: Number(args.warmup) } : {}), ...(args.seconds ? { measuredSeconds: Number(args.seconds) } : {}), ...(args.fps ? { fps: Number(args.fps) } : {}) });
         }
       }
     }
@@ -99,7 +115,8 @@ async function main() {
           if (checkpoint) fs.appendFileSync(checkpoint, `${JSON.stringify({ index: message.index, sourceHashes: message.sourceHashes, run: message.run })}\n`);
           completed += 1;
           const run = message.run;
-          process.stderr.write(`${completed}/${jobs.length} ${run.mapId} L${run.level} ${run.party ? 'party' : run.classId}: ${run.leaderXpPerMinute} XP/min, route ${run.route.visitedPlatformIds.length}/${run.route.routePlatformCount}\n`);
+          const result = run.encounter ? `${run.encounter.outcome} at ${run.measuredSeconds}s` : `${run.leaderXpPerMinute} XP/min, route ${run.route.visitedPlatformIds.length}/${run.route.routePlatformCount}`;
+          process.stderr.write(`${completed}/${jobs.length} ${run.mapId} L${run.level} ${run.classId}${run.party ? ' party' : ''} ${result}\n`);
         });
         child.on('error', fail);
         child.on('exit', (code) => {
@@ -112,10 +129,11 @@ async function main() {
     }
   }));
   const report = { evidenceKind: 'observed-engine', comparisonBasis: args['baseline-spawns'] ? `Reconstructed previous authored spawn profiles${args['baseline-layouts'] ? ' and layouts' : ''}, measured on current engine; not an old-build benchmark.` : 'Current authored spawn profiles, current engine and geometry.',
-    ...sourceHashes, purpose: args['route-gate'] ? 'Controller preflight on map midpoints; diagnostic only, not an all-class balance matrix.' : 'Training comparison',
-    protocol: TRAINING_PROTOCOL, sampledProtocol: { warmupSeconds: runs[0].warmupSeconds, measuredSeconds: runs[0].measuredSeconds, fps: runs[0].fps, seeds }, routeScope,
+    ...sourceHashes, purpose: args.starter ? 'Solo field time to level two with a fresh hero' : args.boss ? 'Boss attempts including timeouts and deaths' : args['route-gate'] ? 'Controller preflight on map midpoints; diagnostic only, not an all-class balance matrix.' : 'Training comparison',
+    protocol: TRAINING_PROTOCOL, sampledProtocol: { ...profile, warmupSeconds: runs[0].warmupSeconds, measuredSeconds: args.starter ? Number(args.seconds) : runs[0].encounter?.limitSeconds ?? runs[0].measuredSeconds, fps: runs[0].fps, seeds }, routeScope: args.boss ? 'boss' : routeScope,
     environment: { nodeVersion: process.version, platform: process.platform, architecture: process.arch },
     isolation: 'Fresh Node process per scenario; no module-state carryover between maps, classes or seeds.', cohorts: selectedCohorts, summary: summarizeTrainingRuns(runs), runs };
+  report.classBalance = summarizeClassBalance(data, report.summary);
   if (args.output) {
     const output = path.resolve(String(args.output));
     fs.mkdirSync(path.dirname(output), { recursive: true });
@@ -123,5 +141,10 @@ async function main() {
     process.stdout.write(`Wrote ${runs.length} observed runs to ${output}\n`);
   }
   if (args.json) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
-  else report.summary.forEach((row) => process.stdout.write(`${row.mapId} L${row.level} ${row.party ? 'party' : row.classId}: ${row.leaderXpPerMinute} XP/min, ${row.killsPerMinute} kills/min, travel ${row.travelPercent}%, wait ${row.respawnWaitingPercent}%, deaths ${row.deaths}, route ${row.visitedPlatformCount}/${row.routePlatformCount}\n`));
+  else report.summary.forEach((row) => {
+    const summary = args.starter ? `${row.firstLevel.reached}/${row.seeds} reached level 2, median time ${row.firstLevel.medianSeconds == null ? 'not reached' : row.firstLevel.medianSeconds + 's'}` :
+      row.boss ? `${row.boss.clears}/${row.seeds} clears, ${row.boss.timeouts} timeouts, ${row.boss.noContact} without contact, median clear ${row.boss.medianClearSeconds === null ? 'n/a' : row.boss.medianClearSeconds + 's'}` :
+      `${row.leaderXpPerMinute} XP/min, ${row.killsPerMinute} kills/min, travel ${row.travelPercent}%, wait ${row.respawnWaitingPercent}%, route ${row.visitedPlatformCount}/${row.routePlatformCount}`;
+    process.stdout.write(`${row.mapId} L${row.level} ${row.classId}${row.party ? ' party' : ''} ${summary}, deaths ${row.deaths}\n`);
+  });
 }

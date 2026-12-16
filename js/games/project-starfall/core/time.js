@@ -44,7 +44,9 @@
   function shiftDailyLoginDateKey(dateKey, deltaDays) {
     const timestamp = parseDailyLoginDateKey(dateKey);
     if (!timestamp) return '';
-    return getDailyLoginDateKey(timestamp + Math.floor(Number(deltaDays || 0) || 0) * DAILY_LOGIN_DAY_MS);
+    const date = new Date(timestamp);
+    date.setDate(date.getDate() + Math.floor(Number(deltaDays || 0) || 0));
+    return getDailyLoginDateKey(date.getTime());
   }
 
   function getDailyLoginDayDistance(fromDateKey, toDateKey) {

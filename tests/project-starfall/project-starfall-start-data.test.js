@@ -31,6 +31,7 @@ function fixture(options = {}) {
   };
   const context = vm.createContext({
     URL, console,
+    location: { href: 'https://example.test/games/project-starfall' + (options.search || '') },
     setTimeout(callback) { timers.set(++nextTimer, callback); return nextTimer; },
     clearTimeout(id) { timers.delete(id); },
     document: {
@@ -47,6 +48,9 @@ function fixture(options = {}) {
 
 async function main() {
   const f = fixture();
+  assert.equal(f.root.ProjectStarfall.engine.combatGeometryDebug, false);
+  assert.equal(fixture({ search: '?hitboxes=1' }).root.ProjectStarfall.engine.combatGeometryDebug, true);
+  assert.equal(fixture({ search: '?hitboxes=0' }).root.ProjectStarfall.engine.combatGeometryDebug, false);
   assert.equal(f.scripts.length, 0, 'the start screen must not request combat data');
   const first = f.ui.openCharacterSelect();
   assert.strictEqual(f.ui.openCharacterSelect(), first, 'repeated Start actions share one pending request');

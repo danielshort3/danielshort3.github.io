@@ -1,0 +1,98 @@
+{
+  "output": "img/project-starfall/animations/players/class-actions-v1.png",
+  "sha256": "386c085f2ae8e6ba0b3d1872476333ea71cf42144889826b70bff88ebeebec10",
+  "originX": 80,
+  "groundY": 150,
+  "frameSize": 160,
+  "sources": [
+    {
+      "file": "player-fighter-action.png",
+      "sha256": "50491e2789eff923b405e69f9f3f9bd5ec7b9e782ab2e0363b8c304161111e08"
+    },
+    {
+      "file": "player-ranged-action.png",
+      "sha256": "d1707736d4de51f54aaa16242ca3a7d8664e889898024192dd1a440b784da1b6"
+    },
+    {
+      "file": "movement-poses.js",
+      "sha256": "4af9d296c0767a38487a6a24af633fcd8a4763917c53485a2bb5fb87c47060fa"
+    }
+  ],
+  "actions": [
+    {
+      "family": "fighter",
+      "file": "player-fighter-action.png",
+      "rows": 2,
+      "offset": 0,
+      "scale": 0.358,
+      "roots": [
+        218,
+        663,
+        1104,
+        1542,
+        210,
+        655,
+        1099,
+        1553
+      ]
+    },
+    {
+      "family": "archer",
+      "file": "player-ranged-action.png",
+      "rows": 4,
+      "offset": 0,
+      "scale": 0.55,
+      "roots": [
+        161,
+        476,
+        789,
+        1102,
+        161,
+        476,
+        789,
+        1102
+      ]
+    },
+    {
+      "family": "mage",
+      "file": "player-ranged-action.png",
+      "rows": 4,
+      "offset": 8,
+      "scale": 0.55,
+      "grip": {
+        "source": {
+          "frame": 4,
+          "x": 127,
+          "y": 86
+        },
+        "targets": [
+          {
+            "frame": 2,
+            "x": 119,
+            "y": 88
+          },
+          {
+            "frame": 3,
+            "x": 120,
+            "y": 84
+          },
+          {
+            "frame": 5,
+            "x": 123,
+            "y": 86
+          }
+        ]
+      },
+      "roots": [
+        161,
+        476,
+        789,
+        1102,
+        161,
+        476,
+        789,
+        1102
+      ]
+    }
+  ]
+}

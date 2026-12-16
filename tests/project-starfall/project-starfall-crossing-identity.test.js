@@ -31,14 +31,22 @@ async function main() {
       [1416, 414, 788, 'flat'],
       [2458, 414, 634, 'flat'],
       [1100, 302, 619, 'flat'],
-      [900, 772, 300, 'slope'],
-      [1616, 668, 300, 'slope'],
+      [860, 780, 260, 'slope'],
+      [1516, 668, 260, 'slope'],
       [1094, 414, 240, 'slope'],
       [3092, 414, 240, 'slope'],
-      [1908, 348, 260, 'flat'],
-      [3208, 472, 240, 'flat']
+      [1908, 346, 260, 'flat'],
+      [3368, 472, 240, 'flat']
     ]
   );
+  for (const town of Data.MAPS.filter(candidate => candidate.townScene && candidate.platforms.some(p => p.shape === 'slope'))) {
+    const [entrance, market] = town.platforms.filter(p => p.shape === 'slope');
+    assert.strictEqual(entrance.y, town.platforms[0].y, town.id + ': no step from street to entrance');
+    for (const slope of [entrance, market]) {
+      assert(town.platforms.some(p => p.x === slope.x + slope.w && p.y === slope.y2),
+        town.id + ': ascending ramp joins the start of its landing');
+    }
+  }
   assert.deepStrictEqual(
     map.stations.map((station) => station.id),
     ['storage', 'shop', 'slots', 'upgrade', 'class', 'plinko'],
@@ -100,7 +108,7 @@ async function main() {
     facadeCell: portal.facadeCell
   })), [
     { id: 'starfallCrossing_weapon_shop_door', destinationMapId: 'starfallCrossingWeaponShop', x: 360, platformIndex: 1, facadeCell: 'cinderForge' },
-    { id: 'starfallCrossing_armor_shop_door', destinationMapId: 'starfallCrossingArmorShop', x: 700, platformIndex: 1, facadeCell: 'rustcoilWorkshop' },
+    { id: 'starfallCrossing_armor_shop_door', destinationMapId: 'starfallCrossingArmorShop', x: 630, platformIndex: 1, facadeCell: 'rustcoilWorkshop' },
     { id: 'starfallCrossing_supply_shop_door', destinationMapId: 'starfallCrossingSupplyShop', x: 1260, platformIndex: 2, facadeCell: 'marketAwning' },
     { id: 'starfallCrossing_special_shop_door', destinationMapId: 'starfallCrossingSpecialShop', x: 1600, platformIndex: 2, facadeCell: 'astralObservatory' }
   ], 'Crossing shop doors should retain stable routes while occupying two readable service shelves');

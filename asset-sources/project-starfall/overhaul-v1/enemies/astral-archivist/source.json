@@ -20,7 +20,8 @@
     "scope": "Full raw sheet inspected, 8 authored action rows, distinct contact/recovery, alpha and connected-component checks still required.",
     "animationReview": "pending-runtime-integration",
     "packedSheetReview": "All eight rows inspected for coherent anatomy, complete silhouettes, alpha isolation, deliberate action poses and fixed source scale. Runtime motion review remains pending integration.",
-    "reviewedAt": "2026-09-19"
+    "reviewedAt": "2026-09-19",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "output": "img/project-starfall/animations/enemies/astral-archivist-sheet.png",
@@ -54,5 +55,137 @@
       "neutralIndex": 0,
       "sha256": "1285842f455570fa7ea48b3e54325dce689e34225566dd7adb3025ce55829a8e"
     }
+  },
+  "frames": {
+    "0": {
+      "anchor": {
+        "x": 90.5,
+        "y": 127
+      }
+    },
+    "1": {
+      "anchor": {
+        "x": 259.0469925,
+        "y": 127
+      }
+    },
+    "2": {
+      "anchor": {
+        "x": 445.3839957,
+        "y": 127
+      }
+    },
+    "3": {
+      "anchor": {
+        "x": 624.6049946,
+        "y": 127
+      }
+    },
+    "4": {
+      "anchor": {
+        "x": 802.0469925,
+        "y": 127
+      }
+    },
+    "5": {
+      "anchor": {
+        "x": 983.0469925,
+        "y": 127
+      }
+    },
+    "6": {
+      "anchor": {
+        "x": 90.5,
+        "y": 88
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 266.1629968,
+        "y": 88
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 448.9419979,
+        "y": 88
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 624.6049946,
+        "y": 88
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 816.2790011,
+        "y": 88
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 990.1629968,
+        "y": 88
+      }
+    },
+    "20": {
+      "anchor": {
+        "x": 447.1629968,
+        "y": 89
+      }
+    },
+    "22": {
+      "anchor": {
+        "x": 800.2679914,
+        "y": 89
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 977.7099893,
+        "y": 89
+      }
+    },
+    "27": {
+      "anchor": {
+        "x": 626.3839957,
+        "y": 89
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 977.7099893,
+        "y": 89
+      }
+    },
+    "33": {
+      "anchor": {
+        "x": 621.0469925,
+        "y": 93.5
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 979.4889903,
+        "y": 93.5
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 981.2679914,
+        "y": 90.5
+      }
+    }
+  },
+  "sharedScale": 0.5621132075471698,
+  "registrationReview": {
+    "status": "reviewed-horizontal",
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "face and hood",
+    "fixedSharedScale": 0.5621132075471698,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md"
   }
 }

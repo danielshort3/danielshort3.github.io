@@ -30,12 +30,14 @@
   function getBasicHitFeedbackProfile(options) {
     const settings = options || {};
     const reducedEffects = !!settings.reducedEffects;
-    const criticalScale = settings.critical ? 1.12 : 1;
+    const criticalScale = settings.finisher ? 1.2 : settings.critical ? 1.12 : 1;
     return {
       reducedEffects,
-      hitstopMs: reducedEffects
+      // A stronger accent can share a basic hit's hold, never add another
+      // simulation pause to a skill, multi-hit or elite defeat.
+      hitstopMs: settings.visualOnly ? 0 : reducedEffects
         ? REDUCED_BASIC_HITSTOP_MS
-        : Math.round(BASIC_HITSTOP_MS * criticalScale),
+        : Math.round(BASIC_HITSTOP_MS * (settings.critical ? 1.12 : 1)),
       impulseDurationMs: reducedEffects ? 0 : CAMERA_IMPULSE_DURATION_MS,
       impulseStrengthPx: reducedEffects ? 0 : CAMERA_IMPULSE_STRENGTH_PX * criticalScale,
       enemyReactionDurationMs: reducedEffects ? 92 : ENEMY_HIT_REACTION_DURATION_MS,
@@ -49,7 +51,7 @@
     const current = createCombatFeedbackState(state);
     const settings = options || {};
     const profile = getBasicHitFeedbackProfile(settings);
-    const shouldRefreshImpulse = profile.impulseStrengthPx >= current.impulseStrengthPx ||
+    const shouldRefreshImpulse = profile.reducedEffects || profile.impulseStrengthPx > current.impulseStrengthPx ||
       current.impulseElapsedMs >= current.impulseDurationMs;
     return {
       hitstopRemainingMs: Math.max(current.hitstopRemainingMs, profile.hitstopMs),
@@ -92,8 +94,9 @@
     }
     const progress = clamp(current.impulseElapsedMs / current.impulseDurationMs, 0, 1);
     const envelope = (1 - progress) * (1 - progress);
-    const horizontalWave = Math.cos(progress * Math.PI * 5);
-    const verticalWave = Math.sin(progress * Math.PI * 4);
+    // A single directional kick and soft return avoids the old rapid wobble.
+    const horizontalWave = Math.cos(progress * Math.PI * 1.5);
+    const verticalWave = Math.sin(progress * Math.PI);
     return {
       x: current.impulseDirection * current.impulseStrengthPx * envelope * horizontalWave,
       y: -current.impulseStrengthPx * 0.22 * envelope * verticalWave

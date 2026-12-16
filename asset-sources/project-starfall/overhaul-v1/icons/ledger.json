@@ -3629,9 +3629,9 @@
       "illustrationSource": "build/project-starfall-equipment-illustrations.js"
     },
     "img/project-starfall/equipment-atlases/training-bow-atlas.png": {
-      "sha256": "c757811a8191898757798d7a86fe3d355dc7e1c72bf9e8cf73ec9fc9127c9813",
+      "sha256": "2aacba23e61111ee484c1624d599c3ce0cc6fc0651532c5ebe559d7eac4d45f6",
       "source": "asset-sources/project-starfall/overhaul-v1/icons/equipment/training-bow.svg",
-      "sourceHash": "3150ebae71da4761c3421dd616fa9cc82d4ebfab29250f9a227a8358710d994f",
+      "sourceHash": "fa5414e80ccf80a4a5b3a822c7f55c67814f2bceffc371b29676ff576aa26e4b",
       "kind": "bow",
       "angles": [
         -62,
@@ -3700,9 +3700,9 @@
       "illustrationSource": "build/project-starfall-equipment-illustrations.js"
     },
     "img/project-starfall/equipment-atlases/simple-bow-atlas.png": {
-      "sha256": "f0380fbed26eda8b7fa6e6ee4ccea164733b8666771f285092ce6dec8962861c",
+      "sha256": "bd5496ed03d98023f102fd5fde4b081dcc00c2aee7475f6e10f98136b7f861ed",
       "source": "asset-sources/project-starfall/overhaul-v1/icons/equipment/simple-bow.svg",
-      "sourceHash": "f98315ba1ec0c33b26ef90e10cdc4e89ad08fa7939b9b5bc4dd93f189eff9dd4",
+      "sourceHash": "68170ad3b522ae5914abc1ab0e41a54c5c4bca6f8e952ff98ba7c84568d94e2b",
       "kind": "bow",
       "angles": [
         -62,
@@ -3909,9 +3909,9 @@
       "illustrationSource": "build/project-starfall-equipment-illustrations.js"
     },
     "img/project-starfall/equipment-atlases/oak-longbow-atlas.png": {
-      "sha256": "97d5c7adcb821d6bc123d71f3742f236a4a1dd93cffd86bba6ffd8a62c39be0a",
+      "sha256": "dcde038090b838c000ba678cc0c4d61d72d994cbec20ce4b0c6b3f450c789a3e",
       "source": "asset-sources/project-starfall/overhaul-v1/icons/equipment/oak-longbow.svg",
-      "sourceHash": "d116064a8ddded88abde31e44426e5b769153099608413647aa95edd0fa9a29f",
+      "sourceHash": "9f7f8ef54a23a490b59b0802ee2e4b14d7d1d3bea004938f86d6563f14e6016b",
       "kind": "bow",
       "angles": [
         -62,
@@ -4325,9 +4325,9 @@
       "illustrationSource": "build/project-starfall-equipment-illustrations.js"
     },
     "img/project-starfall/equipment-atlases/ranger-recurve-atlas.png": {
-      "sha256": "edc2d780ac41bcacb5e61fbebf008ee6ed256af865b0881c8f3a02d4a8a4cf2b",
+      "sha256": "0359661d665936eb3530ce841739af55dbecd9ef15bbbb4eca9ab7146d2105b7",
       "source": "asset-sources/project-starfall/overhaul-v1/icons/equipment/ranger-recurve.svg",
-      "sourceHash": "03aa8ce5d699915bf0105ec046cab7c626331c91cc2e96a17dcfeb6ec216287b",
+      "sourceHash": "a43d96f2548d2f5e8b2a900ff0a2a1464a5407b4c8cbb096aeead0636de8b249",
       "kind": "bow",
       "angles": [
         -62,
@@ -4465,9 +4465,9 @@
       "illustrationSource": "build/project-starfall-equipment-illustrations.js"
     },
     "img/project-starfall/equipment-atlases/briarstring-longbow-atlas.png": {
-      "sha256": "bb0dd6ba2aa5aaaed32bd920ed4cf36ec0886723a9efa147443b947f8682b9de",
+      "sha256": "133f40bcff925371be08a2e5bf7f58b093b1e8ec0d3c17d503d0319ec476b5c3",
       "source": "asset-sources/project-starfall/overhaul-v1/icons/equipment/briarstring-longbow.svg",
-      "sourceHash": "44251e24b228b61b8703df1a061b392cded97b778741fe75ec6ed08e01cd8a96",
+      "sourceHash": "35da69cbc5e018f8e281edf28ee2da5354f93fcb9eb9032ab94bf5f3087f6a63",
       "kind": "bow",
       "angles": [
         -62,
@@ -4628,9 +4628,9 @@
       "illustrationSource": "build/project-starfall-equipment-illustrations.js"
     },
     "img/project-starfall/equipment-atlases/cindercoil-bow-atlas.png": {
-      "sha256": "d6b0f0888ca59d78a7caab29081d8b863d6f33e78fe59a08a89bdb35ce508a29",
+      "sha256": "b245885e4654f4b75dccec90609f4f54233767021a1aedee7a9c56592d996b2d",
       "source": "asset-sources/project-starfall/overhaul-v1/icons/equipment/cindercoil-bow.svg",
-      "sourceHash": "d61bf351dc0e0f354e44bc4589c0c0bdd771a857b312be6577c83fff7c7d3046",
+      "sourceHash": "da12be7d1832bdf7f8e7e5d79352c9ad28ce0553dd82c8a48503718e4a17929b",
       "kind": "bow",
       "angles": [
         -62,
@@ -4791,9 +4791,9 @@
       "illustrationSource": "build/project-starfall-equipment-illustrations.js"
     },
     "img/project-starfall/equipment-atlases/ratchet-repeater-atlas.png": {
-      "sha256": "efabe046fcb269842b9bec5a1a3b45d91d77ed4f4356bb3864695546cadc49b0",
+      "sha256": "f2a00297b4e832dbb306d66050e072ec62acf5f419937389e1d047778bfbf66a",
       "source": "asset-sources/project-starfall/overhaul-v1/icons/equipment/ratchet-repeater.svg",
-      "sourceHash": "8fa1d4ec8f325c455fcbbab19df0f5db4b7ecb056153b20e710252c83f483c7f",
+      "sourceHash": "0c0e78947c0a483c486693dae3c04ac01885d20d157f64e95afa65ddd5f2bc1e",
       "kind": "bow",
       "angles": [
         -62,
@@ -4954,9 +4954,9 @@
       "illustrationSource": "build/project-starfall-equipment-illustrations.js"
     },
     "img/project-starfall/equipment-atlases/oreline-greatbow-atlas.png": {
-      "sha256": "39a6d846cd4c8f22cdc944ba4a9e128dac3ed8d74bdd0a48f92e82f74c014cb4",
+      "sha256": "307b415ce1bd9930c392446ad29ea7e3cd9b035c5e182ff4b85da1abeb2d3970",
       "source": "asset-sources/project-starfall/overhaul-v1/icons/equipment/oreline-greatbow.svg",
-      "sourceHash": "74011813c0f81b4806247d8259929e229f723b6b323b1167ef58977e964a5e83",
+      "sourceHash": "587a2ba8b9e73867eb1ef93c799d65b3b713e3d76184f923f6dbb25828875adf",
       "kind": "bow",
       "angles": [
         -62,
@@ -5117,9 +5117,9 @@
       "illustrationSource": "build/project-starfall-equipment-illustrations.js"
     },
     "img/project-starfall/equipment-atlases/skybreaker-bow-atlas.png": {
-      "sha256": "13e13766b0e2a21fa97287cd2200367ebea650418c4f5631b38bc23b71ed144c",
+      "sha256": "35497239d76d632625f6361dded0136d1e6af9e37e757bb82187cca5da78a0d4",
       "source": "asset-sources/project-starfall/overhaul-v1/icons/equipment/skybreaker-bow.svg",
-      "sourceHash": "6e14d7fa79c58148ca024a40eef500bf26fc7fa064cbadd67ea831939c44b5a5",
+      "sourceHash": "413cb665819a4d37d4bb453ae84c5ff71309e1b03fb8d4c802933e7a72963cfa",
       "kind": "bow",
       "angles": [
         -62,
@@ -5280,9 +5280,9 @@
       "illustrationSource": "build/project-starfall-equipment-illustrations.js"
     },
     "img/project-starfall/equipment-atlases/cometstring-bow-atlas.png": {
-      "sha256": "f001907bbab02a28e96029367a8b5754e15b2a61e5f8830ac593968156a83581",
+      "sha256": "1fbd4304b42c886885969b7f56d2b834eab2922ea1dcbd865ffa2c14e387ea86",
       "source": "asset-sources/project-starfall/overhaul-v1/icons/equipment/cometstring-bow.svg",
-      "sourceHash": "7029d6cadb7e91b4f1425ba8fb91033a34fe68a129a0ccc99ec522aa0f56c9e0",
+      "sourceHash": "0d69d3e3a11bf6475c13a743aefeebef855f218bec881670d911016a60781f8c",
       "kind": "bow",
       "angles": [
         -62,
@@ -5443,9 +5443,9 @@
       "illustrationSource": "build/project-starfall-equipment-illustrations.js"
     },
     "img/project-starfall/equipment-atlases/corona-longbow-atlas.png": {
-      "sha256": "52698b072978a014f912cba659b237e82dd8a0fde8e1c0b2ba3eaea5e6d9696e",
+      "sha256": "0c17ab716ea9c40474e972cb9cb01c0501ab88cf684a0904adbf3cb87f48ba0c",
       "source": "asset-sources/project-starfall/overhaul-v1/icons/equipment/corona-longbow.svg",
-      "sourceHash": "322ef4dd577cde92605e0e52e9dc8e4231acef6ee2482fc03485de4a675fa135",
+      "sourceHash": "f88b62bdf13928d490819e1453cf46c4abbfcae1a6c230f735f11570165215ad",
       "kind": "bow",
       "angles": [
         -62,

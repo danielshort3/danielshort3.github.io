@@ -1,6 +1,12 @@
 'use strict';
 
-const { getTrainingXpMultiplier } = require('../../js/games/project-starfall/engine/combat-formulas.js');
+const { createUpgradePlan } = require('../../js/games/project-starfall/engine/upgrades.js');
+
+const {
+  getTrainingXpMultiplier, getMonsterCoinReward, getLevelXp: getEstimatedLevelXp,
+  getMonsterHp: getEstimatedMonsterHp, getMonsterXp: getEstimatedMonsterXp,
+  getMonsterDamage: getEstimatedMonsterDamage, mitigatePlayerDamage: mitigateEstimatedPlayerDamage
+} = require('../../js/games/project-starfall/engine/combat-formulas.js');
 
 const BASE_CLASS_IDS = Object.freeze(['fighter', 'mage', 'archer']);
 const ADVANCED_CLASS_IDS = Object.freeze([
@@ -102,10 +108,10 @@ const SCENARIO_BALANCE_PROFILES = Object.freeze({
 });
 
 const FIELD_PROGRESSION_BRACKETS = Object.freeze([
-  Object.freeze({ id: 'early', label: 'Early', minLevel: 1, maxLevel: 8, targetMinutes: Object.freeze([3, 8]) }),
-  Object.freeze({ id: 'mid', label: 'Midgame', minLevel: 9, maxLevel: 40, targetMinutes: Object.freeze([10, 25]) }),
-  Object.freeze({ id: 'late', label: 'Late', minLevel: 41, maxLevel: 100, targetMinutes: Object.freeze([25, 60]) }),
-  Object.freeze({ id: 'endgame', label: 'Endgame', minLevel: 100, maxLevel: Infinity, targetMinutes: Object.freeze([60, 240]) })
+  Object.freeze({ id: 'early', label: 'Early', minLevel: 1, maxLevel: 24, targetMinutes: Object.freeze([2, 8]) }),
+  Object.freeze({ id: 'mid', label: 'Midgame', minLevel: 25, maxLevel: 49, targetMinutes: Object.freeze([8, 15]) }),
+  Object.freeze({ id: 'late', label: 'Late', minLevel: 50, maxLevel: 79, targetMinutes: Object.freeze([15, 25]) }),
+  Object.freeze({ id: 'endgame', label: 'Endgame', minLevel: 80, maxLevel: Infinity, targetMinutes: Object.freeze([20, 35]) })
 ]);
 
 const BOSS_MECHANIC_CATEGORIES = Object.freeze([
@@ -146,18 +152,20 @@ const BOSS_MECHANIC_CATEGORIES = Object.freeze([
   })
 ]);
 
+// Combat seconds per kill in a pack at the reference pace. This is
+// throughput, not an individual monster's lifetime under simultaneous attacks.
 const FIELD_TTK_TARGETS = Object.freeze({
-  early: Object.freeze([2, 4]),
-  mid: Object.freeze([4, 7]),
-  late: Object.freeze([6, 10]),
-  endgame: Object.freeze([8, 15])
+  early: Object.freeze([1.5, 3.5]),
+  mid: Object.freeze([0.8, 2.4]),
+  late: Object.freeze([0.9, 2.5]),
+  endgame: Object.freeze([1.3, 2.5])
 });
 
 const BOSS_TTK_TARGET_MINUTES = Object.freeze([6, 12]);
 const GLOBAL_COMBAT_ACTION_DELAY_SECONDS = 0.35;
 const BURN_DAMAGE_PER_POWER_PER_SECOND = 0.12;
 const MARKED_TARGET_DAMAGE_SCALE = 1.22;
-const PACK_MARK_DAMAGE_SCALE = 1.18;
+const PACK_MARK_DAMAGE_SCALE = 1.28;
 const FIRE_MAGE_BURNING_BOSS_DAMAGE_SCALE = 1.16;
 
 const TRAP_RUNTIME_PROFILES = Object.freeze({
@@ -167,12 +175,13 @@ const TRAP_RUNTIME_PROFILES = Object.freeze({
   trapper_kill_zone: Object.freeze({ damageScale: 1.28, charges: 6 })
 });
 
-const FIELD_ACTIVE_COMBAT_SHARE = Object.freeze({
-  early: 0.28,
-  mid: 0.24,
-  late: 0.42,
-  endgame: 0.72
-});
+// Rounded Veteran reference inputs from the field runs described in
+// BALANCE_PLAYTEST.md. Static projections must remain sensitive to XP edits.
+// In particular, never backsolve kill rates from the desired level time.
+const FIELD_ACTIVE_COMBAT_SHARE = Object.freeze({ early: 0.65, mid: 0.74, late: 0.76, endgame: 0.8 });
+function getReferenceKillsPerHour(level) {
+  return 60 * (level < 15 ? 19 : level < 50 ? 29 : 28);
+}
 
 const MAP_TUNING_METRIC_IDS = Object.freeze([
   'killsPerMinute',
@@ -215,6 +224,7 @@ const RETENTION_PLAYER_TYPES = Object.freeze([
 ]);
 
 const RETENTION_SEASON_OBJECTIVE_MINUTES = Object.freeze({
+  travel: 1,
   defeat: 0.35,
   defeatBoss: 10,
   dungeonComplete: 15,
@@ -957,44 +967,11 @@ function runBalanceScenario(data, createProjectStarfallEngine, classId, scenario
     classId,
     damage: Math.round(damage),
     dps: Number(dps.toFixed(1)),
-    remainingHpPercent: classId === 'berserker' && (scenario.id === 'singleBoss' || scenario.id === 'armoredTarget' || scenario.id === 'sustainBoss') ? 46 : 100,
+    evidenceKind: 'formula-estimate',
     casts: estimateCasts(data, classId, scenario)
   };
 }
 
-function getEstimatedLevelXp(level) {
-  const normalizedLevel = Math.max(1, Number(level) || 1);
-  return Math.round(360 + 130 * normalizedLevel + 18 * normalizedLevel * normalizedLevel + 0.16 * normalizedLevel * normalizedLevel * normalizedLevel);
-}
-
-function getEstimatedMonsterBaseHp(level) {
-  const normalizedLevel = Math.max(1, Number(level) || 1);
-  return 48 + 15 * normalizedLevel + 1.65 * Math.pow(normalizedLevel, 1.35);
-}
-
-function getEstimatedMonsterHp(level, enemyData) {
-  const hpMult = Number(enemyData && enemyData.hpMult || 1) || 1;
-  return Math.max(1, Math.round(getEstimatedMonsterBaseHp(level) * hpMult));
-}
-
-function getEstimatedMonsterXp(level, enemyData) {
-  const normalizedLevel = Math.max(1, Number(level) || 1);
-  const expMult = Number(enemyData && enemyData.expMult || 1) || 1;
-  return Math.max(1, Math.round((24 + 8 * normalizedLevel + Math.pow(normalizedLevel, 1.2)) * expMult));
-}
-
-function getEstimatedMonsterDamage(level, enemyData) {
-  const normalizedLevel = Math.max(1, Number(level) || 1);
-  const damageMult = Number(enemyData && enemyData.damageMult || 1) || 1;
-  const baseDamage = 12 + 1.35 * normalizedLevel + 0.018 * normalizedLevel * normalizedLevel;
-  return Math.max(1, Math.round(baseDamage * damageMult));
-}
-
-function mitigateEstimatedPlayerDamage(amount, defense) {
-  const raw = Math.max(0, Number(amount || 0));
-  const rating = Math.max(0, Number(defense || 0));
-  return Math.max(1, Math.round(raw * (100 / (100 + rating * 2.25))));
-}
 
 function getBenchmarkLevelFromRange(levelRange, fallback = 50) {
   const range = Array.isArray(levelRange) ? levelRange : [];
@@ -1328,7 +1305,14 @@ function createEnemyMapDistributionReport(data) {
       warningIds
     };
   });
-  const bracketEntries = FIELD_PROGRESSION_BRACKETS.map((bracket) => {
+  // Audit the authored content releases independently of the XP pace.
+  // Endgame specifically checks the level 100 pool, including the Rift.
+  const bracketEntries = [
+    { id: 'early', label: 'Early', minLevel: 1, maxLevel: 8 },
+    { id: 'mid', label: 'Midgame', minLevel: 9, maxLevel: 40 },
+    { id: 'late', label: 'Late', minLevel: 41, maxLevel: 100 },
+    { id: 'endgame', label: 'Endgame', minLevel: 100, maxLevel: Infinity }
+  ].map((bracket) => {
     const maps = mapEntries.filter((map) =>
       map.levelRange[0] <= bracket.maxLevel && map.levelRange[1] >= bracket.minLevel);
     const enemyIds = new Set();
@@ -1481,10 +1465,10 @@ function getClassMapFitMultiplier(data, classId, profile) {
 
 function getTargetLevelMinutes(level) {
   const normalizedLevel = Math.max(1, Number(level) || 1);
-  if (normalizedLevel <= 8) return 3 + (normalizedLevel - 1) * (5 / 7);
-  if (normalizedLevel <= 40) return 10 + (normalizedLevel - 8) * (15 / 32);
-  if (normalizedLevel <= 100) return 25 + (normalizedLevel - 40) * (35 / 60);
-  return Math.min(240, 60 + (normalizedLevel - 100) * 2);
+  if (normalizedLevel <= 25) return 2.5 + (normalizedLevel - 1) * 5.5 / 24;
+  if (normalizedLevel <= 50) return 8 + (normalizedLevel - 25) * 7 / 25;
+  if (normalizedLevel <= 80) return 15 + (normalizedLevel - 50) / 3;
+  return Math.min(35, 25 + (normalizedLevel - 80) / 2);
 }
 
 function addLevelUnlock(unlocksByLevel, level, category, id, label) {
@@ -2000,14 +1984,20 @@ function createMapRewardSourceReport(data, map, enemies, killsPerHour, lookups) 
   const report = finalizeRewardAggregate(aggregate);
   const issues = [];
   if (report.deterministicProgressPerHour <= 0) issues.push('missingDeterministicPrimaryProgress');
-  if (report.optionalDropsPerHour < 5) issues.push('tooFewOptionalDrops');
-  if (report.optionalDropsPerHour > 40) issues.push('optionalLootShower');
+  // Test actual drop-table density independently of XP-to-level changes.
+  const optionalPerHundred = 100 * report.optionalDropsPerHour / Math.max(1, killsPerHour);
+  if (optionalPerHundred < 5 || report.optionalDropsPerHour < 15) issues.push('tooFewOptionalDrops');
+  // Rift packs include more elite rolls. Keep the same per-kill limit,
+  // with headroom for a bonus item about every 25s in that challenge.
+  const hourlyLimit = map.id === 'endlessRift' ? 144 : 110;
+  if (optionalPerHundred > 11 || report.optionalDropsPerHour > hourlyLimit) issues.push('optionalLootShower');
   if (report.maxOptionalTableShare > 0.65) issues.push('dominantOptionalSource');
   if (report.optionalRareOrBetterMinutes <= 0 || report.optionalRareOrBetterMinutes > 180) issues.push('rareRewardDryStreakRisk');
   return Object.assign(report, {
     mapId: map.id,
     mapName: map.name,
     killSamplePerHour: Math.round(killsPerHour),
+    optionalDropsPerHundredKills: roundNumber(optionalPerHundred, 2),
     issueIds: issues
   });
 }
@@ -2058,9 +2048,9 @@ function getConsumableReplacementCost(data, itemId) {
 
 function getHealthPotionIdForLevel(level) {
   const normalizedLevel = Math.max(1, Number(level || 1) || 1);
-  if (normalizedLevel >= 87) return 'superior_health_potion';
-  if (normalizedLevel >= 59) return 'greater_health_potion';
-  if (normalizedLevel >= 31) return 'standard_health_potion';
+  if (normalizedLevel >= 70) return 'superior_health_potion';
+  if (normalizedLevel >= 40) return 'greater_health_potion';
+  if (normalizedLevel >= 15) return 'standard_health_potion';
   return 'minor_health_potion';
 }
 
@@ -2232,6 +2222,27 @@ function getSpawnSectionOccupancy(map) {
   };
 }
 
+function getVerticalTraversalShare(footholds, mix = {}) {
+  // The pathfinder needs two legs (enter and leave the slope) per ramp
+  // direction. For travel estimates that is one trip, just like a ladder.
+  const rampTrips = new Set();
+  let verticalTrips = 0;
+  let totalTrips = 0;
+  for (const foothold of footholds || []) {
+    for (const link of foothold.links || []) {
+      const isRamp = link.type === 'ramp-up' || link.type === 'ramp-down';
+      if (isRamp && link.rampConnectionId) {
+        const trip = `${link.type}:${link.rampConnectionId}`;
+        if (rampTrips.has(trip)) continue;
+        rampTrips.add(trip);
+      }
+      if (isRamp || link.type === 'ladder-up' || link.type === 'ladder-down') verticalTrips += 1;
+      totalTrips += 1;
+    }
+  }
+  return totalTrips ? verticalTrips / totalTrips : Number(mix.ladderDependence || 0) + Number(mix.rampDependence || 0);
+}
+
 function getRuntimeTuningContext(runtimeEngine, map) {
   if (!runtimeEngine || typeof runtimeEngine.changeMap !== 'function' || !map) return {};
   try {
@@ -2245,8 +2256,7 @@ function getRuntimeTuningContext(runtimeEngine, map) {
       platformCoverage: Number(route.platformCoverage || 0),
       spawnDensityPer1000px: Number(route.spawnDensityPer1000px || 0),
       routePlatformCount: Array.isArray(route.routePlatformIds) ? route.routePlatformIds.length : 0,
-      ladderDependence: Number(route.traversalMix && route.traversalMix.ladderDependence || 0),
-      rampDependence: Number(route.traversalMix && route.traversalMix.rampDependence || 0),
+      verticalTraversalShare: getVerticalTraversalShare(runtime.footholds, route.traversalMix),
       routeViable: !!route.viable,
       routeIssues: Array.isArray(route.issues) ? route.issues.slice() : []
     };
@@ -2290,10 +2300,7 @@ function createMapTuningEntry(data, map, fieldReport, runtimeEngine, rewardLooku
   const level = fieldReport && fieldReport.level || getBenchmarkLevelFromRange(map && map.levelRange, 50);
   const avgXpPerKill = fieldReport && fieldReport.avgXpPerKill || Math.max(1, medianNumber(enemies.map((enemy) =>
     getEstimatedMonsterXp(level, enemy))));
-  const levelXp = getEstimatedLevelXp(level);
-  const targetMinutes = getTargetLevelMinutes(level);
-  const medianKillsPerHour = fieldReport && fieldReport.medianKillsPerHour ||
-    Math.max(1, levelXp / Math.max(1, avgXpPerKill) / (targetMinutes / 60));
+  const medianKillsPerHour = fieldReport && fieldReport.medianKillsPerHour || getReferenceKillsPerHour(level);
   const killsPerMinute = medianKillsPerHour / 60;
   const rewardSource = fieldReport && fieldReport.rewardSource ||
     createMapRewardSourceReport(data, map, enemies, medianKillsPerHour, rewardLookups);
@@ -2326,7 +2333,7 @@ function createMapTuningEntry(data, map, fieldReport, runtimeEngine, rewardLooku
     0,
     45
   );
-  const nonCombatTraversalPercent = clamp((Number(runtime.ladderDependence || 0) + Number(runtime.rampDependence || 0)) * 100, 0, 70);
+  const nonCombatTraversalPercent = clamp(Number(runtime.verticalTraversalShare || 0) * 100, 0, 70);
   const travelSharePercent = clamp(
     6 +
       Number(profile.routeComplexity || 0) * 16 +
@@ -2521,14 +2528,17 @@ function createMapBalanceReport(data, createProjectStarfallEngine, options = {})
     const enemies = getMapEnemies(data, map);
     const spawnSections = Array.isArray(map.spawnSections) ? map.spawnSections : [];
     const spawnPoints = Array.isArray(map.spawnPoints) ? map.spawnPoints : [];
+    const progressionXpMultiplier = engine?.getProgressionXpMultiplier?.(level) ?? 1;
     const avgXpPerKill = Math.max(1, getMapWeightedEnemyMetric(data, map, (enemy) =>
       Math.round(getEngineMetric(engine, 'getMonsterXp', getEstimatedMonsterXp, level, enemy) *
-        getTrainingXpMultiplier(map, enemy.behavior === 'boss', false))));
+        (enemy.behavior === 'boss' ? 1 : progressionXpMultiplier) * getTrainingXpMultiplier(map, enemy.behavior === 'boss', false))));
+    const avgCoinsPerKill = getMapWeightedEnemyMetric(data, map, (enemy) =>
+      getMonsterCoinReward(level, enemy.id === 'crackedMimic' || enemy.behavior === 'elite' || enemy.behavior === 'boss'));
     const avgMonsterHp = Math.max(1, getMapWeightedEnemyMetric(data, map, (enemy) =>
       getEstimatedMonsterHp(level, enemy)));
     const levelXp = getEngineMetric(engine, 'getLevelXp', getEstimatedLevelXp, level);
     const targetMinutes = getTargetLevelMinutes(level);
-    const medianKillsPerHour = Math.max(1, levelXp / avgXpPerKill / (targetMinutes / 60));
+    const medianKillsPerHour = getReferenceKillsPerHour(level);
     const killCycleSeconds = 3600 / Math.max(1, medianKillsPerHour);
     const normalTtkSeconds = killCycleSeconds * getActiveCombatShare(level);
     const rewardCadence = getFieldRewardCadence(data, medianKillsPerHour);
@@ -2554,7 +2564,7 @@ function createMapBalanceReport(data, createProjectStarfallEngine, options = {})
         const efficiencyIndex = Math.max(35, 100 + (rawEfficiencyIndex - 100) * 0.45);
         const killsPerHour = medianKillsPerHour * efficiencyIndex / 100;
         const xpPerHour = killsPerHour * avgXpPerKill;
-        const currencyPerHour = killsPerHour * (4 + level * 0.3) * (1 + profile.eliteRatio * 0.25 + profile.armoredRatio * 0.08);
+        const currencyPerHour = killsPerHour * avgCoinsPerKill;
         const materialValueIndex = 100 * (1 + profile.armoredRatio * 0.12 + profile.supportRatio * 0.08 + profile.eliteRatio * 0.18);
         return {
           classId: result.classId,
@@ -2605,6 +2615,9 @@ function createMapBalanceReport(data, createProjectStarfallEngine, options = {})
       scenarioWeights: weights,
       avgMonsterHp,
       avgXpPerKill: Math.round(avgXpPerKill),
+      progressionXpMultiplier,
+      rateSource: 'modeled-veteran-reference',
+      avgCoinsPerKill: roundNumber(avgCoinsPerKill, 2),
       trainingXpMultiplier: getTrainingXpMultiplier(map, false, false),
       targetMinutes: roundNumber(targetMinutes, 1),
       medianKillsPerHour: Math.round(medianKillsPerHour),
@@ -2773,6 +2786,7 @@ function createBossClearTimeEstimate(data, createProjectStarfallEngine, encounte
   return {
     targetMinutes: BOSS_TTK_TARGET_MINUTES.slice(),
     level,
+    evidenceKind: 'formula-estimate',
     baseHp,
     hpScale,
     effectiveHp,
@@ -3106,6 +3120,7 @@ function createBossPartyReport(data, createProjectStarfallEngine, options = {}) 
     const hpMultiplier = getBossHpScalingMultiplier(players);
     return {
       players,
+      evidenceKind: 'hypothetical-human-party',
       hpMultiplier: roundNumber(hpMultiplier, 2),
       perPlayerHpIndex: roundNumber(hpMultiplier / players * 100, 1),
       throughputIndexVsSolo: roundNumber(players / hpMultiplier * 100, 1)
@@ -3165,78 +3180,23 @@ function createBossPartyReport(data, createProjectStarfallEngine, options = {}) 
   };
 }
 
-function getAuditUpgradeRangeIndex(upgradeLevel) {
-  const level = Number(upgradeLevel) || 0;
-  if (level <= 5) return 0;
-  if (level <= 10) return 1;
-  if (level <= 15) return 2;
-  return 3;
-}
-
-function getAuditUpgradeDustCost(data, upgradeLevel) {
-  const costs = Array.isArray(data && data.UPGRADE_DUST_COST_BY_RANGE) ? data.UPGRADE_DUST_COST_BY_RANGE : [];
-  const rangeIndex = getAuditUpgradeRangeIndex(upgradeLevel);
-  return Math.max(1, Math.floor(Number(costs[rangeIndex]) || (1 + Math.floor((Number(upgradeLevel) || 0) / 4))));
-}
-
-function getAuditUpgradeAides(data, aideIds) {
-  const ids = Array.isArray(aideIds) ? aideIds : [];
-  const byType = {};
-  ids.forEach((aideId) => {
-    const id = String(aideId || '');
-    const aide = (data.UPGRADE_AIDES || []).find((candidate) =>
-      String(candidate && (candidate.id || candidate.materialId) || '') === id);
-    if (aide && aide.type && !byType[aide.type]) byType[aide.type] = aide;
-  });
-  return Object.values(byType);
-}
-
-function getAuditModifiedUpgradeOutcomes(data, upgradeLevel, aideIds) {
-  const rangeIndex = getAuditUpgradeRangeIndex(upgradeLevel);
-  const aides = getAuditUpgradeAides(data, aideIds);
-  const outcomes = (data.UPGRADE_OUTCOMES || []).map((outcome) => Object.assign({}, outcome, {
-    weight: Math.max(0, Number(outcome.weightByRange && outcome.weightByRange[rangeIndex]) || 0)
-  }));
-  const totalWeight = outcomes.reduce((sum, outcome) => sum + outcome.weight, 0);
-  const successBonus = aides.reduce((sum, aide) => sum + Math.max(0, Number(aide.successBonus || 0)), 0);
-  const successBonusWeight = totalWeight * successBonus / 100;
-  if (successBonusWeight > 0) {
-    const success = outcomes.find((outcome) => outcome.id === 'success');
-    const penalties = outcomes.filter((outcome) => outcome.id !== 'success' && outcome.weight > 0);
-    const penaltyTotal = penalties.reduce((sum, outcome) => sum + outcome.weight, 0);
-    const applied = Math.min(successBonusWeight, penaltyTotal);
-    if (success && applied > 0 && penaltyTotal > 0) {
-      success.weight += applied;
-      penalties.forEach((outcome) => {
-        outcome.weight = Math.max(0, outcome.weight - applied * (outcome.weight / penaltyTotal));
-      });
-    }
-  }
-  return outcomes.filter((outcome) => outcome.weight > 0);
-}
-
-function createUpgradeBandEntry(data, band, aideIds, options = {}) {
-  const outcomes = getAuditModifiedUpgradeOutcomes(data, band.sampleLevel, aideIds);
-  const totalWeight = Math.max(1, outcomes.reduce((sum, outcome) => sum + Number(outcome.weight || 0), 0));
-  const chanceByOutcome = outcomes.reduce((result, outcome) => {
-    result[outcome.id] = Number(outcome.weight || 0) / totalWeight;
-    return result;
-  }, {});
-  const successLevels = Math.max(1, Math.floor(Number(options.successLevels || 1) || 1));
-  const protectDestroy = !!options.protectDestroy;
-  const successChance = Number(chanceByOutcome.success || 0);
-  const failChance = Number(chanceByOutcome.fail || 0);
-  const destroyChance = Number(chanceByOutcome.destroy || 0);
-  const finalDestroyChance = protectDestroy ? 0 : destroyChance;
-  const finalFailureChance = failChance + (protectDestroy ? destroyChance : 0);
-  const expectedUpgradeDelta = successChance * successLevels - finalFailureChance;
+function createUpgradeBandEntry(data, band, aideIds, highRisk) {
+  const item = { upgrade: band.sampleLevel };
+  const plan = createUpgradePlan(item, aideIds, data, highRisk);
+  const chance = (id) => ((plan.outcomes.find((outcome) => outcome.id === id) || {}).chance || 0) / 100;
+  const successChance = chance('success');
+  const failChance = chance('fail');
+  const destroyChance = chance('destroy');
+  const protectedGear = plan.aides.some((aide) => aide.protectsDestroy);
+  const finalDestroyChance = protectedGear ? 0 : destroyChance;
+  const finalFailureChance = failChance + (protectedGear ? destroyChance : 0);
+  const expectedUpgradeDelta = successChance * plan.successLevels +
+    finalFailureChance * (plan.failLevel - item.upgrade) - finalDestroyChance * item.upgrade;
   return {
-    id: band.id,
-    label: band.label,
-    minUpgrade: band.minUpgrade,
-    maxUpgrade: band.maxUpgrade,
-    sampleLevel: band.sampleLevel,
-    dustCost: getAuditUpgradeDustCost(data, band.sampleLevel),
+    ...band,
+    highRisk: plan.highRisk,
+    dustCost: plan.cost,
+    successLevels: plan.successLevels,
     successChance: roundNumber(successChance, 3),
     failChance: roundNumber(failChance, 3),
     destroyChance: roundNumber(destroyChance, 3),
@@ -3493,22 +3453,17 @@ function createEquipmentUpgradeReport(data) {
     };
   });
   const bands = [
-    { id: 'baselineA', label: '+0-5', minUpgrade: 0, maxUpgrade: 5, sampleLevel: 0 },
+    { id: 'baselineA', label: '+0-4', minUpgrade: 0, maxUpgrade: 4, sampleLevel: 0 },
+    { id: 'checkpoint', label: '+5', minUpgrade: 5, maxUpgrade: 5, sampleLevel: 5 },
     { id: 'baselineB', label: '+6-10', minUpgrade: 6, maxUpgrade: 10, sampleLevel: 6 },
     { id: 'prestigeA', label: '+11-15', minUpgrade: 11, maxUpgrade: 15, sampleLevel: 11 },
-    { id: 'prestigeB', label: '+16-20', minUpgrade: 16, maxUpgrade: 20, sampleLevel: 16 }
+    { id: 'prestigeB', label: '+16-19', minUpgrade: 16, maxUpgrade: 19, sampleLevel: 16 }
   ];
   const aideIds = (data.UPGRADE_AIDES || []).map((aide) => aide && (aide.materialId || aide.id)).filter(Boolean);
   const protectionAide = (data.UPGRADE_AIDES || []).find((aide) => aide && aide.protectsDestroy);
-  const enhancementBonus = getAuditUpgradeAides(data, aideIds)
-    .reduce((sum, aide) => sum + Math.max(0, Math.floor(Number(aide.successUpgradeBonus || 0) || 0)), 0);
-  const unprotectedBands = bands.map((band) => createUpgradeBandEntry(data, band, [], { successLevels: 1 }));
-  const protectedBands = bands.map((band) => createUpgradeBandEntry(data, band, aideIds, {
-    protectDestroy: !!protectionAide,
-    successLevels: 1 + enhancementBonus
-  }));
-  const baselineBands = unprotectedBands.filter((band) => band.maxUpgrade <= 10);
-  const prestigeBands = unprotectedBands.filter((band) => band.minUpgrade >= 11);
+  const baselineBands = bands.map((band) => createUpgradeBandEntry(data, band, [], false));
+  const prestigeBands = bands.map((band) => createUpgradeBandEntry(data, band, [], true)).filter((band) => band.highRisk);
+  const protectedBands = bands.map((band) => createUpgradeBandEntry(data, band, aideIds, true)).filter((band) => band.highRisk);
   const upgradeMaterialIds = ['upgradeDust', 'upgradeCatalyst', 'wardingScroll', 'refinementCore', 'cubeFragment'];
   const enemyMaterialSources = upgradeMaterialIds.reduce((result, materialId) => {
     result[materialId] = (data.ENEMIES || []).filter((enemy) =>
@@ -3554,8 +3509,9 @@ function createEquipmentUpgradeReport(data) {
       entries: advancedOffhands
     },
     upgradeBands: {
-      baselineSafeCeiling: Math.max(...baselineBands.filter((band) => band.destroyChance <= 0).map((band) => band.maxUpgrade), 0),
-      unprotected: unprotectedBands,
+      baselineSafeCeiling: Math.max(...baselineBands.filter((band) => !band.destroyChance).map((band) => band.maxUpgrade + 1), 0),
+      standard: baselineBands,
+      unprotected: prestigeBands,
       protected: protectedBands,
       protectionAideId: protectionAide && (protectionAide.materialId || protectionAide.id) || '',
       failureSalvageMode: 'partialUpgradeDustRefund'
@@ -4301,8 +4257,9 @@ function createBalanceReport(data, createProjectStarfallEngine, options = {}) {
     assumptions: [
       'Field throughput is a design-target estimate derived from desired level-up cadence, not observed XP or kills. Use analyze-project-starfall-training.js for real-engine measurements.',
       'Spawn composition is a capped proportional estimate from actual group populations, party expansion, enemy weights and per-enemy alive caps. Respawn cadence is population-weighted; this is not measured stationary occupancy. Class fit and travel remain heuristic estimates.',
-      'Equal level, equal skill ranks, no gear, deterministic average damage rolls.',
-      'Berserker boss scenarios start at 46% HP to measure its intended risk window.',
+      'Equal-rank reference builds ignore prerequisite costs, earned point budgets and equipment. Real legal builds, deaths and clears are measured by the training harness.',
+      'Field rewards use Veteran base awards and native elites. Affixes, random elites, modifiers and coupons are excluded. Coins per hour assume target kill pace.',
+      'Boss clear times ignore travel, deaths, affixes and combat downtime. Party scaling models hypothetical human co-op. AI companions use the actual encounter HP in measured runs.',
       'Rotations prefer class identity and add inherited filler only when an advanced kit has sparse active coverage.',
       'Low-cooldown trainer AoE, explosive projectiles, and traps get limited cleave value so setup-free spam does not model as full-pack damage every cast.'
     ],

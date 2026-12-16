@@ -2,27 +2,27 @@
   'use strict';
 
   const WINDOW_TITLES = Object.freeze({
-    character: 'Operative',
-    equipment: 'Loadout',
-    partyPanel: 'Squad',
-    pet: 'Companion',
-    worldmap: 'Starfall Atlas',
-    monsters: 'Archive Index',
-    skills: 'Techniques',
-    quests: 'Assignments',
+    character: 'Character',
+    equipment: 'Equipment',
+    partyPanel: 'Party',
+    pet: 'Pet',
+    worldmap: 'World Map',
+    monsters: 'Monster Guide',
+    skills: 'Skills',
+    quests: 'Quests',
     inventory: 'Inventory',
-    storage: 'Shared Vault',
-    shop: 'Field Market',
-    upgrade: 'Forge',
-    plinko: 'Signal Drop',
-    daily: 'Beacon Check-In',
+    storage: 'Shared Storage',
+    shop: 'Shop',
+    upgrade: 'Upgrades',
+    plinko: 'Plinko',
+    daily: 'Daily Rewards',
     cashShop: 'Token Exchange',
     beta: 'Fracture Ops',
-    guide: 'Field Manual',
-    log: 'Field Log',
-    keybinds: 'Keybinds',
-    settings: 'System Settings',
-    admin: 'Worldwright Tools',
+    guide: 'Guide',
+    log: 'Session Log',
+    keybinds: 'Keybindings',
+    settings: 'Settings',
+    admin: 'Admin Tools',
     worldwright: 'Worldwright Console',
     assetPreview: 'Asset Preview'
   });
@@ -46,7 +46,7 @@
     plinko: Object.freeze({ x: 64, y: 30, w: 890, h: 560 }),
     worldmap: Object.freeze({ x: 50, y: 22, w: 980, h: 640 }),
     monsters: Object.freeze({ x: 112, y: 38, w: 520, h: 560 }),
-    skills: Object.freeze({ x: 96, y: 46, w: 520, h: 470 }),
+    skills: Object.freeze({ x: 282, y: 61, w: 716, h: 584 }),
     quests: Object.freeze({ x: 132, y: 34, w: 430, h: 530 }),
     character: Object.freeze({ x: 122, y: 48, w: 560, h: 500 })
   });
@@ -74,7 +74,10 @@
   function getWindowDefaults(panelId, options) {
     const settings = options || {};
     if (panelId === 'inventory') {
-      return { x: 344, y: 18, w: 300, h: 188 + Math.max(0, Number(settings.inventoryGridHeight || 0)) };
+      const width = Number(settings.canvasWidth || 1280);
+      const w = 28 + Number(settings.inventoryGridWidth || 247);
+      const x = settings.playerX > width / 2 ? 16 : width - w - 16;
+      return { x, y: 154, w, h: 104 + Number(settings.inventoryGridHeight || 373) };
     }
     return Object.assign({}, WINDOW_DEFAULTS[panelId] || FALLBACK_WINDOW_DEFAULTS);
   }

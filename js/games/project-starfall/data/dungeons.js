@@ -5,7 +5,8 @@
     Object.freeze({
       id: 'bramble_depths',
       name: 'Bramble Depths',
-      summary: 'An early MVP Alpha dungeon built around control, fire payoff, and vertical add pressure.',
+      summary: 'Clear the canopy before challenging Brambleking.',
+      focus: Object.freeze({ id: 'clear_adds', name: 'Clear the canopy', goal: 5, summary: 'Defeat 5 adds before Brambleking falls.' }),
       mapId: 'brambleDepths',
       levelRequirement: 25,
       recommendedPartySize: 4,
@@ -16,7 +17,8 @@
     Object.freeze({
       id: 'emberjaw_lair',
       name: 'Emberjaw Lair',
-      summary: 'A compact party-style dungeon that culminates in the Emberjaw Golem boss fight.',
+      summary: 'Watch the furnace vents as the golem heats up.',
+      focus: Object.freeze({ id: 'spatial_control', name: 'Cool the furnace', goal: 2, summary: 'Answer 2 furnace vent calls.' }),
       mapId: 'emberjawLair',
       levelRequirement: 25,
       recommendedPartySize: 4,
@@ -27,7 +29,8 @@
     Object.freeze({
       id: 'gearworks_vault',
       name: 'Gearworks Vault',
-      summary: 'A late prototype dungeon that checks armor break, add control, and boss uptime.',
+      summary: 'Break the vault guards before the Colossus falls.',
+      focus: Object.freeze({ id: 'break_boss', name: 'Crack the plating', goal: 2, summary: 'Trigger 2 boss breaks across the vault.' }),
       mapId: 'gearworksVault',
       levelRequirement: 35,
       recommendedPartySize: 4,
@@ -39,6 +42,7 @@
     Object.freeze({
       id: 'rimewarden_sanctum',
       name: 'Rimewarden Sanctum',
+      focus: Object.freeze({ id: 'swift_clear', name: 'Outrun the whiteout', goal: 240, summary: 'Defeat Rimewarden within 4 minutes.' }),
       summary: 'A Frostfen dungeon built around slick footing, frost flyers, and Rimewarden arena control.',
       mapId: 'rimewardenSanctum',
       levelRequirement: 58,

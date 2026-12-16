@@ -51,7 +51,7 @@
       : getInfoHoverTarget;
 
     if (openWindows.includes('skills')) {
-      const skillRegion = findHoverRegion((item) => item.type === 'skill-card');
+      const skillRegion = findHoverRegion((item) => item.type === 'skill-card' && !item.hasDetailsPane);
       if (skillRegion && skillRegion.skillId) return { type: 'skill', key: `skill:${skillRegion.skillId}`, sourcePanel: 'skills', skillId: skillRegion.skillId };
     }
     if (openWindows.includes('keybinds')) {

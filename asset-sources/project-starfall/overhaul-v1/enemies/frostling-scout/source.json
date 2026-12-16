@@ -21,7 +21,8 @@
     "status": "approved-for-import",
     "notes": "One-dagger six-pose telegraph supplement replaces the duplicated-dagger original row. Buff peak reuses the valid raised single-dagger authored pose from this supplement; all source pixels retained separately.",
     "packedSheetReview": "All eight rows inspected; supplemental telegraph and buff guard retain one dagger, fixed source scale and unclipped anatomy. Runtime motion review remains pending integration.",
-    "reviewedAt": "2026-09-19"
+    "reviewedAt": "2026-09-19",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "output": "img/project-starfall/animations/enemies/frostling-scout-sheet.png",
@@ -56,5 +57,119 @@
       "neutralIndex": 0,
       "sha256": "380105a343e1eb86ae95afeb4624c00605c99281d300c1febea85b9c0ea3ecf8"
     }
+  },
+  "frames": {
+    "0": {
+      "anchor": {
+        "x": 90.5,
+        "y": 166
+      }
+    },
+    "1": {
+      "anchor": {
+        "x": 271.5,
+        "y": 166
+      }
+    },
+    "2": {
+      "anchor": {
+        "x": 452.5,
+        "y": 166
+      }
+    },
+    "3": {
+      "anchor": {
+        "x": 633.5,
+        "y": 166
+      }
+    },
+    "4": {
+      "anchor": {
+        "x": 814.5,
+        "y": 166
+      }
+    },
+    "5": {
+      "anchor": {
+        "x": 995.5,
+        "y": 166
+      }
+    },
+    "6": {
+      "anchor": {
+        "x": 90.5,
+        "y": 157
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 273.023899,
+        "y": 157
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 452.5,
+        "y": 157
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 633.5,
+        "y": 157
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 814.5,
+        "y": 157
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 997.023899,
+        "y": 157
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 995.5,
+        "y": 160
+      }
+    },
+    "28": {
+      "anchor": {
+        "x": 820.5955961,
+        "y": 157
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 995.5,
+        "y": 157
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 998.5477981,
+        "y": 163
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 997.023899,
+        "y": 162
+      }
+    }
+  },
+  "sharedScale": 0.6562114537444934,
+  "registrationReview": {
+    "status": "reviewed-horizontal",
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "hood and face",
+    "fixedSharedScale": 0.6562114537444934,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md"
   }
 }

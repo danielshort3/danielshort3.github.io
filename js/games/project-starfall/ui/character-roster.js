@@ -12,6 +12,31 @@
     .map((attribute) => `[${attribute}]`)
     .join(', ');
 
+  const CLASS_PLAYSTYLES = Object.freeze({
+    fighter: ['Close combat', 'Stay close and hit the same foe again within four seconds for more damage and stagger.'],
+    mage: ['Grounded spells', 'Cast from the ground. Learn Blink to escape when enemies close in.'],
+    archer: ['Mobile archery', 'Jump over an attack and shoot in midair to keep your distance.'],
+    guardian: ['Defense', 'Stagger enemies and store power for a counter.'],
+    berserker: ['Risk and reward', 'Deal more damage as your health falls.'],
+    duelist: ['Combos', 'Keep hitting one enemy to build Tempo.'],
+    fireMage: ['Burn damage', 'Explode on impact and spread burns through a group.'],
+    runeMage: ['Setup', 'Link enemies with marks for a later detonation.'],
+    stormMage: ['Crowd clearing', 'Chain lightning between nearby enemies.'],
+    sniper: ['Precision', 'Keep your distance and strike weak points.'],
+    trapper: ['Area control', 'Slow enemies as they cross your traps.'],
+    beastArcher: ['Companion', 'Mark prey for your companion and recover health.']
+  });
+
+  function getClassPreview(classId, options) {
+    const data = options && options.data || Data;
+    const definition = data.BASE_CLASSES?.[classId] || data.ADVANCED_CLASSES?.[classId];
+    if (!definition) return null;
+    const [style, tip] = CLASS_PLAYSTYLES[classId] || [definition.roleProfile?.primary, definition.description];
+    const starter = (data.SKILLS || []).find((skill) => skill.owner === classId &&
+      (skill.defaultRank != null ? skill.defaultRank > 0 : !skill.prerequisites?.length));
+    return { style, tip, starter };
+  }
+
   function getCharacterLooks(options) {
     const data = options && options.data || Data;
     return Array.isArray(data.CHARACTER_LOOKS) && data.CHARACTER_LOOKS.length
@@ -150,6 +175,7 @@
   function createCharacterRosterUiHelpers(options) {
     const settings = options || {};
     return Object.freeze({
+      getClassPreview: (classId) => getClassPreview(classId, settings),
       getCharacterLooks: () => getCharacterLooks(settings),
       getDefaultCharacterLookId: () => getDefaultCharacterLookId(settings),
       getCharacterLook: (lookId) => getCharacterLook(lookId, settings),
@@ -183,6 +209,7 @@
     CHARACTER_SELECT_PAGE_SIZE,
     DOM_CHARACTER_CREATE_CONFIRM_ATTRIBUTES,
     DOM_CHARACTER_CREATE_CONFIRM_SELECTOR,
+    getClassPreview,
     getCharacterLooks,
     getDefaultCharacterLookId,
     getCharacterLook,

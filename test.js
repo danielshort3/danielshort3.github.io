@@ -7455,18 +7455,21 @@ try {
       engineCode.includes('if (mobilityMovement.complete) {\n          if (mobilityMovement.preserveMomentum) {') &&
       engineCode.includes('const airDashMomentumMovement = getAirDashMomentumMovementPlanForMovement(player, delta);') &&
       engineCode.includes('player.x += airDashMomentumMovement.xDelta;') &&
-      engineCode.includes('const horizontalMovement = getHorizontalMovementStepPlanForMovement(player, stats, direction, delta, movementLocked, movementProfile, {') &&
+      engineCode.includes('const runStats = this.getFieldRunSpeed(stats, feel, direction, delta,') &&
+      engineCode.includes('const horizontalMovement = getHorizontalMovementStepPlanForMovement(player, runStats, direction, horizontalDelta, movementLocked, movementProfile, {') &&
       engineCode.includes('groundAcceleration: GROUND_ACCELERATION') &&
       engineCode.includes('player.vx = horizontalMovement.vx;') &&
-      engineCode.includes("if (typeof horizontalMovement.facing !== 'undefined') player.facing = horizontalMovement.facing;") &&
+      engineCode.includes('!this.isPlayerStrikePose(player)') &&
+      engineCode.includes('if (horizontalMovement.facing) feel.queuedFacing = horizontalMovement.facing;') &&
+      engineCode.includes('player.facing = feel.queuedFacing;') &&
       engineCode.includes('player.x += horizontalMovement.xDelta;') &&
-      engineCode.includes('const jumpMovement = getJumpMovementActionForMovement(player, this.input, stats, movementLocked, mobility, {') &&
+      engineCode.includes('const jumpMovement = getJumpMovementActionForMovement(player, jumpInput, stats, movementLocked, mobility, {') &&
       engineCode.includes('dropThroughVy: 90') &&
       engineCode.includes("if (jumpMovement && jumpMovement.type === 'drop-through') {") &&
       engineCode.includes('this.beginDropThrough(player, LADDER_DROP_REGRAB_LOCK_SECONDS);') &&
       engineCode.includes('player.climbLockUntil = nowSeconds() + LADDER_DROP_REGRAB_LOCK_SECONDS;') &&
       engineCode.includes("} else if (jumpMovement && jumpMovement.type === 'jump') {") &&
-      engineCode.includes('const groundedDropRequested = jumpRequested && this.input.down && player.grounded &&') &&
+      engineCode.includes('const groundedDropRequested = jumpRequested && jumpInput.down && player.grounded &&') &&
       engineCode.includes('const canAttemptClimbMount = !groundedDropRequested && !movementLocked &&') &&
       engineCode.includes('const climbMountReady = canAttemptClimbMount') &&
       engineCode.includes('const climbActivation = getClimbActivationPlanForMovement(player, movementLocked, mobility, climbable, verticalIntent, climbMountReady, nowSeconds());') &&
@@ -7508,7 +7511,8 @@ try {
       engineCode.includes('player.x = climbStep.x;') &&
       engineCode.includes('player.y = climbStep.y;') &&
       engineCode.includes('const climbStepDismountEndpoint = getClimbStepDismountEndpointForMovement(climbStep);') &&
-      engineCode.includes('if (climbStepDismountEndpoint && this.dismountPlayerFromClimbable(current, climbStepDismountEndpoint)) return false;') &&
+      engineCode.includes('this.dismountPlayerFromClimbable(current, climbStepDismountEndpoint);') &&
+      engineCode.includes('this.dismountPlayerFromClimbable(current, landing.index);') &&
       engineCode.includes('const climbStepFinalization = getClimbStepFinalizationPlanForMovement(player, this.runtime.worldWidth);') &&
       engineCode.includes('player.previousY = climbStepFinalization.previousY;') &&
       engineCode.includes('player.x = climbStepFinalization.x;') &&
@@ -8218,7 +8222,7 @@ try {
       engineLootCode.includes('function petLootTouchBoxOverlapsDrop(touchBox, drop, options)') &&
       engineLootCode.includes('function isLootCollectible(drop)') &&
       engineLootCode.includes('function createLootDrawBox(drop, options)') &&
-      engineLootCode.includes('function lootDrawBoxOverlapsBox(drop, box, hoverPhase, options)') &&
+      engineLootCode.includes('function lootDrawBoxOverlapsBox(drop, box, options)') &&
       engineLootCode.includes('function lootDropCouldOverlapBox(drop, box, options)') &&
       engineLootCode.includes('function getMonsterMaterialDropQuantity(materialId, level, enemyData, dropEntry, options)') &&
       engineLootCode.includes('function makeLootItemForPoolEntry(selection, enemy, player, options)') &&
@@ -9479,19 +9483,11 @@ try {
       engineCode.includes("visual.kind === 'solidLane'") &&
       starfallRendererCode.includes("visual.kind === 'solidLane'"),
       'Project Starfall terrain polish should cover the lower world base and solid-lane platforms in both renderers');
-    assert(engineCode.includes('const tileOverlap = Math.max(0, Math.min(18') &&
-      starfallRendererCode.includes('const tileOverlap = Math.max(0, Math.min(18') &&
-      engineCode.includes('const fixedEdgeCells = !!(options && options.fullEdgeCells);') &&
-      starfallRendererCode.includes('const fixedEdgeCells = !!(options && options.fullEdgeCells);') &&
-      engineCode.includes('const edgeW = fixedEdgeCells ? tileW : Math.min(tileW, Math.max(28') &&
-      starfallRendererCode.includes('const edgeW = fixedEdgeCells ? tileW : Math.min(tileW, Math.max(28') &&
-      engineCode.includes('const drawOptions = Object.assign({}, options || {}, { fullEdgeCells: true });') &&
-      starfallRendererCode.includes('const drawOptions = Object.assign({}, options || {}, { fullEdgeCells: true });') &&
-      engineCode.includes('const terrainOverlap = 10;') &&
-      starfallRendererCode.includes('const terrainOverlap = 10;') &&
-      engineCode.includes('const ledgeOverhang = Math.max(10') &&
-      starfallRendererCode.includes('const ledgeOverhang = Math.max(10'),
-      'Project Starfall terrain strips should overlap repeated cells and use wider natural platform caps in both renderers');
+    assert([engineCode, starfallRendererCode].every((source) =>
+      source.includes('SceneryPlacement.getTerrainEdges(') &&
+      source.includes('SceneryPlacement.forEachTerrainCell(platform.x, platform.w') &&
+      source.includes('edges.exposedLeft') && source.includes('edges.exposedRight')),
+      'Project Starfall terrain strips should share the walkable span and distinguish open edges from ramp joins');
     assert(engineCode.includes('LADDER_DROP_REGRAB_LOCK_SECONDS') &&
       engineCode.includes('getOverlappingClimbable(body, verticalIntent)') &&
       engineCode.includes('if (intent && Number(body.dropThroughUntil || 0) > now) return null;') &&
@@ -9729,7 +9725,7 @@ try {
       uiCode.includes('this.engine.stop()') &&
       uiCode.includes('getCanvasMenuFooterAction()') &&
       uiCode.includes("getHudMenuHelper('getCanvasMenuFooterAction')") &&
-      uiHudCode.includes("return { label: 'Return to Observatory', action: 'load', iconId: 'logout', danger: true };") &&
+      uiHudCode.includes("return { label: 'Character Select', action: 'load', iconId: 'logout', danger: true };") &&
       uiCode.includes('drawCanvasMenuIcon') &&
       uiCode.includes('this.drawCanvasMenuRow(ctx, footer') &&
       !uiCode.includes('data-starfall-action="load">Logout') &&
@@ -9780,7 +9776,7 @@ try {
       engineCode.includes('channelId: this.getCurrentChannelId()') &&
       (engineCode.includes('normalizeMapChannelId(drop.channelId) === channelId') ||
         engineCode.includes('normalizeMapChannelId(drop.channelId) === context.channelId')) &&
-      uiHudCode.includes("title: 'SIGNAL LINKS'") &&
+      uiHudCode.includes("title: 'CHANNELS'") &&
       uiHudCode.includes('items: getChannelItems()') &&
       uiCode.includes('getCanvasChannelMenuItems()') &&
       uiCode.includes("getHudMenuHelper('getCanvasChannelMenuItems')") &&
@@ -12893,12 +12889,12 @@ try {
         slimeEntry.threatTier &&
         Array.isArray(slimeEntry.weaknesses) &&
 	        slimeEntry.aggro.aggroRange > 0 &&
-	        Math.abs(slimeEntry.dropInfo.expectedDropsPerKill - 1.0669) < 0.00001 &&
+        Math.abs(slimeEntry.dropInfo.expectedDropsPerKill - 1.0509) < 0.00001 &&
 	        slimeEntry.dropInfo.globalRareExpectedDropsPerKill === 0.0025 &&
         slimeGelRow && slimeGelRow.knownState === 'hidden' && slimeGelRow.rarityTier === 'Common' &&
 	        slimePrimary && slimePrimary.guaranteed && slimePrimary.chance === 1 &&
 	        slimePrimary.entries.some((entry) => entry.label === 'Gel Drop' && entry.chancePerKill === 1) &&
-	        slimeCoins && slimeCoins.chance === 0.04 &&
+        slimeCoins && slimeCoins.chance === 0.024 &&
 	        slimePotions && slimePotions.chance === 0.0096 &&
 	        slimePotions.entries.some((entry) => entry.label === 'Minor Health Potion') &&
 	        slimeEquipment && slimeEquipment.chance === 0.004 &&
@@ -13063,7 +13059,7 @@ try {
         'Project Starfall audio volume should clamp to a safe persisted range');
     }
     {
-      const partyEngine = createProjectStarfallEngine(null, data);
+      const partyEngine = createProjectStarfallEngine(null, data, { developerTools: true });
       assert(partyEngine.chooseClass('fighter'), 'Project Starfall party setup should choose fighter');
       partyEngine.state.player.level = 30;
       const baseStats = partyEngine.getStats();
@@ -13178,6 +13174,10 @@ try {
       assert(partyEngine.findNearestEnemy(enemy.x, enemy.y, 240) === enemy,
         'Project Starfall nearest-enemy helper should return the enemy actor, not a distance wrapper');
       partyEngine.updatePrototypeParty(0.1);
+      assert(enemy.hp === hpBefore && !partyDamageSources.length,
+        'Project Starfall party attacks should prepare before dealing damage');
+      partyEngine.updatePrototypeParty(1 / 6);
+      partyEngine.updateProjectiles(0.1);
       assert(enemy.hp < hpBefore &&
         partyDamageSources.some((entry) => String(entry.source || '').startsWith('partySkill:') && entry.skillId) &&
         !partyDamageSources.some((entry) => entry.source === 'partyAI'),
@@ -13202,11 +13202,15 @@ try {
       blockedMember.nextSkillAt = 0;
       blockedMember.skillCooldowns = {};
       blockedVisualEngine.damageEnemy = () => false;
-      assert(!blockedVisualEngine.usePartyMemberSkill(blockedMember, blockedEnemy, Date.now() / 1000, 20) &&
-        blockedVisualEngine.effects.length === 0 &&
-        !['basic', 'skill'].includes(blockedMember.animationState) &&
+      assert(blockedVisualEngine.usePartyMemberSkill(blockedMember, blockedEnemy, Date.now() / 1000, 20) &&
+        !blockedVisualEngine.effects.length && blockedMember.animationState === 'skill',
+        'Project Starfall party attacks should start a visible preparation before the target can block');
+      blockedVisualEngine.advancePartySkill(blockedMember, 1 / 6);
+      blockedVisualEngine.updateProjectiles(0.1);
+      assert(!blockedVisualEngine.effects.some((effect) => effect.combatFxState === 'impact' || effect.combatFxState === 'area') &&
+        !blockedEnemy.burning &&
         Number(blockedMember.nextSkillAt || 0) > 0,
-        'Project Starfall blocked party damage attempts should not create enemy-centered attack visuals or attack animations and should back off briefly');
+        'Project Starfall blocked party damage should not apply a status or show a hit and should retain its cooldown');
       const controlBuffEngine = createProjectStarfallEngine(null, data);
       assert(controlBuffEngine.chooseClass('fighter'), 'Project Starfall control assist setup should choose fighter');
       const controlEnemy = controlBuffEngine.createEnemy(enemyData, { x: controlBuffEngine.state.player.x + 110, platformIndex: 0 });
@@ -13287,6 +13291,8 @@ try {
         member.nextBuffAt = Number.POSITIVE_INFINITY;
       });
       passivePartyEngine.updatePrototypeParty(0.1);
+      passivePartyEngine.updatePrototypeParty(1 / 6);
+      passivePartyEngine.updateProjectiles(0.1);
       assert(passiveEnemy.hp < 999 &&
         passivePartyEngine.getActivePrototypePartyMembers().some((member) => member.mode === 'attack' || member.mode === 'engage'),
         'Project Starfall AI party members should now roam into neutral same-level enemies and damage them');
@@ -13350,7 +13356,7 @@ try {
         'Project Starfall should allow visible AI party members to be dismissed');
     }
     {
-      const metricsEngine = createProjectStarfallEngine(null, data);
+      const metricsEngine = createProjectStarfallEngine(null, data, { developerTools: true });
       assert(metricsEngine.chooseClass('fighter'), 'Project Starfall combat metrics should run with a valid combat class');
       const realNow = Date.now;
       try {
@@ -13571,7 +13577,7 @@ try {
         assert(metricsEngine.useConsumable('minor_health_potion', { silent: true, noEmit: true }) &&
           metricsEngine.state.session.combatMetrics.consumablesUsed === 1 &&
           metricsEngine.state.session.combatMetrics.potionsUsed === 1 &&
-          metricsEngine.state.session.combatMetrics.potionCost === 35,
+          metricsEngine.state.session.combatMetrics.potionCost === 8,
           'Project Starfall potion use should feed combat telemetry with consumption and replacement-cost data');
         metricsEngine.setAdminRate('dropRate', 1000, { silent: true });
         const hookEnemy = makeTestEnemy(metricsEngine, 'slimelet');
@@ -14020,14 +14026,19 @@ try {
       fieldEngine.enemies = [fieldEnemy];
       const fieldEffect = { type: 'field', x: fieldEnemy.x, y: fieldEnemy.y + fieldEnemy.h, r: 120, ttl: 2, color: '#28c7b7', damage: 100, slow: true };
       fieldEngine.effects = [fieldEffect];
+      let fieldRect;
       const fakeCtx = {
         save() {},
         restore() {},
         beginPath() {},
-        ellipse() {},
+        rect(x, y, w, h) { fieldRect = { x, y, w, h }; },
+        stroke() {},
         fill() {}
       };
       fieldEngine.drawEffect(fakeCtx, fieldEffect);
+      assert(fieldRect && fieldRect.x === fieldEffect.x - 120 && fieldRect.y === fieldEffect.y - 60 &&
+        fieldRect.w === 240 && fieldRect.h === 120,
+        'Project Starfall field contours must cover the full damage width and foot-height tolerance');
       assert(fieldEnemy.hp === 10000,
         'Project Starfall field rendering should not mutate enemy HP');
       fieldEngine.updateEffects(0.5);
@@ -16849,7 +16860,7 @@ try {
       Object.assign(ui, {
         engine,
         snapshot,
-        keybinds: { attack: ['KeyJ', 'ShiftLeft'], equipment: ['KeyE'], interact: ['KeyF'], npcTalk: ['KeyY'], keybinds: ['Backslash'], performanceDebug: ['F3'], 'skill:fighter_heavy_strike': ['KeyQ'] },
+        keybinds: { moveRight: ['ArrowRight'], attack: ['KeyJ', 'ShiftLeft'], equipment: ['KeyE'], interact: ['KeyF'], npcTalk: ['KeyY'], keybinds: ['Backslash'], performanceDebug: ['F3'], 'skill:fighter_heavy_strike': ['KeyQ'] },
         heldAttackKeys: new Set(),
         heldSkillKeys: new Map(),
         activePanel: 'character',
@@ -16881,22 +16892,22 @@ try {
         'Project Starfall should fire one immediate basic attack when a held attack starts');
       ui.handleKeyboard({ code: 'KeyE', target: null, preventDefault() {} }, true);
       assert(ui.openWindows.includes('equipment'), 'Project Starfall equipment key should open the equipment popup');
-      assertHeldInputs(engine, ['right', 'attack'], false,
-        'Project Starfall panel hotkeys should clear held movement and attack inputs when opening popups');
+      assertHeldInputs(engine, ['right', 'attack'], true,
+        'Project Starfall panel hotkeys should preserve movement and attacks when opening popups');
       ui.handleKeyboard({ code: 'KeyE', target: null, preventDefault() {} }, true);
       assert(!ui.openWindows.includes('equipment'), 'Project Starfall equipment key should close the equipment popup');
-      assertHeldInputs(engine, ['right', 'attack'], false,
-        'Project Starfall panel hotkeys should keep gameplay inputs released while closing popups');
+      assertHeldInputs(engine, ['right', 'attack'], true,
+        'Project Starfall panel hotkeys should preserve held inputs while closing popups');
       ui.handleKeyboard({ code: 'Backslash', target: null, preventDefault() {} }, true);
       assert(ui.openWindows.includes('keybinds'), 'Project Starfall Backslash should open the keybind popup');
       ui.handleKeyboard({ code: 'F3', target: null, preventDefault() {} }, true);
-      assert(engine.debugCycles === 0,
-        'Project Starfall open panels should block performance debug actions that are not modal controls');
-      assertHeldInputs(engine, ['right', 'attack'], false,
-        'Project Starfall performance debug hotkey should not restore inputs cleared by an open panel');
+      assert(engine.debugCycles === 1,
+        'Project Starfall performance stats should remain accessible while viewing a panel');
+      assertHeldInputs(engine, ['right', 'attack'], true,
+        'Project Starfall panel shortcuts should preserve held gameplay inputs');
       ui.handleKeyboard({ code: 'Backslash', target: null, preventDefault() {} }, true);
       ui.handleKeyboard({ code: 'F3', target: null, preventDefault() {} }, true);
-      assert(engine.debugCycles === 1,
+      assert(engine.debugCycles === 2,
         'Project Starfall F3 should cycle the performance debug overlay after the popup closes');
       ui.clearHoldInputs();
       assertHeldInputs(engine, ['right', 'attack'], false,
@@ -17285,8 +17296,8 @@ try {
       ui.handleKeyboard({ code: 'ArrowRight', target: null, preventDefault() {} }, true);
       ui.handleKeyboard({ code: 'KeyF', target: null, preventDefault() {} }, true);
       assert(ui.openWindows.includes('equipment'), 'Project Starfall interact key should open station and NPC popups');
-      assertHeldInputs(engine, ['right'], false,
-        'Project Starfall interact-opened panels should cancel current movement input');
+      assertHeldInputs(engine, ['right'], true,
+        'Project Starfall station and NPC panels should preserve current movement input');
     }
     {
       const { ui } = createUiInputHarness();
@@ -19498,7 +19509,7 @@ try {
         sortedInventoryCalls === sortedCallsBeforeQuestChange &&
         progressTrackerCalls > progressCallsBeforeQuestChange,
         'Project Starfall inventory overlay cache should survive quest-domain changes while refreshing lightweight quest tracker data');
-      const derivedInventoryCacheEngine = createProjectStarfallEngine(null, data);
+      const derivedInventoryCacheEngine = createProjectStarfallEngine(null, data, { developerTools: true });
       assert(derivedInventoryCacheEngine.chooseClass('fighter'), 'Project Starfall derived inventory cache setup should choose fighter');
       derivedInventoryCacheEngine.state.inventorySections.equipment = 8;
       derivedInventoryCacheEngine.state.inventorySlots.equipment = 288;
@@ -22422,7 +22433,9 @@ try {
       assert(nearby.hp < 1200 && nearby.marked > 0,
         'Project Starfall Rune Mark should explode into nearby enemies while the caster stands inside Ground Glyph');
       const groundOnlyPrimary = createProjectileTestEnemy(engine, player.x + 220);
-      const edgeTarget = createProjectileTestEnemy(engine, player.x + 410);
+      // A compact Slimelet at this spacing straddles only the larger blast.
+      const edgeTargetX = player.x + 388;
+      const edgeTarget = createProjectileTestEnemy(engine, edgeTargetX);
       groundOnlyPrimary.hp = 1200;
       edgeTarget.hp = 1200;
       [groundOnlyPrimary, edgeTarget].forEach((enemy) => {
@@ -22447,7 +22460,7 @@ try {
         skillId: 'rune_mage_grand_inscription'
       });
       const grandPrimary = createProjectileTestEnemy(engine, player.x + 220);
-      const grandEdgeTarget = createProjectileTestEnemy(engine, player.x + 410);
+      const grandEdgeTarget = createProjectileTestEnemy(engine, edgeTargetX);
       grandPrimary.hp = 1200;
       grandEdgeTarget.hp = 1200;
       [grandPrimary, grandEdgeTarget].forEach((enemy) => {
@@ -22642,10 +22655,14 @@ try {
         'Project Starfall mages should not basic attack while airborne');
       mageEngine.setInput('attack', true);
       mageEngine.updateHeldAttack();
-      assert(!mageEngine.input.attack && mageEngine.projectiles.length === 0 && mageEngine.effects.length === 0,
-        'Project Starfall invalid held airborne mage attacks should clear input without spawning combat work');
+      assert(mageEngine.input.attack && !mageEngine.pendingPlayerAttack &&
+        mageEngine.projectiles.length === 0 && mageEngine.effects.length === 0,
+        'Project Starfall held airborne mage attacks should wait for landing without spawning combat work');
       assert(!mageEngine.useSkill('mage_magic_bolt') && mageEngine.projectiles.length === 0 && mage.mp === mageMp,
         'Project Starfall mage projectile skills should be blocked while airborne before spending MP');
+      mage.grounded = true;
+      mageEngine.updateHeldAttack();
+      assert(mageEngine.pendingPlayerAttack, 'Project Starfall should start the held mage attack on landing');
 
       const archerEngine = createProjectStarfallEngine(null, data);
       const archer = placePlayerForProjectileTest(archerEngine, 'archer');
@@ -23934,7 +23951,7 @@ try {
       !legacyClaimedEngine.getProgressSnapshot().claimableQuests.some((quest) => quest.id === 'first_steps'),
       'Project Starfall should migrate old completed quests as already claimed');
 
-    const adminEngine = createProjectStarfallEngine(null, data);
+    const adminEngine = createProjectStarfallEngine(null, data, { developerTools: true });
     assert(adminEngine.chooseClass('fighter'), 'fighter should be selectable for admin settings tests');
     assert(adminEngine.state.adminSettings.xpRate === 1 &&
       adminEngine.state.adminSettings.dropRate === 1 &&
@@ -23955,14 +23972,14 @@ try {
       'Project Starfall should define an admin-only Worldwright Console usable item');
     assert(adminEngine.canUseAdminTools() &&
       Number(adminEngine.state.consumables.admin_worldwright_console || 0) >= 1,
-      'Project Starfall characters should receive the Worldwright Console item that gates admin tools');
+      'Developer sessions should receive the Worldwright Console item that gates admin tools');
     const legacyNoConsolePayload = adminEngine.serialize();
     legacyNoConsolePayload.state.consumables.admin_worldwright_console = 0;
-    const legacyNoConsoleEngine = createProjectStarfallEngine(null, data);
+    const legacyNoConsoleEngine = createProjectStarfallEngine(null, data, { developerTools: true });
     assert(legacyNoConsoleEngine.restore(legacyNoConsolePayload) &&
       legacyNoConsoleEngine.canUseAdminTools() &&
       Number(legacyNoConsoleEngine.state.consumables.admin_worldwright_console || 0) >= 1,
-      'Project Starfall legacy character saves should migrate the Worldwright Console item onto every character');
+      'Developer sessions should restore the Worldwright Console on legacy characters');
     assert(adminEngine.getAdminConsoleSnapshot().enabled &&
       adminEngine.getAdminConsoleSnapshot().enemies.some((enemy) => enemy.id === 'slimelet') &&
       adminEngine.getAdminConsoleSnapshot().bossEncounters.some((encounter) => encounter.id === 'eclipseSovereign' && encounter.phaseCount >= 3) &&
@@ -24360,7 +24377,7 @@ try {
     adminEngine.setAdminRate('dropRate', 250, { silent: true });
     adminEngine.setPerformanceDebugMode('breakdown', { silent: true });
     const adminPayload = adminEngine.serialize();
-    const restoredAdminEngine = createProjectStarfallEngine(null, data);
+    const restoredAdminEngine = createProjectStarfallEngine(null, data, { developerTools: true });
     assert(restoredAdminEngine.restore(adminPayload), 'admin settings save should restore');
     assert(restoredAdminEngine.state.adminSettings.xpRate === 37 &&
       restoredAdminEngine.state.adminSettings.dropRate === 250 &&
@@ -24379,7 +24396,7 @@ try {
       restoredAdminEngine.state.adminSettings.performanceDebugMode === 'off',
       'resetting the demo should reset admin rates and performance debug mode');
 
-    const xpEngine = createProjectStarfallEngine(null, data);
+    const xpEngine = createProjectStarfallEngine(null, data, { developerTools: true });
     assert(xpEngine.chooseClass('fighter'), 'fighter should be selectable for XP rate tests');
     const xpRewardToasts = [];
     xpEngine.setToastHandler((toast) => xpRewardToasts.push(toast));
@@ -24596,14 +24613,14 @@ try {
       endlessEngine.enemies.some((enemy) => enemy.level >= 123),
       'Project Starfall Endless Rift should scale enemy levels around uncapped player levels beyond 100');
 
-    const fastLevelEngine = createProjectStarfallEngine(null, data);
+    const fastLevelEngine = createProjectStarfallEngine(null, data, { developerTools: true });
     assert(fastLevelEngine.chooseClass('fighter'), 'fighter should be selectable for fast level tests');
     fastLevelEngine.setAdminRate('xpRate', 1000, { silent: true });
     withMockRandom([0.99], () => fastLevelEngine.defeatEnemy(makeTestEnemy(fastLevelEngine, 'slimelet')));
     assert(fastLevelEngine.state.player.level > 1,
       'Project Starfall 1000x XP rate should rapidly advance low-level test characters');
 
-	    const dropEngine = createProjectStarfallEngine(null, data);
+	    const dropEngine = createProjectStarfallEngine(null, data, { developerTools: true });
 	    assert(dropEngine.chooseClass('fighter'), 'fighter should be selectable for drop rate tests');
 	    dropEngine.setAdminRate('dropRate', 10, { silent: true });
 	    const dropRollEnemy = makeTestEnemy(dropEngine, 'slimelet');
@@ -24612,7 +24629,7 @@ try {
 	    const multiDropEngine = createProjectStarfallEngine(null, data);
 	    assert(multiDropEngine.chooseClass('fighter'), 'fighter should be selectable for independent drop table tests');
 	    const multiDropEnemy = makeTestEnemy(multiDropEngine, 'slimelet');
-	    const multiDropBatch = withMockRandom([0.5, 0.5, 0.03, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99], () => multiDropEngine.generateMonsterLootDrops(multiDropEnemy, multiDropEngine.state.player));
+      const multiDropBatch = withMockRandom([0.5, 0.5, 0.023, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99], () => multiDropEngine.generateMonsterLootDrops(multiDropEnemy, multiDropEngine.state.player));
 	    assert(multiDropBatch.rollCount === 2 &&
 	      multiDropBatch.monsterRollCount === 2 &&
 	      multiDropBatch.globalRareRollCount === 0 &&
@@ -24639,8 +24656,8 @@ try {
 	    const coinChanceEngine = createProjectStarfallEngine(null, data);
 	    assert(coinChanceEngine.chooseClass('fighter'), 'fighter should be selectable for coin table tests');
 	    const coinChanceEnemy = makeTestEnemy(coinChanceEngine, 'slimelet');
-	    const coinMissBatch = withMockRandom([0.5, 0.5, 0.05, 0.99, 0.99, 0.99], () => coinChanceEngine.generateMonsterLootDrops(coinChanceEnemy, coinChanceEngine.state.player));
-	    const coinHitBatch = withMockRandom([0.5, 0.5, 0.03, 0.5, 0.99, 0.99, 0.99], () => coinChanceEngine.generateMonsterLootDrops(coinChanceEnemy, coinChanceEngine.state.player));
+      const coinMissBatch = withMockRandom([0.5, 0.5, 0.025, 0.99, 0.99, 0.99], () => coinChanceEngine.generateMonsterLootDrops(coinChanceEnemy, coinChanceEngine.state.player));
+      const coinHitBatch = withMockRandom([0.5, 0.5, 0.023, 0.5, 0.99, 0.99, 0.99], () => coinChanceEngine.generateMonsterLootDrops(coinChanceEnemy, coinChanceEngine.state.player));
 	    const coinHitDrop = coinHitBatch.items.find((item) => item && item.kind === 'currency');
 	    assert(!coinMissBatch.items.some((item) => item && item.kind === 'currency') &&
 	      coinHitDrop &&
@@ -24657,7 +24674,7 @@ try {
 	      boostedEquipmentDrops.every((item) => !Object.prototype.hasOwnProperty.call(item, 'quantity')) &&
 	      boostedEquipmentDrops.every((item) => ['adventurer_cutlass', 'fieldguard_helm', 'trailwoven_gloves'].includes(item.id)),
 	      'Project Starfall equipment table drops should remain individual gear items from the monster-specific equipment pool');
-	    const rareTableEngine = createProjectStarfallEngine(null, data);
+	    const rareTableEngine = createProjectStarfallEngine(null, data, { developerTools: true });
 	    assert(rareTableEngine.chooseClass('fighter'), 'fighter should be selectable for rare valuables table tests');
 	    rareTableEngine.setAdminRate('dropRate', 1000, { silent: true });
 	    const rareTableEnemy = makeTestEnemy(rareTableEngine, 'slimelet');
@@ -25164,7 +25181,7 @@ try {
 	      dropCouponEngine.state.consumables.drop_coupon_2_0_1h = 1;
 		      assert(dropCouponEngine.useConsumable('drop_coupon_2_0_1h'), 'Radiant Drop Coupon should be usable in tests');
 		      const dropCouponEnemy = makeTestEnemy(dropCouponEngine, 'slimelet');
-		      assert(withMockRandom([0.07, 0.99, 0.99, 0.99, 0.99, 0.99], () => dropCouponEngine.rollEnemyDropCount(dropCouponEnemy)) === 1,
+          assert(withMockRandom([0.047, 0.99, 0.99, 0.99, 0.99, 0.99], () => dropCouponEngine.rollEnemyDropCount(dropCouponEnemy)) === 1,
 		        'Project Starfall active drop coupons should multiply optional drop table chances without changing guaranteed primary etc');
 		    });
 	    const legacyUpgradeTarget = makeInventoryFixtureItem({ uid: 'legacy_damaged_weapon' });
@@ -25453,13 +25470,13 @@ try {
     });
     let lootExactOverlapCalls = 0;
     const originalLootDrawBoxOverlapsBox = lootBroadPhaseEngine.lootDrawBoxOverlapsBox.bind(lootBroadPhaseEngine);
-    lootBroadPhaseEngine.lootDrawBoxOverlapsBox = function countedLootDrawBoxOverlapsBox(drop, box, hoverPhase) {
+    lootBroadPhaseEngine.lootDrawBoxOverlapsBox = function countedLootDrawBoxOverlapsBox(drop, box) {
       lootExactOverlapCalls += 1;
-      return originalLootDrawBoxOverlapsBox(drop, box, hoverPhase);
+      return originalLootDrawBoxOverlapsBox(drop, box);
     };
     assert(lootBroadPhaseEngine.findReachableLoot(100).uid === 'broad_near' &&
       lootExactOverlapCalls === 1,
-      'Project Starfall loot pickup should reject distant drops before exact animated draw-box checks');
+      'Project Starfall loot pickup should reject distant drops before exact pickup checks');
     const reachableLootCacheEngine = createProjectStarfallEngine(null, data);
     assert(reachableLootCacheEngine.chooseClass('fighter'), 'fighter should be selectable for reachable loot cache tests');
     reachableLootCacheEngine.state.player.x = 300;
@@ -25492,9 +25509,9 @@ try {
     });
     let reachableExactOverlapCalls = 0;
     const originalReachableDrawBoxOverlapsBox = reachableLootCacheEngine.lootDrawBoxOverlapsBox.bind(reachableLootCacheEngine);
-    reachableLootCacheEngine.lootDrawBoxOverlapsBox = function countedReachableDrawBoxOverlapsBox(drop, box, hoverPhase) {
+    reachableLootCacheEngine.lootDrawBoxOverlapsBox = function countedReachableDrawBoxOverlapsBox(drop, box) {
       reachableExactOverlapCalls += 1;
-      return originalReachableDrawBoxOverlapsBox(drop, box, hoverPhase);
+      return originalReachableDrawBoxOverlapsBox(drop, box);
     };
     const cachedReachableA = reachableLootCacheEngine.findReachableLoot(100);
     const cachedReachableB = reachableLootCacheEngine.findReachableLoot(100);
@@ -26081,7 +26098,7 @@ try {
     assert(offMapDrop.y === 260 && currentMapDrop.y > 260,
       'Project Starfall should only update loot physics for drops on the active map');
 
-    const highDropCapEngine = createProjectStarfallEngine(null, data);
+    const highDropCapEngine = createProjectStarfallEngine(null, data, { developerTools: true });
     assert(highDropCapEngine.chooseClass('fighter'), 'fighter should be selectable for high-rate loot cap tests');
     highDropCapEngine.setAdminRate('dropRate', 1000, { silent: true });
     withMockRandom([0.99], () => highDropCapEngine.defeatEnemy(makeTestEnemy(highDropCapEngine, 'slimelet')));
@@ -26449,7 +26466,7 @@ try {
 	      cardUi.renderConfirmPrompt().includes('data-starfall-confirm-quantity-input') &&
 	      cardUi.renderConfirmPrompt().includes('Cards to create'),
 	      'Project Starfall card combines should use an in-game quantity confirmation prompt');
-    const cardDropEngine = createProjectStarfallEngine(null, data);
+    const cardDropEngine = createProjectStarfallEngine(null, data, { developerTools: true });
     assert(cardDropEngine.chooseClass('fighter'), 'fighter should be selectable for card drop tests');
     cardDropEngine.setAdminRate('dropRate', 1000, { silent: true });
     const cardDropEnemy = makeTestEnemy(cardDropEngine, 'slimelet');
@@ -26664,7 +26681,7 @@ try {
 
     const upgradePromptEngine = createProjectStarfallEngine(null, data);
     assert(upgradePromptEngine.chooseClass('fighter'), 'fighter should be selectable for upgrade prompt window tests');
-    const promptItem = makeInventoryFixtureItem({ uid: 'prompt_upgrade_item', upgrade: 1, stats: { power: 40 } });
+    const promptItem = makeInventoryFixtureItem({ uid: 'prompt_upgrade_item', upgrade: 5, stats: { power: 40 } });
     const promptEquippedItem = makeInventoryFixtureItem({ uid: 'prompt_equipped_upgrade_item', id: 'briar_crown', slot: 'head', upgrade: 0, stats: { hp: 70, defense: 8 } });
     upgradePromptEngine.state.inventory = [promptItem];
     upgradePromptEngine.state.equipment.head = promptEquippedItem;
@@ -26742,10 +26759,12 @@ try {
       upgradePromptEngine.rollUpgradeOutcome = () => ({ id: 'success', label: 'Success' });
       assert(upgradePromptUi.confirmUpgradePrompt(promptItem.uid) &&
         upgradePromptUi.upgradePromptUid === promptItem.uid &&
-        promptItem.upgrade === 2 &&
+        promptItem.upgrade === 6 &&
         upgradePromptEngine.state.materials.upgradeCatalyst === 0,
         'Project Starfall upgrade prompt should pass selected aide items and stay open after a surviving upgrade');
       upgradePromptEngine.rollUpgradeOutcome = () => ({ id: 'destroy', label: 'Destroy' });
+      promptItem.upgrade = 11;
+      assert(upgradePromptUi.toggleUpgradeAide('highRisk'), 'High risk should be available only after choosing eligible gear');
       advanceClock(500);
       assert(upgradePromptUi.confirmUpgradePrompt(promptItem.uid) &&
         upgradePromptUi.upgradePromptUid === '' &&
@@ -26835,25 +26854,25 @@ try {
 
     const failUpgradeEngine = createProjectStarfallEngine(null, data);
     assert(failUpgradeEngine.chooseClass('fighter'), 'fighter should be selectable for upgrade failure tests');
-    const failItem = makeInventoryFixtureItem({ uid: 'fail_item', upgrade: 3, stats: { power: 40 } });
+    const failItem = makeInventoryFixtureItem({ uid: 'fail_item', upgrade: 5, stats: { power: 40 } });
     failUpgradeEngine.state.equipment.weapon = failItem;
     failUpgradeEngine.state.materials.upgradeDust = 20;
     const powerBeforeFail = failUpgradeEngine.getStats().power;
     failUpgradeEngine.rollUpgradeOutcome = () => ({ id: 'fail', label: 'Failure' });
     withMockNow(110000, (advanceClock) => {
       assert(failUpgradeEngine.upgradeItem(failItem.uid) &&
-        failItem.upgrade === 2 &&
+        failItem.upgrade === 5 && failItem.upgradeFailures === 1 &&
         failUpgradeEngine.state.materials.upgradeDust === 20 &&
-        failUpgradeEngine.getStats().power < powerBeforeFail &&
+        failUpgradeEngine.getStats().power === powerBeforeFail &&
         failUpgradeEngine.effects.some((effect) => effect.type === 'upgradeResult' && effect.outcome === 'fail'),
-        'Project Starfall failure outcomes should degrade gear by one upgrade, salvage baseline Upgrade Dust, lower stats, and show a failure result effect');
+        'Standard failures preserve stats, count toward a guarantee, salvage baseline dust and show a failure effect');
       const floorFailItem = makeInventoryFixtureItem({ uid: 'floor_fail_item', upgrade: 0, stats: { power: 40 } });
       failUpgradeEngine.state.inventory = [floorFailItem];
       advanceClock(500);
       assert(failUpgradeEngine.upgradeItem(floorFailItem.uid) &&
-        floorFailItem.upgrade === 0 &&
-        failUpgradeEngine.state.materials.upgradeDust === 20,
-        'Project Starfall failure outcomes should clamp +0 gear at the upgrade floor without erasing salvage progress');
+        floorFailItem.upgrade === 1 &&
+        failUpgradeEngine.state.materials.upgradeDust === 19,
+        'Early guaranteed success ignores an impossible failed roll');
     });
 
     const successUpgradeEngine = createProjectStarfallEngine(null, data);
@@ -26875,7 +26894,7 @@ try {
     destroyUpgradeEngine.state.materials.upgradeDust = 20;
     assert(destroyUpgradeEngine.selectUpgradeItem(destroyItem.uid), 'Project Starfall should select a high-risk upgrade item');
     destroyUpgradeEngine.rollUpgradeOutcome = () => ({ id: 'destroy', label: 'Destroy' });
-    assert(destroyUpgradeEngine.upgradeItem(destroyItem.uid), 'Project Starfall should apply a deterministic destroy upgrade outcome');
+    assert(destroyUpgradeEngine.upgradeItem(destroyItem.uid, { highRisk: true }), 'Explicit high-risk upgrades allow a destroy outcome');
     assert(!destroyUpgradeEngine.findItem(destroyItem.uid) &&
       destroyUpgradeEngine.state.selectedUpgradeUid !== destroyItem.uid &&
       !Object.prototype.hasOwnProperty.call(destroyUpgradeEngine.state.materials, 'fractureDust') &&
@@ -26900,9 +26919,9 @@ try {
     protectionAideEngine.state.materials.upgradeDust = 20;
     protectionAideEngine.state.materials.wardingScroll = 1;
     protectionAideEngine.rollUpgradeOutcome = () => ({ id: 'destroy', label: 'Destroy' });
-    assert(protectionAideEngine.upgradeItem(protectedItem.uid, { aideIds: ['wardingScroll'] }) &&
+    assert(protectionAideEngine.upgradeItem(protectedItem.uid, { highRisk: true, aideIds: ['wardingScroll'] }) &&
       protectionAideEngine.findItem(protectedItem.uid) &&
-      protectedItem.upgrade === 14 &&
+      protectedItem.upgrade === 15 &&
       protectionAideEngine.state.materials.upgradeDust === 17 &&
       protectionAideEngine.state.materials.wardingScroll === 0 &&
       protectionAideEngine.effects.some((effect) => effect.type === 'upgradeResult' && effect.outcome === 'protected'),
@@ -27938,21 +27957,21 @@ try {
 		      cleanupAttunementEngine.state.pendingPotentialChoice === null,
 		      'Project Starfall should reroll stale non-weapon offensive attunements and discard invalid pending Echo choices');
 
-					    const cubeDropEngine = createProjectStarfallEngine(null, data);
+					    const cubeDropEngine = createProjectStarfallEngine(null, data, { developerTools: true });
 					    assert(cubeDropEngine.chooseClass('fighter'), 'fighter should be selectable for potential cube drop tests');
 					    cubeDropEngine.setAdminRate('dropRate', 1000, { silent: true });
 					    const regularCubeEnemy = makeTestEnemy(cubeDropEngine, 'slimelet');
 					    const regularCubeBatch = withMockRandom([0.3, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.01, 0], () => cubeDropEngine.generateMonsterLootDrops(regularCubeEnemy, cubeDropEngine.state.player));
 				    assert(regularCubeBatch.items.some((item) => item && item.consumableId === 'potential_cube'),
 				      'Project Starfall regular monsters should be able to drop Attunement Prisms from the rare valuables table');
-				    const preservationDropEngine = createProjectStarfallEngine(null, data);
+				    const preservationDropEngine = createProjectStarfallEngine(null, data, { developerTools: true });
 				    assert(preservationDropEngine.chooseClass('fighter'), 'fighter should be selectable for preservation cube drop tests');
 				    preservationDropEngine.setAdminRate('dropRate', 1000, { silent: true });
 				    const preservationEnemy = makeTestEnemy(preservationDropEngine, 'slimelet');
 				    const preservationBatch = withMockRandom([0.3, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.99, 0.01, 0.2], () => preservationDropEngine.generateMonsterLootDrops(preservationEnemy, preservationDropEngine.state.player));
 			    assert(preservationBatch.items.some((item) => item && item.consumableId === 'preservation_cube'),
 			      'Project Starfall regular monsters should be able to drop Echo Prisms from the rare valuables table');
-			    const eliteCubeDropEngine = createProjectStarfallEngine(null, data);
+			    const eliteCubeDropEngine = createProjectStarfallEngine(null, data, { developerTools: true });
 				    assert(eliteCubeDropEngine.chooseClass('fighter'), 'fighter should be selectable for elite potential cube drop tests');
 					    eliteCubeDropEngine.setAdminRate('dropRate', 1000, { silent: true });
 					    const eliteEnemy = makeTestEnemy(eliteCubeDropEngine, 'slimelet');
@@ -28144,7 +28163,11 @@ try {
           !warningIds.includes('partyFreeFarmRisk') &&
           !warningIds.includes('farmingAbuseControlMissing') &&
           !warningIds.includes('routeContractFailed'),
-          'Project Starfall map tuning summary should keep median idle, travel, and class-spread friction inside thresholds without free-farm, missing-control, or route-contract warnings');
+          'Project Starfall map tuning exceeded limits ' + JSON.stringify({
+            idle: mapTuning.medianIdleTimePercent, travel: mapTuning.medianTravelSharePercent,
+            classSpread: mapTuning.medianClassPerformanceSpreadPercent, warningCount: mapTuning.warningCount,
+            violations: warningIds.filter(id => ['partyFreeFarmRisk', 'farmingAbuseControlMissing', 'routeContractFailed'].includes(id))
+          }));
       }
       assert(['archer', 'mage'].includes(mapTopIds('greenrootMeadow', 1)[0]) &&
         !getMapResults(report, 'greenrootMeadow').some((result) => advancedClassIds.includes(result.classId)),
@@ -28276,11 +28299,14 @@ try {
           (enemyCounterCoverage.entries || []).some((entry) => entry.id === counterId && entry.enemyCount > 0)),
         'Project Starfall enemy counters should be solvable by broad tool categories instead of one mandatory class');
       const bracketById = new Map((report.field.progression || []).map((bracket) => [bracket.id, bracket]));
+      assert(report.field.maps.every((map) => map.rateSource === 'modeled-veteran-reference') &&
+        report.field.maps.some((map) => Math.abs(map.targetMinutes - map.results[0].timeToLevelMinutes) > 0.5),
+        'Field level projections should be labeled and independent of the level-time goal');
       [
-        ['early', 3, 8],
-        ['mid', 10, 25],
-        ['late', 25, 60],
-        ['endgame', 60, 240]
+        ['early', 2, 8],
+        ['mid', 8, 15],
+        ['late', 15, 25],
+        ['endgame', 20, 35]
       ].forEach(([bracketId, minMinutes, maxMinutes]) => {
         const bracket = bracketById.get(bracketId);
         assert(bracket && bracket.mapCount > 0, `Project Starfall progression report should include ${bracketId} maps`);
@@ -28288,26 +28314,29 @@ try {
           `Project Starfall ${bracketId} median time-to-level should stay within ${minMinutes}-${maxMinutes} minutes`);
       });
       [
-        ['early', 2, 4, 2.5, 4],
-        ['mid', 4, 7, 3, 7],
-        ['late', 6, 10, 3, 7],
-        ['endgame', 8, 15, 3, 7]
+        ['early', 1.5, 3.5, 0.6, 1.5],
+        ['mid', 0.8, 2.4, 0.4, 1],
+        ['late', 0.9, 2.5, 0.4, 1],
+        ['endgame', 1.3, 2.5, 0.4, 1]
       ].forEach(([bracketId, minTtk, maxTtk, minSmallReward, maxSmallReward]) => {
         const bracket = bracketById.get(bracketId);
         assert(bracket.medianNormalTtkSeconds >= minTtk && bracket.medianNormalTtkSeconds <= maxTtk,
-          `Project Starfall ${bracketId} normal monster TTK should stay within ${minTtk}-${maxTtk}s`);
+          `Project Starfall ${bracketId} projected active combat seconds per kill should stay within ${minTtk}-${maxTtk}s`);
         assert(bracket.medianSmallRewardMinutes >= minSmallReward && bracket.medianSmallRewardMinutes <= maxSmallReward,
           `Project Starfall ${bracketId} small visible reward cadence should stay within ${minSmallReward}-${maxSmallReward} minutes`);
-        assert(bracket.medianMediumProgressMinutes >= 10 && bracket.medianMediumProgressMinutes <= 45,
+        assert(bracket.medianMediumProgressMinutes >= 2 && bracket.medianMediumProgressMinutes <= 8 &&
+          bracket.medianMediumProgressMinutes >= bracket.medianSmallRewardMinutes * 3,
           `Project Starfall ${bracketId} medium forward progress cadence should remain session-visible without becoming a loot shower`);
       });
       const rewardSource = report.field.rewardSource || {};
       assert(rewardSource.mapCount === report.field.maps.length &&
         rewardSource.issueCount === 0 &&
-        rewardSource.medianOptionalDropsPerHour >= 8 &&
-        rewardSource.medianOptionalDropsPerHour <= 30 &&
-        rewardSource.medianOptionalRareOrBetterMinutes >= 10 &&
-        rewardSource.medianOptionalRareOrBetterMinutes <= 120 &&
+        report.field.maps.every((map) => {
+          const perHundred = 100 * map.rewardSource.optionalDropsPerHour / map.medianKillsPerHour;
+          return perHundred >= 5 && perHundred <= 11;
+        }) &&
+        rewardSource.medianOptionalRareOrBetterMinutes >= 3 &&
+        rewardSource.medianOptionalRareOrBetterMinutes <= 10 &&
         rewardSource.maxOptionalTableShare <= 0.65,
         'Project Starfall reward-source health should keep optional field loot frequent, not showered, not source-dominated, and free of dry-streak issues');
       assert(rewardSource.tableMedians &&
@@ -28334,8 +28363,8 @@ try {
       assert(economy.issueCount === 0 &&
         economy.fieldFaucets &&
         economy.fieldFaucets.mapCount === report.field.maps.length &&
-        economy.fieldFaucets.medianCurrencyPerHour >= 1000 &&
-        economy.fieldFaucets.medianCurrencyPerHour <= 10000 &&
+        economy.fieldFaucets.medianCurrencyPerHour >= 20000 &&
+        economy.fieldFaucets.medianCurrencyPerHour <= 55000 &&
         economy.deterministicCurrencyRewards &&
         economy.deterministicCurrencyRewards.currency > 0 &&
         economy.deterministicCurrencyRewards.starTokens > 0,
@@ -28343,8 +28372,8 @@ try {
       assert(economySinks.sinkCount >= 80 &&
         economySinks.sinkTypeCount >= 7 &&
         economySinks.repeatableSinkCount >= 70 &&
-        economy.medianRepeatableSinkMinutes >= 3 &&
-        economy.medianRepeatableSinkMinutes <= 30 &&
+        economy.medianRepeatableSinkMinutes >= 0.5 &&
+        economy.medianRepeatableSinkMinutes <= 4 &&
         ['vendorEquipment', 'vendorConsumable', 'vendorBundle', 'market', 'plinko', 'cosmetic', 'inventorySlots'].every((sinkType) =>
           economySinkTypes[sinkType] && economySinkTypes[sinkType].count > 0),
         'Project Starfall economy health should maintain broad coin sinks across vendors, market listings, Plinko, cosmetics, and inventory expansion with session-visible repeatable sink pacing');
@@ -28407,10 +28436,12 @@ try {
       report.field.maps.forEach((map) => {
         const reward = map.rewardSource || {};
         assert(reward.deterministicProgressPerHour > 0 &&
-          reward.optionalDropsPerHour >= 5 &&
-          reward.optionalDropsPerHour <= 40 &&
+          reward.optionalDropsPerHundredKills >= 5 &&
+          reward.optionalDropsPerHundredKills <= 11 &&
+          reward.optionalDropsPerHour >= 15 &&
+          reward.optionalDropsPerHour <= (map.id === 'endlessRift' ? 144 : 110) &&
           reward.optionalRareOrBetterMinutes > 0 &&
-          reward.optionalRareOrBetterMinutes <= 180 &&
+          reward.optionalRareOrBetterMinutes <= (map.level < 15 ? 90 : 45) &&
           reward.maxOptionalTableShare <= 0.65 &&
           Array.isArray(reward.issueIds) &&
           reward.issueIds.length === 0,
@@ -28457,7 +28488,7 @@ try {
         levelCurve.unjustifiedSpikeCount === 0 &&
         levelCurve.maxUnjustifiedIncreasePercent === 0,
         'Project Starfall level curve should avoid progression spikes above 25% unless backed by an authored unlock or content breakpoint');
-      assert(hasUnlockCategory(9, 'progressionBracket') &&
+      assert([25, 50, 80].every((level) => hasUnlockCategory(level, 'progressionBracket')) &&
         hasUnlockCategory(20, 'classTrial') &&
         hasUnlockCategory(25, 'advancedClass') &&
         hasUnlockCategory(25, 'dungeon') &&
@@ -28476,10 +28507,12 @@ try {
         Array.isArray(equipment.deterministicWeapons) &&
         equipment.deterministicWeapons.every((entry) => entry.weaponCount >= 7 && entry.maxLevel >= 70 && entry.maxLevelGap <= 15),
         'Project Starfall equipment health should preserve deterministic class weapons, full advanced offhand coverage, boss sets, and zero equipment audit issues');
-      assert(equipmentUpgradeBands.baselineSafeCeiling >= 10 &&
-        unprotectedUpgradeBands.filter((band) => band.maxUpgrade <= 10).every((band) =>
-          band.destroyChance === 0 && band.expectedUpgradeDelta > 0) &&
-        unprotectedUpgradeBands.filter((band) => band.minUpgrade >= 11).some((band) => band.destroyChance > 0) &&
+      assert(equipmentUpgradeBands.baselineSafeCeiling === data.MAX_GEAR_UPGRADE &&
+        equipmentUpgradeBands.standard[0].successChance === 1 &&
+        equipmentUpgradeBands.standard.every((band) => band.destroyChance === 0 && band.expectedUpgradeDelta > 0) &&
+        unprotectedUpgradeBands.length > 0 && unprotectedUpgradeBands.every((band) =>
+          band.minUpgrade >= 11 && band.highRisk && band.destroyChance > 0 && band.successLevels === 2) &&
+        protectedUpgradeBands.length === unprotectedUpgradeBands.length &&
         protectedUpgradeBands.every((band) => band.finalDestroyChance === 0) &&
         equipmentUpgradeBands.protectionAideId === 'wardingScroll' &&
         equipmentUpgradeBands.failureSalvageMode === 'partialUpgradeDustRefund',
@@ -28507,13 +28540,13 @@ try {
         retention.estimatedSeasonGoalMinutes <= 90,
         'Project Starfall retention health should keep login rewards low-pressure, avoid mandatory daily checklist creep, and size active season goals around a 60-90 minute weekly target');
       const directiveHealth = retention.fractureDirectives || {};
-      assert(directiveHealth.weeklyChoiceCount === 3 &&
+      assert(directiveHealth.weeklyChoiceCount === 6 &&
         Array.isArray(directiveHealth.durationTargetMinutes) &&
         directiveHealth.durationTargetMinutes[0] === 60 &&
         directiveHealth.durationTargetMinutes[1] === 90 &&
-        directiveHealth.modeledDurationMinMinutes === 70 &&
-        directiveHealth.modeledDurationMaxMinutes === 75.6 &&
-        directiveHealth.modeledDurationMedianMinutes === 75 &&
+        directiveHealth.modeledDurationMinMinutes === 65.3 &&
+        directiveHealth.modeledDurationMaxMinutes === 76.5 &&
+        directiveHealth.modeledDurationMedianMinutes === 74.5 &&
         directiveHealth.durationEntries.every((entry) =>
           Math.abs(entry.modeledMinutes - entry.declaredMinutes) < 0.1) &&
         directiveHealth.rewardParity &&
@@ -28537,7 +28570,7 @@ try {
         directiveHealth.cappedStabilizationCount === directiveHealth.weeklyChoiceCount &&
         directiveHealth.maxStabilizationSeals === 3 &&
         directiveHealth.issueCount === 0,
-      'Project Starfall Fracture Directives should expose three equal-reward playstyle choices inside the modeled weekly window with valid references and visual-only capped stabilization');
+        'Project Starfall Fracture Directives should expose six equal-reward playstyle choices inside the modeled weekly window with valid references and visual-only capped stabilization');
 
       const invalidDirective = Object.assign({}, data.FRACTURE_DIRECTIVES[0], {
         id: 'invalid_directive_fixture',
@@ -29818,7 +29851,7 @@ try {
 	      data.DROP_ECONOMY.bossLootChance === 0.7 &&
 	      data.DROP_ECONOMY.globalRareChance.normal === 0.0025 &&
 	      data.DROP_ECONOMY.globalRareChance.specialElite === 0.02 &&
-	      data.DROP_ECONOMY.dropTableChances.coins === 0.5 &&
+        data.DROP_ECONOMY.dropTableChances.coins === 0.3 &&
 	      data.DROP_ECONOMY.dropTableChances.equipment === 0.05 &&
 	      data.DROP_ECONOMY.dropTableChances.potions === 0.12 &&
 	      data.DROP_ECONOMY.dropTableChances.bonusMaterials === 0.06 &&
@@ -30540,8 +30573,8 @@ try {
 	      data.UPGRADE_OUTCOMES.find((item) => item.id === 'destroy').weightByRange.join(',') === '0,0,8,16' &&
 	      Array.isArray(data.UPGRADE_DUST_COST_BY_RANGE) &&
 	      data.UPGRADE_DUST_COST_BY_RANGE.join(',') === '1,3,6,10' &&
-	      data.UPGRADE_OUTCOMES.find((item) => item.id === 'fail').effect.includes('Decrease upgrade level by -1') &&
-	      data.UPGRADE_OUTCOMES.find((item) => item.id === 'destroy').effect.includes('Destroy the item'),
+	      data.UPGRADE_OUTCOMES.find((item) => item.id === 'fail').effect.includes('Standard keeps your rank') &&
+	      data.UPGRADE_OUTCOMES.find((item) => item.id === 'destroy').effect.includes('High risk only'),
 	      'Project Starfall upgrade outcomes should only include success, failure, and destroy with four upgrade bands');
 	    assert(Array.isArray(data.UPGRADE_AIDES) &&
 	      data.UPGRADE_AIDES.some((aide) => aide.id === 'upgradeCatalyst' && aide.type === 'chance' && aide.successBonus === 10) &&
@@ -30638,7 +30671,7 @@ try {
       uiHudCode.includes('const quickSize = Number(settings.quickSize || 52);') &&
       uiHudCode.includes('const meterW = Math.min(660') &&
       drawCanvasStatusHudCode.includes('const hudLayout = this.getCanvasStatusHudLayout(box, quickActions);') &&
-      drawCanvasStatusHudCode.includes("drawCanvasHudMeter(ctx, 'XP', player.xp, xpNeeded, '#d8b74a', xpMeter.x, xpMeter.y, xpMeter.w, xpMeter.h)") &&
+      drawCanvasStatusHudCode.includes("drawCanvasHudMeter(ctx, 'XP', player.xp, xpNeeded, '#846116', xpMeter.x, xpMeter.y, xpMeter.w, xpMeter.h)") &&
       !drawCanvasStatusHudCode.includes('Guide ${Number(onboarding.completeCount') &&
       uiPanelsCode.includes("const HUD_QUICK_PANEL_IDS = Object.freeze(['inventory', 'equipment', 'skills', 'worldmap']);") &&
       uiCode.includes("getPanelValue('HUD_QUICK_PANEL_IDS')") &&
@@ -30723,7 +30756,7 @@ try {
       engineCode.includes('shouldShowDamageSplat(target, amount, options)') &&
       engineCode.includes('const renderBox = this.getEnemyCombatFeedbackRenderBox(enemy, createEnemySpriteRenderBox(enemy)') &&
       engineCode.includes('const cameraImpulse = this.getCombatFeedbackCameraOffset();') &&
-      engineCode.includes('ctx.translate(-this.camera.x - cameraImpulse.x, -this.camera.y - cameraImpulse.y);') &&
+      engineCode.includes('ctx.translate(-Math.round((this.camera.x + cameraImpulse.x) * zoom) / zoom,') &&
       engineCode.includes('const drawX = renderBox.x;') &&
       engineCode.includes('const drawY = renderBox.y;') &&
       engineViewportCode.includes('const DEFAULT_WORLD_ZOOM = 1.32') &&
@@ -30950,7 +30983,7 @@ try {
       starfallCss.includes('.project-starfall-skill-scroll') &&
       starfallCss.includes('overflow-y: auto;') &&
       starfallCss.includes('.project-starfall-skill-icon {\n    width: 26px;') &&
-      starfallCss.includes('.project-starfall-skill > button') &&
+      starfallCss.includes('.project-starfall-skill-buttons > button') &&
       starfallCss.includes('min-width: 56px;') &&
       starfallCss.includes('min-height: 22px;') &&
       starfallCss.includes('.project-starfall-skill-summary') &&
@@ -30990,7 +31023,9 @@ try {
       !uiCode.includes('project-starfall-state-tag') &&
       !uiCode.includes('project-starfall-purpose-tag') &&
       !uiCode.includes('Breakpoints: ${getSkillBreakpointLabels') &&
-      uiCode.includes('project-starfall-skill-scroll') &&
+      uiCode.includes('starfall-skill-choices') &&
+      uiCode.includes('data-starfall-skill-select') &&
+      uiCode.includes('drawSelectedSkillCanvas') &&
       uiCode.includes('role="tablist"') &&
       uiCode.includes('aria-selected') &&
       uiCode.includes('handlePanelTabCycleKey') &&
@@ -31167,13 +31202,17 @@ try {
       drawCharacterCode.includes('const columns = w >= 420 ? 4 : w >= 340 ? 2 : 1;') &&
       drawCharacterCode.includes('const columns = w >= 420 ? 8 : 4;') &&
       drawCharacterCode.includes('const columns = w >= 420 ? 2 : 1;') &&
-      uiCode.includes("type: 'advanced'") &&
-      !drawCharacterCode.includes("type: 'start-trial'") &&
+      renderCharacterCode.includes('data-starfall-advanced-trial') &&
+      drawCharacterCode.includes('this.drawClassPathCanvas(ctx, x, cy, w, branch, context.player)') &&
+      drawCharacterCode.includes("type: 'advanced'") &&
+      drawCharacterCode.includes("type: 'start-trial'") &&
+      uiCode.includes('this.reviewAdvancedClass(skillPanelRegionAction.advancedId)') &&
+      uiCode.includes('this.reviewAdvancedClass(advancedClassAction.advancedId)') &&
       uiCode.includes("if (panelId === 'character') return { x: 122, y: 48, w: 560, h: 500 };") &&
       !uiCode.includes("if (panelId === 'character' && Number(this.windowState[panelId].w || 0) > 420)") &&
       !drawCharacterCode.includes("type: 'map'") &&
       !drawCharacterCode.includes('Data.MAPS.forEach'),
-      'Project Starfall Character panel should use tabbed overview, stats, growth, and class views without owning world-map travel controls');
+      'Project Starfall Character tabs should offer class trials and confirmation before advancement while leaving world-map travel in the map panel');
     assert(renderWorldMapCode.includes('project-starfall-worldmap-panel') &&
       renderWorldMapCode.includes('project-starfall-worldmap-layout') &&
       renderWorldMapCode.includes('project-starfall-worldmap-graph') &&
@@ -32366,18 +32405,21 @@ try {
       engineCode.includes('if (mobilityMovement.complete) {\n          if (mobilityMovement.preserveMomentum) {') &&
       engineCode.includes('const airDashMomentumMovement = getAirDashMomentumMovementPlanForMovement(player, delta);') &&
       engineCode.includes('player.x += airDashMomentumMovement.xDelta;') &&
-      engineCode.includes('const horizontalMovement = getHorizontalMovementStepPlanForMovement(player, stats, direction, delta, movementLocked, movementProfile, {') &&
+      engineCode.includes('const runStats = this.getFieldRunSpeed(stats, feel, direction, delta,') &&
+      engineCode.includes('const horizontalMovement = getHorizontalMovementStepPlanForMovement(player, runStats, direction, horizontalDelta, movementLocked, movementProfile, {') &&
       engineCode.includes('groundAcceleration: GROUND_ACCELERATION') &&
       engineCode.includes('player.vx = horizontalMovement.vx;') &&
-      engineCode.includes("if (typeof horizontalMovement.facing !== 'undefined') player.facing = horizontalMovement.facing;") &&
+      engineCode.includes('!this.isPlayerStrikePose(player)') &&
+      engineCode.includes('if (horizontalMovement.facing) feel.queuedFacing = horizontalMovement.facing;') &&
+      engineCode.includes('player.facing = feel.queuedFacing;') &&
       engineCode.includes('player.x += horizontalMovement.xDelta;') &&
-      engineCode.includes('const jumpMovement = getJumpMovementActionForMovement(player, this.input, stats, movementLocked, mobility, {') &&
+      engineCode.includes('const jumpMovement = getJumpMovementActionForMovement(player, jumpInput, stats, movementLocked, mobility, {') &&
       engineCode.includes('dropThroughVy: 90') &&
       engineCode.includes("if (jumpMovement && jumpMovement.type === 'drop-through') {") &&
       engineCode.includes('this.beginDropThrough(player, LADDER_DROP_REGRAB_LOCK_SECONDS);') &&
       engineCode.includes('player.climbLockUntil = nowSeconds() + LADDER_DROP_REGRAB_LOCK_SECONDS;') &&
       engineCode.includes("} else if (jumpMovement && jumpMovement.type === 'jump') {") &&
-      engineCode.includes('const groundedDropRequested = jumpRequested && this.input.down && player.grounded &&') &&
+      engineCode.includes('const groundedDropRequested = jumpRequested && jumpInput.down && player.grounded &&') &&
       engineCode.includes('const canAttemptClimbMount = !groundedDropRequested && !movementLocked &&') &&
       engineCode.includes('const climbMountReady = canAttemptClimbMount') &&
       engineCode.includes('const climbActivation = getClimbActivationPlanForMovement(player, movementLocked, mobility, climbable, verticalIntent, climbMountReady, nowSeconds());') &&
@@ -32419,7 +32461,8 @@ try {
       engineCode.includes('player.x = climbStep.x;') &&
       engineCode.includes('player.y = climbStep.y;') &&
       engineCode.includes('const climbStepDismountEndpoint = getClimbStepDismountEndpointForMovement(climbStep);') &&
-      engineCode.includes('if (climbStepDismountEndpoint && this.dismountPlayerFromClimbable(current, climbStepDismountEndpoint)) return false;') &&
+      engineCode.includes('this.dismountPlayerFromClimbable(current, climbStepDismountEndpoint);') &&
+      engineCode.includes('this.dismountPlayerFromClimbable(current, landing.index);') &&
       engineCode.includes('const climbStepFinalization = getClimbStepFinalizationPlanForMovement(player, this.runtime.worldWidth);') &&
       engineCode.includes('player.previousY = climbStepFinalization.previousY;') &&
       engineCode.includes('player.x = climbStepFinalization.x;') &&
@@ -33033,7 +33076,8 @@ try {
       engineCode.includes("const UPGRADE_HAS_DESTROY_CHANCE = getEngineUpgradeHelper('upgradeHasDestroyChance')") &&
       !engineCode.includes('EngineUpgrades.') &&
       engineCode.includes('upgradeItem(uid, options)') &&
-      engineCode.includes('rollUpgradeOutcome(upgradeLevel, aideIds)'),
+      engineCode.includes("const CREATE_UPGRADE_PLAN = getEngineUpgradeHelper('createUpgradePlan')") &&
+      engineCode.includes('rollUpgradeOutcome(upgradeLevel, aideIds, plan)'),
       'Project Starfall upgrade range, cost, aide, and weighted outcome helpers should live in engine upgrades while engine methods keep material spending, random rolling, effects, and item mutation orchestration');
     assert(engineLootCode.includes('const POTION_DROP_TIERS = Object.freeze') &&
       engineLootCode.includes('function getMonsterDropPoolConfig(enemyData)') &&
@@ -33074,7 +33118,7 @@ try {
       engineLootCode.includes('function petLootTouchBoxOverlapsDrop(touchBox, drop, options)') &&
       engineLootCode.includes('function isLootCollectible(drop)') &&
       engineLootCode.includes('function createLootDrawBox(drop, options)') &&
-      engineLootCode.includes('function lootDrawBoxOverlapsBox(drop, box, hoverPhase, options)') &&
+      engineLootCode.includes('function lootDrawBoxOverlapsBox(drop, box, options)') &&
       engineLootCode.includes('function lootDropCouldOverlapBox(drop, box, options)') &&
       engineLootCode.includes('function getMonsterMaterialDropQuantity(materialId, level, enemyData, dropEntry, options)') &&
       engineLootCode.includes('function makeLootItemForPoolEntry(selection, enemy, player, options)') &&
@@ -33595,7 +33639,7 @@ try {
     const rollEnemyDropCountMethodCode = (engineCode.match(/rollEnemyDropCount\(enemy, bonus\) \{([\s\S]*?)\n\s*rollMonsterGlobalRareDropCount/) || [])[1] || '';
     const rollMonsterGlobalRareDropCountMethodCode = (engineCode.match(/rollMonsterGlobalRareDropCount\(enemy, bonus\) \{([\s\S]*?)\n\s*generateMonsterLootDrops/) || [])[1] || '';
     const lootRollEnemyDropCountCode = (engineLootCode.match(/function rollEnemyDropCount\(enemy, state, engine, bonus, options\) \{([\s\S]*?)\n  function rollMonsterGlobalRareDropCount/) || [])[1] || '';
-    const lootRollMonsterGlobalRareDropCountCode = (engineLootCode.match(/function rollMonsterGlobalRareDropCount\(enemy, state, engine, bonus, options\) \{([\s\S]*?)\n\n  const api/) || [])[1] || '';
+    const lootRollMonsterGlobalRareDropCountCode = (engineLootCode.match(/function rollMonsterGlobalRareDropCount\(enemy, state, engine, bonus, options\) \{([\s\S]*?)\n\s*function ensureBossSetMisses/) || [])[1] || '';
     const generateMonsterLootDropsCode = (engineCode.match(/generateMonsterLootDrops\(enemy, player\) \{([\s\S]*?)\n\s*currentMapLootDrops/) || [])[1] || '';
     assert(engineCode.includes('let rateCouponDefinitionsByType = null;') &&
       rateCouponDefinitionsCode.includes('rateCouponDefinitionsByType = new Map();') &&
@@ -33657,7 +33701,7 @@ try {
       uiLookupsCode.includes('const SKILLS_BY_OWNER = createSkillsByOwner') &&
       uiCode.includes('const SKILLS_BY_OWNER = CREATE_SKILLS_BY_OWNER') &&
       uiCode.includes('const skills = SKILLS_BY_OWNER[owner] || [];') &&
-      uiCode.includes('const activeOwnerSkills = SKILLS_BY_OWNER[activeOwner] || [];') &&
+      uiCode.includes('const rows = (SKILLS_BY_OWNER[owner] || []).map(') &&
       !uiCode.includes('Data.SKILLS.filter((skill) => skill.owner === owner)') &&
       !uiCode.includes('Data.SKILLS.filter((skill) => skill.owner === activeOwner)'),
       'Project Starfall skill owner lookups should use grouped caches instead of filtering the full skill list during stats and UI panel rebuilds');
@@ -33759,10 +33803,10 @@ try {
       findEnemiesNearCode.includes('this.getEnemyCombatSpatialEntries(originX, originY, limit, null, entryBuffer)') &&
       findEnemiesNearCode.includes('this.enemyIntersectsCircle(enemy, originX, originY, limit)') &&
       findEnemiesNearCode.includes('let exceededCap = false;') &&
-      findEnemiesNearCode.includes('if (!exceededCap) return nearestEnemies;') &&
+      findEnemiesNearCode.includes('if (!exceededCap && !settings.nearestFirst) return nearestEnemies;') &&
       !findEnemiesNearCode.includes('.forEach((entry)') &&
       !findEnemiesNearCode.includes('return this.limitEnemiesByDistance(matches'),
-      'Project Starfall area enemy queries should cap targets during one spatial scan instead of collecting every match before trimming');
+      'Project Starfall area queries should cap targets in one scan and skip sorting small packs unless a skill needs nearest-first hits');
     const runeArcaneLinkCode = (engineCode.match(/if \(id === 'rune_mage_arcane_link'\) \{([\s\S]*?)\n\s*if \(id === 'rune_mage_rune_detonation'\)/) || [])[1] || '';
     assert(runeArcaneLinkCode.includes('let firstTarget = null;') &&
       runeArcaneLinkCode.includes('let secondTarget = null;') &&
@@ -33840,7 +33884,8 @@ try {
       engineCode.includes('this.getPortalBlockReason(portal, context)') &&
       engineCode.includes('(portal) => this.getPortalSummary(portal, navigationContext)') &&
       buildRendererSnapshotCode.includes('const navigationContext = { routeState: this.state.routeProgress, dungeons: this.state.dungeons };') &&
-      buildRendererSnapshotCode.includes('locked: !!this.getPortalBlockReason(portal, navigationContext)'),
+      buildRendererSnapshotCode.includes('const locked = !!this.getPortalBlockReason(portal, navigationContext);') &&
+      buildRendererSnapshotCode.includes('animationDraw: this.getPortalAnimationDrawState(portal, locked)'),
       'Project Starfall portal snapshots should reuse route and dungeon context instead of normalizing runtime state per portal');
     assert(engineCode.includes('getDefaultMapModifierIdSource(mapId)') &&
       engineCode.includes('this.defaultMapModifierIdsCache') &&
@@ -33947,8 +33992,8 @@ try {
 	      uiCode.includes('return 36 + 24 + gridH + 12;') &&
 	      !uiCode.includes("panelId === 'equipment' || panelId === 'shop' || panelId === 'upgrade'"),
 	      'Project Starfall Equipment should fit its full gear grid while Shop and Upgrade keep dedicated compact sizing');
-	    assert(uiCode.includes("if (panelId === 'skills') return { x: 96, y: 46, w: 520, h: 470 };") &&
-	      uiCode.includes("if (panelId === 'inventory') return { x: 344, y: 18, w: 300, h: 188 + INVENTORY_CANVAS_GRID_HEIGHT };") &&
+	    assert(uiCode.includes("if (panelId === 'skills') return { x: 282, y: 61, w: 716, h: 584 };") &&
+	      uiCode.includes("playerX > width / 2 ? 16 : width - w - 16") && uiCode.includes('isInventoryOnly()') &&
       uiCode.includes("if (panelId === 'quests') return { x: 132, y: 34, w: 430, h: 530 };") &&
       !uiCode.includes("panelId === 'skills' || panelId === 'quests'"),
       'Project Starfall Skills should use a readable canvas window while Inventory keeps a narrower six-row square-cell window');
@@ -33957,19 +34002,20 @@ try {
       uiCode.includes("'Party Skill'") &&
       uiCode.includes('drawCanvasStatusIconPanelGrid'),
       'Project Starfall Party canvas window should fit roster, commands, Party Skill, and status list content without clipping guide-facing text');
-    assert(uiCode.includes("if (panelId === 'settings') return { x: 192, y: 44, w: 520, h: 490 };") &&
+    assert(uiCode.includes("if (panelId === 'settings') return { x: 192, y: 44, w: 520, h: 566 };") &&
+      uiCode.includes("type: 'difficulty', value: mode.id") &&
       uiCode.includes('drawSettingsPresetControls') &&
       uiCode.includes('drawSettingsAudioControls') &&
       uiCode.includes('drawSettingsDisplayControls') &&
       uiCode.includes('return cy + 36 - y;') &&
       uiCode.includes('Reduced FX Off'),
       'Project Starfall Settings canvas window should fit window, audio, display, frame-rate, and reduced-FX controls without clipping the default view');
-    assert(uiCode.includes("storage: 'Shared Vault'") &&
+    assert(uiCode.includes("storage: 'Shared Storage'") &&
       uiCode.includes("if (panelId === 'storage') return { x: 112, y: 44, w: 700, h: 620 };") &&
       uiCode.includes("if (panelId === 'cashShop') return { x: 372, y: 30, w: 520, h: 620 };") &&
       uiCode.includes("if (panelId === 'beta') return { x: 418, y: 36, w: 480, h: 600 };") &&
       uiCode.includes("if (panelId === 'guide') return { x: 136, y: 34, w: 600, h: 640 };"),
-      'Project Starfall Shared Vault, Token Exchange, Fracture Ops, and Field Manual canvas windows should open with readable titles and clean first-view content bounds');
+      'Project Starfall Shared Storage, Token Exchange, Fracture Ops, and Guide canvas windows should open with readable titles and clean first-view content bounds');
     assert(uiCode.includes("if (panelId === 'admin') return { x: 184, y: 36, w: 520, h: 630 };") &&
       uiCode.includes('drawPerformanceDebugModeControls') &&
       uiCode.includes('drawPerformanceBenchmarkControls') &&
@@ -33981,9 +34027,9 @@ try {
       uiCode.includes("'Reset to 1x'"),
       'Project Starfall Admin Settings canvas window should fit debug, benchmark, combat metrics, asset preview, and reset controls without clipping the default view');
     assert(uiCode.includes("if (panelId === 'monsters') return { x: 112, y: 38, w: 520, h: 560 };") &&
-      uiCode.includes("{ label: 'Archive Index', panel: 'monsters', iconId: 'monsters' }") &&
+      uiHudCode.includes("['monsters', 'guide', 'log'].concat(settings.developerTools ? ['admin'] : []).map(panel)") &&
       uiCode.includes("if (panelId === 'monsters') return this.drawMonsterGuideCanvas(ctx, x, y, w);"),
-      'Project Starfall Archive Index should have a dedicated canvas window tall enough for default guide details, command-deck entry, and renderer');
+      'Project Starfall Monster Guide should have a dedicated canvas window tall enough for default guide details, command-deck entry, and renderer');
     assert(uiCode.includes("if (panelId === 'worldwright') return { x: 124, y: 44, w: 720, h: 500 };") &&
       uiCode.includes('const buttonLabel = this.truncateCanvasText(ctx, label, textWidth);') &&
       uiCode.includes('Math.min(w, 420)') &&
@@ -33991,9 +34037,10 @@ try {
       'Project Starfall Worldwright Console should keep admin tabs and command sample labels inside their canvas controls');
     assert(uiCode.includes('drawSkillsTabsCanvas') &&
       uiCode.includes('drawSkillsContentCanvas') &&
-      uiCode.includes('const rowH = w < 360 ? 70 : 78;') &&
-      uiCode.includes('const buttonW = w < 360 ? 76 : 88;') &&
-      uiCode.includes("const tagLine = roleTags || categoryLabel;") &&
+      uiCode.includes('drawSelectedSkillCanvas') &&
+      uiCode.includes('data-starfall-skill-select') &&
+      uiCode.includes('Double-click to use') && uiCode.includes('skill.description || skill.type') &&
+      uiCode.includes('drawSkillBarCanvas') && uiCode.includes('data-starfall-skill-bar') &&
       uiCode.includes('Next: ${getSkillPrimaryEffectSummary') &&
       uiCode.includes('this.drawSkillIcon(ctx, skill') &&
       uiCode.includes('drawSkillHoverTooltip') &&
@@ -34119,7 +34166,7 @@ try {
       uiCode.includes("type: 'party-find'") &&
       uiCode.includes("type: 'party-reroll'") &&
       uiCode.includes("type: 'party-clear'") &&
-      uiCode.includes("panel: 'settings'") &&
+      uiHudCode.includes("panel('settings')") &&
       uiKeybindingsCode.includes("Settings Popup") &&
       starfallCss.includes('.project-starfall-guide-strip') &&
       starfallCss.includes('.project-starfall-hud-rate-row') &&
@@ -34157,8 +34204,8 @@ try {
       starfallRendererCode.includes('this.renderRuneFieldTimerBar(effect, x, y, radius, color, alpha, lifeRatio, now)'),
       'Project Starfall Rune Mage fields should render aura, pulse, and timer bars in both canvas and Pixi renderers');
 
-    assert(engineCode.includes('writeStorageText(SAVE_KEY, payload)') &&
-      engineCode.includes('readStorageText(SAVE_KEY)') &&
+    assert(engineCode.includes('writeStorageText(this.saveKey, payload)') &&
+      engineCode.includes('readStorageText(this.saveKey)') &&
       engineCode.includes('rollUpgradeOutcome') &&
       engineCode.includes('createProjectStarfallEngine') &&
       engineCode.includes('GROUND_ACCELERATION') &&
@@ -34367,7 +34414,8 @@ try {
       lootDropCode.includes("ctx.filter = 'grayscale(1) brightness(1.35)'") &&
       lootDropCode.includes("'#c4ccd2'") &&
       engineCode.includes('const size = itemShouldShowTierAura(drop && drop.item) ? 44 : 58;') &&
-      engineCode.includes('const lift = itemShouldShowTierAura(drop && drop.item) ? 36 : 48;') &&
+      engineLootCode.includes('y: drop.y + LOOT_GROUND_OFFSET + inset - size') &&
+      lootDropCode.includes('const shadowY = box.shadowY;') &&
       engineCode.includes('isLootCollectible') &&
       engineCode.includes('settledAt') &&
       engineCode.includes('updateHeldLoot') &&
@@ -37679,8 +37727,10 @@ try {
       uiCode.includes('getFilteredMonsterGuideEntries') &&
       uiCode.includes("type: 'monster-guide-list-scroll'") &&
       uiCode.includes("type: 'monster-guide-search'") &&
-      uiCode.includes("this.drawCanvasButton(ctx, 'Choose'") &&
-      uiCode.includes('advancedId: trial.advancedId') &&
+      uiCode.includes("action: chooseReady ? 'Review'") &&
+      uiCode.includes('this.drawClassPathCanvas(ctx, x, cy, w, branch, player, true)') &&
+      uiCode.includes("type: 'advanced', advancedId: branch.id") &&
+      uiCode.includes('onConfirm: () => this.engine.chooseAdvancedClass(advancedId)') &&
       uiHudCode.includes("const REWARD_TOAST_PLACEMENT = 'bottom-left'") &&
       uiHudCode.includes('const REWARD_TOAST_HOLD_SECONDS = 1') &&
       uiHudCode.includes('const REWARD_TOAST_FADE_SECONDS = 0.45') &&
@@ -38073,7 +38123,8 @@ try {
       !uiCode.includes('getHudActions') &&
       !uiCode.includes('project-starfall-hotbar') &&
       !uiCode.includes('project-starfall-hotbar-slot') &&
-      !uiCode.includes("id: 'moveUp'") &&
+      uiCode.includes("id: 'moveUp', glyph: '&#8593;', label: 'Up'") &&
+      uiCode.includes("id: 'moveDown', glyph: '&#8595;', label: 'Down'") &&
       uiCode.includes("id: 'moveLeft', glyph: '&#8592;', label: 'Left'") &&
       !uiCode.includes("defaultKeys: ['ArrowLeft']") &&
       !uiCode.includes("id: 'skill'") &&

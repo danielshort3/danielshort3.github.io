@@ -21,7 +21,8 @@
     "status": "approved-for-import",
     "notes": "Raw reviewed, eight rows; exact component count, alpha, registration pending.",
     "packedSheetReview": "All eight rows inspected for coherent anatomy, complete silhouettes, alpha isolation, deliberate action poses and fixed source scale. Runtime motion review remains pending integration.",
-    "reviewedAt": "2026-09-19"
+    "reviewedAt": "2026-09-19",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "output": "img/project-starfall/animations/enemies/rift-aberration-sheet.png",
@@ -33,5 +34,131 @@
     "width": 1086,
     "height": 1448,
     "hasAlpha": true
+  },
+  "frames": {
+    "0": {
+      "anchor": {
+        "x": 90.5,
+        "y": 98
+      }
+    },
+    "1": {
+      "anchor": {
+        "x": 282.8117615,
+        "y": 98
+      }
+    },
+    "2": {
+      "anchor": {
+        "x": 447.9752954,
+        "y": 98
+      }
+    },
+    "3": {
+      "anchor": {
+        "x": 626.7129431,
+        "y": 98
+      }
+    },
+    "4": {
+      "anchor": {
+        "x": 809.9752954,
+        "y": 98
+      }
+    },
+    "5": {
+      "anchor": {
+        "x": 986.4505908,
+        "y": 98
+      }
+    },
+    "6": {
+      "anchor": {
+        "x": 90.5,
+        "y": 280
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 280.5494092,
+        "y": 280
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 461.5494092,
+        "y": 280
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 638.0247046,
+        "y": 280
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 823.5494092,
+        "y": 280
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 997.7623523,
+        "y": 280
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 1002.2870569,
+        "y": 643
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 990.9752954,
+        "y": 818.5
+      }
+    },
+    "31": {
+      "anchor": {
+        "x": 278.2870569,
+        "y": 1001
+      }
+    },
+    "33": {
+      "anchor": {
+        "x": 626.7129431,
+        "y": 1001
+      }
+    },
+    "34": {
+      "anchor": {
+        "x": 809.9752954,
+        "y": 1001
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 990.9752954,
+        "y": 1001
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 997.7623523,
+        "y": 1184
+      }
+    }
+  },
+  "sharedScale": 0.44201780415430264,
+  "registrationReview": {
+    "status": "reviewed-horizontal",
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "central eye and rim",
+    "fixedSharedScale": 0.44201780415430264,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md"
   }
 }

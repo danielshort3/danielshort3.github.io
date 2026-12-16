@@ -83,14 +83,14 @@ function printTextReport(report) {
         `${result.classId} ${result.efficiencyIndex}`).join(', ');
       const archetypes = map.profile && Array.isArray(map.profile.archetypes) ? map.profile.archetypes.join('/') : 'mixed';
       const reward = map.rewardCadence || {};
-      process.stdout.write(`${map.name} L${map.level} [${archetypes}] target ${map.targetMinutes}m, TTK ${map.normalTtkSeconds}s, reward ${reward.smallVisibleMinutes || 0}/${reward.mediumProgressMinutes || 0}m: ${top}\n`);
+      process.stdout.write(`${map.name} L${map.level} [${archetypes}] target ${map.targetMinutes}m, projected combat ${map.normalTtkSeconds}s/kill, reward ${reward.smallVisibleMinutes || 0}/${reward.mediumProgressMinutes || 0}m. ${top}\n`);
     });
   }
   if (report.field && Array.isArray(report.field.progression)) {
     process.stdout.write('\nProgression pacing\n');
     report.field.progression.forEach((bracket) => {
       if (!bracket.mapCount) return;
-      process.stdout.write(`${bracket.label}: median ${bracket.medianTimeToLevelMinutes}m, TTK ${bracket.medianNormalTtkSeconds}s, rewards ${bracket.medianSmallRewardMinutes}/${bracket.medianMediumProgressMinutes}m, range ${bracket.fastestMedianClassMinutes}-${bracket.slowestMedianClassMinutes}m across ${bracket.mapCount} map(s)\n`);
+      process.stdout.write(`${bracket.label} median ${bracket.medianTimeToLevelMinutes}m, projected combat ${bracket.medianNormalTtkSeconds}s/kill, rewards ${bracket.medianSmallRewardMinutes}/${bracket.medianMediumProgressMinutes}m, range ${bracket.fastestMedianClassMinutes}-${bracket.slowestMedianClassMinutes}m across ${bracket.mapCount} map(s)\n`);
     });
   }
   if (report.field && report.field.rewardSource) {
@@ -240,7 +240,7 @@ function printTextReport(report) {
     if (report.bossParty.clearTime) {
       const clear = report.bossParty.clearTime;
       const target = Array.isArray(clear.targetMinutes) ? clear.targetMinutes.join('-') : '6-12';
-      process.stdout.write(`Boss TTK target ${target}m, median solo ${clear.medianSoloClearMinutes}m, fastest ${clear.fastestSoloClearMinutes}m, slowest ${clear.slowestSoloClearMinutes}m, HP scale ${clear.minHpScale}-${clear.maxHpScale}x, issues ${clear.issueCount}\n`);
+      process.stdout.write(`Boss TTK target ${target}m, projected median solo ${clear.medianSoloClearMinutes}m, fastest ${clear.fastestSoloClearMinutes}m, slowest ${clear.slowestSoloClearMinutes}m, HP scale ${clear.minHpScale}-${clear.maxHpScale}x, issues ${clear.issueCount}\n`);
     }
     if (report.bossParty.dryStreak) {
       const dry = report.bossParty.dryStreak;
@@ -260,7 +260,7 @@ function printTextReport(report) {
     (report.bossParty.categoryCoverage || []).forEach((category) => {
       process.stdout.write(`${category.label}: ${category.count} boss(es)\n`);
     });
-    process.stdout.write('Party HP scaling: ');
+    process.stdout.write('Hypothetical human party HP scaling (AI companions use the encounter HP) ');
     process.stdout.write((report.bossParty.partyScaling || []).map((entry) =>
       `${entry.players}p ${entry.hpMultiplier}x HP/${entry.throughputIndexVsSolo} throughput`).join(', '));
     process.stdout.write('\n');

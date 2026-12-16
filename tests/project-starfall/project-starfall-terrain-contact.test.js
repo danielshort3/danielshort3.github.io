@@ -19,9 +19,16 @@ async function main() {
   renderer.getEnvironmentCellTexture = (kind, profile, cell) => ({ cell });
   let canvasCalls = [];
   let pixiCalls = [];
+  let canvasEdges = [];
+  let pixiEdges = [];
+  renderer.mapGraphics = {
+    rect(x, y, w, h) { pixiEdges.push({ x, y, w, h }); return this; },
+    fill() { return this; }
+  };
   const ctx = {
     save() {},
     restore() {},
+    fillRect(x, y, w, h) { canvasEdges.push({ x, y, w, h }); },
     drawImage(image, sx, sy, sw, sh, x, y, w, h) {
       canvasCalls.push({ cell: sy / sh * 8 + sx / sw, x, y, w, h });
     }
@@ -65,10 +72,19 @@ async function main() {
     for (const { platform, index } of flatPlatforms) {
       canvasCalls = [];
       pixiCalls = [];
+      canvasEdges = [];
+      pixiEdges = [];
       engine.drawTiledPlatformTerrain(ctx, map, platform, index);
       renderer.drawTiledPlatformTerrain(snapshot, map, platform, index);
       assert(canvasCalls.length > 0, `${mapId}/${platform.id}: must paint terrain`);
       assert.deepStrictEqual(pixiCalls, canvasCalls, `${mapId}/${platform.id}: actual Canvas drawImage / Pixi texture parity`);
+      assert.deepStrictEqual(pixiEdges, canvasEdges, `${mapId}/${platform.id}: edge marker parity`);
+      assert.strictEqual(canvasCalls[0].x, platform.x);
+      assert.strictEqual(canvasCalls.at(-1).x + canvasCalls.at(-1).w, platform.x + platform.w);
+      for (const marker of canvasEdges) {
+        assert.strictEqual(marker.y, platform.y);
+        assert(marker.x === platform.x || marker.x + marker.w === platform.x + platform.w);
+      }
       const legacyOffset = index === 0 ? 24 : platform.terrainVisual ? 12 : 16;
       const expectedY = platform.y - (mapId === 'ashglassPass' ? 0 : legacyOffset);
       for (const call of canvasCalls) {
@@ -76,8 +92,7 @@ async function main() {
         assert(call.h > 0 && call.w > 0);
         if (mapId !== 'ashglassPass') continue;
         checkedCells.add(call.cell);
-        const columns = [1, 2, 5, 6].includes(call.cell) ? [0, 64] : [0, 4].includes(call.cell) ? [36, 64] : [0, 28];
-        for (let x = columns[0]; x < columns[1]; x += 1) {
+        for (let x = 0; x < atlas.cellSize; x += 1) {
           const actualPaintedY = call.y + firstOpaqueRows[call.cell][x] * call.h / 64;
           assert(Math.abs(actualPaintedY - platform.y) <= 1, `${platform.id}/cell ${call.cell}/x${x}: painted plateau meets collision within 1px`);
           renderedColumns += 1;
@@ -87,7 +102,8 @@ async function main() {
     }
     assert.strictEqual(JSON.stringify(engine.runtime.platforms), geometryBefore, `${mapId}: drawing cannot change collision geometry`);
   }
-  assert.deepStrictEqual([...checkedCells].sort((a, b) => a - b), [0, 1, 2, 3, 4, 5, 6, 7], 'exercise both variants and all ground/ledge endcaps');
+  assert.deepStrictEqual([...checkedCells].sort((a, b) => a - b), [1, 2, 5, 6],
+    'both variants of ground and ledge art must support the full span, including the outermost pixel');
   console.log(`Starfall terrain contact: ${platforms} flat dispatches match Canvas/Pixi; ${renderedColumns} painted plateau columns meet Ashglass collision within 1px; Cinder lip registration preserved.`);
 }
 

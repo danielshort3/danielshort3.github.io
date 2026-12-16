@@ -704,9 +704,10 @@
     color: var(--starfall-ink);
   }
 
-  .project-starfall-character-choice-art {
+  .project-starfall-character-choice-art-frame > .project-starfall-character-choice-art {
     width: 46px;
     height: 46px;
+    object-position: center;
   }
 
   .project-starfall-character-class-picker {
@@ -823,6 +824,7 @@
     overflow: hidden;
     border-right: 1px solid rgba(235, 248, 255, 0.1);
     background:
+      radial-gradient(ellipse 52% 51% at 47% 63%, color-mix(in srgb, var(--starfall-class-accent, #59d8ff) 21%, transparent), transparent),
       linear-gradient(180deg, rgba(5, 18, 31, 0.16), rgba(5, 18, 31, 0.76)),
       repeating-linear-gradient(90deg, transparent 0 39px, rgba(235, 248, 255, 0.025) 40px);
   }
@@ -957,17 +959,37 @@
 
   .project-starfall-character-class-facts dd {
     margin: 0;
-    overflow: hidden;
     color: #ffffff;
     font-size: 0.78rem;
     font-weight: 900;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
   }
 
   .project-starfall-character-role-summary {
     padding-left: 9px;
-    border-left: 2px solid rgba(235, 248, 255, 0.18);
+    border-left: 2px solid var(--starfall-class-accent, #59d8ff);
+  }
+
+  .project-starfall-character-role-summary strong {
+    display: block;
+    color: #ffe2a0;
+  }
+
+  .project-starfall-page .project-starfall-character-paths {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    color: #fff3cf;
+    font-size: 0.8rem;
+    font-weight: 800;
+    line-height: 1.35;
+  }
+
+  .project-starfall-character-paths span {
+    color: #b7d1e4;
+    font-size: 0.72rem;
+    font-weight: 650;
   }
 
   .project-starfall-character-starter-weapon {
@@ -1000,7 +1022,7 @@
   }
 
   .project-starfall-character-starter-weapon span span {
-    color: var(--starfall-class-accent, #59d8ff);
+    color: color-mix(in srgb, var(--starfall-class-accent, #59d8ff) 60%, #ffffff);
     font-size: 0.7rem;
     font-weight: 850;
   }
@@ -1086,7 +1108,29 @@
   }
 
   .project-starfall-page .project-starfall-character-review-title .project-starfall-kicker {
-    color: var(--starfall-class-accent, #59d8ff);
+    color: color-mix(in srgb, var(--starfall-class-accent, #59d8ff) 60%, #ffffff);
+  }
+
+  @media (min-width: 981px) {
+    .project-starfall-character-create-modal.is-class-step {
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      max-height: min(620px, 100%);
+      gap: 10px;
+    }
+
+    .project-starfall-character-class-picker {
+      min-height: 0;
+      overflow: auto;
+    }
+
+    .project-starfall-character-class-review {
+      min-height: min-content;
+    }
+
+    .project-starfall-character-review-dossier {
+      gap: 8px;
+      padding: 14px;
+    }
   }
 
   @media (max-width: 980px) {
@@ -1109,6 +1153,27 @@
 
     .project-starfall-page .project-starfall-character-review-stage {
       min-height: 306px;
+    }
+  }
+
+  @media (min-width: 721px) and (max-width: 980px) {
+    .project-starfall-page .project-starfall-canvas-wrap:has(.project-starfall-class-select:not([hidden]) .project-starfall-character-create-modal.is-class-step) {
+      min-height: min(680px, 90svh);
+    }
+
+    .project-starfall-page .project-starfall-character-create-modal.is-class-step {
+      width: min(840px, 100%);
+      gap: 8px;
+    }
+
+    .project-starfall-page :is(.project-starfall-character-review-art, .project-starfall-character-review-fallback, .project-starfall-character-create-preview) {
+      width: 216px;
+      height: 216px;
+    }
+
+    .project-starfall-character-review-dossier {
+      gap: 8px;
+      padding: 12px;
     }
   }
 
@@ -1171,7 +1236,7 @@
     }
 
     .project-starfall-page .project-starfall-character-choice-copy small {
-      font-size: 0.58rem;
+      font-size: 0.67rem;
     }
 
     .project-starfall-page .project-starfall-character-choice-state {
@@ -1219,7 +1284,35 @@
     }
 
     .project-starfall-page .project-starfall-character-create-modal.is-class-step > .project-starfall-character-actions {
+      position: sticky;
+      bottom: 0;
+      z-index: 2;
+      grid-template-columns: minmax(0, 1fr) auto;
+      background: #0b2036;
+      padding-block: 7px;
+    }
+
+    .project-starfall-page .project-starfall-character-create-modal.is-class-step > .project-starfall-character-actions button {
+      min-height: 44px;
+      padding-inline: 10px;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .project-starfall-page .project-starfall-character-class-picker > .project-starfall-character-choice-group button {
       grid-template-columns: 1fr;
+      justify-items: center;
+      text-align: center;
+    }
+
+    .project-starfall-page .project-starfall-character-choice-art-frame {
+      grid-row: auto;
+      height: 38px;
+    }
+
+    .project-starfall-page .project-starfall-character-choice-copy {
+      gap: 3px;
+      align-self: start;
     }
   }
 

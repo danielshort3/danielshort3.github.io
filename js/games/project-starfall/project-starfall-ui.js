@@ -1039,6 +1039,14 @@
   const isStorageAvailable = CoreStorage.isStorageAvailable || function isStorageAvailableFallback() {
     return typeof localStorage !== 'undefined';
   };
+  const readStorageText = CoreStorage.readStorageText || function readStorageTextFallback(key) {
+    return typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
+  };
+  const writeStorageText = CoreStorage.writeStorageText || function writeStorageTextFallback(key, value) {
+    if (typeof localStorage === 'undefined') return false;
+    localStorage.setItem(key, value);
+    return true;
+  };
   const readStorageJson = CoreStorage.readStorageJson || function readStorageJsonFallback(key, fallback) {
     const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
     return raw ? JSON.parse(raw) : fallback;
@@ -1058,6 +1066,9 @@
   const CHARACTER_ROSTER_KEY = CHARACTER_ROSTER_STORAGE_KEY_HELPER
     ? CHARACTER_ROSTER_STORAGE_KEY_HELPER(getCharacterRosterOptions())
     : Data.CHARACTER_ROSTER_KEY || 'projectStarfallCharacterRoster.v1';
+  // Keep the exact bytes read or written, independent of normalization, slot
+  // timestamps and in-memory stash changes. Nothing extra goes into old saves.
+  const rosterSources = new WeakMap();
   const CHARACTER_SLOT_COUNT = CHARACTER_ROSTER_SLOT_COUNT_HELPER
     ? CHARACTER_ROSTER_SLOT_COUNT_HELPER(getCharacterRosterOptions())
     : Math.max(1, Math.floor(Number(Data.CHARACTER_SLOT_COUNT || 8) || 8));
@@ -1563,9 +1574,11 @@
   const FIXED_MOVEMENT_KEY_CODES = getKeybindingValue('FIXED_MOVEMENT_KEY_CODES') ||
     (CREATE_FIXED_MOVEMENT_KEY_CODES ? CREATE_FIXED_MOVEMENT_KEY_CODES(FIXED_MOVEMENT_KEYS) : Object.freeze([]));
   const KEYBIND_ACTIONS = getKeybindingValue('KEYBIND_ACTIONS') || Object.freeze([
-    { id: 'jump', label: 'Jump', type: 'hold', input: 'jump', defaultKeys: ['Space'] }
+    { id: 'jump', label: 'Jump', type: 'hold', input: 'jump', defaultKeys: ['Space'] },
+    { id: 'sprint', label: 'Sprint', type: 'hold', input: 'sprint', defaultKeys: ['KeyX'] }
   ]);
 
+  const PLAYER_BIND_ACTIONS = Object.freeze(KEYBIND_ACTIONS.filter((action) => action.id !== 'admin'));
   const ACTION_BY_ID = getKeybindingValue('ACTION_BY_ID') ||
     (CREATE_ACTION_BY_ID ? CREATE_ACTION_BY_ID(KEYBIND_ACTIONS) : {});
   const DEFAULT_TRAY_ACTION_IDS = getKeybindingValue('DEFAULT_TRAY_ACTION_IDS') ||
@@ -2659,9 +2672,25 @@
     return helper ? helper(preview) : false;
   }
 
-  function getUpgradePreview(item, aideIds) {
+  function getUpgradePreview(item, aideIds, highRisk) {
     const helper = getUpgradeHelper('getUpgradePreview');
-    return helper ? helper(item, aideIds, UPGRADE_HELPER_OPTIONS) : { cost: 1, rangeIndex: getUpgradeRangeIndex(0), outcomes: [] };
+    return helper ? helper(item, aideIds, { highRisk }) : { cost: 1, rangeIndex: getUpgradeRangeIndex(0), outcomes: [] };
+  }
+
+  function upgradeTerms(plan) {
+    if (plan.guaranteed) return plan.failures >= 5 ? '5/5 misses · Guaranteed success' : 'Guaranteed through +5';
+    const failure = `Fail → +${plan.failLevel} · Recover ${plan.salvageDust} dust`;
+    if (plan.highRisk) return `${failure} · Floor +${plan.floor}`;
+    return `${failure} · ${plan.failures}/5 misses`;
+  }
+
+  function upgradeConsequence(plan) {
+    if (plan.highRisk) {
+      return plan.outcomes.some((outcome) => outcome.resultLevel === null)
+        ? 'Destroy permanently removes gear, even if locked. No refund.'
+        : 'Warding Scroll turns destruction into a failed upgrade.';
+    }
+    return plan.guaranteed ? 'Gear stays safe. Each selected aide costs one.' : 'No rank loss. After five misses, the next standard roll succeeds.';
   }
 
   function getUpgradeMaterialRequirements(snapshot, preview) {
@@ -2679,9 +2708,9 @@
     return helper ? helper(preview, limit) : '';
   }
 
-  function getUpgradeBeforeAfterSummary(item, aideIds) {
+  function getUpgradeBeforeAfterSummary(item, aideIds, highRisk) {
     const helper = getUpgradeHelper('getUpgradeBeforeAfterSummary');
-    return helper ? helper(item, aideIds, UPGRADE_HELPER_OPTIONS) : { current: 0, next: 0, fail: 0, currentStats: '', nextStats: '', failStats: '', delta: 0 };
+    return helper ? helper(item, aideIds, { highRisk }) : { current: 0, next: 0, fail: 0, currentStats: '', nextStats: '', failStats: '', delta: 0 };
   }
 
   function getUpgradeResultItem(item, outcome, aideIds) {
@@ -2801,6 +2830,15 @@
     return remainingHours ? `${days}d ${remainingHours}h` : `${days}d`;
   }
 
+  function formatPartyHealth(member) {
+    return member.hpPercent === 0 ? 'Down · HP 0%' : `HP ${member.hpPercent ?? 100}%`;
+  }
+
+  function formatDirectiveDuration(directive) {
+    const minutes = Math.max(1, Math.round(Number(directive.estimatedMinutes || 0)));
+    return directive.stageMinutes ? `${minutes} min · ${directive.stageMinutes} min stages` : `${minutes} min`;
+  }
+
   function formatRiftOperationStatus(value, options) {
     const rift = value && typeof value === 'object' ? value : {};
     const settings = options || {};
@@ -2823,8 +2861,11 @@
     const personalBest = rift.personalBest || {};
     const weeklyBest = rift.weeklyBest || {};
     const lastRun = rift.lastRun || null;
+    const contract = rift.contract;
     const headline = rift.active
-      ? `Rift Operation - ${formatMetricEta(remainingSeconds)} remaining - Tier ${tier} - ${formatAbbreviatedInteger(tierScore)}/${formatAbbreviatedInteger(nextTierScore)} - run ${formatAbbreviatedInteger(runScore)}`
+      ? contract
+        ? `Rift Operation - ${formatMetricEta(remainingSeconds)} · T${tier} · ${contract.name} · ${contract.value}/${contract.goal} ${contract.unit}`
+        : `Rift Operation - ${formatMetricEta(remainingSeconds)} remaining - Tier ${tier} - ${formatAbbreviatedInteger(tierScore)}/${formatAbbreviatedInteger(nextTierScore)} - run ${formatAbbreviatedInteger(runScore)}`
       : lastRun
         ? `Rift Operation ready - last ${lastRun.cleared ? 'clear' : lastRun.reason || 'run'} T${Math.max(1, Number(lastRun.tier || 1))} / ${formatAbbreviatedInteger(lastRun.score || 0)}`
         : 'Rift Operation ready - survive six minutes to clear';
@@ -3956,6 +3997,13 @@
     return cooldown >= 1 ? cooldown : 0;
   }
 
+  function getSkillDisplayTiming(engine, skill, rank) {
+    if (skill && Data.ADVANCED_CLASSES[skill.owner]?.partySkillId === skill.id && engine?.getPartySkillTiming) {
+      return engine.getPartySkillTiming(skill, rank || 1);
+    }
+    return { mpCost: skill ? getSkillMpCost(skill, rank || 1) : 0, cooldown: getVisibleSkillCooldown(skill) };
+  }
+
   function formatSkillPercent(value) {
     const helper = getSkillMetadataHelper('formatSkillPercent');
     if (helper) return helper(value);
@@ -4099,7 +4147,13 @@
     if (!entries.length) return '';
     const visible = entries.slice(0, Math.max(1, Number(limit || 1) || 1));
     const suffix = entries.length > visible.length ? ` +${entries.length - visible.length} more` : '';
-    return limitSkillSummaryText(`${visible.join(' or ')}${suffix}`, 54);
+    // Each missing group is mandatory. Alternatives live inside that group.
+    return visible.map(label => {
+      const compact = label.replace(/ level (\d+)/g, ' Lv $1');
+      if (!compact.startsWith('One of ')) return compact;
+      const alternatives = compact.slice(7).split(' / ').join(' or ');
+      return visible.length > 1 ? `(${alternatives})` : alternatives;
+    }).join(' and ') + suffix;
   }
 
   function getSkillPrerequisiteOptions() {
@@ -4712,6 +4766,7 @@
     }
     if (!save || typeof save !== 'object' || !save.state || typeof save.state !== 'object') return save;
     const hasConsoleDefinition = !!getConsumableItem(ADMIN_CONSOLE_ITEM_ID);
+    if (!save.state.consumables?.[ADMIN_CONSOLE_ITEM_ID]) return save;
     if (!hasConsoleDefinition) return save;
     const consumables = save.state.consumables && typeof save.state.consumables === 'object' ? save.state.consumables : {};
     save.state.consumables = Object.assign({}, consumables);
@@ -5262,22 +5317,23 @@
       this.characterAutoSavePending = false;
       this.characterAutoSaveDirty = false;
       this.characterAutoSaveInterval = 0;
-      this.characterRosterPersistIdleHandle = 0;
-      this.characterRosterPersistPending = false;
       this.combatMetricsRefreshInterval = 0;
       this.isRestoringCharacter = false;
       this.engineChangeRevision = 0;
       this.heldAttackKeys = new Set();
       this.heldSkillKeys = new Map();
+      this.heldInputSources = new Map();
       this.touchControlPointers = new Map();
       this.touchControlActionCounts = new Map();
       this.touchControlsRenderKey = '';
       this.commandDeckReturnFocus = null;
       this.commandDeckWasInteractive = false;
       this.activeSkillOwner = '';
+      this.skillBarEdit = '';
       this.characterPanelTab = 'overview';
       this.hoveredSkillId = '';
-	      this.keybinds = this.loadKeybinds();
+      this.keybinds = this.loadKeybinds();
+      this.keybindDraft = null;
 	      this.userSettings = this.loadUserSettings();
 	      this.mapTransition = { active: false, sequence: 0, loaderTimer: 0 };
 	      const getRootElementsHelper = getPanelDomRenderHelper('getRootElements');
@@ -5775,6 +5831,17 @@
 	        const refreshDomains = this.getUiChangeDerivedRefreshDomains(domains);
 	        if (refreshDomains.length) this.refreshUiChangeDerivedSnapshot(refreshDomains);
 	      }
+      if (snapshot?.reason === 'advancedClass' && !this.isRestoringCharacter) {
+        this.resetSkillTab();
+        this.readEngineSnapshot();
+        const starter = getCharacterRosterHelper('getClassPreview')?.(this.activeSkillOwner)?.starter;
+        if (starter && this.assignNewSkillShortcut(starter.id)) {
+          this.saveKeybinds();
+        } else if (starter && !this.keybinds?.[SKILL_BIND_PREFIX + starter.id]?.length && this.getSkillBarModel().changed) {
+          // A full bar needs the player's choice before replacing a shortcut.
+          this.skillBarEdit = 'suggest';
+        }
+      }
       const uiChangeRefreshRequestHelper = getPanelRefreshHelper('getUiChangeRefreshRequest');
       const refreshRequest = uiChangeRefreshRequestHelper
         ? uiChangeRefreshRequestHelper(domains, patchRefresh, {
@@ -5821,6 +5888,8 @@
         this.profileUiPhase('ui:render', () => this.render());
       });
       this.engine.setToastHandler((message) => this.showToast(message));
+      // Background tabs suspend the clocks. In-game windows only route input.
+      this.engine.shouldPauseCombat = () => typeof document !== 'undefined' && document.hidden;
       if (this.engine.setRewardHandler) {
         this.engine.setRewardHandler((reward) => this.showRewardPopup(reward));
       }
@@ -5833,6 +5902,28 @@
       if (this.engine.setSaveDataProvider) {
         this.engine.setSaveDataProvider(() => ({ keybinds: this.keybinds }));
       }
+      // Resizing a scrolled game can leave the status bar below the frame.
+      // Observe the mount itself so leaving a game releases its observer.
+      if (typeof ResizeObserver === 'function' && this.elements.stage) {
+        const observer = new ResizeObserver(() => {
+          if (!this.root.isConnected) return observer.disconnect();
+          if (!this.engine.running) return;
+          this.syncTouchPanel();
+          this.renderCommandPanel();
+          // The site frame restores its own scroll offset at the end of a resize.
+          const settled = window.SiteFrame && window.SiteFrame.whenSettled && window.SiteFrame.whenSettled();
+          if (settled) {
+            settled.then(() => {
+              if (this.root.isConnected && this.engine.running) this.fitStageInFrame();
+            });
+          } else {
+            this.fitStageInFrame();
+          }
+        });
+        observer.observe(this.elements.stage);
+        const viewport = this.elements.stage.closest && this.elements.stage.closest('.site-frame__viewport');
+        if (viewport) observer.observe(viewport);
+      }
       this.root.addEventListener('click', (event) => this.handleClick(event));
       this.root.addEventListener('contextmenu', (event) => this.handleDomContextMenu(event));
       this.root.addEventListener('input', (event) => this.handleInput(event));
@@ -5841,6 +5932,9 @@
 	      this.root.addEventListener('pointermove', this.pointerHandlers.pointermove);
 	      this.root.addEventListener('pointerup', this.pointerHandlers.pointerup);
       this.root.addEventListener('pointercancel', this.pointerHandlers.pointercancel);
+      this.root.addEventListener('lostpointercapture', (event) => {
+        this.releaseTouchControlPointer(String(event.pointerId), event);
+      });
       this.root.addEventListener('pointerleave', this.pointerHandlers.pointerleave);
       this.root.addEventListener('dragstart', (event) => this.handleDragStart(event));
       this.root.addEventListener('dragend', () => this.handleDragEnd());
@@ -5859,16 +5953,42 @@
         window.addEventListener('keydown', this.keyHandlers.keydown);
         window.addEventListener('keyup', this.keyHandlers.keyup);
         window.addEventListener('blur', this.keyHandlers.blur);
-        window.addEventListener('beforeunload', () => {
+        window.matchMedia?.('(orientation: landscape)').addEventListener?.('change', () => {
+          if (this.touchControlPointers.size) this.clearTouchControlPointers();
+        });
+        window.addEventListener('storage', (event) => {
+          if (!this.isStartScreenOpen && (event.key === this.getRosterStorageKey() || event.key === null)) this.checkCharacterRoster();
+        });
+        window.addEventListener('beforeunload', (event) => {
           // The route runtime treats false as a request to stay on this page.
           // Neither menu has a running character to save.
           if (this.isStartScreenOpen || this.isCharacterSelectOpen) return;
-          return this.saveActiveCharacter({ silent: true, force: true });
+          const saved = this.saveActiveCharacter({ silent: true, force: true });
+          if (!saved && event) event.preventDefault();
+          return saved;
+        });
+        this.setupRosterWriter(window.navigator?.locks);
+        window.SiteRoutes?.addCleanup?.(() => this.releaseRosterWriter());
+        window.addEventListener('pagehide', (event) => {
+          this.suspendInputsAndSave();
+          if (event.persisted && this.rosterWriterRelease && !this.isCharacterSelectOpen) this.engine.stop();
+          this.releaseRosterWriter();
+        });
+        window.addEventListener('pageshow', (event) => {
+          if (!event.persisted || this.isStartScreenOpen) return;
+          if (this.rosterLocks) this.claimRosterWriter();
+          else this.checkCharacterRoster();
         });
         this.characterAutoSaveInterval = window.setInterval(() => this.saveActiveCharacter({ silent: true }), 5000);
       }
       if (typeof document !== 'undefined' && document.addEventListener) {
         document.addEventListener('fullscreenchange', this.fullscreenChangeHandler);
+        document.addEventListener('visibilitychange', () => {
+          if (document.hidden) {
+            this.engine.combatPaused = true;
+            this.suspendInputsAndSave();
+          }
+        });
       }
       this.render();
     }
@@ -5950,6 +6070,7 @@
       const sequence = (this.mapTransition.sequence || 0) + 1;
       const transition = { active: true, sequence, loaderTimer: 0 };
       this.mapTransition = transition;
+      this.clearHoldInputs();
       const stage = this.elements.stage;
       const loader = this.elements.loader;
       const destination = getById(Data.MAPS || [], targetMapId);
@@ -5997,8 +6118,18 @@
     }
 
     startPortalTransition(portalId) {
+      // Up also grabs a ladder. A sliver of an adjacent door can overlap
+      // the airborne player's shoulder while the feet are still on a rung.
+      const player = this.engine?.state?.player;
+      if (!portalId && player?.activePortalId && (player.climbing ||
+        (!player.grounded && this.engine.getOverlappingClimbable?.(player, -1)))) return false;
       const target = this.getPortalTransitionTarget(portalId);
       if (!target) return false;
+      if (target.mapId === 'endlessRift' && this.engine.getExpeditionOverview && !this.engine.state.rift?.active) {
+        this.pendingRiftPortal = { id: target.portal.id, player: this.engine.state.player, mapId: this.engine.state.mapId };
+        this.showExpeditionView(true);
+        return true;
+      }
       this.recordControlOnboardingEvent(ACTION_BY_ID.interact || { id: 'interact', onboardingEvent: 'interact' });
       this.runMapTransition(target.mapId, target.label, () => this.engine.usePortal(target.portal.id));
       return true;
@@ -6032,26 +6163,201 @@
       return true;
     }
 
+    suspendInputsAndSave() {
+      this.clearHoldInputs();
+      if (this.characterAutoSaveDirty) this.saveActiveCharacter({ silent: true, immediate: true });
+    }
+
+    setupRosterWriter(locks) {
+      if (!locks?.request) return;
+      this.rosterLocks = locks;
+      // Show contention on the title screen, but only claim the lock on Start.
+      locks.query?.().then(({ held }) => {
+        if (this.isStartScreenOpen && !this.rosterIssue && held.some((entry) => entry.name === this.getRosterStorageKey())) {
+          this.setRosterIssue('busy');
+        }
+      }).catch(() => {});
+    }
+
+    claimRosterWriter() {
+      if (this.rosterWriterRequest) return this.rosterWriterRequest;
+      let settle;
+      const ready = new Promise((resolve) => { settle = resolve; }).then((granted) => {
+        if (this.rosterWriterRequest !== ready) return false;
+        this.rosterWriterRequest = null;
+        if (!granted) {
+          this.setRosterIssue('busy');
+          return false;
+        }
+        if (this.isStartScreenOpen || this.isCharacterSelectOpen) {
+          this.characterRoster = this.loadCharacterRoster();
+          if (this.rosterIssue === 'read') {
+            this.releaseRosterWriter();
+            return false;
+          }
+          return this.showCharacterSelect();
+        }
+        // Restored from the back/forward cache. Another tab may have saved
+        // while this one was suspended. Keep the active character in memory.
+        if (this.rosterIssue === 'busy') this.setRosterIssue('');
+        this.checkCharacterRoster();
+        this.engine.start();
+        return true;
+      });
+      this.rosterWriterRequest = ready;
+      // The lock callback's promise spans the entire session. The caller only
+      // waits for acquisition so regular saves and unload can stay synchronous.
+      const acquire = (lock) => {
+        if (!lock || this.rosterWriterRequest !== ready) return settle(false);
+        settle(true);
+        return new Promise((release) => { this.rosterWriterRelease = release; });
+      };
+      const unavailable = () => {
+        // A denied API differs from a null lock (another owner). Keep exact
+        // roster checks when the browser exposes but disallows Web Locks.
+        if (this.rosterWriterRequest === ready) this.rosterLocks = null;
+        settle(true);
+      };
+      try {
+        this.rosterLocks.request(this.getRosterStorageKey(), { mode: 'exclusive', ifAvailable: true }, acquire).catch(unavailable);
+      } catch (error) {
+        unavailable();
+      }
+      return ready;
+    }
+
+    releaseRosterWriter() {
+      this.rosterWriterRequest = null;
+      this.rosterWriterRelease?.();
+      this.rosterWriterRelease = null;
+    }
+
+    setRosterIssue(issue) {
+      if (this.rosterIssue === issue && (!issue || this.rosterNotice)) return;
+      this.rosterIssue = issue;
+      const stage = this.elements && this.elements.stage;
+      if (!stage || !stage.ownerDocument) return;
+      if (this.rosterNotice) {
+        this.rosterNotice.remove();
+        this.rosterNotice = null;
+      }
+      if (!issue) return;
+      const notice = stage.ownerDocument.createElement('div');
+      notice.className = 'project-starfall-save-notice';
+      notice.setAttribute('role', 'alert');
+      const message = stage.ownerDocument.createElement('span');
+      const menu = this.isCharacterSelectOpen || this.isStartScreenOpen;
+      const notices = {
+        busy: ['Characters are open in another tab. Close it or return to its title screen.', 'Try again'],
+        read: ['Cannot read your characters. Check browser storage.', 'Retry loading'],
+        delete: ['Could not delete this character. Your save is unchanged.', 'Retry deletion'],
+        write: ['Progress is unsaved. Check browser storage before leaving.', 'Retry save'],
+        conflict: menu
+          ? ['Saved characters changed in another tab.', 'Reload characters']
+          : ['Another tab changed your saves. Progress here is unsaved.', 'Review']
+      };
+      message.textContent = notices[issue][0];
+      const retry = stage.ownerDocument.createElement('button');
+      retry.type = 'button';
+      retry.textContent = notices[issue][1];
+      retry.addEventListener('click', (event) => {
+        event.stopPropagation();
+        this.retryCharacterStorage();
+      });
+      notice.append(message, retry);
+      stage.append(notice);
+      this.rosterNotice = notice;
+    }
+
+    retryCharacterStorage() {
+      if (this.rosterIssue === 'busy') {
+        return this.isStartScreenOpen ? this.openCharacterSelect() : this.claimRosterWriter();
+      }
+      if (this.rosterIssue === 'conflict') {
+        if (this.isStartScreenOpen || this.isCharacterSelectOpen) return this.openCharacterSelect();
+        if (this.getOverlayModalSnapshotKey() || this.mapTransition?.active) {
+          this.showToast('Finish the current action before reviewing saves.');
+          return false;
+        }
+        return this.openConfirmPrompt({
+          id: 'reload-characters',
+          title: 'Reload saved characters?',
+          message: 'This discards unsaved progress in this tab and loads the other tab’s saves.',
+          confirmLabel: 'Discard and reload',
+          cancelLabel: 'Keep playing',
+          onConfirm: () => {
+            const roster = this.loadCharacterRoster();
+            if (this.rosterIssue === 'read') {
+              this.setRosterIssue('conflict');
+              this.showToast('Could not load saves. Your progress is still here.');
+              return false;
+            }
+            this.characterRoster = roster;
+            this.characterAutoSaveDirty = false;
+            this.characterAutoSavePending = false;
+            return this.showCharacterSelect();
+          }
+        });
+      }
+      if (this.rosterIssue === 'read') return this.openCharacterSelect();
+      if (this.rosterIssue === 'delete') return this.confirmDeleteSelectedCharacter();
+      if (this.rosterIssue !== 'write') return false;
+      const saved = this.saveActiveCharacter({ manual: true });
+      if (saved) this.focusCanvas();
+      return saved;
+    }
+
+    getRosterStorageKey() {
+      return this.engine?.developerTools ? `${CHARACTER_ROSTER_KEY}.dev` : CHARACTER_ROSTER_KEY;
+    }
+
     loadCharacterRoster() {
       try {
-        if (!isStorageAvailable()) return createEmptyCharacterRoster();
-        return normalizeCharacterRoster(readStorageJson(CHARACTER_ROSTER_KEY, null));
+        if (!isStorageAvailable()) throw new Error('Storage unavailable');
+        const raw = readStorageText(this.getRosterStorageKey());
+        const source = raw === null ? null : JSON.parse(raw);
+        if (raw !== null && !Array.isArray(source?.slots)) throw new Error('Invalid roster');
+        const roster = normalizeCharacterRoster(source);
+        rosterSources.set(roster, raw);
+        this.setRosterIssue('');
+        return roster;
       } catch (err) {
-        return createEmptyCharacterRoster();
+        // Never replace an unreadable roster with an empty save.
+        this.setRosterIssue('read');
+        return this.characterRoster || createEmptyCharacterRoster();
       }
     }
 
-    persistCharacterRoster(options) {
-      const settings = options || {};
+    checkCharacterRoster(options = {}) {
+      if (this.rosterLocks && !this.rosterWriterRelease) {
+        this.setRosterIssue('busy');
+        return false;
+      }
+      if (this.rosterIssue === 'read') return false;
+      if (!rosterSources.has(this.characterRoster)) return true;
       try {
-        if (!isStorageAvailable()) {
-          if (!settings.silent) this.showToast('Character storage is unavailable.');
-          return false;
-        }
-        writeStorageJson(CHARACTER_ROSTER_KEY, this.characterRoster);
+        if (!isStorageAvailable()) throw new Error('Storage unavailable');
+        if (readStorageText(this.getRosterStorageKey()) === rosterSources.get(this.characterRoster)) return true;
+        this.setRosterIssue('conflict');
+      } catch (err) {
+        this.setRosterIssue(options.deleting ? 'delete' : this.isStartScreenOpen || this.isCharacterSelectOpen ? 'read' : 'write');
+      }
+      return false;
+    }
+
+    persistCharacterRoster(options = {}) {
+      try {
+        const roster = options.roster || this.characterRoster;
+        const raw = JSON.stringify(roster);
+        // The storage event can arrive after a manual save or pagehide. Check
+        // again immediately before any write, including deletion and retry.
+        if (!this.checkCharacterRoster(options)) return false;
+        if (!writeStorageText(this.getRosterStorageKey(), raw)) throw new Error('Storage unavailable');
+        rosterSources.set(roster, raw);
+        this.setRosterIssue('');
         return true;
       } catch (err) {
-        if (!settings.silent) this.showToast('Character roster could not be saved.');
+        this.setRosterIssue(options.deleting ? 'delete' : 'write');
         return false;
       }
     }
@@ -6079,32 +6385,10 @@
 
     persistSharedStorage(options) {
       this.getSharedStorage();
-      const settings = Object.assign({ silent: true }, options || {});
-      if (settings.force || settings.immediate) return this.persistCharacterRoster(settings);
-      this.queueIdleCharacterRosterPersist(settings);
-      return true;
-    }
-
-    queueIdleCharacterRosterPersist(options) {
-      const settings = Object.assign({ silent: true }, options || {});
-      this.characterRosterPersistPending = true;
-      const run = () => {
-        this.characterRosterPersistIdleHandle = 0;
-        if (!this.characterRosterPersistPending) return;
-        this.characterRosterPersistPending = false;
-        this.profileUiPhase('ui:localStorageWrite', () => this.persistCharacterRoster(settings));
-      };
-      if (this.characterRosterPersistIdleHandle) return true;
-      if (typeof window === 'undefined') {
-        run();
-        return true;
-      }
-      if (typeof window.requestIdleCallback === 'function') {
-        this.characterRosterPersistIdleHandle = window.requestIdleCallback(run, { timeout: 1000 });
-      } else {
-        this.characterRosterPersistIdleHandle = window.setTimeout(run, 160);
-      }
-      return true;
+      // Serialize the live inventory and stash together. An independent stash
+      // write would pair the new balance with the previous character snapshot.
+      this.characterAutoSaveDirty = true;
+      return this.saveActiveCharacter(options);
     }
 
     getSharedStorageSectionCount(tabId) {
@@ -6396,6 +6680,7 @@
     }
 
     moveSharedStorageSlot(tabId, fromIndex, toIndex) {
+      if (!this.checkCharacterRoster()) return false;
       const tab = normalizeInventoryTab(tabId);
       const capacity = this.getSharedStorageCapacity(tab);
       const from = clamp(Math.floor(Number(fromIndex || 0) || 0), 0, Math.max(0, capacity - 1));
@@ -6498,6 +6783,7 @@
 
     transferInventoryPayloadToStorage(payload, targetIndex, quantity) {
       if (!payload || payload.source === 'storage') return false;
+      if (!this.checkCharacterRoster()) return false;
       const tab = normalizeInventoryTab(payload.tab);
       const id = normalizeId(payload.id);
       if (!id || !this.engine || !this.engine.state) return false;
@@ -6568,6 +6854,7 @@
 
     transferStoragePayloadToInventory(payload, targetIndex, quantity) {
       if (!payload || payload.source !== 'storage') return false;
+      if (!this.checkCharacterRoster()) return false;
       const tab = normalizeInventoryTab(payload.tab);
       const id = normalizeId(payload.id);
       if (!id || !this.engine || !this.engine.state) return false;
@@ -6639,6 +6926,7 @@
     }
 
     openStorageTransferQuantityPrompt(payload, target, targetIndex) {
+      this.clearHoldInputs();
       const max = this.getStorageTransferMax(payload);
       const createStorageTransferPromptHelper = getInventoryStorageTransferHelper('createStorageTransferPrompt');
       if (createStorageTransferPromptHelper) {
@@ -6824,6 +7112,7 @@
     }
 
     closeCharacterSelectPopover() {
+      if (this.rosterIssue === 'delete') this.setRosterIssue('');
       const popover = this.characterSelectPopover || {};
       const hadPopover = !!popover.active || !!this.pendingDeleteCharacterSlotId;
       this.characterSelectPopover = { active: false, slotId: '', x: 0, y: 0, mode: 'actions' };
@@ -6917,6 +7206,9 @@
       if (!draft.active) return false;
       const modal = this.getCharacterCreateModalElement();
       if (!modal) return false;
+      // The title transition can leave the frame scrolled to the first slot.
+      // Fit the whole review, including Confirm, before focusing a class tile.
+      this.fitStageInFrame();
       if (draft.step !== 'class') {
         const nameInput = typeof modal.querySelector === 'function'
           ? modal.querySelector('[data-starfall-character-name]')
@@ -7039,15 +7331,35 @@
     }
 
     openCharacterSelect() {
-      this.saveActiveCharacter({ silent: true, force: true });
+      if (this.keybindDraft) {
+        this.promptKeybindSave(() => this.openCharacterSelect());
+        return false;
+      }
+      if (this.rosterLocks && !this.rosterWriterRelease) {
+        return this.isStartScreenOpen || this.isCharacterSelectOpen ? this.claimRosterWriter() : false;
+      }
+      const saved = this.saveActiveCharacter({ silent: true, force: true });
+      if (!this.isStartScreenOpen && !this.isCharacterSelectOpen && !saved) return false;
+      if (this.isStartScreenOpen || (this.isCharacterSelectOpen && this.rosterIssue)) {
+        this.characterRoster = this.loadCharacterRoster();
+        if (this.rosterIssue === 'read') return false;
+      }
+      return this.showCharacterSelect();
+    }
+
+    showCharacterSelect() {
+      this.keybindDraft = null;
+      this.clearSelectedBindAction();
+      this.invalidateItemLookupCaches('storage');
+      this.characterSelectRenderKey = '';
       if (this.engine && typeof this.engine.stop === 'function') this.engine.stop();
+      this.setPlayView(false);
       this.isStartScreenOpen = false;
       this.isCharacterSelectOpen = true;
       this.isCommandOpen = false;
       this.openWindows = [];
       this.isModalOpen = false;
       this.clearHoldInputs();
-      this.characterRoster = this.loadCharacterRoster();
       this.selectedCharacterSlotId = this.characterRoster.activeSlotId || this.getFirstOccupiedCharacterSlotId() || getCharacterSlotId(0);
       this.syncCharacterSelectPageToSlot(this.selectedCharacterSlotId);
       this.characterCreateDraft.active = false;
@@ -7058,8 +7370,10 @@
     }
 
     enterActiveCharacter() {
+      this.resetSkillTab();
       this.isStartScreenOpen = false;
       this.isCharacterSelectOpen = false;
+      this.setPlayView(true);
       if (this.engine && typeof this.engine.start === 'function') this.engine.start();
       this.focusCanvas();
       this.render();
@@ -7067,14 +7381,21 @@
     }
 
     startSelectedCharacter() {
+      if (!this.checkCharacterRoster()) return false;
       const slot = this.getSelectedCharacterSlot();
       if (!slot || !slot.character || !slot.character.payload) {
         this.showToast('Choose a saved character or create a new one.');
         return false;
       }
       this.isRestoringCharacter = true;
-      const restored = this.engine.restore(slot.character.payload);
-      this.isRestoringCharacter = false;
+      let restored = false;
+      try {
+        restored = this.engine.restore(slot.character.payload);
+      } catch (err) {
+        restored = false;
+      } finally {
+        this.isRestoringCharacter = false;
+      }
       if (!restored) {
         this.showToast('Character save could not be loaded.');
         return false;
@@ -7082,17 +7403,20 @@
       this.characterRoster.activeSlotId = slot.slotId;
       this.selectedCharacterSlotId = slot.slotId;
       this.isCharacterSelectOpen = false;
+      this.pendingRiftPortal = null;
+      this.expeditionView = false;
       this.characterCreateDraft.active = false;
       this.characterCreateReturnFocus = null;
       this.closeCharacterSelectPopover();
       this.openWindows = [];
       this.isModalOpen = false;
-      this.persistCharacterRoster({ silent: true });
+      if (!this.persistCharacterRoster()) this.characterAutoSaveDirty = true;
       this.applyLoadedSaveData();
       return this.enterActiveCharacter();
     }
 
     createCharacterFromDraft() {
+      if (!this.checkCharacterRoster()) return false;
 	      const draft = this.characterCreateDraft || {};
 	      const slot = this.getCharacterSlot(draft.slotId);
 	      const classId = String(draft.classId || '');
@@ -7121,7 +7445,8 @@
       this.characterCreateDraft.active = false;
       this.characterCreateReturnFocus = null;
       this.closeCharacterSelectPopover();
-      this.resetSkillKeybinds({ forceSave: true, silent: true });
+      const startingSkill = this.getSkillBindActions()[0];
+      this.resetSkillKeybinds({ forceSave: true, silent: true, starter: startingSkill });
       this.saveActiveCharacter({ silent: true, force: true });
       return this.enterActiveCharacter();
     }
@@ -7138,6 +7463,7 @@
 
     cancelCharacterDeleteConfirm() {
       if (!this.pendingDeleteCharacterSlotId) return false;
+      if (this.rosterIssue === 'delete') this.setRosterIssue('');
       this.pendingDeleteCharacterSlotId = '';
       if (this.characterSelectPopover && this.characterSelectPopover.active) this.characterSelectPopover.mode = 'actions';
       this.renderClassSelect();
@@ -7155,13 +7481,17 @@
     confirmDeleteSelectedCharacter() {
       const slot = this.getSelectedCharacterSlot();
       if (!slot || !slot.character || this.pendingDeleteCharacterSlotId !== slot.slotId) return false;
-      slot.character = null;
-      if (this.characterRoster.activeSlotId === slot.slotId) this.characterRoster.activeSlotId = '';
+      const roster = this.characterRoster;
+      const nextRoster = Object.assign({}, roster, {
+        activeSlotId: roster.activeSlotId === slot.slotId ? '' : roster.activeSlotId,
+        slots: roster.slots.map((entry) => entry === slot ? Object.assign({}, entry, { character: null }) : entry)
+      });
+      if (!this.persistCharacterRoster({ roster: nextRoster, deleting: true })) return false;
+      this.characterRoster = nextRoster;
       this.selectedCharacterSlotId = this.getFirstOccupiedCharacterSlotId() || slot.slotId;
       this.isCharacterSelectOpen = true;
       this.characterCreateDraft.active = false;
       this.closeCharacterSelectPopover();
-      this.persistCharacterRoster({ silent: true });
       this.showToast('Character deleted.');
       this.render();
       return true;
@@ -7169,25 +7499,31 @@
 
     saveActiveCharacter(options) {
       const settings = options || {};
+      if (this.isStartScreenOpen || this.isCharacterSelectOpen || this.isRestoringCharacter) return false;
       if (!this.engine || !this.engine.serialize || !this.selectedCharacterSlotId) return false;
       const forcedSave = !!(settings.force || settings.manual);
       const shouldSaveNow = forcedSave || !!settings.immediate;
       if (!forcedSave && !settings.immediate && !this.characterAutoSaveDirty) return false;
       const liveSnapshot = this.snapshot;
-      if (liveSnapshot) this.snapshot = liveSnapshot;
       const player = this.engine && this.engine.state && this.engine.state.player || liveSnapshot && liveSnapshot.state && liveSnapshot.state.player || {};
       if (!player.classId) return false;
-      if (this.isCharacterSelectOpen) return false;
       const slot = this.getCharacterSlot(this.selectedCharacterSlotId);
       if (!slot) return false;
       if (!shouldSaveNow) {
         this.queueIdleActiveCharacterSave(settings);
         return true;
       }
-      const payload = this.profileUiPhase('ui:autosaveSerialize', () => this.engine.serialize());
-      slot.character = createCharacterRecord(slot.slotId, payload);
+      this.characterAutoSaveDirty = true;
+      if ((this.rosterIssue === 'conflict' || this.rosterIssue === 'busy') && !this.checkCharacterRoster()) return false;
+      try {
+        const payload = this.profileUiPhase('ui:autosaveSerialize', () => this.engine.serialize());
+        slot.character = createCharacterRecord(slot.slotId, payload);
+      } catch (err) {
+        this.setRosterIssue('write');
+        return false;
+      }
       this.characterRoster.activeSlotId = slot.slotId;
-      const saved = this.profileUiPhase('ui:localStorageWrite', () => this.persistCharacterRoster({ silent: settings.silent !== false }));
+      const saved = this.profileUiPhase('ui:localStorageWrite', () => this.persistCharacterRoster());
       if (saved) {
         this.characterAutoSaveDirty = false;
         this.characterAutoSavePending = false;
@@ -7208,7 +7544,8 @@
         this.characterAutoSavePending = false;
         this.saveActiveCharacter(Object.assign({}, options || {}, { immediate: true }));
       };
-      if (this.characterAutoSaveIdleHandle || typeof window === 'undefined') return;
+      if (this.characterAutoSaveIdleHandle) return;
+      if (typeof window === 'undefined') return run();
       if (typeof window.requestIdleCallback === 'function') {
         this.characterAutoSaveIdleHandle = window.requestIdleCallback(run, { timeout: 1200 });
       } else {
@@ -7231,6 +7568,72 @@
       } catch (err) {
         return createDefaultKeybinds();
       }
+    }
+
+    changedKeybindIds(bindings) {
+      const ids = new Set([...Object.keys(this.keybinds), ...Object.keys(bindings)]);
+      return [...ids].filter(id => (bindings[id] || []).join('|') !== (this.keybinds[id] || []).join('|'));
+    }
+
+    // Only the virtual keyboard sees edits. Gameplay, character autosaves and
+    // the browser defaults all keep using the last confirmed bindings.
+    editKeybinds(bindings) {
+      if (!this.openWindows?.includes('keybinds')) {
+        this.keybinds = bindings;
+        this.saveKeybinds();
+        return;
+      }
+      this.keybindDraft = this.changedKeybindIds(bindings).length ? bindings : null;
+      this.invalidateKeybindLookupCache();
+    }
+
+    keybindsWithoutCode(code) {
+      const bindings = { ...(this.keybindDraft || this.keybinds) };
+      for (const [id, keys] of Object.entries(bindings)) {
+        if (keys.includes(code)) bindings[id] = keys.filter(key => key !== code);
+      }
+      return bindings;
+    }
+
+    promptKeybindSave(continueAction) {
+      if (this.confirmPrompt || !this.keybindDraft) return false;
+      this.clearSelectedBindAction();
+      const changes = this.changedKeybindIds(this.keybindDraft);
+      const action = changes.length === 1 && this.getBindableAction(changes[0]);
+      const label = keys => keys?.length ? keys.map(formatKeyCode).join(' / ') : 'Unbound';
+      const message = action
+        ? `${action.label} · ${label(this.keybinds[action.id])} → ${label(this.keybindDraft[action.id])}`
+        : `You changed the controls for ${changes.length} actions. Discard keeps the previous layout.`;
+      const finish = saved => {
+        this.keybindDraft = null;
+        if (!saved) this.invalidateKeybindLookupCache();
+        this.queueUiRefresh({ domains: ['session', 'settings', 'skills'], hud: true, command: true, panel: true, draw: true });
+        this.showToast(saved ? 'Keybindings saved.' : 'Keybinding changes discarded.');
+        continueAction();
+        return true;
+      };
+      return this.openConfirmPrompt({
+        id: 'save-keybinds',
+        title: 'Save keybinding changes?',
+        message,
+        confirmLabel: 'Save',
+        cancelLabel: 'Keep editing',
+        onDiscard: () => finish(false),
+        onConfirm: () => {
+          const previous = this.keybinds;
+          const slot = this.getCharacterSlot(this.selectedCharacterSlotId);
+          const record = slot?.character;
+          this.keybinds = this.keybindDraft;
+          if (!this.saveActiveCharacter({ force: true, silent: true })) {
+            this.keybinds = previous;
+            if (slot) slot.character = record;
+            this.showToast('Could not save keybindings. Your edits are still open.');
+            return false;
+          }
+          this.saveKeybinds();
+          return finish(true);
+        }
+      });
     }
 
     saveKeybinds() {
@@ -7293,6 +7696,7 @@
       if (this.root && this.root.style) {
         this.root.style.setProperty('--starfall-stage-max-width', `${width}px`);
         this.root.style.setProperty('--starfall-hud-scale', `${settings.video.hudScale}`);
+        this.root.toggleAttribute?.('data-starfall-reduced-effects', settings.accessibility.reducedEffects);
       }
     }
 
@@ -7397,7 +7801,7 @@
         const stateAction = restoreDefaultKeybindsStateActionHelper
           ? restoreDefaultKeybindsStateActionHelper(metadata)
           : null;
-        this.keybinds = stateAction && stateAction.shouldSetKeybinds ? stateAction.keybinds : metadata.keybinds;
+        this.editKeybinds(stateAction && stateAction.shouldSetKeybinds ? stateAction.keybinds : metadata.keybinds);
         if (stateAction ? stateAction.shouldClearSelectedBindAction : metadata.shouldClearSelectedBindAction) this.clearSelectedBindAction();
         else {
           this.selectedBindActionId = stateAction && stateAction.shouldSetSelectedBindActionId
@@ -7410,14 +7814,12 @@
             ? stateAction.rebindingAction
             : metadata.rebindingAction;
         }
-        if (metadata.shouldSave) this.saveKeybinds();
         if (metadata.toastMessage) this.showToast(metadata.toastMessage);
         return true;
       }
       const settings = options || {};
-      this.keybinds = createDefaultKeybinds();
+      this.editKeybinds(createDefaultKeybinds());
       this.clearSelectedBindAction();
-      this.saveKeybinds();
       if (!settings.silent) this.showToast('Default keybinds restored.');
       return true;
     }
@@ -7441,6 +7843,7 @@
             ? stateAction.rebindingAction
             : metadata.rebindingAction;
         }
+        if (settings.starter) this.assignNewSkillShortcut(settings.starter.skillId);
         if (metadata.shouldSave) this.saveKeybinds();
         if (metadata.toastMessage) this.showToast(metadata.toastMessage);
         this.queueUiRefresh({ domains: ['session', 'settings'], command: true, panel: true, draw: true });
@@ -7450,6 +7853,7 @@
       this.keybinds = removeSkillKeybinds(this.keybinds);
       if (this.rebindingAction && this.rebindingAction.startsWith('skill:')) this.rebindingAction = '';
       if (this.selectedBindActionId && this.selectedBindActionId.startsWith('skill:')) this.clearSelectedBindAction();
+      if (settings.starter) this.assignNewSkillShortcut(settings.starter.skillId);
       if (before || settings.forceSave) this.saveKeybinds();
       if (!settings.silent && before) this.showToast('Skill keybinds reset for the new character.');
       this.queueUiRefresh({ domains: ['session', 'settings'], command: true, panel: true, draw: true });
@@ -7502,7 +7906,21 @@
       const cached = cache.get('skills');
       const skillBindActionsMetadataHelper = getKeybindingActionCatalogHelper('getSkillBindActionsMetadata');
       if (skillBindActionsMetadataHelper) {
-        const result = skillBindActionsMetadataHelper(this.snapshot, cached, {
+        // A compact HUD snapshot intentionally omits the full Skills window.
+        // Resolve the learned subset once per rank change, even with no panels open.
+        const view = this.snapshot || {};
+        const ranks = view.state && view.state.skills;
+        let skillView = view;
+        if (ranks && !(view.skills && view.skills.length)) {
+          const learned = Object.keys(ranks).filter((id) => ranks[id] > 0);
+          const signature = learned.join('|');
+          if (this.learnedSkillKey !== signature) {
+            this.learnedSkillKey = signature;
+            this.learnedSkills = learned.map(getSkillById).filter(Boolean);
+          }
+          skillView = { ...view, skills: this.learnedSkills };
+        }
+        const result = skillBindActionsMetadataHelper(skillView, cached, {
           hasEnumerableKeys,
           isPassiveSkill,
           isSkillUnlocked
@@ -7622,13 +8040,14 @@
     getBindableActions() {
       const skills = this.getSkillBindActions();
       const consumables = this.getConsumableBindActions();
+      const availableActions = this.engine?.developerTools ? KEYBIND_ACTIONS : PLAYER_BIND_ACTIONS;
       const cache = this.bindActionCache = this.bindActionCache || new Map();
       const cached = cache.get('bindable');
       const bindableActionsMetadataHelper = getKeybindingActionCatalogHelper('getBindableActionsMetadata');
       if (bindableActionsMetadataHelper) {
         const coreBindActionsHelper = getKeybindingActionCatalogHelper('getCoreBindActions');
         const result = bindableActionsMetadataHelper(skills, consumables, cached, {
-          keybindActions: KEYBIND_ACTIONS,
+          keybindActions: availableActions,
           getCoreBindActions: (actions) => coreBindActionsHelper
             ? coreBindActionsHelper(actions)
             : actions.map((action) => ({ ...action, group: this.getCoreActionGroup(action) }))
@@ -7640,8 +8059,8 @@
       if (cached && cached.key === key && cached.skills === skills && cached.consumables === consumables) return cached.actions;
       const coreBindActionsHelper = getKeybindingActionCatalogHelper('getCoreBindActions');
       const coreActions = coreBindActionsHelper
-        ? coreBindActionsHelper(KEYBIND_ACTIONS)
-        : KEYBIND_ACTIONS.map((action) => ({ ...action, group: this.getCoreActionGroup(action) }));
+        ? coreBindActionsHelper(availableActions)
+        : availableActions.map((action) => ({ ...action, group: this.getCoreActionGroup(action) }));
       const actions = [...coreActions, ...skills, ...consumables];
       cache.set('bindable', { key, skills, consumables, actions });
       return actions;
@@ -7650,7 +8069,7 @@
     getCoreActionGroup(action) {
       const helper = getKeybindingActionCatalogHelper('getCoreActionGroup');
       if (helper) return helper(action);
-      if (action.id === 'jump') return 'Movement';
+      if (action.id === 'jump' || action.id === 'sprint') return 'Movement';
       if (['attack', 'party', 'interact', 'npcTalk', 'loot'].includes(action.id)) return 'Combat';
       if (action.id === 'menu' || action.type === 'panel') return 'Menu/Panels';
       return 'System';
@@ -7669,7 +8088,7 @@
     }
 
     getUnassignedBindActions() {
-      const keybinds = this.keybinds || {};
+      const keybinds = this.keybindDraft || this.keybinds || {};
       const bindableActions = this.getBindableActions();
       const cache = this.bindActionCache = this.bindActionCache || new Map();
       const cached = cache.get('unassigned');
@@ -7730,6 +8149,11 @@
       if (helper) return helper(keybinds, actionId, { formatKeyCode });
       const keys = keybinds[actionId] || [];
       return keys.length ? formatKeyCode(keys[0]) : 'Unbound';
+    }
+
+    getEditorKeyOwner(code) {
+      if (!this.keybindDraft) return this.getKeyOwner(code);
+      return Object.keys(this.keybindDraft).find(id => this.keybindDraft[id].includes(code)) || '';
     }
 
     getKeyOwner(code) {
@@ -7932,10 +8356,8 @@
         this.showToast(`${formatKeyCode(keyCode)} cannot be assigned.`);
         return false;
       }
-      Object.keys(this.keybinds).forEach((id) => {
-        this.keybinds[id] = (this.keybinds[id] || []).filter((key) => key !== keyCode);
-      });
-      this.keybinds[action.id] = [keyCode];
+      const bindings = this.keybindsWithoutCode(keyCode);
+      bindings[action.id] = [keyCode];
       const assignActionToKeyStateActionHelper = getKeybindingInteractionHelper('getAssignActionToKeyStateAction');
       const stateAction = metadata && assignActionToKeyStateActionHelper
         ? assignActionToKeyStateActionHelper(metadata, action)
@@ -7946,7 +8368,7 @@
       this.selectedBindSourceCode = stateAction && stateAction.shouldSetSelectedBindSourceCode
         ? stateAction.selectedBindSourceCode
         : metadata ? metadata.selectedBindSourceCode : '';
-      this.saveKeybinds();
+      this.editKeybinds(bindings);
       this.showToast(metadata ? metadata.toastMessage : `${action.label} bound to ${formatKeyCode(keyCode)}.`);
       this.queueUiRefresh({ domains: ['session', 'settings'], command: true, panel: true, draw: true });
       return true;
@@ -7960,10 +8382,7 @@
       const keyCode = metadata ? metadata.keyCode : String(code || '').trim();
       if (metadata && !metadata.ok) return false;
       if (!metadata && !keyCode) return false;
-      this.keybinds = this.keybinds || {};
-      Object.keys(this.keybinds).forEach((id) => {
-        this.keybinds[id] = (this.keybinds[id] || []).filter((key) => key !== keyCode);
-      });
+      const bindings = this.keybindsWithoutCode(keyCode);
       const clearKeyBindingStateActionHelper = getKeybindingInteractionHelper('getClearKeyBindingStateAction');
       const stateAction = metadata && clearKeyBindingStateActionHelper
         ? clearKeyBindingStateActionHelper(metadata)
@@ -7972,7 +8391,7 @@
         ? stateAction.shouldClearSelectedBindAction
         : metadata ? metadata.shouldClearSelected : this.selectedBindSourceCode === keyCode;
       if (shouldClearSelected) this.clearSelectedBindAction();
-      this.saveKeybinds();
+      this.editKeybinds(bindings);
       this.showToast(metadata ? metadata.toastMessage : `${formatKeyCode(keyCode)} cleared.`);
       this.queueUiRefresh({ domains: ['session', 'settings'], command: true, panel: true, draw: true });
       return true;
@@ -8065,12 +8484,25 @@
       else focusTab();
     }
 
+    resetSkillTab() {
+      this.selectedSkillId = '';
+      this.skillImprintsOpen = false;
+      const player = this.engine?.state?.player || this.snapshot?.state?.player || {};
+      this.activeSkillOwner = player.advancedClassId || player.classId || '';
+      this.skillBarEdit = '';
+      if (this.windowState?.skills) this.windowState.skills.scroll = 0;
+    }
+
     selectSkillOwner(owner, options) {
       return this.profileUiAction('skillTab', () => {
         const owners = this.getSkillTabOwners();
         const selected = owners.includes(owner) ? owner : owners[0];
         if (!selected) return false;
         this.activeSkillOwner = selected;
+        this.selectedSkillId = '';
+        this.skillImprintsOpen = false;
+        this.skillBarEdit = '';
+        if (this.windowState?.skills) this.windowState.skills.scroll = 0;
         this.queueUiRefresh({
           domains: ['session', 'skills'],
           panel: true,
@@ -8241,11 +8673,87 @@
       return true;
     }
 
+    // Several bindings and the touch deck can hold the same direction.
+    // Only the first press and last release change gameplay state.
+    setHeldInput(input, source, down) {
+      if (!this.heldInputSources) this.heldInputSources = new Map();
+      const sources = this.heldInputSources.get(input) || new Set();
+      const wasHeld = sources.size > 0;
+      if (down) sources.add(source);
+      else sources.delete(source);
+      const held = sources.size > 0;
+      if (held) this.heldInputSources.set(input, sources);
+      else this.heldInputSources.delete(input);
+      if (held === wasHeld) return;
+      this.engine.setInput(input, held);
+      // A short tap can start and finish between two simulation ticks.
+      if (input === 'loot' && held && this.engine.updateHeldLoot) this.engine.updateHeldLoot();
+    }
+
+    releaseGameKey(event) {
+      const code = event.code;
+      if (this.heldInputSources) {
+        this.heldInputSources.forEach((sources, input) => {
+          if (sources.has(code)) this.setHeldInput(input, code, false);
+        });
+      }
+      if (this.heldAttackKeys && this.heldAttackKeys.has(code)) this.handleAttackKey(code, false, event);
+      const skillId = this.heldSkillKeys && this.heldSkillKeys.get(code);
+      if (skillId) this.handleSkillKey({ skillId }, code, false, event);
+    }
+
+    isInventoryOnly() {
+      return this.openWindows?.length === 1 && this.openWindows[0] === 'inventory';
+    }
+
+    isGameInputBlocked() {
+      return !!(this.isStartScreenOpen || this.isCharacterSelectOpen || this.practiceArena ||
+        this.rebindingAction || this.confirmPrompt || this.adminNumberPrompt ||
+        this.dropQuantityPrompt || this.mapTransition?.active);
+    }
+
+    isGameplayControlChord(event) {
+      // Only a physical Ctrl press already driving a held action owns a chord.
+      // Leave the browser in charge elsewhere, including text fields and prompts.
+      if (this.isGameInputBlocked() || this.shouldIgnoreGameKey(event.target)) return false;
+      const held = ['ControlLeft', 'ControlRight'].some(code =>
+        this.heldAttackKeys?.has(code) || this.heldSkillKeys?.has(code) ||
+        Array.from(this.heldInputSources?.values() || []).some(sources => sources.has(code)));
+      return held && (!!FIXED_MOVEMENT_KEYS[event.code] || this.getActionsForCode(event.code).some(action =>
+        action.type === 'hold' || action.type === 'skill' || action.action === 'attack'));
+    }
+
     handleKeyboard(event, isDown) {
       if (!event) return;
+      if (this.practiceArena) return;
+      // Releases belong to the original press, even if focus, bindings or
+      // the active window changed in the meantime.
+      if (!isDown) return this.releaseGameKey(event);
+      const debugShortcut = event.altKey && event.code === 'F3' && !event.ctrlKey && !event.metaKey;
+      if (!debugShortcut && (event.metaKey ||
+        (event.ctrlKey && event.code !== 'ControlLeft' && event.code !== 'ControlRight' && !this.isGameplayControlChord(event)) ||
+        (event.altKey && event.code !== 'AltLeft' && event.code !== 'AltRight'))) return;
+      if (this.isStartScreenOpen || (this.mapTransition && this.mapTransition.active)) return;
+      if (this.rosterNotice && this.rosterNotice.contains(event.target)) return;
+      if (this.handleCharacterCreateModalKey(event, isDown)) return;
+      if (this.isCharacterSelectOpen) {
+        if (event.code === 'Escape' && !event.repeat && this.closeCharacterSelectPopover()) this.renderClassSelect();
+        return;
+      }
+      if (event.repeat && (event.code === 'Escape' ||
+        ((this.confirmPrompt || this.questPrompt || this.adminNumberPrompt || this.dropQuantityPrompt) &&
+         ['KeyY', 'KeyN', 'Enter', 'NumpadEnter'].includes(event.code)))) {
+        if (event.preventDefault) event.preventDefault();
+        return;
+      }
       if (this.handleConfirmPromptKey(event, isDown)) return;
       if (this.handleAdminNumberPromptKey(event, isDown)) return;
       if (this.handleDropQuantityPromptKey(event, isDown)) return;
+      if (this.questPrompt) {
+        if (this.elements?.touchQuest?.contains?.(event.target) &&
+          ['Tab', 'PageUp', 'PageDown', 'Home', 'End', 'Enter', 'NumpadEnter'].includes(event.code)) return;
+        if (this.handleQuestPromptKey(event, isDown)) return;
+      }
       const getItemContextMenuKeyboardActionHelper = getInventoryContextMenuHelper('getItemContextMenuKeyboardAction');
       if (getItemContextMenuKeyboardActionHelper) {
         const itemContextMenuAction = getItemContextMenuKeyboardActionHelper(event, isDown, this.itemContextMenu);
@@ -8272,8 +8780,6 @@
         this.captureRebind(event);
         return;
       }
-      if (this.handleCharacterCreateModalKey(event, isDown)) return;
-      if (this.isCharacterSelectOpen) return;
       if (this.handleMonsterGuideSearchKey(event, isDown)) return;
       if (this.handleAdminCommandInputKey(event, isDown)) return;
       const globalEscapeInputMetadataHelper = getInputHelper('getGlobalEscapeInputMetadata');
@@ -8290,18 +8796,16 @@
         this.handleEscapeMenuKey();
         return;
       }
-      if (this.handleQuestPromptKey(event, isDown)) return;
-      if (this.questPrompt) {
-        if (isDown && event.preventDefault) event.preventDefault();
-        return;
-      }
       if (this.handlePanelTabCycleKey(event, isDown)) return;
-      if (this.isModalOpen || this.isCommandOpen) {
-        if (this.shouldIgnoreGameKey(event.target)) return;
-        this.handleModalKey(event, isDown);
+      if (this.shouldIgnoreGameKey(event.target)) return;
+      if (debugShortcut) {
+        if (event.preventDefault) event.preventDefault();
+        if (!event.repeat) {
+          this.engine.combatGeometryDebug = !this.engine.combatGeometryDebug;
+          this.requestCanvasDraw({ force: true });
+        }
         return;
       }
-      if (this.shouldIgnoreGameKey(event.target)) return;
       if (this.handleFixedMovementKey(event, isDown)) return;
       const code = event.code || '';
       const actions = this.getActionsForCode(code);
@@ -8317,6 +8821,7 @@
         if (event.preventDefault) event.preventDefault();
       }
       actionsToDispatch.forEach((action) => {
+        if (event.repeat || this.isGameInputBlocked()) return;
         const boundActionInputDispatchHelper = getInputHelper('getBoundActionInputDispatch');
         if (boundActionInputDispatchHelper) {
           const dispatch = boundActionInputDispatchHelper(action, isDown, {
@@ -8326,9 +8831,9 @@
           if (dispatch.mode === 'hold') {
             if (isDown && !event.repeat) {
               this.recordControlOnboardingEvent(action);
-              if (dispatch.input === 'up') this.startPortalTransition();
+              if (dispatch.input === 'up' && this.startPortalTransition()) return;
             }
-            this.engine.setInput(dispatch.input, dispatch.inputValue);
+            this.setHeldInput(dispatch.input, code, dispatch.inputValue);
             return;
           }
           if (dispatch.mode === 'attack') {
@@ -8349,9 +8854,9 @@
         if (action.type === 'hold') {
           if (isDown && !event.repeat) {
             this.recordControlOnboardingEvent(action);
-            if (action.input === 'up') this.startPortalTransition();
+            if (action.input === 'up' && this.startPortalTransition()) return;
           }
-          this.engine.setInput(action.input, isDown);
+          this.setHeldInput(action.input, code, isDown);
           return;
         }
         if (action.action === 'attack') {
@@ -8439,19 +8944,23 @@
         });
         if (!metadata.handled) return false;
         if (metadata.shouldPreventDefault && event && event.preventDefault) event.preventDefault();
-        if (metadata.shouldTryEnterActivePortal) this.startPortalTransition();
-        if (metadata.shouldSetInput) this.engine.setInput(metadata.input, metadata.inputValue);
+        if (metadata.shouldTryEnterActivePortal && this.startPortalTransition()) return true;
+        if (metadata.shouldSetInput && !event.repeat) this.setHeldInput(metadata.input, event.code, metadata.inputValue);
         return true;
       }
       const input = FIXED_MOVEMENT_KEYS[event && event.code];
       if (!input) return false;
       if (event.preventDefault) event.preventDefault();
-      if (input === 'up' && isDown && !(event && event.repeat)) this.startPortalTransition();
-      this.engine.setInput(input, isDown);
+      if (input === 'up' && isDown && !(event && event.repeat) && this.startPortalTransition()) return true;
+      if (!event.repeat) this.setHeldInput(input, event.code, isDown);
       return true;
     }
 
     handleEscapeMenuKey() {
+      if (this.isCommandOpen && this.commandPage && this.commandPage !== 'main') {
+        this.handleAction('mainMenu');
+        return;
+      }
       if (this.isFocusModeActive && this.isFocusModeActive()) {
         this.setFocusMode(false, 'Focus mode closed.');
         return;
@@ -8584,7 +9093,7 @@
         return true;
       }
       if (!isDown || !this.questPrompt) return false;
-      if (code !== 'KeyY' && code !== 'KeyN') return false;
+      if (code !== 'KeyY' && code !== 'KeyN' && code !== 'Escape') return false;
       if (event.preventDefault) event.preventDefault();
       if (code === 'KeyY') this.confirmQuestPrompt();
       else this.declineQuestPrompt();
@@ -9034,6 +9543,10 @@
     }
 
     handleDomContextMenu(event) {
+      if (event.target?.closest?.('[data-starfall-touch-controls]')) {
+        event.preventDefault();
+        return;
+      }
       const getItemContextMenuDomOpenActionHelper = getInventoryContextMenuHelper('getItemContextMenuDomOpenAction');
       if (getItemContextMenuDomOpenActionHelper) {
         const openAction = getItemContextMenuDomOpenActionHelper(event, {
@@ -9914,7 +10427,8 @@
       if (this.requestCanvasDraw) this.requestCanvasDraw();
     }
 
-	    openConfirmPrompt(config) {
+    openConfirmPrompt(config) {
+      this.clearHoldInputs();
 	      const settings = config || {};
       const createConfirmPromptHelper = getPromptHelper('createConfirmPrompt');
       if (createConfirmPromptHelper) {
@@ -9945,6 +10459,7 @@
 	        tone: settings.tone || '',
 	        quantity,
 	        messageBuilder: typeof settings.messageBuilder === 'function' ? settings.messageBuilder : null,
+          onDiscard: typeof settings.onDiscard === 'function' ? settings.onDiscard : null,
 	        onConfirm: settings.onConfirm
 	      };
       this.confirmPromptDrag = null;
@@ -9959,6 +10474,16 @@
       this.confirmPromptDrag = null;
       this.refreshConfirmPromptUi();
       return true;
+    }
+
+    discardConfirmPrompt() {
+      const prompt = this.confirmPrompt;
+      if (!prompt?.onDiscard) return false;
+      this.confirmPrompt = null;
+      this.confirmPromptDrag = null;
+      const handled = prompt.onDiscard();
+      this.refreshConfirmPromptUi();
+      return handled;
     }
 
 	    confirmInGamePrompt() {
@@ -10010,6 +10535,11 @@
 
     handleConfirmPromptKey(event, isDown) {
       const code = event && event.code || '';
+      if (isDown && code === 'KeyN' && this.confirmPrompt?.onDiscard) {
+        event.preventDefault?.();
+        this.discardConfirmPrompt();
+        return true;
+      }
       const confirmPromptInputMetadataHelper = getInputHelper('getConfirmPromptInputMetadata');
       if (confirmPromptInputMetadataHelper) {
         const metadata = confirmPromptInputMetadataHelper(code, isDown, {
@@ -10370,6 +10900,7 @@
     }
 
     openDropQuantityPrompt(candidate, worldPoint) {
+      this.clearHoldInputs();
       const createDropQuantityPromptHelper = getInventoryDropCandidateHelper('createDropQuantityPrompt');
       if (createDropQuantityPromptHelper) {
         const prompt = createDropQuantityPromptHelper(candidate, worldPoint);
@@ -10700,7 +11231,7 @@
     isSupportedTouchControlAction(action) {
       if (!action) return false;
       if (action.type === 'skill') return !!action.skillId;
-      return ['moveLeft', 'moveRight', 'jump', 'attack'].includes(String(action.id || ''));
+      return ['moveLeft', 'moveRight', 'moveUp', 'moveDown', 'sprint', 'jump', 'attack', 'loot', 'interact'].includes(String(action.id || ''));
     }
 
     setTouchControlVisualState(target, held) {
@@ -10709,17 +11240,36 @@
       if (typeof target.setAttribute === 'function') target.setAttribute('aria-pressed', held ? 'true' : 'false');
     }
 
-    dispatchTouchControlAction(action, isDown, pointerKey) {
+    getTouchInteraction() {
+      const prompt = getHudWorldPromptHelper('getStationPromptContext')?.(this.snapshot, {
+        touch: true, openWindows: this.openWindows
+      });
+      if (prompt?.promptAction === 'npcTalk') return { label: 'Talk', action: 'npcTalk', title: prompt.title };
+      if (prompt?.promptAction === 'portal') return { label: 'Travel', action: 'portal', title: prompt.title };
+      return { label: 'Use', action: 'interact', title: prompt?.title };
+    }
+
+    dispatchTouchControlAction(action, isDown, pointerKey, sliding = false) {
       const controlAction = action && action.id ? action : this.getBindableAction(action);
       if (!this.isSupportedTouchControlAction(controlAction) || !this.engine) return false;
       const down = !!isDown;
+      if (down && this.isGameInputBlocked()) return false;
       const key = String(pointerKey || `touch:${controlAction.id}`);
+      if (controlAction.id === 'interact') {
+        if (!down) return true;
+        const { action } = this.getTouchInteraction();
+        if (action === 'portal') return this.startPortalTransition() || this.handleAction('interact');
+        return this.handleAction(action);
+      }
       if (controlAction.type === 'hold') {
         if (down) {
           this.recordControlOnboardingEvent(controlAction);
-          if (controlAction.input === 'up') this.startPortalTransition();
+          // Only a deliberate press can travel. Sliding up is for climbing.
+          if (!sliding && controlAction.input === 'up' && this.startPortalTransition()) return true;
         }
-        this.engine.setInput(controlAction.input, down);
+        // Touch presses are counted per action, so the releasing finger
+        // does not have to match the first finger that started the hold.
+        this.setHeldInput(controlAction.input, `touch:${controlAction.id}`, down);
         return true;
       }
       if (controlAction.action === 'attack') {
@@ -10737,8 +11287,9 @@
       if (!getPointerAction) return false;
       const pointerAction = getPointerAction(event, { root: this.root });
       if (!pointerAction.handled) return false;
-      const action = this.getBindableAction(pointerAction.actionId);
-      if (!this.isSupportedTouchControlAction(action) || this.isStartScreenOpen || this.isCharacterSelectOpen) return false;
+      const center = pointerAction.actionId === 'center';
+      const action = center ? null : this.getBindableAction(pointerAction.actionId);
+      if ((!center && !this.isSupportedTouchControlAction(action)) || this.isGameInputBlocked()) return false;
       this.touchControlPointers = this.touchControlPointers && this.touchControlPointers.set
         ? this.touchControlPointers
         : new Map();
@@ -10748,27 +11299,88 @@
       if (this.touchControlPointers.has(pointerAction.pointerId)) {
         this.releaseTouchControlPointer(pointerAction.pointerId);
       }
-      const previousCount = Number(this.touchControlActionCounts.get(action.id) || 0);
-      this.touchControlPointers.set(pointerAction.pointerId, {
-        action,
-        actionId: action.id,
-        pointerId: pointerAction.pointerId,
-        pointerKey: pointerAction.pointerKey,
-        target: pointerAction.target
-      });
-      this.touchControlActionCounts.set(action.id, previousCount + 1);
-      this.setTouchControlVisualState(pointerAction.target, true);
-      if (action.type !== 'hold' || previousCount === 0) {
-        this.dispatchTouchControlAction(action, true, pointerAction.pointerKey);
+      // Capture stays on the original element for the entire gesture, even
+      // while the pressed button changes beneath a moving thumb.
+      const pointer = { ...pointerAction, action: null, actionId: '' };
+      if (center || /^move(Up|Left|Right|Down)$/.test(action.id)) {
+        pointer.pad = pointer.target.closest('[data-starfall-touch-pad]');
       }
-      if (pointerAction.shouldSetPointerCapture) {
+      this.touchControlPointers.set(pointer.pointerId, pointer);
+      if (action) this.pressTouchAction(pointer, action, pointer.target);
+      if (pointerAction.shouldSetPointerCapture && this.touchControlPointers.has(pointerAction.pointerId)) {
         try {
           pointerAction.target.setPointerCapture(Number(event.pointerId));
         } catch (_) {}
       }
       if (pointerAction.shouldPreventDefault && event && event.preventDefault) event.preventDefault();
-      if (pointerAction.shouldFocusCanvas) this.focusCanvas();
+      if (pointerAction.shouldFocusCanvas && !this.isGameInputBlocked()) this.focusCanvas();
       return true;
+    }
+
+    pressTouchAction(pointer, action, button, sliding = false) {
+      const count = this.touchControlActionCounts.get(action.id) || 0;
+      this.touchControlActionCounts.set(action.id, count + 1);
+      pointer.action = action;
+      pointer.actionId = action.id;
+      pointer.button = button;
+      this.setTouchControlVisualState(button, true);
+      if (action.type !== 'hold' || !count) this.dispatchTouchControlAction(action, true, pointer.pointerKey, sliding);
+    }
+
+    releaseTouchAction(pointer, skipDispatch = false) {
+      const { action, button } = pointer;
+      if (!action) return;
+      pointer.action = null;
+      pointer.actionId = '';
+      pointer.button = null;
+      const counts = this.touchControlActionCounts;
+      const remaining = Math.max(0, (counts.get(action.id) || 0) - 1);
+      if (remaining) counts.set(action.id, remaining);
+      else counts.delete(action.id);
+      const held = remaining > 0 && Array.from(this.touchControlPointers.values()).some(other =>
+        other.button === button || other.steering?.button === button);
+      this.setTouchControlVisualState(button, held);
+      if (!skipDispatch && (action.type !== 'hold' || !remaining)) {
+        this.dispatchTouchControlAction(action, false, pointer.pointerKey);
+      }
+    }
+
+    slideTouchControl(pointer, event) {
+      const { clientX, clientY } = event;
+      if (this.isGameInputBlocked()) return;
+      if (pointer.actionId === 'sprint') {
+        // Hold with a second finger or roll one thumb from Sprint to an
+        // arrow. Returning to neutral releases both parts of the gesture.
+        const target = document.elementFromPoint(clientX, clientY)?.closest('[data-starfall-touch-action]');
+        const id = target?.dataset.starfallTouchAction;
+        if (!pointer.steering && (id !== 'moveLeft' && id !== 'moveRight')) return;
+        if (id === pointer.steering?.actionId) return;
+        if (pointer.steering) {
+          this.releaseTouchAction(pointer.steering);
+          this.releaseTouchAction(pointer);
+          return;
+        }
+        pointer.steering = { pointerKey: pointer.pointerKey };
+        this.pressTouchAction(pointer.steering, this.getBindableAction(id), target, true);
+        return;
+      }
+      if (pointer.pad) {
+        const direction = getInputHelper('getTouchDirection')(clientX, clientY, pointer.pad.getBoundingClientRect(), pointer.actionId);
+        if (direction === pointer.actionId) return;
+        this.releaseTouchAction(pointer);
+        if (!direction) return;
+        const target = pointer.pad.querySelector(`[data-starfall-touch-action="${direction}"]`);
+        if (target) this.pressTouchAction(pointer, this.getBindableAction(direction), target, true);
+      } else if (pointer.actionId === 'jump') {
+        // Roll from Jump to a single attack. The engine keeps grounded-only
+        // actions pending as long as the thumb stays down.
+        const target = document.elementFromPoint(clientX, clientY)?.closest('[data-starfall-touch-action]');
+        if (!target || !this.elements.touchControls.contains(target) || target.disabled) return;
+        const action = this.getBindableAction(target.dataset.starfallTouchAction);
+        if (action?.id !== 'attack' && action?.type !== 'skill') return;
+        this.releaseTouchAction(pointer);
+        this.pressTouchAction(pointer, action, target, true);
+      }
     }
 
     releaseTouchControlPointer(pointerId, event, options) {
@@ -10782,19 +11394,10 @@
       if (!releaseAction.handled || !releaseAction.pointer) return false;
       const settings = options || {};
       const pointer = releaseAction.pointer;
-      const action = pointer.action || this.getBindableAction(pointer.actionId);
       pointers.delete(releaseAction.pointerId);
-      const counts = this.touchControlActionCounts && this.touchControlActionCounts.set
-        ? this.touchControlActionCounts
-        : new Map();
-      const remainingCount = Math.max(0, Number(counts.get(pointer.actionId) || 0) - 1);
-      if (remainingCount) counts.set(pointer.actionId, remainingCount);
-      else counts.delete(pointer.actionId);
-      const targetStillHeld = Array.from(pointers.values()).some((activePointer) => activePointer && activePointer.target === pointer.target);
-      this.setTouchControlVisualState(pointer.target, targetStillHeld);
-      if (!settings.skipDispatch && action && (action.type !== 'hold' || remainingCount === 0)) {
-        this.dispatchTouchControlAction(action, false, pointer.pointerKey);
-      }
+      if (pointer.steering) this.releaseTouchAction(pointer.steering, settings.skipDispatch);
+      if (event?.type === 'pointercancel' || event?.type === 'lostpointercapture') this.engine?.clearMovementQueue?.();
+      this.releaseTouchAction(pointer, settings.skipDispatch);
       if (releaseAction.shouldReleasePointerCapture) {
         try {
           pointer.target.releasePointerCapture(Number((event && event.pointerId) != null ? event.pointerId : pointerId));
@@ -10823,6 +11426,9 @@
 
     clearHoldInputs() {
       this.clearTouchControlPointers({ skipDispatch: true });
+      if (this.heldInputSources) this.heldInputSources.clear();
+      if (this.engine?.clearMovementQueue) this.engine.clearMovementQueue();
+      else if (this.engine && this.engine.consumeJumpInput) this.engine.consumeJumpInput();
       const clearHoldInputsMetadataHelper = getInputHelper('getClearHoldInputsMetadata');
       if (clearHoldInputsMetadataHelper) {
         const metadata = clearHoldInputsMetadataHelper();
@@ -10839,13 +11445,13 @@
         if (shouldClearHeldAttackKeys && this.heldAttackKeys && this.heldAttackKeys.clear) this.heldAttackKeys.clear();
         if (shouldClearHeldSkillKeys && this.heldSkillKeys && this.heldSkillKeys.clear) this.heldSkillKeys.clear();
         if (metadata.shouldClearEngineHeldSkills && this.engine && this.engine.clearHeldSkills) this.engine.clearHeldSkills();
-        metadata.inputStates.forEach((inputState) => this.engine.setInput(inputState.name, inputState.value));
+        if (this.engine && this.engine.setInput) metadata.inputStates.forEach((inputState) => this.engine.setInput(inputState.name, inputState.value));
         return;
       }
       if (this.heldAttackKeys && this.heldAttackKeys.clear) this.heldAttackKeys.clear();
       if (this.heldSkillKeys && this.heldSkillKeys.clear) this.heldSkillKeys.clear();
       if (this.engine && this.engine.clearHeldSkills) this.engine.clearHeldSkills();
-      ['left', 'right', 'up', 'jump', 'down', 'attack', 'loot'].forEach((name) => this.engine.setInput(name, false));
+      if (this.engine && this.engine.setInput) ['left', 'right', 'up', 'jump', 'down', 'sprint', 'attack', 'loot'].forEach((name) => this.engine.setInput(name, false));
     }
 
     focusAdjacentModalControl(direction) {
@@ -10937,6 +11543,7 @@
     handlePointerMove(event) {
       const pointerId = event && event.pointerId != null ? String(event.pointerId) : '';
       if (pointerId && this.touchControlPointers && this.touchControlPointers.has(pointerId)) {
+        this.slideTouchControl(this.touchControlPointers.get(pointerId), event);
         if (event && event.preventDefault) event.preventDefault();
         return;
       }
@@ -11028,6 +11635,7 @@
           return;
         }
       }
+      if (this.isGameInputBlocked()) return;
       let target = null;
       const actionButtonPointerDomActionHelper = getPanelInteractionHelper('getActionButtonPointerDomAction');
       if (actionButtonPointerDomActionHelper) {
@@ -11085,7 +11693,7 @@
       this.applyDomPointerReleaseCleanup(event, {
         shouldCommitAdminRatePreview: true,
         keepConsumedClick: true,
-        preserveTouchAttack: this.hasActiveTouchControlAction('attack')
+        preserveTouchAttack: this.hasActiveTouchControlAction('attack') || !!(this.heldAttackKeys && this.heldAttackKeys.size)
       });
     }
 
@@ -11095,7 +11703,7 @@
       this.applyDomPointerReleaseCleanup(null, {
         shouldCommitAdminRatePreview: false,
         keepConsumedClick: false,
-        preserveTouchAttack: this.hasActiveTouchControlAction('attack')
+        preserveTouchAttack: this.hasActiveTouchControlAction('attack') || !!(this.heldAttackKeys && this.heldAttackKeys.size)
       });
     }
 
@@ -11130,6 +11738,10 @@
         return;
       }
       const settingsInputDomActionHelper = getSettingsHelper('getSettingsInputDomAction');
+      if (target.hasAttribute('data-starfall-destination')) {
+        this.engine.selectWorldMapNode(target.value);
+        return;
+      }
       if (settingsInputDomActionHelper) {
         const settingsInputAction = settingsInputDomActionHelper(target);
         if (settingsInputAction && settingsInputAction.handled) {
@@ -11384,11 +11996,16 @@
         const confirmPromptAction = confirmPromptDomActionHelper(target);
         if (confirmPromptAction && confirmPromptAction.handled) {
           if (confirmPromptAction.type === 'cancel') this.cancelConfirmPrompt();
+          else if (confirmPromptAction.type === 'discard') this.discardConfirmPrompt();
           else if (confirmPromptAction.type === 'confirm') this.confirmInGamePrompt();
           else if (confirmPromptAction.type === 'adjustQuantity') this.adjustConfirmPromptQuantity(confirmPromptAction.delta);
           return;
         }
       } else {
+        if (target.hasAttribute('data-starfall-confirm-discard')) {
+          this.discardConfirmPrompt();
+          return;
+        }
         if (target.hasAttribute('data-starfall-confirm-cancel')) {
           this.cancelConfirmPrompt();
           return;
@@ -11403,6 +12020,7 @@
           return;
         }
       }
+      if (this.activePanel === 'keybinds' && target.hasAttribute('data-starfall-close')) this.clearSelectedBindAction();
       const isKeybindClickTargetHelper = getKeybindingInteractionHelper('isKeybindClickTarget');
       const isKeybindClickTarget = isKeybindClickTargetHelper
         ? isKeybindClickTargetHelper(target)
@@ -12288,6 +12906,18 @@
           return;
         }
       }
+      const difficulty = target.getAttribute('data-starfall-difficulty');
+      if (difficulty) {
+        this.engine.setDifficulty(difficulty);
+        return;
+      }
+      const skillSelection = target.getAttribute('data-starfall-skill-select');
+      if (skillSelection) return this.selectSkillDetail(skillSelection);
+      const skillBarAction = target.getAttribute('data-starfall-skill-bar');
+      if (skillBarAction) {
+        this.handleSkillBarAction(skillBarAction);
+        return;
+      }
       const skillActivationHelper = getSkillStateHelper('getSkillActivationDomAction');
       if (skillActivationHelper) {
         const skillActivationAction = skillActivationHelper(target, clickCount);
@@ -12322,7 +12952,7 @@
           if (keybindAssignmentAction.type === 'bindAction') {
             this.handleBindActionClick(keybindAssignmentAction.actionId, target, event, clickCount);
           } else if (keybindAssignmentAction.type === 'keyTarget') {
-            const owner = this.selectedBindActionId ? '' : this.getKeyOwner(keybindAssignmentAction.keyCode);
+            const owner = this.selectedBindActionId ? '' : this.getEditorKeyOwner(keybindAssignmentAction.keyCode);
             this.handleKeyTargetInteraction(keybindAssignmentAction.keyCode, owner, { refreshOnSelect: true });
           }
           return;
@@ -12335,7 +12965,7 @@
         }
         const keyTarget = target.getAttribute('data-starfall-key-target');
         if (keyTarget) {
-          const owner = this.selectedBindActionId ? '' : this.getKeyOwner(keyTarget);
+          const owner = this.selectedBindActionId ? '' : this.getEditorKeyOwner(keyTarget);
           this.handleKeyTargetInteraction(keyTarget, owner, { refreshOnSelect: true });
           return;
         }
@@ -12345,7 +12975,7 @@
         const actionButtonAction = actionButtonDomActionHelper(target);
         if (actionButtonAction && actionButtonAction.handled) {
           if (actionButtonAction.type === 'handleAction') {
-            if (target.closest && target.closest('[data-starfall-command-menu]')) this.toggleCommandPanel(false);
+            if (actionButtonAction.actionId !== 'menu' && target.closest?.('[data-starfall-command-menu]')) this.toggleCommandPanel(false);
             this.handleAction(actionButtonAction.actionId);
           }
           this.focusCanvas();
@@ -12358,7 +12988,7 @@
             this.focusCanvas();
             return;
           }
-          if (target.closest && target.closest('[data-starfall-command-menu]')) this.toggleCommandPanel(false);
+          if (action !== 'menu' && target.closest?.('[data-starfall-command-menu]')) this.toggleCommandPanel(false);
           this.handleAction(action);
           this.focusCanvas();
           return;
@@ -12412,7 +13042,7 @@
         const skillPanelAction = skillPanelDomHelper(target);
         if (skillPanelAction && skillPanelAction.handled) {
           if (skillPanelAction.type === 'rankSkill') {
-            this.engine.rankSkill(skillPanelAction.skillId);
+            this.rankAndBindSkill(skillPanelAction.skillId);
           } else if (skillPanelAction.type === 'selectOwner') {
             this.selectSkillOwner(skillPanelAction.ownerId);
           } else if (skillPanelAction.type === 'unlockSkillModifier' && this.engine.unlockSkillModifier) {
@@ -12425,7 +13055,7 @@
       } else {
         const skillId = target.getAttribute('data-starfall-skill');
         if (skillId) {
-          this.engine.rankSkill(skillId);
+          this.rankAndBindSkill(skillId);
           return;
         }
         const skillTab = target.getAttribute('data-starfall-skill-tab');
@@ -12489,6 +13119,8 @@
         if (this.engine.claimDailyLoginReward) this.engine.claimDailyLoginReward();
         return;
       }
+      const expedition = target.getAttribute('data-starfall-expedition');
+      if (expedition) return this.handleExpeditionAction(expedition);
       const fractureOpsPanelDomActionHelper = getPanelInteractionHelper('getFractureOpsPanelDomAction');
       if (fractureOpsPanelDomActionHelper) {
         const fractureOpsPanelAction = fractureOpsPanelDomActionHelper(target);
@@ -12891,15 +13523,17 @@
         }
       }
       const advancedClassHelper = getSkillStateHelper('getAdvancedClassDomAction');
+      const classTrialId = target.getAttribute('data-starfall-advanced-trial');
+      if (classTrialId) return this.beginClassTrial(classTrialId);
       if (advancedClassHelper) {
         const advancedClassAction = advancedClassHelper(target);
         if (advancedClassAction && advancedClassAction.handled) {
-          this.engine.chooseAdvancedClass(advancedClassAction.advancedId);
+          this.reviewAdvancedClass(advancedClassAction.advancedId);
         }
       } else {
         const advancedId = target.getAttribute('data-starfall-advanced');
         if (advancedId) {
-          this.engine.chooseAdvancedClass(advancedId);
+          this.reviewAdvancedClass(advancedId);
         }
       }
     }
@@ -13616,6 +14250,13 @@
     }
 
     handleCanvasContextMenu(event) {
+      this.pendingWorldTap = null;
+      if (this.isStartScreenOpen || this.isCharacterSelectOpen || this.isCommandOpen || this.getOverlayModalSnapshotKey(true) ||
+          (this.mapTransition && this.mapTransition.active)) {
+        if (event && event.preventDefault) event.preventDefault();
+        if (event && event.stopPropagation) event.stopPropagation();
+        return;
+      }
       const canvasContextMenuStartActionHelper = getCanvasRegionHelper('getCanvasContextMenuStartAction');
       if (canvasContextMenuStartActionHelper) {
         const startAction = canvasContextMenuStartActionHelper({
@@ -13647,6 +14288,8 @@
         this.focusCanvas();
         return;
       }
+      if (this.isModalOpen || canvasPoint.y >= CANVAS_STATUS_HUD_Y) return;
+      const options = { onlyDirectTarget: event.pointerType === 'touch' };
       const portal = this.engine.getContextPortalAtCanvasPoint
         ? this.engine.getContextPortalAtCanvasPoint(event.clientX, event.clientY)
         : null;
@@ -13670,10 +14313,10 @@
         : null;
       const result = interactionAction
         ? interactionAction.shouldCallContextInteract
-          ? this.engine.contextInteractAtCanvasPoint(interactionAction.x, interactionAction.y)
+          ? this.engine.contextInteractAtCanvasPoint(interactionAction.x, interactionAction.y, options)
           : { handled: this.engine.interact(), panel: interactionAction.fallbackPanel }
         : this.engine.contextInteractAtCanvasPoint
-          ? this.engine.contextInteractAtCanvasPoint(event.clientX, event.clientY)
+          ? this.engine.contextInteractAtCanvasPoint(event.clientX, event.clientY, options)
           : { handled: this.engine.interact(), panel: true };
       const canvasContextInteractionResultActionHelper = getCanvasRegionHelper('getCanvasContextInteractionResultAction');
       if (canvasContextInteractionResultActionHelper) {
@@ -13720,7 +14363,23 @@
           this.toggleCommandPanel();
           return true;
         }
+        if (action === 'moreMenu' || action === 'channelsMenu' || action === 'mainMenu') {
+          this.commandPage = action === 'channelsMenu' ? 'channels' : action === 'moreMenu' ? 'more' : 'main';
+          this.isCommandOpen = true;
+          this.renderHud();
+          this.requestCanvasDraw({ force: true });
+          return true;
+        }
         if (action === 'fullscreen') return this.toggleFullscreen();
+        if (action === 'title') {
+          if (this.keybindDraft) return this.promptKeybindSave(() => this.handleAction('title'));
+          if (!this.openCharacterSelect()) return false;
+          this.releaseRosterWriter();
+          this.isCharacterSelectOpen = false;
+          this.isStartScreenOpen = true;
+          this.render();
+          return true;
+        }
         if (action === 'minimap') return this.toggleMinimapCompact();
         if (action === 'attack') result = this.engine.basicAttack();
         if (action === 'party') result = this.engine.usePartySkill();
@@ -13743,7 +14402,8 @@
             this.closePanel(stationPanel);
             return true;
           }
-          if (this.startPortalTransition()) return true;
+          const player = this.engine.state && this.engine.state.player;
+          if (!stationPanel && !(player && player.activeQuestNpcId) && this.startPortalTransition()) return true;
           result = this.engine.interact({ silent: true });
           if (result && this.engine.lastInteractionOpenedQuestPrompt && this.engine.consumeQuestNpcPrompt) {
             this.setQuestPrompt(this.engine.consumeQuestNpcPrompt());
@@ -13771,7 +14431,9 @@
 
     setQuestPrompt(prompt) {
       this.questPrompt = prompt || null;
-      if (this.questPrompt) this.isCommandOpen = false;
+      if (this.questPrompt) {
+        this.isCommandOpen = false;
+      }
       this.queueUiRefresh({ domains: ['session', 'quests'], command: true, draw: true });
       return !!this.questPrompt;
     }
@@ -13820,6 +14482,7 @@
 	      }
 	      if (this.engine && this.engine.selectUpgradeItem) this.engine.selectUpgradeItem(item.uid);
 	      if (this.upgradePromptUid && this.upgradePromptUid !== item.uid) this.upgradeAideSelections = {};
+	      this.upgradeHighRisk = false;
 	      this.upgradePromptUid = item.uid;
 	      this.upgradePromptOpen = true;
       this.isCommandOpen = false;
@@ -13841,25 +14504,24 @@
       const materials = this.snapshot && this.snapshot.state && this.snapshot.state.materials || {};
       const selectedIds = new Set(this.getSelectedUpgradeAideIds());
       const promptItem = item || this.getUpgradePromptItem();
-      const hasDestroyChance = upgradePreviewHasDestroyChance(getUpgradePreview(promptItem, this.getSelectedUpgradeAideIds().filter((aideId) => {
-        const aide = getUpgradeAideDefinition(aideId);
-        return aide && !aide.protectsDestroy;
-      })));
+      const plan = getUpgradePreview(promptItem, [], this.upgradeHighRisk);
+      const hasDestroyChance = upgradePreviewHasDestroyChance(plan);
       return (Data.UPGRADE_AIDES || []).map((aide) => {
         const materialId = aide.materialId || aide.id;
         const owned = Math.max(0, Math.floor(Number(materials[materialId] || 0) || 0));
         const noStock = owned <= 0;
         const blockedByNoDestroyChance = !!aide.protectsDestroy && !hasDestroyChance;
-        const disabledReason = noStock
-          ? `${aide.name || 'Upgrade aide'} is out of stock.`
-          : blockedByNoDestroyChance
-            ? 'No destroy chance on this upgrade.'
-            : '';
+        const blockedByCap = aide.successUpgradeBonus && Number(promptItem && promptItem.upgrade || 0) + plan.successLevels >= Data.MAX_GEAR_UPGRADE;
+        let disabledReason = '';
+        if (noStock) disabledReason = `${aide.name || 'Upgrade aide'} is out of stock.`;
+        else if (aide.successBonus && plan.guaranteed) disabledReason = 'Success is already guaranteed.';
+        else if (blockedByNoDestroyChance) disabledReason = 'No destroy chance on this upgrade.';
+        else if (blockedByCap) disabledReason = 'A normal success already reaches the maximum upgrade.';
         return Object.assign({}, aide, {
           materialId,
           owned,
           selected: selectedIds.has(materialId),
-          disabled: noStock || blockedByNoDestroyChance,
+          disabled: !!disabledReason,
           disabledReason,
           asset: Data.ITEM_ASSETS && Data.ITEM_ASSETS[getMaterialAssetId(materialId)] || ''
         });
@@ -13877,6 +14539,13 @@
     }
 
     toggleUpgradeAide(aideId) {
+      if (aideId === 'highRisk') {
+        if (!this.upgradePromptOpen || !getUpgradePreview(this.getUpgradePromptItem()).canRisk) return false;
+        this.upgradeHighRisk = !this.upgradeHighRisk;
+        this.pruneUpgradeAideSelections();
+        this.queueUiRefresh({ domains: ['inventory'], panel: true, draw: true });
+        return true;
+      }
       const aide = getUpgradeAideDefinition(aideId);
       if (!aide || !aide.type) return false;
       const materialId = aide.materialId || aide.id;
@@ -13892,7 +14561,8 @@
 	      return true;
 	    }
 
-	    openUpgradePrompt(uid) {
+    openUpgradePrompt(uid) {
+      this.upgradeHighRisk = false;
 	      const requestedUid = String(uid || '');
 	      if (requestedUid && this.engine && this.engine.selectUpgradeItem) this.engine.selectUpgradeItem(requestedUid);
 	      const item = this.getUpgradePromptItem(requestedUid);
@@ -13910,6 +14580,7 @@
 	    }
 
     closeUpgradePrompt() {
+      this.upgradeHighRisk = false;
       if (!this.upgradePromptOpen && !this.upgradePromptUid) return false;
       this.upgradePromptOpen = false;
 	      this.upgradePromptUid = '';
@@ -13922,7 +14593,9 @@
 	    confirmUpgradePrompt(uid) {
 	      const item = this.getUpgradePromptItem(uid);
 	      if (!item || !this.engine || !this.engine.upgradeItem) return false;
-	      const handled = this.engine.upgradeItem(item.uid, { aideIds: this.pruneUpgradeAideSelections() });
+	      if (this.upgradeHighRisk && (!this.upgradePromptOpen || item.uid !== this.upgradePromptUid)) return false;
+	      const handled = this.engine.upgradeItem(item.uid, { aideIds: this.pruneUpgradeAideSelections(), highRisk: this.upgradeHighRisk === true });
+	      if (handled) this.upgradeHighRisk = false;
 	      if (handled && !this.getUpgradePromptItem(item.uid)) {
 	        this.upgradePromptUid = '';
 	        this.upgradePromptOpen = false;
@@ -14668,7 +15341,7 @@
 		      return true;
 		    }
 
-	    openShardCraftPrompt() {
+    openShardCraftPrompt() {
 	      const shardCraftPromptOpenStateHelper = getAttunementPotentialHelper('getShardCraftPromptOpenState');
 	      if (shardCraftPromptOpenStateHelper) {
 	        const openState = shardCraftPromptOpenStateHelper({
@@ -15566,6 +16239,8 @@
     }
 
     openPanel(panelId) {
+      if ((panelId === 'admin' || panelId === 'worldwright') && !this.engine?.developerTools) return false;
+      if (this.questPrompt) this.declineQuestPrompt();
       this.closeItemContextMenu();
       const openPanelActionHelper = getPanelInteractionHelper('getOpenPanelAction');
       const openAction = openPanelActionHelper
@@ -15590,7 +16265,6 @@
       this.ensureWindow(nextPanel);
       this.raiseWindow(nextPanel);
       if (!this.openWindows.includes(nextPanel)) this.openWindows.push(nextPanel);
-      this.clearHoldInputs();
       this.isModalOpen = true;
       if (this.engine && this.engine.recordOnboardingEvent) this.engine.recordOnboardingEvent('openPanel', { panelId: nextPanel }, { silent: true });
       this.renderCommandPanel();
@@ -15632,6 +16306,14 @@
       this.closeItemContextMenu();
       this.rebindingAction = '';
       const closeId = panelId || this.activePanel;
+      if (closeId === 'keybinds' && this.keybindDraft) return this.promptKeybindSave(() => this.closePanel(closeId));
+      // A key selected in Controls must not consume the next click in the world or menu.
+      if (closeId === 'keybinds') this.clearSelectedBindAction();
+      if (closeId === 'beta') {
+        this.pendingRiftPortal = null;
+        this.expeditionView = false;
+      }
+      if (closeId === 'skills') this.skillBarEdit = '';
       if (closeId === 'plinko') this.stopPlinkoDropHold();
       if (closeId === 'worldwright' && this.adminConsole) this.adminConsole.open = false;
       const getClosedWindowState = getCanvasWindowHelper('getClosedWindowState');
@@ -15655,8 +16337,133 @@
 
     isNarrowCommandDeckMode() {
       if (typeof window === 'undefined') return false;
-      if (typeof window.matchMedia === 'function') return window.matchMedia('(max-width: 700px)').matches;
+      if (typeof window.matchMedia === 'function') return window.matchMedia('(max-width: 700px), (pointer: coarse)').matches;
       return Number(window.innerWidth || 0) <= 700;
+    }
+
+    setPlayView(playing) {
+      const host = this.getFullscreenHost();
+      if (!host || !host.classList) return;
+      host.classList.toggle('is-playing', playing);
+      if (!playing) {
+        if (this.isFullscreenActive()) document.exitFullscreen()?.catch(() => {});
+        if (this.isFocusModeActive()) this.setFocusMode(false);
+        if (this.elements.touchSheet) this.elements.touchSheet.hidden = true;
+        this.closeQuestDialog();
+      }
+    }
+
+    closeQuestDialog() {
+      const dialog = this.elements?.touchQuest;
+      if (!dialog?.hasAttribute('open')) return;
+      const hadFocus = dialog.contains(document.activeElement);
+      dialog.removeAttribute('open');
+      this.touchQuestPrompt = null;
+      if (hadFocus && !this.isStartScreenOpen && !this.isCharacterSelectOpen) this.focusCanvas();
+    }
+
+    syncTouchQuest() {
+      const prompt = this.questPrompt;
+      const host = this.getFullscreenHost();
+      let dialog = this.elements?.touchQuest;
+      if (!prompt || !host?.appendChild || typeof document === 'undefined' || this.isStartScreenOpen || this.isCharacterSelectOpen) {
+        this.closeQuestDialog();
+        return;
+      }
+      if (!dialog) {
+        dialog = document.createElement('dialog');
+        dialog.className = 'project-starfall-touch-quest';
+        dialog.setAttribute('aria-labelledby', 'starfall-quest-title');
+        dialog.setAttribute('aria-modal', 'false');
+        let drag = null;
+        dialog.addEventListener('pointerdown', event => {
+          if (event.button !== 0 || this.isNarrowCommandDeckMode() ||
+            !event.target.closest('header') || event.target.closest('button')) return;
+          const rect = dialog.getBoundingClientRect();
+          drag = { id: event.pointerId, dx: event.clientX - rect.left, dy: event.clientY - rect.top };
+          dialog.setPointerCapture(event.pointerId);
+          event.preventDefault();
+        });
+        dialog.addEventListener('pointermove', event => {
+          if (drag?.id !== event.pointerId) return;
+          const area = host.getBoundingClientRect();
+          const x = clamp(event.clientX - area.left - drag.dx, 4, area.width - dialog.offsetWidth - 4);
+          const y = clamp(event.clientY - area.top - drag.dy, 4, area.height - dialog.offsetHeight - 4);
+          dialog.style.setProperty('--sf-quest-x', x + 'px');
+          dialog.style.setProperty('--sf-quest-y', y + 'px');
+        });
+        dialog.addEventListener('lostpointercapture', () => { drag = null; });
+        dialog.addEventListener('click', event => {
+          event.stopPropagation();
+          if (event.target.closest('[data-quest-confirm]')) this.confirmQuestPrompt();
+          else if (event.target.closest('[data-quest-cancel]')) this.declineQuestPrompt();
+        });
+        host.appendChild(dialog);
+        this.elements.touchQuest = dialog;
+      }
+      if (dialog.hasAttribute('open') && this.touchQuestPrompt === prompt) return;
+      this.touchQuestPrompt = prompt;
+      dialog.innerHTML = `
+        <header>
+          <strong>${escapeHtml(prompt.npcName || 'Quest')}</strong>
+          <button type="button" ${prompt.action === 'active' ? 'data-quest-confirm' : 'data-quest-cancel'} aria-label="Close quest window">×</button>
+        </header>
+        <div tabindex="0" role="region" aria-labelledby="starfall-quest-title">
+          <h2 id="starfall-quest-title">${escapeHtml(prompt.title || 'Quest')}</h2>
+          <p>${escapeHtml(prompt.summary || '')}</p>
+          <ul>${(prompt.objectives || []).map(objective => `<li>${escapeHtml(objective.label)}${objective.complete
+            ? ' · Done' : objective.goal > 1 ? ` · ${Number(objective.value || 0)}/${Number(objective.goal)}` : ''}</li>`).join('')}</ul>
+          ${prompt.rewardSummary ? `<strong>Reward · ${escapeHtml(prompt.rewardSummary)}</strong>` : ''}
+        </div>
+        ${prompt.action === 'active' ? '' : `<footer>
+          <button type="button" data-quest-cancel>${prompt.action === 'accept' ? 'Decline' : 'Close'}</button>
+          <button type="button" data-quest-confirm>${escapeHtml(prompt.buttonLabel || (prompt.action === 'claim' ? 'Claim reward' : 'Accept'))}</button>
+        </footer>`}`;
+      // Do not move focus or put the rest of the game in the inert top layer.
+      dialog.setAttribute('open', '');
+      dialog.querySelector('[role="region"]').scrollTop = 0;
+    }
+
+    // Small screens use the semantic panels. Keep one selection, scroll state
+    // and action dispatcher when the player rotates or returns to desktop.
+    syncTouchPanel() {
+      const elements = this.elements;
+      const host = this.getFullscreenHost();
+      if (!host?.appendChild || typeof document === 'undefined') return;
+      const show = this.isNarrowCommandDeckMode() && this.isModalOpen && !this.isCommandOpen && !this.questPrompt &&
+        !this.isCharacterSelectOpen && !this.isStartScreenOpen &&
+        ['inventory', 'skills', 'equipment', 'worldmap', 'settings', 'beta'].includes(this.activePanel);
+      if (!show) {
+        if (elements.touchSheet) elements.touchSheet.hidden = true;
+        return;
+      }
+      if (!elements.touchSheet) {
+        const sheet = document.createElement('section');
+        sheet.className = 'project-starfall-modal-layer project-starfall-touch-sheet is-live';
+        sheet.innerHTML = `
+          <div class="project-starfall-modal" role="dialog" aria-modal="false" aria-labelledby="starfall-touch-title">
+            <header class="project-starfall-modal-header">
+              <strong id="starfall-touch-title"></strong>
+              <div class="project-starfall-modal-header-actions"></div>
+              <button type="button" data-starfall-close>Close</button>
+            </header>
+            <div class="project-starfall-panel-body"></div>
+          </div>`;
+        host.appendChild(sheet);
+        elements.touchSheet = sheet;
+        elements.modal = sheet.querySelector('.project-starfall-modal');
+        elements.modalTitle = sheet.querySelector('strong');
+        elements.modalHeaderActions = sheet.querySelector('.project-starfall-modal-header-actions');
+        elements.panelBody = sheet.querySelector('.project-starfall-panel-body');
+      }
+      const sheet = elements.touchSheet;
+      if (sheet.hidden || sheet.dataset.panel !== this.activePanel) {
+        sheet.hidden = false;
+        sheet.dataset.panel = this.activePanel;
+        this.renderPanel();
+        elements.panelBody.scrollTop = 0;
+        this.focusCanvas();
+      }
     }
 
     toggleCommandPanel(forceOpen) {
@@ -15668,15 +16475,34 @@
       if (nextOpen && !this.isCommandOpen && typeof document !== 'undefined') {
         this.commandDeckReturnFocus = document.activeElement || null;
       }
+      if (nextOpen && !this.isCommandOpen) this.commandOpenedAt = this.prefersReducedVisuals() ? 0 : getUiNowMs();
+      const resetDeck = this.commandPage && this.commandPage !== 'main' && this.isNarrowCommandDeckMode();
+      this.commandPage = 'main';
       this.isCommandOpen = nextOpen;
-      if (this.isCommandOpen) this.clearHoldInputs();
-      this.renderCommandPanel();
+      if (nextOpen && this.questPrompt) this.declineQuestPrompt();
+      if (resetDeck) this.renderHud();
+      else this.renderCommandPanel();
       this.queueUiRefresh({ domains: ['session'], command: true, draw: true });
+    }
+
+    fitStageInFrame() {
+      const stage = this.elements && this.elements.stage;
+      if (stage?.closest?.('.project-starfall-stage-panel.is-playing')) return;
+      const viewport = stage && stage.closest && stage.closest('.site-frame[data-frame-fit="viewport"][data-frame-compact="false"] .site-frame__viewport');
+      if (!viewport || document.fullscreenElement || this.isFocusModeActive()) return;
+      const frame = viewport.getBoundingClientRect();
+      const canvas = stage.getBoundingClientRect();
+      if (canvas.height > frame.height || !canvas.height) return;
+      if (canvas.top < frame.top || canvas.bottom > frame.bottom) {
+        const top = viewport.scrollTop + Math.round(canvas.top - frame.top - (frame.height - canvas.height) / 2);
+        viewport.scrollTo({ top, behavior: 'instant' });
+      }
     }
 
     focusCanvas() {
       if (this.elements && this.elements.canvas && typeof this.elements.canvas.focus === 'function') {
-        this.elements.canvas.focus();
+        this.elements.canvas.focus({ preventScroll: true });
+        this.fitStageInFrame();
       }
     }
 
@@ -15922,6 +16748,7 @@
           openWindows: this.openWindows,
           windowState: this.windowState,
           canvasHitRegions: this.canvasHitRegions,
+          commandPage: this.commandPage,
           overlayModalKey: this.getOverlayModalSnapshotKey ? this.getOverlayModalSnapshotKey() : '',
           isCommandOpen: this.isCommandOpen,
           inventorySellSettingsOpen: this.inventorySellSettingsOpen,
@@ -16067,9 +16894,9 @@
       });
     }
 
-    getOverlayModalSnapshotKey() {
+    getOverlayModalSnapshotKey(skipQuest = false) {
       const parts = [];
-      if (this.questPrompt) {
+      if (!skipQuest && this.questPrompt) {
         parts.push([
           'quest',
           this.questPrompt.action || '',
@@ -16206,27 +17033,27 @@
         return getTitle(panelId);
       }
       const titles = {
-        character: 'Operative',
-        equipment: 'Loadout',
-        partyPanel: 'Squad',
-        pet: 'Companion',
-        worldmap: 'Starfall Atlas',
-        monsters: 'Archive Index',
-        skills: 'Techniques',
-        quests: 'Assignments',
+        character: 'Character',
+        equipment: 'Equipment',
+        partyPanel: 'Party',
+        pet: 'Pet',
+        worldmap: 'World Map',
+        monsters: 'Monster Guide',
+        skills: 'Skills',
+        quests: 'Quests',
         inventory: 'Inventory',
-        storage: 'Shared Vault',
-        shop: 'Field Market',
-        upgrade: 'Forge',
-        plinko: 'Signal Drop',
-        daily: 'Beacon Check-In',
+        storage: 'Shared Storage',
+        shop: 'Shop',
+        upgrade: 'Upgrades',
+        plinko: 'Plinko',
+        daily: 'Daily Rewards',
         cashShop: 'Token Exchange',
         beta: 'Fracture Ops',
-        guide: 'Field Manual',
-        log: 'Field Log',
-        keybinds: 'Keybinds',
-        settings: 'System Settings',
-        admin: 'Worldwright Tools',
+        guide: 'Guide',
+        log: 'Session Log',
+        keybinds: 'Keybindings',
+        settings: 'Settings',
+        admin: 'Admin Tools',
         worldwright: 'Worldwright Console',
         assetPreview: 'Asset Preview'
       };
@@ -16235,17 +17062,24 @@
 
     getWindowDefaults(panelId) {
       const getDefaults = getCanvasWindowHelper('getWindowDefaults');
-      if (getDefaults) {
-        return getDefaults(panelId, {
-          inventoryGridHeight: INVENTORY_CANVAS_GRID_HEIGHT
+      if (panelId === 'inventory') {
+        const width = this.elements?.canvas?.width || 1280;
+        const player = this.snapshot?.state?.player;
+        const camera = this.snapshot?.camera;
+        const playerX = ((player?.x || 0) + (player?.w || 0) / 2 - (camera?.x || 0)) * (camera?.zoom || 1);
+        const inventoryGridWidth = INVENTORY_COLUMNS * INVENTORY_CANVAS_CELL_SIZE + (INVENTORY_COLUMNS - 1) * INVENTORY_CANVAS_CELL_GAP;
+        if (getDefaults) return getDefaults(panelId, {
+          canvasWidth: width, playerX, inventoryGridWidth, inventoryGridHeight: INVENTORY_CANVAS_GRID_HEIGHT
         });
+        const w = 28 + inventoryGridWidth;
+        return { x: playerX > width / 2 ? 16 : width - w - 16, y: 154, w, h: 104 + INVENTORY_CANVAS_GRID_HEIGHT };
       }
+      if (getDefaults) return getDefaults(panelId);
       if (panelId === 'admin') return { x: 184, y: 36, w: 520, h: 630 };
       if (panelId === 'worldwright') return { x: 124, y: 44, w: 720, h: 500 };
       if (panelId === 'assetPreview') return { x: 88, y: 32, w: 760, h: 560 };
-      if (panelId === 'settings') return { x: 192, y: 44, w: 520, h: 490 };
+      if (panelId === 'settings') return { x: 192, y: 44, w: 520, h: 566 };
       if (panelId === 'keybinds') return { x: 142, y: 24, w: 760, h: 500 };
-      if (panelId === 'inventory') return { x: 344, y: 18, w: 300, h: 188 + INVENTORY_CANVAS_GRID_HEIGHT };
       if (panelId === 'storage') return { x: 112, y: 44, w: 700, h: 620 };
       if (panelId === 'pet') return { x: 158, y: 62, w: 380, h: 380 };
       if (panelId === 'cashShop') return { x: 372, y: 30, w: 520, h: 620 };
@@ -16259,7 +17093,7 @@
       if (panelId === 'plinko') return { x: 64, y: 30, w: 890, h: 560 };
       if (panelId === 'worldmap') return { x: 50, y: 22, w: 980, h: 640 };
       if (panelId === 'monsters') return { x: 112, y: 38, w: 520, h: 560 };
-      if (panelId === 'skills') return { x: 96, y: 46, w: 520, h: 470 };
+      if (panelId === 'skills') return { x: 282, y: 61, w: 716, h: 584 };
       if (panelId === 'quests') return { x: 132, y: 34, w: 430, h: 530 };
       if (panelId === 'character') return { x: 122, y: 48, w: 560, h: 500 };
       return { x: 146, y: 62, w: 660, h: 410 };
@@ -16327,6 +17161,9 @@
     renderStartScreen() {
       if (!this.elements.startScreen) return;
       this.elements.startScreen.hidden = !(this.isInitialLoadComplete && this.isStartScreenOpen);
+      if (this.elements.startScreen.hidden) return;
+      const kicker = this.elements.startScreen.querySelector?.('.project-starfall-start-kicker');
+      if (kicker) kicker.textContent = this.getFirstOccupiedCharacterSlotId() ? 'Welcome back' : 'New adventurer';
     }
 
     getCharacterSelectRenderKey() {
@@ -16365,7 +17202,6 @@
         this.stopCharacterSelectPreviewLoop();
         return;
       }
-      this.preloadCharacterSelectPreviewAssets();
       this.characterSelectPage = this.getClampedCharacterSelectPage(this.characterSelectPage);
       const slots = this.characterRoster.slots || [];
       const visibleSlots = this.getVisibleCharacterSelectSlots();
@@ -16399,6 +17235,8 @@
           ${characterOverlays}
         </div>
       `;
+      this.characterSelectPreviewStartedAt = Date.now() / 1000;
+      this.preloadCharacterSelectPreviewAssets();
       this.syncCharacterSelectPreviewLoop();
       this.focusCharacterCreatePrimaryControl();
     }
@@ -16491,12 +17329,32 @@
       return classData && classData.animation || Data.GENERIC_PLAYER_ANIMATION_ASSET || null;
     }
 
+    prefersReducedVisuals() {
+      if (this.userSettings?.accessibility?.reducedEffects) return true;
+      if (!this.reducedMotionQuery && typeof window !== 'undefined') {
+        this.reducedMotionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+      }
+      return !!this.reducedMotionQuery?.matches;
+    }
+
+    getPreviewEquipment(preview) {
+      if (preview.character) return preview.character.payload?.state?.equipment || {};
+      return { weapon: this.getCharacterCreateStarterWeapon(preview.classData.id) };
+    }
+
     getCharacterSelectPreviewAssetPaths() {
-      return Array.from(new Set(Object.values(Data.BASE_CLASSES || {})
-        .map((classData) => this.getCharacterSelectPreviewAnimation(classData))
-        .map((animation) => animation && animation.sheet)
-        .filter(Boolean)))
-        .sort();
+      const paths = new Set(Object.values(Data.BASE_CLASSES || {})
+        .map((classData) => this.getCharacterSelectPreviewAnimation(classData)?.sheet)
+        .filter(Boolean));
+      for (const preview of this.getCharacterSelectPreviewContexts() || []) {
+        if (preview.state === 'run' && Data.CLASS_ACTION_SHEET) paths.add(Data.CLASS_ACTION_SHEET);
+        const equipment = this.getPreviewEquipment(preview);
+        for (const { visual } of this.engine.getEquippedVisualLayers?.(equipment) || []) {
+          const sheet = visual.atlas?.sheet || visual.animation?.sheet;
+          if (sheet) paths.add(sheet);
+        }
+      }
+      return Array.from(paths).sort();
     }
 
     preloadCharacterSelectPreviewAssets() {
@@ -16600,6 +17458,15 @@
 
     startCharacterSelectPreviewLoop() {
       if (this.characterSelectPreviewFrame) return true;
+      const reduced = this.prefersReducedVisuals();
+      if (this.reducedMotionQuery && !this.previewMotionListener) {
+        this.previewMotionListener = () => {
+          this.stopCharacterSelectPreviewLoop();
+          if (this.isCharacterSelectOpen) this.syncCharacterSelectPreviewLoop();
+        };
+        this.reducedMotionQuery.addEventListener?.('change', this.previewMotionListener);
+      }
+      if (reduced) return this.drawCharacterSelectPreviewFrame();
       this.characterSelectPreviewStartedAt = Date.now() / 1000;
       this.drawCharacterSelectPreviewFrame();
       if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return false;
@@ -16611,18 +17478,26 @@
         isSchedulingFrame = false;
         this.characterSelectPreviewFrame = frameId || 0;
       };
-      const step = () => {
+      let lastDraw = 0;
+      const step = (now) => {
         this.characterSelectPreviewFrame = 0;
-        const previews = this.getCharacterSelectPreviewContexts();
-        if (!previews || !previews.length) return;
-        this.drawCharacterSelectPreviewFrame();
-        if (this.isCharacterSelectOpen && !isSchedulingFrame) scheduleNextFrame();
+        if (!this.isCharacterSelectOpen || isSchedulingFrame) return;
+        // Pose art advances at 8–15 fps. Avoid resampling every display refresh.
+        if (!lastDraw || now - lastDraw >= 1000 / 30 - 1) {
+          lastDraw = now;
+          this.drawCharacterSelectPreviewFrame();
+        }
+        if (!this.prefersReducedVisuals()) scheduleNextFrame();
       };
       scheduleNextFrame();
       return true;
     }
 
     stopCharacterSelectPreviewLoop() {
+      if (this.previewMotionListener) {
+        this.reducedMotionQuery?.removeEventListener?.('change', this.previewMotionListener);
+        this.previewMotionListener = null;
+      }
       if (this.characterSelectPreviewFrame && typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
         window.cancelAnimationFrame(this.characterSelectPreviewFrame);
       }
@@ -16683,38 +17558,47 @@
         ? preview.canvas.closest('.project-starfall-character-slot, .project-starfall-character-review-art')
         : null;
       ctx.clearRect(0, 0, width, height);
-      const image = this.engine && typeof this.engine.getAsset === 'function'
-        ? this.engine.getAsset(preview.animation.sheet)
-        : null;
+      const now = Date.now() / 1000;
+      const elapsed = this.prefersReducedVisuals() ? 0 : Math.max(0, now - Number(this.characterSelectPreviewStartedAt || now));
+      const cycle = elapsed % 3.6;
+      const active = preview.state === 'run';
+      const strike = active && cycle >= 0.6 && cycle < 1.32;
+      const moving = active && elapsed > 0 && (preview.slot ? cycle < 0.6 || cycle >= 2.8 : cycle >= 1.9 && cycle < 3.2);
+      const state = strike ? 'basic' : moving ? 'run' : 'idle';
+      const engine = this.engine;
+      const pose = strike
+        ? { frameIndex: Math.min(7, Math.floor((cycle - 0.6) / 0.09)), frameWidth: 160, frameHeight: 160 }
+        : this.getCharacterSelectSpriteFrame(preview.animation, state, moving && !preview.slot ? cycle - 1.9 : elapsed);
+      const action = strike && engine?.getClassActionFrame?.(preview.classData.id, state, pose);
+      const frame = strike && !action?.actionFamily
+        ? this.getCharacterSelectSpriteFrame(preview.animation, 'idle', elapsed)
+        : action || pose;
+      const image = frame && engine?.getAsset?.(frame.sheet || preview.animation.sheet);
       if (!image) {
         if (previewElement) previewElement.classList.remove('has-preview-frame');
         return false;
       }
-      const now = Date.now() / 1000;
-      const elapsed = Math.max(0, now - Number(this.characterSelectPreviewStartedAt || now));
-      const frame = this.getCharacterSelectSpriteFrame(preview.animation, preview.state || 'idle', elapsed);
-      if (!frame) {
-        if (previewElement) previewElement.classList.remove('has-preview-frame');
-        return false;
-      }
-      const drawSize = Math.max(1, Math.min(width, height));
-      const drawX = Math.round((width - drawSize) / 2);
-      const drawY = Math.max(0, height - drawSize);
+      const equipment = this.getPreviewEquipment(preview);
+      const layers = engine.getEquipmentRenderLayers?.(equipment, frame.actionFamily ? 'basic' : moving ? 'run' : 'idle', null, frame) || [];
+      // Reserve space beyond the body cell for the tip of the extended weapon.
+      const scale = Math.min(width / 220, height / 188);
+      const drawSize = 160 * scale;
+      const drawX = width * 0.42 - drawSize / 2;
+      const drawY = height * 0.91 - 150 * scale;
+      const drawGear = (behind) => {
+        for (const layer of layers) {
+          if ((layer.order < 0) !== behind) continue;
+          engine.drawEquipmentRenderLayer(ctx, layer, drawX, drawY + 10 * scale, drawSize, 140 * scale, 1);
+        }
+      };
       let drawn = false;
       try {
         ctx.save();
         ctx.imageSmoothingEnabled = true;
-        ctx.drawImage(
-          image,
-          frame.frameIndex * frame.frameWidth,
-          frame.row * frame.frameHeight,
-          frame.frameWidth,
-          frame.frameHeight,
-          drawX,
-          drawY,
-          drawSize,
-          drawSize
-        );
+        drawGear(true);
+        ctx.drawImage(image, frame.frameIndex * frame.frameWidth, frame.row * frame.frameHeight,
+          frame.frameWidth, frame.frameHeight, drawX, drawY, drawSize, drawSize);
+        drawGear(false);
         drawn = true;
       } catch {
         drawn = false;
@@ -16759,19 +17643,21 @@
       if (step === 'class') {
         const selectedClass = Data.BASE_CLASSES[draft.classId] || null;
         const roleProfile = selectedClass && selectedClass.roleProfile || {};
+        const getPreview = getCharacterRosterHelper('getClassPreview');
+        const preview = selectedClass && getPreview?.(selectedClass.id);
+        const paths = selectedClass ? Object.values(Data.ADVANCED_CLASSES).filter((branch) => branch.baseClass === selectedClass.id) : [];
         const starterWeapon = selectedClass ? this.getCharacterCreateStarterWeapon(selectedClass.id) : null;
         const starterStats = this.formatCharacterCreateStarterStats(starterWeapon);
+        const combatType = selectedClass?.weaponType === 'projectile' ? 'Projectile' : 'Melee';
+        const combatRange = Number(selectedClass?.stats?.range || 0);
         const resourceMax = Math.max(0, Number(selectedClass && selectedClass.stats && selectedClass.stats.resourceMax || 0));
-        const combatRange = Math.max(0, Number(selectedClass && selectedClass.stats && selectedClass.stats.range || 0));
-        const combatType = selectedClass && selectedClass.weaponType === 'projectile' ? 'Projectile' : 'Melee';
         const classAccent = selectedClass && selectedClass.resourceColor || '#59d8ff';
         return `
           <div class="project-starfall-character-modal-layer" role="presentation">
             <section class="project-starfall-character-create-modal is-class-step" data-starfall-character-create-modal tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="starfall-class-picker-title" aria-describedby="starfall-class-picker-help">
               <div class="project-starfall-character-modal-header">
-                <p class="project-starfall-kicker">New Character</p>
-                <h3 id="starfall-class-picker-title">Choose ${escapeHtml(name || 'your character')}'s field role</h3>
-                <p id="starfall-class-picker-help" class="project-starfall-character-command-message">Select a base class to inspect its combat identity and starting kit. Your character is not created until you confirm.</p>
+                <h3 id="starfall-class-picker-title">Choose ${escapeHtml(name || 'your character')}'s class</h3>
+                <p id="starfall-class-picker-help" class="project-starfall-character-command-message">Compare starting skills and future paths. Your character is not created until you confirm.</p>
                 ${error ? `<p class="project-starfall-character-error" role="alert">${escapeHtml(error)}</p>` : ''}
               </div>
               <div class="project-starfall-character-class-picker">
@@ -16779,11 +17665,11 @@
                 ${Object.values(Data.BASE_CLASSES).map((classData) => `
                   <button type="button" class="${classData.id === draft.classId ? 'is-selected' : ''}" data-starfall-character-class="${escapeHtml(classData.id)}" aria-pressed="${classData.id === draft.classId ? 'true' : 'false'}" style="--starfall-class-accent:${escapeHtml(classData.resourceColor || '#59d8ff')}">
                     <span class="project-starfall-character-choice-art-frame" aria-hidden="true">
-                      ${renderAssetImage(classData.asset, '', 'project-starfall-character-choice-art project-starfall-class-art')}
+                      ${renderAssetImage(Data.CLASS_ICON_ASSETS[classData.id] || classData.asset, '', 'project-starfall-character-choice-art project-starfall-class-art')}
                     </span>
                     <span class="project-starfall-character-choice-copy">
                       <strong>${escapeHtml(classData.name)}</strong>
-                      <small>${escapeHtml(classData.roleProfile && classData.roleProfile.primary || 'Hybrid')}</small>
+                      <small>${escapeHtml(getPreview?.(classData.id)?.style || classData.roleProfile?.primary || 'Hybrid')}</small>
                     </span>
                     <span class="project-starfall-character-choice-state" aria-hidden="true">${classData.id === draft.classId ? 'Selected' : 'Review'}</span>
                   </button>
@@ -16797,30 +17683,37 @@
                         ${renderAssetImage(selectedClass.asset, '', 'project-starfall-character-review-fallback')}
                         <canvas class="project-starfall-character-create-preview" width="260" height="260" data-starfall-character-create-preview="${escapeHtml(selectedClass.id)}" data-starfall-character-preview-state="run"></canvas>
                       </span>
-                      <span class="project-starfall-character-review-motion">Movement preview</span>
+                      <span class="project-starfall-character-review-motion">Class preview</span>
                     </div>
                     <div class="project-starfall-character-review-dossier">
                       <div class="project-starfall-character-review-title">
-                        <p class="project-starfall-kicker">Base Class</p>
                         <h4>${escapeHtml(selectedClass.name)}</h4>
+                        <p class="project-starfall-kicker">${escapeHtml(roleProfile.primary || 'Hybrid')}</p>
                       </div>
                       <p class="project-starfall-character-review-description">${escapeHtml(selectedClass.description || '')}</p>
                       <dl class="project-starfall-character-class-facts">
-                        <div><dt>Role</dt><dd>${escapeHtml(roleProfile.primary || 'Hybrid')}</dd></div>
                         <div><dt>Specialty</dt><dd>${escapeHtml(roleProfile.specialty || roleProfile.secondary || 'Flexible combat')}</dd></div>
                         <div><dt>Resource</dt><dd>${escapeHtml(selectedClass.resourceName || 'Resource')}${resourceMax ? ` · ${resourceMax} max` : ''}</dd></div>
-                        <div><dt>Combat</dt><dd>${escapeHtml(combatType)}${combatRange ? ` · ${combatRange} range` : ''}</dd></div>
                       </dl>
-                      <p class="project-starfall-character-role-summary">${escapeHtml(roleProfile.summary || '')}</p>
+                      <p class="project-starfall-character-role-summary">
+                        ${preview?.starter ? `<strong>Start with ${escapeHtml(preview.starter.name)}</strong>` : ''}
+                        ${escapeHtml(preview?.tip || roleProfile.summary || '')}
+                      </p>
                       ${starterWeapon ? `
                         <div class="project-starfall-character-starter-weapon">
                           ${starterWeapon.asset ? renderAssetImage(starterWeapon.asset, '', 'project-starfall-character-starter-art') : ''}
                           <span>
                             <small>Starter weapon</small>
                             <strong>${escapeHtml(starterWeapon.name || starterWeapon.id)}</strong>
-                            ${starterStats ? `<span>${starterStats}</span>` : ''}
+                            <span>${[starterStats, combatType, combatRange ? combatRange + ' base range' : ''].filter(Boolean).join(' · ')}</span>
                           </span>
                         </div>
+                      ` : ''}
+                      ${paths.length ? `
+                        <p class="project-starfall-character-paths">
+                          <span>Choose a path at level ${Number(paths[0].levelRequirement)} after a trial</span>
+                          ${escapeHtml(paths.map((branch) => branch.name).join(' · '))}
+                        </p>
                       ` : ''}
                     </div>
                   </section>
@@ -16828,7 +17721,7 @@
                   <section class="project-starfall-character-class-review is-empty" aria-live="polite" aria-label="No starting class selected">
                     <div class="project-starfall-character-class-review-empty-mark" aria-hidden="true"></div>
                     <h4>Select a class to review</h4>
-                    <p>Compare field role, specialty, resource loop, combat range, and starter weapon before committing.</p>
+                    <p>Fight up close as a Fighter, cast from the ground as a Mage, or jump and shoot as an Archer.</p>
                   </section>
                 `}
               </div>
@@ -16952,26 +17845,149 @@
     }
 
     getTouchControlSkillActions() {
-      return this.getSkillBindActions().slice(0, 4);
+      const actions = this.getSkillBindActions();
+      const bindings = this.keybinds || {};
+      const slots = Array(4).fill(null);
+      const otherKeys = [];
+      const unbound = [];
+      for (const action of actions) {
+        const key = bindings[action.id]?.[0];
+        if (/^Digit[1-4]$/.test(key)) slots[Number(key.slice(-1)) - 1] = action;
+        else if (key) otherKeys.push(action);
+        else unbound.push(action);
+      }
+      return slots.map((action) => action || otherKeys.shift() || unbound.shift() || null);
     }
 
-    syncTouchControlState() {
+    getSelectedSkill(owner) {
+      const skills = SKILLS_BY_OWNER[owner] || [];
+      return skills.find(skill => skill.id === this.selectedSkillId) ||
+        skills.find(skill => skill.primaryTraining && getSkillUiState(this.snapshot, skill).usable) ||
+        skills.find(skill => getSkillUiState(this.snapshot, skill).trainable) || skills[0];
+    }
+
+    selectSkillDetail(id) {
+      if (!getSkillById(id) || this.selectedSkillId === id) return;
+      this.selectedSkillId = id;
+      this.skillBarEdit = '';
+      this.queueUiRefresh({ domains: ['skills'], panel: true, draw: true });
+    }
+
+    getSkillBarModel() {
+      const player = this.snapshot.state.player;
+      const bar = getSkillStateHelper('getSkillBar')(this.getSkillBindActions(), this.keybinds, player);
+      const preview = this.skillBarEdit === 'suggest';
+      const editing = bar.available.find((entry) => entry.skillId === this.skillBarEdit);
+      const owner = player.advancedClassId || player.classId;
+      const combo = bar.comboLearned && getSkillPathHints(owner)[0]?.summary;
+      const hint = combo || getCharacterRosterHelper('getClassPreview')?.(owner)?.tip || '';
+      const changed = bar.slots.some((slot, index) => !slot.reserved && slot.action !== bar.suggested[index]);
+      return { ...bar, preview, editing, hint, changed };
+    }
+
+    handleSkillBarAction(command) {
+      if (command === 'imprints') {
+        this.skillImprintsOpen = !this.skillImprintsOpen;
+        if (this.windowState?.skills) this.windowState.skills.scroll = 0;
+        this.queueUiRefresh({ domains: ['skills'], panel: true, draw: true });
+        return;
+      }
+      if (command === 'practice') {
+        if (this.practiceArena) return;
+        this.clearHoldInputs();
+        const open = global.ProjectStarfallUiModules?.practice?.openPracticeArena;
+        if (!open) return this.showToast('Practice is unavailable in this build.');
+        this.practiceArena = open(this, {
+          getPreview: getCharacterRosterHelper('getClassPreview'),
+          getHint: (id) => getSkillPathHints(id)[0]?.summary,
+          getSkillBar: getSkillStateHelper('getSkillBar')
+        });
+        return;
+      }
+      const bar = this.getSkillBarModel();
+      if ((command === 'apply' && bar.preview) || (command.startsWith('slot:') && bar.editing)) {
+        if (this.keybindDraft) return this.promptKeybindSave(() => this.handleSkillBarAction(command));
+        const index = Number(command.split(':')[1]);
+        const next = getSkillStateHelper('updateSkillBar')(bar, this.keybinds, bar.editing?.skillId, index);
+        if (!next) return;
+        this.keybinds = next;
+        this.saveKeybinds();
+        this.characterAutoSaveDirty = true;
+        this.scheduleCharacterAutoSave();
+        this.showToast(bar.preview ? 'Suggested skill bar equipped.' : bar.editing.label + ' on ' + (index + 1) + '.');
+        this.skillBarEdit = '';
+      } else if (command === 'suggest' || bar.available.some((entry) => entry.skillId === command)) {
+        this.skillBarEdit = command;
+      } else {
+        this.skillBarEdit = '';
+      }
+      this.queueUiRefresh({ domains: ['skills', 'settings'], hud: true, panel: true, draw: true });
+    }
+
+    assignNewSkillShortcut(skillId) {
+      const actionId = SKILL_BIND_PREFIX + skillId;
+      if (!this.keybinds || Object.hasOwn(this.keybinds, actionId)) return;
+      const action = this.getSkillBindActions().find((entry) => entry.id === actionId);
+      if (!action) return;
+      const available = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].find(code => !this.getKeyOwner(code) && !this.getEditorKeyOwner(code));
+      if (!available) return;
+      this.keybinds[actionId] = [available];
+      if (this.keybindDraft) this.keybindDraft[actionId] = [available];
+      this.characterAutoSaveDirty = true;
+      return true;
+    }
+
+    rankAndBindSkill(skillId) {
+      this.selectedSkillId = skillId;
+      const ranks = this.engine.state.skills;
+      const firstRank = !ranks[skillId];
+      const result = this.engine.rankSkill(skillId);
+      if (firstRank && this.engine.state.skills[skillId] > 0) {
+        this.readEngineSnapshot();
+        if (this.assignNewSkillShortcut(skillId)) this.saveKeybinds();
+        this.renderHud();
+      }
+      return result;
+    }
+
+    syncTouchControlState(source) {
       const controls = this.elements && this.elements.touchControls;
       if (!controls || typeof controls.querySelectorAll !== 'function') return false;
-      const cooldowns = this.snapshot && Array.isArray(this.snapshot.activeCooldowns)
-        ? this.snapshot.activeCooldowns
-        : [];
+      // Walking above or into a gate changes the instruction without a
+      // new onboarding step. Keep the same buttons under held fingers.
+      const hint = controls.querySelector?.('[data-starfall-touch-hint]');
+      if (hint) {
+        const guide = source?.onboarding || this.snapshot?.onboarding;
+        const step = !guide?.hidden && (guide?.nextStep || guide?.contextStep);
+        const player = source?.state?.player || this.snapshot?.state?.player;
+        const instruction = step ? this.getGuideInstruction(step) : player?.classId === 'mage'
+          ? 'Hold Attack to fire on landing.' : 'Hold Attack or slide from Jump to Attack.';
+        if (hint.textContent !== instruction) hint.textContent = instruction;
+      }
+      const use = controls.querySelector?.('[data-starfall-touch-action="interact"]');
+      if (use) {
+        const { label, title } = this.getTouchInteraction();
+        const name = title ? `${label} · ${title}` : label;
+        if (use.getAttribute('aria-label') !== name) {
+          use.querySelector('small').textContent = label;
+          use.setAttribute('aria-label', name);
+          use.classList.toggle('is-nearby', !!title);
+        }
+      }
+      const cooldowns = source?.activeCooldowns || [];
       Array.from(controls.querySelectorAll('[data-starfall-touch-skill]')).forEach((button) => {
         const skillId = String(button.getAttribute('data-starfall-touch-skill') || '');
         const cooldown = cooldowns.find((entry) => entry && entry.skillId === skillId) || null;
         const remaining = Math.max(0, Number(cooldown && cooldown.remaining || 0));
         const duration = Math.max(remaining, Number(cooldown && (cooldown.duration || cooldown.baseCooldown) || 0));
         const progress = duration > 0 ? clamp(remaining / duration, 0, 1) : 0;
+        const fill = `${(progress * 100).toFixed(1)}%`;
+        if (button.style?.getPropertyValue?.('--starfall-touch-cooldown') === fill) return;
         const timer = typeof button.querySelector === 'function'
           ? button.querySelector('[data-starfall-touch-cooldown]')
           : null;
         if (button.classList && typeof button.classList.toggle === 'function') button.classList.toggle('is-cooling-down', remaining > 0);
-        if (button.style && typeof button.style.setProperty === 'function') button.style.setProperty('--starfall-touch-cooldown', `${(progress * 100).toFixed(1)}%`);
+        if (button.style && typeof button.style.setProperty === 'function') button.style.setProperty('--starfall-touch-cooldown', fill);
         if (timer) {
           timer.hidden = remaining <= 0;
           timer.textContent = remaining > 0 ? formatCooldownLabel(remaining) : '';
@@ -16997,39 +18013,55 @@
       }
       const skillActions = this.getTouchControlSkillActions();
       const slots = Array.from({ length: 4 }, (_, index) => skillActions[index] || null);
+      const partyId = this.engine?.getPartySkillId?.();
+      const party = partyId && !slots.some(slot => slot?.skillId === partyId) &&
+        this.getSkillBindActions().find(action => action.skillId === partyId);
       const renderKey = [
         player.classId || '',
         player.advancedClassId || '',
+        party?.id || '',
         ...slots.map((action) => action ? `${action.id}:${action.label}` : 'empty')
       ].join('|');
       if (this.touchControlsRenderKey !== renderKey) {
         if (this.touchControlPointers && this.touchControlPointers.size) this.clearTouchControlPointers();
         this.touchControlsRenderKey = renderKey;
-        const attackAction = this.getBindableAction('attack');
         controls.setAttribute('role', 'group');
         controls.setAttribute('aria-label', 'Touch game controls');
         controls.innerHTML = `
           <div class="project-starfall-touch-control-heading">
-            <strong>Touch controls</strong>
-            <span>Hold movement and attack - combine controls with multiple fingers</span>
+            <strong>Slide to steer</strong>
+            <span data-starfall-touch-hint>Hold to move or attack</span>
           </div>
           <div class="project-starfall-touch-control-layout">
-            <div class="project-starfall-touch-movement" role="group" aria-label="Movement controls">
+            <div class="project-starfall-touch-movement" data-starfall-touch-pad role="group" aria-label="Move with the arrows or slide from the center">
+              <span data-starfall-touch-stick="center" aria-hidden="true"></span>
               ${[
                 { id: 'moveLeft', glyph: '&#8592;', label: 'Left' },
-                { id: 'jump', glyph: '&#8593;', label: 'Jump' },
-                { id: 'moveRight', glyph: '&#8594;', label: 'Right' }
+                { id: 'moveUp', glyph: '&#8593;', label: 'Up' },
+                { id: 'moveRight', glyph: '&#8594;', label: 'Right' },
+                { id: 'interact', glyph: '&#10022;', label: 'Use' },
+                { id: 'moveDown', glyph: '&#8595;', label: 'Down' },
+                { id: 'sprint', glyph: '&#187;', label: 'Sprint' },
+                { id: 'loot', glyph: '&#9671;', label: 'Loot' }
               ].map((control) => `
                 <button type="button" class="project-starfall-touch-control project-starfall-touch-control--move" data-starfall-touch-action="${control.id}" data-starfall-touch-label="${control.label}" aria-label="${control.label}" aria-pressed="false">
                   <b aria-hidden="true">${control.glyph}</b>
                   <small>${control.label}</small>
                 </button>
               `).join('')}
+              ${party ? `<button type="button" class="project-starfall-touch-control project-starfall-touch-control--skill project-starfall-touch-party"
+                data-starfall-touch-action="${escapeHtml(party.id)}" data-starfall-touch-skill="${escapeHtml(party.skillId)}" data-starfall-touch-label="${escapeHtml(party.label)}" aria-label="${escapeHtml(party.label)}" aria-pressed="false">
+                ${renderActionIconMarkup(party, 'project-starfall-touch-action-icon')}
+                <small>Party</small><span class="project-starfall-touch-cooldown" data-starfall-touch-cooldown hidden></span>
+              </button>` : ''}
             </div>
             <div class="project-starfall-touch-combat" role="group" aria-label="Combat controls">
               <button type="button" class="project-starfall-touch-control project-starfall-touch-control--attack" data-starfall-touch-action="attack" data-starfall-touch-label="Basic attack" aria-label="Basic attack" aria-pressed="false">
-                ${renderActionIconMarkup(attackAction, 'project-starfall-touch-action-icon')}
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 13 10-10h3v3L11 16M5 11l8 8M9 15l-6 6M3 18l3 3"/></svg>
                 <small>Attack</small>
+              </button>
+              <button type="button" class="project-starfall-touch-control project-starfall-touch-control--move project-starfall-touch-jump" data-starfall-touch-action="jump" data-starfall-touch-label="Jump" aria-label="Jump" aria-pressed="false">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 11 7-7 7 7M12 4v13M6 21h12"/></svg><small>Jump</small>
               </button>
               ${slots.map((action, index) => action ? `
                 <button type="button" class="project-starfall-touch-control project-starfall-touch-control--skill" data-starfall-touch-action="${escapeHtml(action.id)}" data-starfall-touch-skill="${escapeHtml(action.skillId)}" data-starfall-touch-label="Skill ${index + 1}: ${escapeHtml(action.label)}" aria-label="Skill ${index + 1}: ${escapeHtml(action.label)}" aria-pressed="false">
@@ -17046,7 +18078,7 @@
           </div>
         `;
       }
-      this.syncTouchControlState();
+      this.syncTouchControlState(source);
       return true;
     }
 
@@ -17068,9 +18100,11 @@
       const resourceColor = snapshot.advancedData ? snapshot.advancedData.resourceColor : snapshot.classData.resourceColor;
       const xpNeeded = getSnapshotNextLevelXp(snapshot);
       const onboarding = snapshot.onboarding || {};
-      const nextStep = onboarding.hidden ? null : onboarding.nextStep;
+      const nextStep = onboarding.hidden ? null : onboarding.nextStep || onboarding.contextStep;
       const combatRates = this.getCombatMetricRates();
       const quickActions = this.getCanvasHudQuickActions();
+      const shortNames = { inventory: 'Bag', equipment: 'Gear', skills: 'Skills', worldmap: 'Map' };
+      const skillPoints = Number(player.baseSkillPoints || 0) + Number(player.advancedSkillPoints || 0);
       const riftCounterplay = snapshot.mapModifiers && snapshot.mapModifiers.rift && snapshot.mapModifiers.rift.counterplay || {};
       const activeRiftResponses = Array.isArray(riftCounterplay.active) ? riftCounterplay.active : [];
       const riftOperationStatus = formatRiftOperationStatus(snapshot.mapModifiers && snapshot.mapModifiers.rift);
@@ -17102,20 +18136,21 @@
         ` : ''}
         <nav class="project-starfall-hud-actions" aria-label="Game shortcuts">
           ${quickActions.map((action) => `
-            <button type="button" data-starfall-open-panel="${escapeHtml(action.panel)}">
-              <span>${escapeHtml(action.label)}</span>
+            <button type="button" data-starfall-open-panel="${escapeHtml(action.panel)}" aria-label="${escapeHtml(action.label)}">
+              <span>${escapeHtml(shortNames[action.panel] || action.label)}</span>
+              ${action.panel === 'skills' && skillPoints > 0 ? `<small>${skillPoints} SP</small>` : ''}
               <kbd>${escapeHtml(this.getPrimaryKeyLabel(action.panel))}</kbd>
             </button>
           `).join('')}
-          <button type="button" data-starfall-command-toggle aria-expanded="${this.isCommandOpen ? 'true' : 'false'}" aria-controls="project-starfall-command-deck">
-            <span>Command Deck</span>
+          <button type="button" data-starfall-command-toggle aria-expanded="${this.isCommandOpen ? 'true' : 'false'}" aria-controls="project-starfall-command-deck" aria-label="Game menu">
+            <span>Menu</span>
             <kbd>${escapeHtml(this.getPrimaryKeyLabel('menu'))}</kbd>
           </button>
         </nav>
         ${this.renderDomCommandDeck()}
         ${nextStep ? `
           <div class="project-starfall-guide-strip">
-            <span><strong>Guide ${Number(onboarding.completeCount || 0) + 1}/${Number(onboarding.total || 0)}:</strong> ${escapeHtml(nextStep.title)} - ${escapeHtml(nextStep.summary)}</span>
+            <span><strong>${onboarding.nextStep ? `Guide ${Number(onboarding.completeCount || 0) + 1}/${Number(onboarding.total || 0)}` : 'Next'}</strong> · ${escapeHtml(nextStep.title)}</span>
             <button type="button" data-starfall-dismiss-guide>Hide</button>
           </div>
         ` : ''}
@@ -17147,6 +18182,7 @@
 	            ` : ''}
 	            <div class="project-starfall-upgrade-actions">
 	              <button type="button" data-starfall-confirm-cancel>${escapeHtml(prompt.cancelLabel || 'Cancel')}</button>
+                ${prompt.onDiscard ? '<button type="button" data-starfall-confirm-discard>Discard</button>' : ''}
 	              <button type="button" data-starfall-confirm-accept>${escapeHtml(prompt.confirmLabel || 'Confirm')}</button>
             </div>
           </div>
@@ -17168,6 +18204,9 @@
     renderBossEncounterHud(snapshot) {
       const source = snapshot || this.getHudRenderSnapshot();
       const boss = source && source.bossEncounter;
+      if (boss?.clear?.recap && !boss.active) {
+        return `<div class="project-starfall-boss-hud" role="status"><strong>Boss cleared</strong><span>${escapeHtml(boss.clear.recap.text)}</span></div>`;
+      }
       if (!boss || !boss.active) return '';
       const getResponseFeedback = getHudBossEncounterHelper('getBossResponseFeedbackMetadata');
       const responseFeedback = getResponseFeedback ? getResponseFeedback(boss) : null;
@@ -17239,17 +18278,20 @@
     renderResourceWidget(snapshot) {
       const widget = getResourceWidgetData(snapshot || this.getHudRenderSnapshot());
       if (!widget) return '';
-      const marks = Array.from({ length: widget.segments }).map((_, index) => `
-        <span class="${index < widget.filled ? 'is-filled' : ''}" aria-hidden="true"></span>
-      `).join('');
+      const amount = `${formatAbbreviatedInteger(Math.floor(widget.value))}/${formatAbbreviatedInteger(Math.ceil(widget.max))}`;
+      const threshold = widget.threshold && widget.threshold < widget.max ? widget.threshold / widget.max * 100 : 0;
+      const state = widget.danger ? 'is-danger' : widget.funded ? 'is-funded' : '';
       return `
-        <div class="project-starfall-resource-widget project-starfall-resource-widget--${escapeHtml(widget.type)} ${widget.warning ? 'is-warning' : ''} ${widget.danger ? 'is-danger' : ''}" style="--resource-color:${escapeHtml(widget.color)};">
+        <div class="project-starfall-resource-widget project-starfall-resource-widget--${escapeHtml(widget.type)} ${state}" style="--resource-color:${escapeHtml(widget.color)};" role="group" aria-label="${escapeHtml(widget.label)}">
           <div>
             <strong>${escapeHtml(widget.label)}</strong>
-            <span>${escapeHtml(`${formatAbbreviatedInteger(widget.value)}/${formatAbbreviatedInteger(widget.max)}`)}</span>
+            <span>${escapeHtml(amount)}</span>
           </div>
-          <div class="project-starfall-resource-marks">${marks}</div>
-          <small>${escapeHtml(widget.detail)}</small>
+          <div class="project-starfall-resource-marks" aria-hidden="true">
+            <span class="is-filled" style="width:${widget.ratio * 100}%;"></span>
+            ${threshold ? `<span class="is-threshold" style="left:${threshold}%;"></span>` : ''}
+          </div>
+          <small class="${widget.active ? 'is-active' : ''}">${escapeHtml(widget.detail)}</small>
         </div>
       `;
     }
@@ -17302,8 +18344,8 @@
           aria-label="Command deck" aria-hidden="${interactive ? 'false' : 'true'}" ${interactive ? '' : 'hidden inert'}>
           <header class="project-starfall-command-deck-header">
             <div>
-              <span>STARFALL CONTROL</span>
-              <strong>Command Deck</strong>
+              <span>PROJECT STARFALL</span>
+              <strong>Combat continues</strong>
             </div>
             <button type="button" data-starfall-command-toggle aria-expanded="${interactive ? 'true' : 'false'}"
               aria-controls="project-starfall-command-deck" aria-label="Close command deck">Close</button>
@@ -17323,6 +18365,8 @@
 
     renderCommandPanel() {
       if (!this.root || typeof this.root.querySelectorAll !== 'function') return;
+      this.syncTouchPanel();
+      this.syncTouchQuest();
       const interactive = this.isCommandOpen && this.isNarrowCommandDeckMode();
       this.root.querySelectorAll('[data-starfall-command-toggle]').forEach((button) => {
         button.setAttribute('aria-expanded', this.isCommandOpen ? 'true' : 'false');
@@ -17431,31 +18475,32 @@
 
     renderPanel() {
       if (!this.elements) return;
+      if (this.elements.touchSheet?.hidden) return;
       const body = this.elements.panelBody;
       if (!body) return;
       this.invalidateUiPatchTargetCache();
       const titles = {
-        character: 'Operative',
-        equipment: 'Loadout',
-        partyPanel: 'Squad',
-        pet: 'Companion',
-        worldmap: 'Starfall Atlas',
-        monsters: 'Archive Index',
-        skills: 'Techniques',
-        quests: 'Assignments',
+        character: 'Character',
+        equipment: 'Equipment',
+        partyPanel: 'Party',
+        pet: 'Pet',
+        worldmap: 'World Map',
+        monsters: 'Monster Guide',
+        skills: 'Skills',
+        quests: 'Quests',
         inventory: 'Inventory',
-        storage: 'Shared Vault',
-        shop: 'Field Market',
-        upgrade: 'Forge',
-        plinko: 'Signal Drop',
-        daily: 'Beacon Check-In',
+        storage: 'Shared Storage',
+        shop: 'Shop',
+        upgrade: 'Upgrades',
+        plinko: 'Plinko',
+        daily: 'Daily Rewards',
         cashShop: 'Token Exchange',
         beta: 'Fracture Ops',
-        guide: 'Field Manual',
-        log: 'Field Log',
-        keybinds: 'Keybinds',
-        settings: 'System Settings',
-        admin: 'Worldwright Tools',
+        guide: 'Guide',
+        log: 'Session Log',
+        keybinds: 'Keybindings',
+        settings: 'Settings',
+        admin: 'Admin Tools',
         worldwright: 'Worldwright Console',
         assetPreview: 'Asset Preview'
       };
@@ -17473,7 +18518,6 @@
           this.elements.modal.classList.toggle('is-storage-modal', this.activePanel === 'storage');
         }
       }
-      if (this.elements.modalTitle) this.elements.modalTitle.textContent = presentation ? presentation.title : titles[this.activePanel] || 'Project Starfall';
       if (this.elements.modalKicker) this.elements.modalKicker.textContent = presentation ? presentation.kicker : 'Project Starfall';
       this.setModalHeaderActionsHtml(
         this.elements.modalHeaderActions,
@@ -17521,7 +18565,45 @@
       else if (this.activePanel === 'worldwright') markup = this.renderAdminConsole();
       else if (this.activePanel === 'assetPreview') markup = this.renderAssetPreviewPanel();
       else markup = this.renderCharacterPanel();
+      const scrollSelector = this.activePanel === 'skills' ? '.starfall-skill-choices' :
+        this.activePanel === 'inventory' ? '.project-starfall-inventory-scroll' : '';
+      const scrollKey = this.activePanel === 'skills' ? this.activeSkillOwner : this.snapshot.state.session?.inventoryTab;
+      const restore = scrollSelector && body.querySelector && this.panelScrollKey === this.activePanel + ':' + scrollKey;
+      const offset = restore ? body.querySelector(scrollSelector)?.scrollTop : 0;
+      // Both the list and its enclosing book can scroll in the live touch window.
+      const bookOffset = restore && this.activePanel === 'skills' && !this.skillBarEdit &&
+        body.querySelector('.starfall-skill-pages')?.scrollTop;
+      const focusChoice = restore && body.ownerDocument?.activeElement?.hasAttribute('data-starfall-skill-select');
+      // Updating a Rift Imprint rebuilds the book. Keep the selected path and
+      // its cost visible, including when a paid unlock changes the card height.
+      const imprintPage = restore && this.activePanel === 'skills' && !focusChoice && !this.skillBarEdit &&
+        body.querySelector('.starfall-imprints[open]')?.closest('.starfall-skill-pages');
+      const imprintBottom = imprintPage && imprintPage.scrollHeight - imprintPage.scrollTop;
+      this.panelScrollKey = this.activePanel + ':' + scrollKey;
       body.innerHTML = markup;
+      if (this.elements.modalTitle) {
+        const title = presentation ? presentation.title : titles[this.activePanel] || 'Project Starfall';
+        // The selected row can scroll out of sight while Level Up stays pinned.
+        const skill = this.activePanel === 'skills' && this.getSelectedSkill(this.activeSkillOwner);
+        this.elements.modalTitle.textContent = skill ? title + ' · ' + skill.name : title;
+      }
+      if (offset) {
+        const scroller = body.querySelector(scrollSelector);
+        if (scroller) scroller.scrollTop = offset;
+      }
+      if (bookOffset) {
+        const book = body.querySelector('.starfall-skill-pages');
+        if (book) book.scrollTop = bookOffset;
+      }
+      if (focusChoice) body.querySelector('[data-starfall-skill-select][aria-pressed="true"]')?.focus({ preventScroll: true });
+      if (imprintPage) {
+        const imprints = body.querySelector('.starfall-imprints');
+        if (imprints) {
+          imprints.open = true;
+          const page = imprints.closest('.starfall-skill-pages');
+          page.scrollTop = page.scrollHeight - imprintBottom;
+        }
+      }
       this.rememberDomPanelRender(this.activePanel, body, panelRenderKey);
     }
 
@@ -17692,48 +18774,103 @@
 
     getAdvancedClassStatus(branch, player) {
       const trial = (this.snapshot.progress && this.snapshot.progress.trials || []).find((candidate) => candidate.advancedId === branch.id);
+      const preview = getCharacterRosterHelper('getClassPreview')?.(branch.id);
       const selected = player.advancedClassId === branch.id;
       const trialDone = !!(trial && trial.complete);
       const trialActive = !!(trial && trial.active);
+      const trialLevel = Number(trial?.levelRequirement || 20);
       const levelReady = Number(player.level || 1) >= Number(branch.levelRequirement || 25);
       const chooseReady = !player.advancedClassId && trialDone && levelReady;
+      const trialReady = !player.advancedClassId && !!trial && !trialDone && !trialActive && Number(player.level || 1) >= trialLevel;
       const status = selected
         ? 'Chosen'
         : player.advancedClassId
           ? 'Unavailable'
           : chooseReady
-            ? 'Ready'
+            ? 'Trial complete'
             : trialActive
               ? 'Trial active'
               : trialDone
-                ? `Level ${branch.levelRequirement} required`
-                : `Trial Lv ${trial ? trial.levelRequirement : 20}`;
-      const statusColor = selected || chooseReady ? '#177645' : trialActive ? '#2f7dd6' : '#5f6f7a';
+                ? `Cleared · Choose at level ${branch.levelRequirement}`
+                : trialReady ? 'Trial available' : `Trial at level ${trialLevel}`;
+      const statusColor = selected || chooseReady ? '#177645' : trialActive || trialReady ? '#235fa3' : '#465765';
       return {
+        preview,
         trial,
         selected,
         trialDone,
         trialActive,
+        trialReady,
         levelReady,
         chooseReady,
         status,
         statusColor,
-        disabled: !selected && !chooseReady
+        action: chooseReady ? 'Review' : trialReady ? 'Start trial' : '',
+        disabled: !chooseReady && !trialReady
       };
     }
 
+    getAdvancedClassSummary(context) {
+      const player = context.player;
+      const branches = context.advancedChoices;
+      const selected = branches.find((branch) => branch.id === player.advancedClassId);
+      if (selected) return `${selected.name} · ${selected.roleProfile.specialty}`;
+      if (!branches.length) return 'No advanced paths available.';
+      const statuses = branches.map((branch) => this.getAdvancedClassStatus(branch, player));
+      const count = statuses.filter((entry) => entry.chooseReady).length;
+      if (count) return `${count} ${count === 1 ? 'path' : 'paths'} ready to review.`;
+      if (statuses.some((entry) => entry.trialDone)) return `Choose a path at level ${branches[0].levelRequirement}.`;
+      if (statuses.some((entry) => entry.trialActive)) return 'Class trial in progress.';
+      if (statuses.some((entry) => entry.trialReady)) return 'Pick a trial in the Class tab.';
+      return `Trials at level ${statuses[0].trial?.levelRequirement || 20} · Choose at ${branches[0].levelRequirement}`;
+    }
+
+    getAdvancedClassGuide(context) {
+      if (context.player.advancedClassId) return 'Your path is permanent. You keep your starting skills.';
+      const level = context.advancedChoices[0]?.levelRequirement || 25;
+      return `Clear a trial, then choose a permanent path at level ${level}. Trials alone never lock you in.`;
+    }
+
+    reviewAdvancedClass(advancedId) {
+      const branch = Data.ADVANCED_CLASSES[advancedId];
+      const player = this.snapshot.state.player;
+      if (!branch || branch.baseClass !== player.classId || this.confirmPrompt) return false;
+      const status = this.getAdvancedClassStatus(branch, player);
+      if (!status.chooseReady) return false;
+      const starter = status.preview?.starter?.name;
+      return this.openConfirmPrompt({
+        id: `choose-${advancedId}`,
+        title: `Choose ${branch.name}?`,
+        message: `This choice is permanent. Keep your ${getClassLabel(player.classId)} skills and gain ${starter ? starter + ' and ' : ''}${branch.resourceName}.`,
+        confirmLabel: 'Choose',
+        cancelLabel: 'Back',
+        onConfirm: () => this.engine.chooseAdvancedClass(advancedId)
+      });
+    }
+
+    beginClassTrial(trialId) {
+      const active = this.snapshot.progress?.activeTrial;
+      const start = () => {
+        if (!this.engine.startClassTrial(trialId)) return false;
+        for (const panel of ['quests', 'character']) {
+          if (this.openWindows?.includes(panel)) this.closePanel(panel);
+        }
+        return true;
+      };
+      if (!active || active.id === trialId) return start();
+      const trial = (this.snapshot.progress.trials || []).find((entry) => entry.id === trialId);
+      if (!trial) return false;
+      return this.openConfirmPrompt({
+        id: `switch-${trialId}`,
+        title: 'Switch trials?',
+        message: `Leave the current trial and start the ${getClassLabel(trial.advancedId)} trial from the beginning?`,
+        confirmLabel: 'Switch',
+        onConfirm: start
+      });
+    }
+
     renderCharacterAdvancedSummary(context) {
-      const player = context.player || {};
-      const selected = context.advancedChoices.find((branch) => branch.id === player.advancedClassId);
-      const ready = context.advancedChoices.find((branch) => this.getAdvancedClassStatus(branch, player).chooseReady);
-      const next = context.advancedChoices.find((branch) => !selected || branch.id !== selected.id);
-      const summary = selected
-        ? `${selected.name}: active advanced path.`
-        : ready
-          ? `${ready.name}: ready to choose.`
-          : next
-            ? `${next.name}: ${this.getAdvancedClassStatus(next, player).status}.`
-            : 'No advanced branch available.';
+      const summary = this.getAdvancedClassSummary(context);
       return this.renderCharacterPanelCard('Advanced Class', 'Class', 'class', `<p class="project-starfall-muted">${escapeHtml(summary)}</p>`, '');
     }
 
@@ -17753,16 +18890,18 @@
       return `
         <section class="project-starfall-panel-block project-starfall-character-progress">
           <h3>Advanced Class</h3>
+          <p class="project-starfall-muted">${escapeHtml(this.getAdvancedClassGuide(context))}</p>
           <div class="project-starfall-branch-list">
             ${context.advancedChoices.map((branch) => {
               const status = this.getAdvancedClassStatus(branch, player);
               return `
-                <button type="button" data-starfall-advanced="${escapeHtml(branch.id)}" ${status.disabled ? 'disabled' : ''} aria-pressed="${status.selected ? 'true' : 'false'}">
+                <button type="button" data-starfall-advanced="${escapeHtml(branch.id)}" ${status.trialReady ? `data-starfall-advanced-trial="${escapeHtml(status.trial.id)}"` : ''} ${status.disabled ? 'disabled' : ''} aria-pressed="${status.selected ? 'true' : 'false'}">
                   ${renderAssetImage(branch.asset, '', 'project-starfall-branch-art')}
                   <span class="project-starfall-branch-copy">
-                    <strong>${escapeHtml(branch.name)}</strong>
-                    <span>${escapeHtml(branch.resourceName)} - ${escapeHtml(status.status)}</span>
-                    ${branch.roleProfile ? `<small>${escapeHtml(branch.roleProfile.primary)} - ${escapeHtml(branch.roleProfile.specialty)}</small>` : ''}
+                    <strong>${escapeHtml(branch.name)} · ${escapeHtml(status.preview?.style || branch.roleProfile.primary)}</strong>
+                    <span>${escapeHtml(branch.resourceName)} · ${escapeHtml(status.status)}</span>
+                    <small>${status.preview?.starter ? `<b>${escapeHtml(status.preview.starter.name)}</b> ` : ''}${escapeHtml(status.preview?.tip || branch.description)}</small>
+                    ${status.action ? `<strong class="project-starfall-branch-action">${status.action}</strong>` : ''}
                   </span>
                 </button>
               `;
@@ -18143,6 +19282,9 @@
     getFractureDirectivePlaystyleLabel(value) {
       const playstyleLabels = {
         fieldSurvey: 'Field survey',
+        salvage: 'Patrol & raid',
+        forgeHunt: 'Golem hunt',
+        exploration: 'Exploration',
         bossBreach: 'Boss breach',
         dungeonExpedition: 'Dungeon expedition'
       };
@@ -18203,7 +19345,93 @@
       `;
     }
 
+    showExpeditionView(open) {
+      this.expeditionView = open;
+      if (this.windowState?.beta) this.windowState.beta.scroll = 0;
+      if (this.elements?.panelBody) this.elements.panelBody.scrollTop = 0;
+      this.openPanel('beta');
+      if (this.elements?.touchSheet && !this.elements.touchSheet.hidden) this.renderPanel();
+    }
+
+    handleExpeditionAction(id) {
+      if (id === 'open' || id === 'weekly') return this.showExpeditionView(id === 'open');
+      if (id === 'cancel') return this.closePanel('beta');
+      if (!this.engine.setExpeditionChoice(id)) return false;
+      const portal = this.pendingRiftPortal;
+      if (portal && id !== 'boss') {
+        this.closePanel('beta');
+        if (this.engine.state.player !== portal.player || this.engine.state.mapId !== portal.mapId) return false;
+        const target = this.getPortalTransitionTarget(portal.id);
+        if (target?.mapId !== 'endlessRift') return false;
+        this.recordControlOnboardingEvent(ACTION_BY_ID.interact || { id: 'interact', onboardingEvent: 'interact' });
+        return this.runMapTransition(target.mapId, target.label, () => this.engine.usePortal(portal.id));
+      }
+      this.queueUiRefresh({ domains: ['world', 'session'], panel: true, draw: true });
+      return true;
+    }
+
+    getExpeditionRows(overview) {
+      const entering = !!this.pendingRiftPortal;
+      const rows = [{
+        title: entering ? 'Choose a Rift run' : `Endless Rift · ${overview.label}`,
+        body: 'Survive six minutes. Meet the extra goal to earn upgrade dust.',
+        action: entering ? 'cancel' : 'weekly', button: entering ? 'Cancel' : 'Weekly routes'
+      }];
+      for (const choice of overview.choices) {
+        const selected = overview.choice === choice.id;
+        const goal = overview.riftActive && selected ? `${choice.value}/${choice.goal}` : choice.goal;
+        const target = choice.unit === 'tier' ? `Reach tier ${goal}` : `${goal} ${choice.unit}`;
+        rows.push({
+          title: `${choice.name} · ${target} · +${choice.dust} dust`,
+          body: `${choice.risk}. More ${choice.enemyName} spawns. ${choice.warning}.`,
+          action: choice.id, selected, disabled: overview.riftActive,
+          button: entering ? selected ? 'Enter again' : 'Enter' : selected ? 'Selected' : 'Select'
+        });
+      }
+      const standard = !overview.choice || overview.choice === 'standard';
+      rows.push({
+        title: 'Standard Rift', body: 'Random mutations and the usual rewards.',
+        action: 'standard', selected: standard, disabled: overview.riftActive,
+        button: entering ? 'Enter' : standard ? 'Selected' : 'Select'
+      });
+      const best = overview.riftBest;
+      if (best) rows.push({
+        title: `Best tier ${best.tier} · ${formatIntegerWithCommas(best.score)} score`,
+        body: [`${best.clears} ${best.clears === 1 ? 'clear' : 'clears'} · ${best.contracts} ${best.contracts === 1 ? 'goal' : 'goals'} met`, best.last].filter(Boolean).join(' · ')
+      });
+      if (entering) return rows;
+      rows.push({
+        title: `Boss challenge · ${overview.bossChallenge ? 'On' : 'Off'}`,
+        body: 'Bosses have 20% more HP. Break one or answer a call before victory for 2 extra dust.',
+        action: 'boss', button: overview.bossChallenge ? 'Turn off' : 'Turn on',
+        disabled: !overview.canSetChallenge, selected: overview.bossChallenge
+      });
+      if (overview.focus) rows.push({ title: overview.focus.name, body: overview.focus.summary });
+      rows.push({
+        title: `Boss records · ${overview.label}`,
+        body: 'Meet the challenge without losing HP or missing a call to unlock Crown Breaker damage numbers.'
+      });
+      for (const boss of overview.bosses) {
+        const record = boss.record;
+        if (!record) continue;
+        rows.push({
+          title: `${boss.name} · best ${record.best}s${record.clean ? ' · Flawless' : ''}`,
+          body: `Clears ${record.clears} · Challenges ${record.challenges} · Last run ${record.last.seconds}s · ${record.last.damage} HP lost · ${record.last.dodges} dodged · ${record.last.missed} missed`
+        });
+      }
+      return rows;
+    }
+
     renderFractureOpsPanel() {
+      const overview = this.engine?.getExpeditionOverview?.();
+      if (overview && this.expeditionView) {
+        return this.getExpeditionRows(overview).map((row) => `
+          <section class="project-starfall-panel-block">
+            <h3>${escapeHtml(row.title)}</h3>
+            <p class="project-starfall-muted">${escapeHtml(row.body)}</p>
+            ${row.action ? `<button type="button" data-starfall-expedition="${escapeHtml(row.action)}" ${row.disabled ? 'disabled' : ''} ${row.selected != null ? `aria-pressed="${!!row.selected}"` : ''}>${escapeHtml(row.button)}</button>` : ''}
+          </section>`).join('');
+      }
       const season = this.snapshot && this.snapshot.season || {};
       const activeSeason = season.activeSeason || null;
       if (!activeSeason) {
@@ -18237,7 +19465,7 @@
             </div>
             <dl class="project-starfall-fracture-facts">
               <div><dt>Approach</dt><dd>${escapeHtml(this.getFractureDirectivePlaystyleLabel(selected.playstyle))}</dd></div>
-              <div><dt>Estimate</dt><dd>${Math.max(1, Math.round(Number(selected.estimatedMinutes || 0)))} min</dd></div>
+              <div><dt>Estimate</dt><dd>${escapeHtml(formatDirectiveDuration(selected))}</dd></div>
               <div><dt>Atlas route</dt><dd>${Math.max(0, (selected.mapIds || []).length)} locations</dd></div>
             </dl>
           </header>
@@ -18263,7 +19491,7 @@
               <span class="project-starfall-fracture-badge">One route / one week</span>
               <h3 id="starfall-directive-choice-title">Choose your operation</h3>
             </div>
-            <p>Pick the playstyle you want. Progress locks the route for this cycle.</p>
+            <p>Progress saves after each objective update and locks your route until the weekly reset.</p>
           </div>
           <div class="project-starfall-fracture-choice-grid">
             ${choices.map((choice) => {
@@ -18273,7 +19501,7 @@
                 <article class="project-starfall-fracture-choice${disabled ? ' is-locked' : ''}">
                   <div class="project-starfall-fracture-choice__meta">
                     <span>${escapeHtml(this.getFractureDirectivePlaystyleLabel(choice.playstyle))}</span>
-                    <span>${Math.max(1, Math.round(Number(choice.estimatedMinutes || 0)))} min</span>
+                    <span>${escapeHtml(formatDirectiveDuration(choice))}</span>
                   </div>
                   <h4>${escapeHtml(choice.name || 'Fracture Directive')}</h4>
                   <p id="${escapeHtml(descriptionId)}">${escapeHtml(choice.summary || '')}</p>
@@ -18294,6 +19522,7 @@
       `;
       return `
         <div class="project-starfall-fracture-ops">
+          ${overview ? '<button type="button" data-starfall-expedition="open">Rift runs &amp; boss challenges</button>' : ''}
           <section class="project-starfall-fracture-hero">
             <div>
               <span class="project-starfall-fracture-kicker">Living Atlas / Weekly Directive</span>
@@ -18370,7 +19599,11 @@
       const riftSummary = selected && selected.mapId === 'endlessRift' ? riftOperationStatus.headline : '';
       return `
         <div class="project-starfall-panel-block project-starfall-worldmap-panel">
-          <h3>World Map</h3>
+          <label class="project-starfall-destination">Destination
+            <select data-starfall-destination>
+              ${nodes.map(node => `<option value="${escapeHtml(node.mapId)}" ${node.mapId === selected?.mapId ? 'selected' : ''}>${escapeHtml(node.name)}${node.current ? ' (here)' : ''}</option>`).join('')}
+            </select>
+          </label>
           <p>${escapeHtml(pathHint || 'Select an area to inspect its physical route.')}</p>
           ${directive || hasAtlasStabilization ? `
             <aside class="project-starfall-worldmap-directive${directive ? '' : ' is-stabilization-only'}" aria-label="${directive ? 'Active Fracture Directive' : 'Permanent Atlas stabilization'}">
@@ -18380,7 +19613,7 @@
             </aside>
           ` : ''}
           <div class="project-starfall-worldmap-layout">
-            <div class="project-starfall-worldmap-graph" aria-label="Connected regional map">
+            <div class="project-starfall-worldmap-graph" aria-label="Connected regional map" inert>
               ${atlas.asset ? renderAssetImage(atlas.asset, '', 'project-starfall-worldmap-atlas') : ''}
               <svg class="project-starfall-worldmap-routes" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
                 ${(worldMap.edges || []).map((edge) => {
@@ -18430,6 +19663,7 @@
                   ${riftSummary ? `<small>${escapeHtml(riftSummary)}</small>` : ''}
                   ${riftSummary && riftOperationStatus.record ? `<small>${escapeHtml(riftOperationStatus.record)}</small>` : ''}
                   ${riftSummary && riftOperationStatus.reward ? `<small>${escapeHtml(riftOperationStatus.reward)}</small>` : ''}
+                  ${riftSummary || selected.dungeon ? '<button type="button" data-starfall-expedition="open">Rift runs &amp; boss challenges</button>' : ''}
                   ${selected.landmark ? `<small>${escapeHtml(`Landmark: ${selected.landmark}`)}</small>` : ''}
                   ${selected.areaMechanic ? `<small>${escapeHtml(selected.areaMechanic)}</small>` : ''}
                   ${spawnSummary.enemyLabel ? `<small>${escapeHtml(`Mobs: ${spawnSummary.enemyLabel}`)}</small>` : ''}
@@ -18437,7 +19671,7 @@
                   ${spawnSummary.dropLabel ? `<small>${escapeHtml(`Known drops: ${spawnSummary.dropLabel}${spawnSummary.dropRateLabel ? ` - ${spawnSummary.dropRateLabel}` : ''}`)}</small>` : ''}
                   ${routeProgress ? `<small>${escapeHtml(routeProgress)}</small>` : ''}
                   ${respawnLabel ? `<small>${escapeHtml(respawnLabel)}</small>` : ''}
-                  <button type="button" data-starfall-world-map-guide="${escapeHtml(selected.mapId)}">Set Guide</button>
+                  ${selected.current ? '' : `<button type="button" data-starfall-world-map-guide="${escapeHtml(selected.mapId)}">Set Guide</button>`}
                   ${spawnSummary.enemyIds.length ? `<button type="button" data-starfall-world-map-monsters="${escapeHtml(spawnSummary.enemyIds.join(','))}" data-starfall-world-map-name="${escapeHtml(selected.name || '')}">Monster Guide</button>` : ''}
                 `;
               })() : '<span>No area selected.</span>'}
@@ -18471,46 +19705,90 @@
       const splinters = Math.max(0, Number(this.snapshot.state.materials && this.snapshot.state.materials.riftSplinter || 0));
       return [
         '<section class="project-starfall-imprints project-starfall-skill-paths" aria-labelledby="project-starfall-imprints-title">',
-        '<header><div><span class="project-starfall-imprints-eyebrow">Level 100 buildcraft</span><h3 id="project-starfall-imprints-title">Rift Imprints</h3></div>',
+        '<header><h3 id="project-starfall-imprints-title">Level 100 · Rift Imprints</h3>',
         '<strong aria-label="', escapeHtml(splinters + ' Rift Splinters available'), '">', splinters, ' RFT</strong></header>',
-        '<p class="project-starfall-muted">Choose one horizontal style for your signature skill. Shape and switch Imprints in safe zones.</p>',
+        '<p class="project-starfall-muted">Choose how your signature skill works. Switch paths for free in a safe zone.</p>',
         '<div class="project-starfall-imprint-list" role="list">', modifiers.map((modifier) => this.renderSkillModifierChoice(modifier)).join(''), '</div>',
         '</section>'
       ].join('');
+    }
+
+    renderSkillBar({ preview, editing, slots, suggested, changed }) {
+      if (!preview && !editing) return '';
+      const button = (command, label, disabled) =>
+        `<button type="button" data-starfall-skill-bar="${command}" ${disabled ? 'disabled' : ''}>${escapeHtml(label)}</button>`;
+      const title = preview ? 'Suggested shortcuts' : 'Choose a slot for ' + editing.label;
+      const choices = slots.map(({ reserved, action }, i) => {
+        const label = reserved ? 'Reserved' : (preview ? suggested[i] : action)?.label || 'Empty';
+        return preview ? `<span><b>${i + 1}</b> ${escapeHtml(label)}</span>`
+          : button('slot:' + i, (i + 1) + ' · ' + label, reserved);
+      });
+      return `<div class="project-starfall-bar-editor" role="group" aria-label="Skill shortcuts">
+        <div><span>${escapeHtml(title)}</span>
+          ${preview ? button('apply', changed ? 'Apply' : 'Equipped', !changed) : ''}
+          ${button('cancel', 'Cancel')}
+        </div>
+        <div class="project-starfall-bar-slots">${choices.join('')}</div>
+      </div>`;
+    }
+
+    getSkillSlotButton(skillId) {
+      const key = this.keybinds?.[SKILL_BIND_PREFIX + skillId]?.[0];
+      if (key && !/^Digit[1-4]$/.test(key)) return '';
+      return key ? 'Slot ' + key.slice(-1) : 'Set slot';
     }
 
     renderSkillsPanel() {
       const player = this.snapshot.state.player;
       if (!player.classId) return '<p class="project-starfall-muted">Select a class to view skills.</p>';
       const owners = this.getSkillTabOwners();
-      const activeOwner = owners.includes(this.activeSkillOwner) ? this.activeSkillOwner : owners[0];
-      this.activeSkillOwner = activeOwner;
-      const groups = owners.map((owner) => {
-        const ownerData = Data.BASE_CLASSES[owner] || Data.ADVANCED_CLASSES[owner];
-        const skills = SKILLS_BY_OWNER[owner] || [];
-        const groupId = `project-starfall-skill-group-${owner}`;
-        return `
-          <div id="${escapeHtml(groupId)}" class="project-starfall-skill-group" role="tabpanel" aria-label="${escapeHtml(ownerData ? ownerData.name : owner)} skills" ${owner === activeOwner ? '' : 'hidden'}>
-            <div class="project-starfall-skill-list">
-              ${skills.map((skill) => this.renderSkill(skill)).join('')}
-            </div>
-          </div>
-        `;
-      });
+      const owner = owners.includes(this.activeSkillOwner) ? this.activeSkillOwner : owners[0];
+      this.activeSkillOwner = owner;
+      const selected = this.getSelectedSkill(owner);
+      const imprints = this.renderSkillModifierChoices(owner);
+      const bar = this.getSkillBarModel();
+      const tabs = owners.map(id => {
+        const current = id === owner;
+        const name = (Data.BASE_CLASSES[id] || Data.ADVANCED_CLASSES[id])?.name || id;
+        const points = id === player.classId ? player.baseSkillPoints : player.advancedSkillPoints;
+        return `<button type="button" role="tab" data-starfall-skill-tab="${escapeHtml(id)}"
+          aria-selected="${current}" aria-pressed="${current}" aria-controls="starfall-skill-book"
+          tabindex="${current ? 0 : -1}">${escapeHtml(name)} · ${Number(points || 0)} SP</button>`;
+      }).join('');
+      const rows = (SKILLS_BY_OWNER[owner] || []).map(skill => {
+        const state = getSkillUiState(this.snapshot, skill);
+        const rank = state.unlocked ? 'Lv ' + state.rank + '/' + skill.maxRank : 'Locked';
+        return `<button type="button" data-starfall-skill-select="${escapeHtml(skill.id)}"
+          aria-pressed="${selected?.id === skill.id}" aria-controls="starfall-skill-detail">
+          ${renderSkillIconMarkup(skill)}<span>${escapeHtml(skill.name)}<small>${rank}</small></span>
+        </button>`;
+      }).join('');
       return `
-        <div class="project-starfall-tabs" role="tablist" aria-label="Skill class tabs">
-          ${owners.map((owner) => {
-            const ownerData = Data.BASE_CLASSES[owner] || Data.ADVANCED_CLASSES[owner];
-            const selected = owner === activeOwner;
-            return `<button type="button" role="tab" data-starfall-skill-tab="${escapeHtml(owner)}" aria-selected="${selected ? 'true' : 'false'}" aria-pressed="${selected ? 'true' : 'false'}" aria-controls="project-starfall-skill-group-${escapeHtml(owner)}" tabindex="${selected ? '0' : '-1'}">${escapeHtml(ownerData ? ownerData.name : owner)}</button>`;
-          }).join('')}
+        <div class="starfall-skill-pages" tabindex="0" role="region" aria-label="Skill book">
+          <div class="project-starfall-skill-header">
+            <div class="project-starfall-tabs" role="tablist" aria-label="Skill class tabs">${tabs}</div>
+            <button type="button" data-starfall-skill-bar="practice">Practice</button>
+            ${bar.preview || bar.editing ? '' : '<button type="button" data-starfall-skill-bar="suggest">Quick setup</button>'}
+          </div>
+          ${this.renderSkillBar(bar)}
+          <div id="starfall-skill-book" role="tabpanel" class="project-starfall-skill-book">
+            <div class="starfall-skill-choices" role="group" aria-label="Skills">${rows}</div>
+            <div id="starfall-skill-detail" aria-live="polite">${selected ? this.renderSkill(selected) : ''}</div>
+          </div>
+          ${bar.hint ? `<p class="starfall-skill-tip">${escapeHtml(bar.hint)}</p>` : ''}
+          ${imprints ? '<details class="starfall-imprints"><summary>Rift imprints</summary>' + imprints + '</details>' : ''}
         </div>
-        <div class="project-starfall-skill-scroll" tabindex="0" aria-label="Skill list">
-          <p class="project-starfall-muted">Base SP ${Number(player.baseSkillPoints || 0)} - Advanced SP ${Number(player.advancedSkillPoints || 0)}</p>
-          ${this.renderSkillModifierChoices(activeOwner)}
-          ${groups.join('')}
-        </div>
-      `;
+        ${selected ? this.renderSelectedSkillActions(selected) : ''}`;
+    }
+
+    renderSelectedSkillActions(skill) {
+      const skillState = getSkillUiState(this.snapshot, skill);
+      const slot = skillState.usable && this.getSkillSlotButton(skill.id);
+      return `
+        <div class="project-starfall-skill-buttons" role="group" aria-label="Actions for ${escapeHtml(skill.name)}">
+          <button type="button" data-starfall-skill="${escapeHtml(skill.id)}" ${!skillState.trainable ? 'disabled' : ''}>${skillState.maxed ? 'Maxed' : skillState.trainable ? 'Level Up · 1 SP' : 'Level Up'}</button>
+          ${slot ? `<button type="button" data-starfall-skill-bar="${escapeHtml(skill.id)}" aria-label="${escapeHtml(slot + ' for ' + skill.name)}">${escapeHtml(slot)}</button>` : ''}
+        </div>`;
     }
 
     renderSkill(skill) {
@@ -18527,9 +19805,10 @@
           <div class="project-starfall-skill-body">
             <h4><span class="project-starfall-skill-name">${escapeHtml(skill.name)}</span><span>Lv ${rank}/${skill.maxRank}</span></h4>
             <p class="project-starfall-skill-summary">${escapeHtml(summary)}</p>
+            ${skill.description ? `<p class="project-starfall-skill-purpose">${escapeHtml(skill.description)}</p>` : ''}
+            ${skillState.unlocked && !skillState.maxed ? `<p class="starfall-next-rank">Next · ${escapeHtml(getSkillPrimaryEffectSummary(this.snapshot, skill, rank + 1))}</p>` : ''}
             <small class="project-starfall-skill-status">${escapeHtml(status)}</small>
           </div>
-          <button type="button" data-starfall-skill="${escapeHtml(skill.id)}" ${!skillState.trainable ? 'disabled' : ''}>Level Up</button>
         </article>
       `;
     }
@@ -18620,25 +19899,25 @@
       const rank = skillState.rank;
       const parts = [getSkillPrimaryEffectSummary(this.snapshot, skill, rank)];
       if (!isPassiveSkill(skill)) {
-        const mpCost = getSkillMpCost(skill, rank || 1);
+        const { mpCost, cooldown } = getSkillDisplayTiming(this.engine, skill, rank);
         if (mpCost) parts.push(`MP ${formatAbbreviatedInteger(mpCost)}`);
-        const cooldown = getVisibleSkillCooldown(skill);
         if (cooldown) parts.push(`CD ${formatCooldownLabel(cooldown)}`);
       }
-      if (!skillState.unlocked && skillState.missing.length) {
-        parts.push(`Req ${formatSkillMissingRequirementSummary(skillState.missing, 1)}`);
-      }
+      // Locked cards show the prerequisite on their own status line.
       return parts.filter(Boolean);
     }
 
     getSkillCardStatus(skill) {
       const skillState = getSkillUiState(this.snapshot, skill);
       if (!skillState.unlocked) return skillState.missing.length
-        ? `Locked - ${formatSkillMissingRequirementSummary(skillState.missing, 1)}`
+        ? `Requires ${formatSkillMissingRequirementSummary(skillState.missing, 3)}`
         : 'Locked';
       if (skillState.maxed) return 'Max level';
-      if (skillState.trainable) return `${getSkillPointPoolLabel(this.snapshot, skill)} available`;
-      if (skillState.usable) return 'Usable - drag to bind';
+      if (skillState.trainable) return `1 ${getSkillPointPoolLabel(this.snapshot, skill)}`;
+      if (skillState.usable) {
+        const key = this.getPrimaryKeyLabel(SKILL_BIND_PREFIX + skill.id);
+        return key === 'Unbound' ? 'Double-click to use or set a slot' : 'Ready on ' + key;
+      }
       if (skillState.rank > 0) return 'Learned';
       return getSkillPointPoolLabel(this.snapshot, skill);
     }
@@ -18649,9 +19928,8 @@
       const rank = skillState.rank;
       const timing = [];
       if (!isPassiveSkill(skill)) {
-        const mpCost = getSkillMpCost(skill, rank || 1);
+        const { mpCost, cooldown } = getSkillDisplayTiming(this.engine, skill, rank);
         if (mpCost) timing.push(`MP ${formatAbbreviatedInteger(mpCost)}`);
-        const cooldown = getVisibleSkillCooldown(skill);
         if (cooldown) timing.push(`Cooldown ${formatCooldownLabel(cooldown)}`);
       }
       return [
@@ -18668,8 +19946,11 @@
       const branch = this.snapshot.advancedData || Data.ADVANCED_CLASSES[player.advancedClassId] || null;
       const skill = branch && branch.partySkillId ? getSkillById(branch.partySkillId) : null;
       const rank = skill ? Number(this.snapshot.state.skills[skill.id] || 0) : 0;
-      const mpCost = skill ? getSkillMpCost(skill, rank || 1) : 0;
-      const remaining = Math.max(0, Number(player.partyTimer || 0) - Date.now() / 1000);
+      const { mpCost, cooldown } = getSkillDisplayTiming(this.engine, skill, rank);
+      const readyAt = skill && this.engine?.getPartySkillReadyAt
+        ? this.engine.getPartySkillReadyAt(skill.id)
+        : Math.max(Number(player.partyTimer || 0), Number(player.skillCooldowns?.[skill?.id] || 0));
+      const remaining = Math.max(0, readyAt - Date.now() / 1000);
       const unlocked = !!(skill && isSkillUnlocked(this.snapshot, skill));
       const hasMp = Number(player.mp || 0) >= mpCost;
       return {
@@ -18677,10 +19958,11 @@
         skill,
         rank,
         mpCost,
+        cooldown,
         remaining,
         unlocked,
-        ready: !!(skill && unlocked && hasMp && remaining <= 0),
-        blockedReason: !branch ? 'Advanced class required' : !skill ? 'No party skill' : !unlocked ? describePrerequisites(skill) : !hasMp ? 'MP is too low' : remaining > 0 ? `Ready in ${formatCooldownLabel(remaining)}` : ''
+        ready: !!(skill && unlocked && rank > 0 && hasMp && remaining <= 0),
+        blockedReason: !branch ? 'Advanced class required' : !skill ? 'No party skill' : !unlocked ? describePrerequisites(skill) : !rank ? 'Learn this skill first' : !hasMp ? 'MP is too low' : remaining > 0 ? `Ready in ${formatCooldownLabel(remaining)}` : ''
       };
     }
 
@@ -18730,7 +20012,7 @@
             ${[2, 3, 4].map((slot) => `
               <article class="project-starfall-party-member ${activeMembers[slot - 2] ? 'is-ally' : 'is-empty'}">
                 <span aria-hidden="true">${activeMembers[slot - 2] ? escapeHtml(activeMembers[slot - 2].role.slice(0, 3).toUpperCase()) : slot}</span>
-                <span><strong>${escapeHtml(activeMembers[slot - 2] ? activeMembers[slot - 2].name : 'Open Slot')}</strong><small>${escapeHtml(activeMembers[slot - 2] ? `Lv ${activeMembers[slot - 2].level} ${activeMembers[slot - 2].className || activeMembers[slot - 2].classId} - ${activeMembers[slot - 2].mode || 'follow'} - HP ${activeMembers[slot - 2].hpPercent || 100}%` : 'Use Find AI Party for visible allies')}</small><small>${activeMembers[slot - 2] ? `Shared XP ${formatAbbreviatedInteger(activeMembers[slot - 2].sharedXp)} - Drops ${formatAbbreviatedInteger(activeMembers[slot - 2].sharedDrops)}` : ''}</small></span>
+                <span><strong>${escapeHtml(activeMembers[slot - 2] ? activeMembers[slot - 2].name : 'Open Slot')}</strong><small>${escapeHtml(activeMembers[slot - 2] ? `Lv ${activeMembers[slot - 2].level} ${activeMembers[slot - 2].className || activeMembers[slot - 2].classId} - ${activeMembers[slot - 2].mode || 'follow'} - ${formatPartyHealth(activeMembers[slot - 2])}` : 'Use Find AI Party for visible allies')}</small><small>${activeMembers[slot - 2] ? `Shared XP ${formatAbbreviatedInteger(activeMembers[slot - 2].sharedXp)} - Drops ${formatAbbreviatedInteger(activeMembers[slot - 2].sharedDrops)}` : ''}</small></span>
               </article>
             `).join('')}
           </div>
@@ -18751,7 +20033,7 @@
                 <div>
                 <h4>${escapeHtml(partyState.skill.name)} <span>${partyState.rank}/${partyState.skill.maxRank}</span></h4>
                 <p>${escapeHtml(partyState.skill.partyEffect || partyState.skill.description)}</p>
-                <small>MP ${formatAbbreviatedInteger(partyState.mpCost)} - CD ${formatCooldownLabel(Math.max(0.25, Number(partyState.skill.cooldown || 0.6)))}${partyCooldown ? ` - ${formatCooldownLabel(partyCooldown.remaining)} left` : ''}</small>
+                <small>MP ${formatAbbreviatedInteger(partyState.mpCost)} - CD ${formatCooldownLabel(partyState.cooldown)}${partyCooldown ? ` - ${formatCooldownLabel(partyCooldown.remaining)} left` : ''}</small>
               </div>
               <button type="button" data-starfall-action="party" ${partyState.ready ? '' : 'disabled'}>Use</button>
             </article>
@@ -19707,8 +20989,17 @@
       `;
     }
 
+    getEmptyInventoryHint(tab, entries) {
+      if (!entries || entries.some(Boolean)) return '';
+      if (tab === 'equipment') return 'Find spare gear in the field or visit a shop.';
+      if (tab === 'usable') return 'Potions and other usable items go here.';
+      if (tab === 'etc') return 'Collect materials from fallen enemies.';
+      return '';
+    }
+
     renderInventoryPanel() {
       const activeTab = normalizeInventoryTab(this.snapshot.state.session && this.snapshot.state.session.inventoryTab);
+      const emptyHint = activeTab === 'cards' ? '' : this.getEmptyInventoryHint(activeTab, this.getInventorySlotEntries(activeTab));
       const promptItem = this.potentialPromptOpen ? this.getPotentialPromptItem(this.potentialPromptUid) : null;
       let tabContent = '';
       if (activeTab === 'usable') tabContent = this.renderConsumablesPanel();
@@ -19732,6 +21023,7 @@
               <button type="button" role="tab" data-starfall-inventory-tab="${escapeHtml(option.id)}" aria-selected="${option.id === activeTab ? 'true' : 'false'}" aria-pressed="${option.id === activeTab ? 'true' : 'false'}" tabindex="${option.id === activeTab ? '0' : '-1'}">${escapeHtml(option.label)}</button>
             `).join('')}
           </div>
+          ${emptyHint ? `<p class="project-starfall-empty-hint">${emptyHint}</p>` : ''}
           ${tabContent}
 	        </div>
 	        ${this.potentialPromptOpen ? this.renderPotentialPrompt(promptItem) : ''}
@@ -20493,7 +21785,7 @@
           <span class="project-starfall-gear-card-main">
             <strong>${escapeHtml(item.rarity)} ${escapeHtml(item.name)} +${item.upgrade || 0}</strong>
             <small>${escapeHtml(meta.label)} - ${escapeHtml(getItemClassRequirementLabel(item))} - ${escapeHtml(compactStats(getEffectiveStats(item)))}</small>
-            <small class="project-starfall-upgrade-meta">Cost ${preview.cost} dust${item.locked ? ' - Locked' : ''}</small>
+            <small class="project-starfall-upgrade-meta">${preview.maxed ? 'Maximum upgrade' : `Cost ${preview.cost} dust`}${item.locked ? ' - Locked' : ''}</small>
             <small>${escapeHtml(formatUpgradeChanceSummary(preview, 3))}</small>
           </span>
           <span class="project-starfall-strength">PWR ${getItemStrength(item)}</span>
@@ -20507,6 +21799,7 @@
       }
       const aideIds = this.pruneUpgradeAideSelections();
       const preview = getUpgradePreview(item, aideIds);
+      if (preview.maxed) return '<p class="project-starfall-muted">This item is already at its maximum upgrade.</p>';
       const beforeAfter = getUpgradeBeforeAfterSummary(item, aideIds);
       return `
         <section class="project-starfall-upgrade-detail" aria-label="Upgrade result details">
@@ -20520,20 +21813,20 @@
           </div>
           <div class="project-starfall-upgrade-preview">
             <span>Current <strong>${beforeAfter.current}</strong><small>${escapeHtml(beforeAfter.currentStats)}</small></span>
-            <span>Success +1 <strong>${beforeAfter.next}</strong><small>${escapeHtml(beforeAfter.nextStats)}</small></span>
-            <span>Failure -1 <strong>${beforeAfter.fail}</strong><small>${escapeHtml(beforeAfter.failStats)}</small></span>
+            <span>Success +${preview.successLevels} <strong>${beforeAfter.next}</strong><small>${escapeHtml(beforeAfter.nextStats)}</small></span>
+            <span>Failure <strong>${beforeAfter.fail}</strong><small>${escapeHtml(beforeAfter.failStats)}</small></span>
           </div>
           <dl class="project-starfall-upgrade-state">
             <div><dt>Cost</dt><dd>${preview.cost} Upgrade Dust</dd></div>
-            <div><dt>Failure</dt><dd>Degrades by 1 upgrade</dd></div>
-            <div><dt>Destroy</dt><dd>Can destroy locked gear</dd></div>
+            <div><dt>Standard</dt><dd>${escapeHtml(upgradeTerms(preview))}</dd></div>
+            <div><dt>Protection</dt><dd>Gear and rank stay safe. Five misses guarantee the next success.</dd></div>
           </dl>
           <div class="project-starfall-upgrade-actions">
             <span>Select this gear card to open the compact upgrade confirmation.</span>
           </div>
           <div class="project-starfall-upgrade-outcomes" aria-label="Possible upgrade outcomes">
             ${preview.outcomes.map((outcome) => {
-              const result = getUpgradeOutcomeResult(this.snapshot, item, outcome);
+              const result = getUpgradeOutcomeResult(this.snapshot, item, outcome, aideIds);
               return `
                 <article class="project-starfall-upgrade-chance project-starfall-upgrade-outcome">
                   <strong>${escapeHtml(outcome.label)} ${formatChance(outcome.chance)}</strong>
@@ -20581,7 +21874,7 @@
                 <label class="project-starfall-upgrade-aide ${aide.selected ? 'is-selected' : ''} ${disabled ? 'is-disabled' : ''}" title="${escapeHtml(title)}" aria-label="${escapeHtml(title)}">
                   <input type="checkbox" ${inputAttrs}>
                   <span class="project-starfall-gear-icon" aria-hidden="true">${renderAssetImage(aide.asset, '', 'project-starfall-item-art') || escapeHtml(aide.icon || 'AI')}</span>
-                  <span><b>${escapeHtml(aide.name)}</b><small>${formatAbbreviatedInteger(owned)} owned</small></span>
+                  <span><b>${escapeHtml(aide.name)}</b><small>${aide.selected ? 'Use 1 of ' : ''}${formatAbbreviatedInteger(owned)}${aide.selected ? '' : ' owned'}</small></span>
                 </label>
               `;
             }).join('')}
@@ -20613,8 +21906,19 @@
       }
       const aideIds = this.pruneUpgradeAideSelections();
       const aideOptions = this.getUpgradeAideOptions(item);
-      const preview = getUpgradePreview(item, aideIds);
-      const beforeAfter = getUpgradeBeforeAfterSummary(item, aideIds);
+      const preview = getUpgradePreview(item, aideIds, this.upgradeHighRisk);
+      if (preview.maxed) {
+        return `
+          <section class="project-starfall-upgrade-confirm" role="dialog" aria-label="Maximum upgrade" aria-modal="true">
+            <div class="project-starfall-upgrade-confirm-card">
+              <button type="button" class="project-starfall-upgrade-confirm-close" data-starfall-upgrade-close aria-label="Close upgrade confirmation">X</button>
+              <button type="button" data-starfall-upgrade-drop-zone>${escapeHtml(item.name)} +${item.upgrade} · Choose other gear</button>
+              <p>This item is already at its maximum upgrade.</p>
+            </div>
+          </section>
+        `;
+      }
+      const beforeAfter = getUpgradeBeforeAfterSummary(item, aideIds, preview.highRisk);
       const requirements = getUpgradeMaterialRequirements(this.snapshot, preview);
       const canUpgrade = upgradeRequirementsMet(requirements);
       return `
@@ -20630,7 +21934,7 @@
             </div>
             <div class="project-starfall-upgrade-preview">
               <span>Now <strong>${beforeAfter.current}</strong><small>${escapeHtml(beforeAfter.currentStats)}</small></span>
-              <span>Success <strong>${beforeAfter.next}</strong><small>${escapeHtml(beforeAfter.nextStats)}</small></span>
+              <span>Success +${preview.successLevels} <strong>${beforeAfter.next}</strong><small>${escapeHtml(beforeAfter.nextStats)}</small></span>
               <span>Fail <strong>${beforeAfter.fail}</strong><small>${escapeHtml(beforeAfter.failStats)}</small></span>
             </div>
             <div class="project-starfall-upgrade-chances" aria-label="Upgrade chances">
@@ -20641,10 +21945,13 @@
                 </span>
               `).join('')}
             </div>
+            <p>${escapeHtml(upgradeTerms(preview))}</p>
+            <p>${escapeHtml(upgradeConsequence(preview))}</p>
+            ${preview.canRisk ? `<button type="button" data-starfall-upgrade-aide="highRisk" aria-pressed="${preview.highRisk}">${preview.highRisk ? 'Return to standard' : 'Preview high risk (may destroy gear)'}</button>` : ''}
             ${this.renderUpgradeAideControls(aideOptions)}
             <div class="project-starfall-upgrade-actions">
               ${this.renderUpgradeRequirementBadges(requirements)}
-              <button type="button" data-starfall-upgrade-confirm="${escapeHtml(item.uid)}" ${canUpgrade ? '' : 'disabled'}>Upgrade</button>
+              <button type="button" data-starfall-upgrade-confirm="${escapeHtml(item.uid)}" ${canUpgrade ? '' : 'disabled'}>${preview.highRisk ? 'Confirm high risk' : 'Upgrade'}</button>
             </div>
           </div>
 	        </section>
@@ -22073,6 +23380,15 @@
         })();
       return `
         <div class="project-starfall-settings-panel">
+          <section class="project-starfall-difficulty">
+            <h3>Difficulty</h3>
+            <p>${this.engine.canSetDifficulty() ? 'Choose a challenge for this character.' : 'Return to town to change difficulty.'}</p>
+            ${this.engine.getDifficultyOptions().map(mode => `
+              <button type="button" data-starfall-difficulty="${mode.id}" aria-pressed="${mode.selected}" ${this.engine.canSetDifficulty() ? '' : 'disabled'}>
+                <strong>${mode.name}</strong><span>${escapeHtml(mode.detail)}</span>
+              </button>
+            `).join('')}
+          </section>
           <div class="project-starfall-panel-block">
             <h3>Window</h3>
             <div class="project-starfall-segment-row" aria-label="Viewport presets">
@@ -22837,7 +24153,7 @@
       return `
         <div class="project-starfall-keybind-workspace">
           <section class="project-starfall-keyboard-wrap" aria-label="Virtual keyboard">
-            <h3>Keyboard</h3>
+            <h3>Keyboard${this.keybindDraft ? ' · Unsaved changes' : ''}</h3>
             <p class="project-starfall-fixed-movement">Movement defaults to the arrow keys and WASD. Drag movement, Jump, combat, panels, and skills onto the keyboard to rebind them. Drag usable items from inventory to assign item hotkeys.</p>
             ${this.renderVirtualKeyboard()}
             <div class="project-starfall-default-bind-tray" aria-label="Unassigned buttons">
@@ -22859,7 +24175,7 @@
       const bindActionMetadataHelper = getKeybindingDisplayHelper('getBindActionMetadata');
       const metadata = bindActionMetadataHelper
         ? bindActionMetadataHelper(action, {
-          keybinds: this.keybinds,
+          keybinds: this.keybindDraft || this.keybinds,
           selectedBindActionId: this.selectedBindActionId,
           rebindingAction: this.rebindingAction
         }, {
@@ -22869,7 +24185,7 @@
         : (() => {
           const selected = this.selectedBindActionId === action.id;
           const rebinding = this.rebindingAction === action.id;
-          const keys = (this.keybinds[action.id] || []).map(formatKeyCode).join(' / ') || 'Unbound';
+          const keys = ((this.keybindDraft || this.keybinds)[action.id] || []).map(formatKeyCode).join(' / ') || 'Unbound';
           const itemClass = action && action.type === 'item' ? ' is-item-action' : '';
           return {
             actionId: action.id,
@@ -22905,7 +24221,7 @@
     }
 
     renderVirtualKey(key) {
-      const ownerId = this.getKeyOwner(key.code);
+      const ownerId = this.getEditorKeyOwner(key.code);
       const ownerLabel = ownerId ? this.getBindingLabel(ownerId) : '';
       const ownerAction = ownerId ? this.getBindableAction(ownerId) : null;
       const virtualKeyMetadataHelper = getKeybindingDisplayHelper('getVirtualKeyMetadata');
@@ -24013,20 +25329,21 @@
         }
       }
       ctx.restore();
-      const textWidth = Math.max(4, w - 18);
+      const textWidth = Math.max(4, w - (w < 42 ? 4 : 18));
       ctx.save();
-      ctx.font = '800 12px system-ui';
+      const buttonFont = h >= 28 && w >= 74 ? '750 15px system-ui' : '800 12px system-ui';
+      ctx.font = buttonFont;
       const buttonLabel = this.truncateCanvasText(ctx, label, textWidth);
       ctx.restore();
       this.drawCanvasText(ctx, buttonLabel, x + w / 2, y + h / 2, {
         color: disabled ? '#5d5145' : '#fff3cf',
-        font: '800 12px system-ui',
+        font: buttonFont,
         align: 'center',
         baseline: 'middle',
         maxWidth: textWidth,
         maxLines: 1
       });
-      if (!disabled && region) this.addCanvasRegion({ ...region, x, y, w, h });
+      if (!disabled && region) this.addCanvasRegion({ ...region, x, y, w, h, buttonFeedback: true });
     }
 
     drawIconBadge(ctx, label, x, y, size, fill, stroke) {
@@ -24069,6 +25386,10 @@
     }
 
     drawActionIcon(ctx, action, x, y, size) {
+      if (action?.id === 'party') {
+        const skillId = this.engine?.getPartySkillId?.();
+        if (skillId) action = { type: 'skill', skillId };
+      }
       const drawActionIconHelper = getKeybindingDisplayHelper('drawCanvasActionIcon');
       if (drawActionIconHelper) {
         drawActionIconHelper(ctx, action, x, y, size, {
@@ -24641,97 +25962,42 @@
     drawCanvasResourceWidget(ctx, x, y, w, h) {
       const widget = getResourceWidgetData(this.snapshot);
       if (!widget) return;
-      const canvasResourceWidgetDrawHelper = getResourceWidgetHelper('drawCanvasResourceWidget');
-      if (canvasResourceWidgetDrawHelper) {
-        canvasResourceWidgetDrawHelper(ctx, widget, x, y, w, h, {
-          formatAbbreviatedInteger,
-          drawRoundRect: (rect) => this.drawRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, rect.radius, rect.fill, rect.stroke),
-          drawFillRect: (rect) => {
-            ctx.save();
-            ctx.fillStyle = rect.fill;
-            ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-            ctx.restore();
-          },
-          drawCanvasText: (text) => this.drawCanvasText(ctx, text.value, text.x, text.y, {
-            color: text.color,
-            font: text.font,
-            align: text.align,
-            baseline: text.baseline,
-            maxWidth: text.maxWidth,
-            maxLines: text.maxLines,
-            lineHeight: text.lineHeight
-          })
-        });
-        return;
-      }
-      const canvasResourceWidgetMetadataHelper = getResourceWidgetHelper('getCanvasResourceWidgetMetadata');
-      if (canvasResourceWidgetMetadataHelper) {
-        const meta = RESOURCE_WIDGET_UI_HELPERS && canvasResourceWidgetMetadataHelper === RESOURCE_WIDGET_UI_HELPERS.getCanvasResourceWidgetMetadata
-          ? canvasResourceWidgetMetadataHelper(widget, x, y, w, h)
-          : canvasResourceWidgetMetadataHelper(widget, x, y, w, h, { formatAbbreviatedInteger });
-        if (!meta) return;
-        this.drawRoundRect(ctx, meta.frame.x, meta.frame.y, meta.frame.w, meta.frame.h, meta.frame.radius, meta.frame.fill, meta.frame.stroke);
-        ctx.save();
-        ctx.fillStyle = meta.highlight.fill;
-        ctx.fillRect(meta.highlight.x, meta.highlight.y, meta.highlight.w, meta.highlight.h);
-        ctx.restore();
-        this.drawCanvasText(ctx, meta.labelText.value, meta.labelText.x, meta.labelText.y, {
-          color: meta.labelText.color,
-          font: meta.labelText.font,
-          maxWidth: meta.labelText.maxWidth,
-          maxLines: meta.labelText.maxLines,
-          lineHeight: meta.labelText.lineHeight
-        });
-        meta.segments.forEach((segment) => {
-          this.drawRoundRect(ctx, segment.x, segment.y, segment.w, segment.h, segment.radius, segment.fill, segment.stroke);
-        });
-        this.drawCanvasText(ctx, meta.valueText.value, meta.valueText.x, meta.valueText.y, {
-          color: meta.valueText.color,
-          font: meta.valueText.font,
-          align: meta.valueText.align,
-          maxWidth: meta.valueText.maxWidth,
-          maxLines: meta.valueText.maxLines,
-          lineHeight: meta.valueText.lineHeight
-        });
-        return;
-      }
-      const accent = widget.warning || widget.danger ? '#ffbe55' : widget.color;
-      const fill = widget.warning || widget.danger ? 'rgba(255,244,216,0.88)' : 'rgba(31,59,82,0.78)';
-      const stroke = widget.warning || widget.danger ? 'rgba(216,106,32,0.42)' : 'rgba(255,255,255,0.2)';
-      this.drawRoundRect(ctx, x, y, w, h, 7, fill, stroke);
+      const drawWidget = getResourceWidgetHelper('drawCanvasResourceWidget');
+      const options = {
+        formatAbbreviatedInteger,
+        drawRoundRect: rect => this.drawRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, rect.radius, rect.fill, rect.stroke),
+        drawFillRect: rect => {
+          ctx.fillStyle = rect.fill;
+          ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+        },
+        drawCanvasText: text => {
+          // Native maxWidth keeps narrow HUD labels intact without wrapping
+          // or dropping the last digit of a counter.
+          ctx.font = text.font;
+          ctx.textAlign = text.align || 'left';
+          ctx.textBaseline = text.baseline || 'middle';
+          ctx.fillStyle = text.color;
+          ctx.fillText(text.value, text.x, text.y, text.maxWidth);
+        }
+      };
       ctx.save();
-      ctx.fillStyle = widget.warning || widget.danger ? 'rgba(255,255,255,0.42)' : 'rgba(255,255,255,0.14)';
-      ctx.fillRect(x + 4, y + 2, w - 8, 1);
-      ctx.restore();
-      const labelW = Math.min(72, Math.max(42, w * 0.38));
-      this.drawCanvasText(ctx, widget.label, x + 7, y + 5, {
-        color: widget.warning || widget.danger ? '#9a5b36' : '#d8f4ff',
-        font: '900 8px system-ui',
-        maxWidth: labelW,
-        maxLines: 1,
-        lineHeight: 9
-      });
-      const segmentGap = 3;
-      const segmentX = x + labelW + 10;
-      const segmentY = y + 6;
-      const segmentW = Math.max(5, (w - labelW - 24 - segmentGap * Math.max(0, widget.segments - 1)) / widget.segments);
-      for (let index = 0; index < widget.segments; index += 1) {
-        const filled = index < widget.filled;
-        const sx = segmentX + index * (segmentW + segmentGap);
-        if (widget.type === 'heat') {
-          this.drawRoundRect(ctx, sx, segmentY + (widget.segments - index - 1) * 1.2, segmentW, h - 12 - (widget.segments - index - 1) * 1.2, 4, filled ? widget.color : 'rgba(238,246,255,0.16)', filled ? 'rgba(255,255,255,0.28)' : '');
+      if (drawWidget) {
+        drawWidget(ctx, widget, x, y, w, h, options);
+      } else {
+        const metadata = getResourceWidgetHelper('getCanvasResourceWidgetMetadata');
+        const meta = metadata && metadata(widget, x, y, w, h, options);
+        if (meta) {
+          options.drawRoundRect(meta.frame);
+          [meta.track, meta.progress, meta.threshold].filter(Boolean).forEach(options.drawFillRect);
+          [meta.labelText, meta.statusText, meta.valueText].filter(Boolean).forEach(options.drawCanvasText);
         } else {
-          this.drawRoundRect(ctx, sx, segmentY, segmentW, h - 12, 4, filled ? widget.color : 'rgba(238,246,255,0.16)', filled ? 'rgba(255,255,255,0.28)' : '');
+          this.drawRoundRect(ctx, x, y, w, h, 5, '#0c2437', widget.color);
+          const amount = `${Math.floor(widget.value)}/${Math.ceil(widget.max)}`;
+          options.drawCanvasText({ value: `${widget.label}  ${amount}`, x: x + 6, y: y + h / 2,
+            font: '750 12px system-ui', color: '#ffffff', maxWidth: w - 12 });
         }
       }
-      this.drawCanvasText(ctx, `${formatAbbreviatedInteger(widget.value)}/${formatAbbreviatedInteger(widget.max)}`, x + w - 6, y + 6, {
-        color: widget.warning || widget.danger ? '#102033' : '#f7fbff',
-        font: '900 8px system-ui',
-        align: 'right',
-        maxWidth: 42,
-        maxLines: 1,
-        lineHeight: 9
-      });
+      ctx.restore();
     }
 
     getCombatMetricRates() {
@@ -24862,9 +26128,9 @@
       const xpMeter = hudLayout.meters.xp;
       const menuBox = hudLayout.menu;
       this.drawCanvasStatusHudFrame(ctx, box, hudLayout.frame, resourceColor);
-      this.drawCanvasText(ctx, classData.name || 'Adventurer', contentLeft + 6, box.y + 9, {
+      this.drawCanvasText(ctx, classData.name || 'Adventurer', contentLeft + 6, box.y + 8, {
         color: '#eef9ff',
-        font: '950 13px system-ui',
+        font: '800 16px system-ui',
         maxWidth: infoW - 12,
         lineHeight: 15,
         maxLines: 1
@@ -24882,29 +26148,63 @@
         accentColor: '#f0ae5a',
         color: '#ffe2b7',
         fill: 'rgba(20,37,53,0.94)',
-        font: '900 10px system-ui'
+        font: '800 14px system-ui'
       });
       this.drawCanvasResourceWidget(ctx, hudLayout.resource.x, hudLayout.resource.y, hudLayout.resource.w, hudLayout.resource.h);
-      this.drawCanvasHudMeter(ctx, 'HP', player.hp, stats.maxHp, '#ef5b4c', hpMeter.x, hpMeter.y, hpMeter.w, hpMeter.h);
-      this.drawCanvasHudMeter(ctx, 'MP', player.mp, stats.maxMp, '#6f8cff', mpMeter.x, mpMeter.y, mpMeter.w, mpMeter.h);
-      this.drawCanvasHudMeter(ctx, 'XP', player.xp, xpNeeded, '#d8b74a', xpMeter.x, xpMeter.y, xpMeter.w, xpMeter.h);
+      this.drawCanvasHudMeter(ctx, 'HP', player.hp, stats.maxHp, '#b53835', hpMeter.x, hpMeter.y, hpMeter.w, hpMeter.h);
+      this.drawCanvasHudMeter(ctx, 'MP', player.mp, stats.maxMp, '#3254ae', mpMeter.x, mpMeter.y, mpMeter.w, mpMeter.h);
+      this.drawCanvasHudMeter(ctx, 'XP', player.xp, xpNeeded, '#846116', xpMeter.x, xpMeter.y, xpMeter.w, xpMeter.h);
       hudLayout.quickButtons.forEach(({ action, x, y, size }) => {
         this.drawCanvasHudQuickButton(ctx, action, x, y, size);
+        const points = Number(player.baseSkillPoints || 0) + Number(player.advancedSkillPoints || 0);
+        if (action.panel === 'skills' && points > 0) {
+          const badge = points > 9 ? 28 : 21;
+          this.drawRoundRect(ctx, x - 3, y - 5, badge, 17, 6, '#ffda79', '#735226');
+          this.drawCanvasText(ctx, '+' + points, x - 3 + badge / 2, y + 3, {
+            color: '#142238', font: '850 12px system-ui', align: 'center', baseline: 'middle', maxWidth: badge, maxLines: 1
+          });
+        }
+      });
+      const learned = this.getTouchControlSkillActions();
+      (hudLayout.skillSlots || []).forEach(({ x, y, size }, index) => {
+        const action = learned[index];
+        this.drawCanvasHudSocket(ctx, x, y, size, size, false, '#f4c45d');
+        if (!action) {
+          this.drawCanvasText(ctx, '+', x + size / 2, y + size / 2, {
+            align: 'center', baseline: 'middle', color: '#91aebf', font: '600 22px system-ui'
+          });
+          this.addCanvasRegion({ type: 'menu-panel', panelId: 'skills', x, y, w: size, h: size });
+          return;
+        }
+        this.drawActionIcon(ctx, action, x + 4, y + 4, size - 8);
+        const shortcut = this.getPrimaryKeyLabel(action.id);
+        if (shortcut && shortcut !== 'Unbound') {
+          const badge = Math.min(size, Math.max(19, 10 + shortcut.length * 7));
+          this.drawRoundRect(ctx, x + size - badge, y, badge, 18, 5, '#11273a', '#cfa252');
+          this.drawCanvasText(ctx, shortcut, x + size - badge / 2, y + 9, {
+            align: 'center', baseline: 'middle', color: '#ffe1a0', font: '850 12px system-ui', maxWidth: badge - 4, maxLines: 1
+          });
+        }
+        const skill = getSkillById(action.skillId);
+        this.addCanvasRegion({
+          type: 'hud-skill', skillId: action.skillId, x, y, w: size, h: size,
+          tooltipKey: action.id, tooltipTitle: action.label, tooltipAccent: '#f4c45d',
+          tooltipSubtitle: shortcut === 'Unbound' ? 'Click to use' : `Click or press ${shortcut}`,
+          tooltipLines: [skill && skill.description].filter(Boolean)
+        });
       });
       this.drawCanvasHudSocket(ctx, menuBox.x, menuBox.y, menuBox.w, menuBox.h, this.isCommandOpen, '#7bdff2');
-      const menuAction = this.getBindableAction('menu');
-      this.drawActionIcon(ctx, menuAction, menuBox.x + 18, menuBox.y + 6, 28);
-      this.drawCanvasText(ctx, this.getPrimaryKeyLabel('menu'), menuBox.x + menuBox.w - 6, menuBox.y + 6, {
+      this.drawCanvasText(ctx, this.getPrimaryKeyLabel('menu'), menuBox.x + menuBox.w / 2, menuBox.y + 9, {
         color: '#7bdff2',
-        font: '900 9px system-ui',
-        align: 'right',
-        maxWidth: 34,
+        font: '800 14px system-ui',
+        align: 'center',
+        maxWidth: menuBox.w - 6,
         maxLines: 1,
         lineHeight: 10
       });
-      this.drawCanvasText(ctx, 'Menu', menuBox.x + menuBox.w / 2, menuBox.y + menuBox.h - 13, {
+      this.drawCanvasText(ctx, 'Menu', menuBox.x + menuBox.w / 2, menuBox.y + menuBox.h - 23, {
         color: '#eef9ff',
-        font: '900 10px system-ui',
+        font: '800 14px system-ui',
         align: 'center',
         maxWidth: menuBox.w - 10,
         maxLines: 1,
@@ -24922,7 +26222,7 @@
         this.drawRoundRect(ctx, operationX, operationY, operationW, 24, 6, 'rgba(7,20,35,0.96)', 'rgba(244,196,93,0.48)');
         this.drawCanvasText(ctx, `RIFT OP  ${operationLabel}`, operationX + operationW / 2, operationY + 12, {
           color: '#ffe08a',
-          font: '900 10px system-ui',
+          font: '800 14px system-ui',
           align: 'center',
           baseline: 'middle',
           maxWidth: operationW - 16,
@@ -24938,7 +26238,7 @@
         this.drawRoundRect(ctx, responseX, responseY, responseW, 24, 6, 'rgba(5,14,24,0.94)', 'rgba(116,221,255,0.46)');
         this.drawCanvasText(ctx, `RIFT RESPONSE  ${responseLabel}`, responseX + responseW / 2, responseY + 12, {
           color: '#b9efff',
-          font: '900 10px system-ui',
+          font: '800 14px system-ui',
           align: 'center',
           baseline: 'middle',
           maxWidth: responseW - 16,
@@ -25002,7 +26302,8 @@
 	          mapTransitionActive: !!(this.mapTransition && this.mapTransition.active),
 	          openWindows: this.openWindows || [],
 	          commandOpen: !!this.isCommandOpen,
-	          overlayModalKey: this.getOverlayModalSnapshotKey ? this.getOverlayModalSnapshotKey() : '',
+	          commandPage: this.commandPage,
+          overlayModalKey: this.getOverlayModalSnapshotKey ? this.getOverlayModalSnapshotKey() : '',
 	          bypassPanelIds: CANVAS_OVERLAY_PANEL_CACHE_BYPASS_IDS,
 	          recentFrameMs: this.getRecentCanvasOverlayFrameMs()
 	        }, {
@@ -25063,7 +26364,8 @@
 	          openWindows: this.openWindows || [],
 	          windowState: this.windowState || {},
 	          commandOpen: !!this.isCommandOpen,
-	          overlayModalKey: this.getOverlayModalSnapshotKey ? this.getOverlayModalSnapshotKey() : '',
+	          commandPage: this.commandPage,
+          overlayModalKey: this.getOverlayModalSnapshotKey ? this.getOverlayModalSnapshotKey() : '',
 	          canvasHoverTarget: this.canvasHoverTarget,
 	          itemContextMenu: this.itemContextMenu,
 	          canvasToasts: this.canvasToasts || [],
@@ -25181,7 +26483,11 @@
 	    }
 
 	    drawCachedCanvasOverlay(ctx, width, height, snapshot) {
-	      const maxAgeMs = this.getCanvasOverlayCacheMaxAge(snapshot);
+	      if (this.isCommandOpen && this.commandOpenedAt && getUiNowMs() - this.commandOpenedAt < 140) {
+        this.canvasOverlayLayerCache = null;
+        return false;
+      }
+      const maxAgeMs = this.getCanvasOverlayCacheMaxAge(snapshot);
 	      if (!maxAgeMs) {
 	        this.canvasOverlayLayerCache = null;
 	        return false;
@@ -25228,17 +26534,63 @@
 	      return true;
 	    }
 
-	    drawCanvasWindows(ctx, width, height, snapshot) {
-	      const hadPendingDraw = !!this.pendingRunningCanvasDraw;
-	      this.pendingRunningCanvasDraw = false;
-	      this.pendingRunningCanvasDrawForce = false;
-	      this.pendingRunningCanvasDrawFrameId = -1;
-	      if (this.drawCachedCanvasOverlay(ctx, width, height, snapshot)) return hadPendingDraw;
-	      this.drawCanvasWindowsLive(ctx, width, height, snapshot);
-	      return hadPendingDraw;
-	    }
+    drawCanvasWindows(ctx, width, height, snapshot) {
+      // Movement and expiring cooldowns do not necessarily trigger a HUD rebuild.
+      if (snapshot && this.elements?.touchControls && !this.elements.touchControls.hidden &&
+          getUiNowMs() >= (this.nextTouchUpdate || 0)) {
+        this.nextTouchUpdate = getUiNowMs() + 100;
+        if (this.usesTouchControls()) this.syncTouchControlState(snapshot);
+      }
+      const hadPendingDraw = !!this.pendingRunningCanvasDraw;
+      this.pendingRunningCanvasDraw = false;
+      this.pendingRunningCanvasDrawForce = false;
+      this.pendingRunningCanvasDrawFrameId = -1;
+      // The world and its interaction regions must advance together. Only
+      // screen-space chrome goes into the long-lived window bitmap.
+      let worldRegions;
+      if (snapshot?.camera && snapshot.state?.player?.classId) {
+        this.snapshot = snapshot;
+        this.canvasHitRegions = [];
+        this.canvasHitRegionsFromCache = false;
+        this.setCanvasHudTooltipRegionCacheValue(false);
+        this.invalidateCanvasRegionQueryCache();
+        const bottom = this.getCanvasUiBottom(width, height, 8);
+        this.drawCanvasStationPrompt(ctx, width, height, bottom - 4);
+        this.drawCanvasQuestNpcIcons(ctx, width);
+        this.drawCanvasMinimap(ctx, width, height, bottom);
+        worldRegions = this.canvasHitRegions;
+      }
+      if (!this.drawCachedCanvasOverlay(ctx, width, height, snapshot)) {
+        this.drawCanvasWindowsLive(ctx, width, height, snapshot);
+      }
+      if (worldRegions?.length) {
+        // Hit testing walks back to front, so windows still own covered pixels.
+        this.canvasHitRegions = worldRegions.concat(this.canvasHitRegions);
+        this.canvasHitRegionsFromCache = false;
+        this.invalidateCanvasRegionQueryCache();
+      }
+      this.drawControlFeedback(ctx);
+      return hadPendingDraw;
+    }
 
-	    drawCanvasWindowsLive(ctx, width, height, snapshot) {
+    drawControlFeedback(ctx) {
+      // Draw over the cached panel at its final hit region. Pointer motion alone
+      // should neither rebuild every tile nor move the target under the cursor.
+      if (!this.canvasPointer || this.canvasInventoryDrag || this.canvasGearDrag || this.canvasBindDrag) return;
+      const target = this.findCanvasRegion(this.canvasPointer);
+      if (!target || !(target.w > 5 && target.h > 5)) return;
+      if (!target.buttonFeedback && !['menu-panel', 'menu-action', 'inventory-item', 'equip-item',
+        'consumable-item', 'toggle-item-lock', 'hud-skill'].includes(target.type)) return;
+      const pressed = this.canvasDownRegion && this.canvasDownRegion.type === target.type &&
+        this.canvasDownRegion.x === target.x && this.canvasDownRegion.y === target.y;
+      ctx.save();
+      ctx.lineWidth = pressed ? 2 : 1.5;
+      this.drawRoundRect(ctx, target.x + 1, target.y + 1, target.w - 2, target.h - 2, 6,
+        pressed ? 'rgba(255,205,96,0.2)' : 'rgba(132,221,255,0.09)', pressed ? '#ffd578' : '#89deff');
+      ctx.restore();
+    }
+
+    drawCanvasWindowsLive(ctx, width, height, snapshot) {
 	      this.snapshot = snapshot || this.snapshot;
       if (this.snapshot && this.snapshot.bossEncounter && this.snapshot.bossEncounter.active) {
         this.updateHudStatusAnnouncement(this.snapshot);
@@ -25256,22 +26608,30 @@
 	          .map((id) => ({ id, win: this.ensureWindow(id) }))
 	          .sort((a, b) => a.win.z - b.win.z);
 	      const statusBottom = uiBottom - 4;
-	      this.drawCanvasStationPrompt(ctx, width, height, statusBottom);
-	      this.drawCanvasQuestNpcIcons(ctx, width);
-	      this.drawCanvasMinimap(ctx, width, height, uiBottom);
 	      this.drawCanvasQuestTracker(ctx, width, height, uiBottom);
 	      this.drawCanvasBossEncounterHud(ctx, width);
 	      const previousTileWarmBudget = this.canvasTileLayerWarmBudget;
 	      this.canvasTileLayerWarmBudget = this.getCanvasTileLayerWarmBudget(windows);
 	      try {
-	        windows.forEach(({ id, win }) => this.drawCanvasWindow(ctx, id, win, width, height, uiBottom));
+	        if (!this.elements?.touchSheet || this.elements.touchSheet.hidden) {
+	          windows.forEach(({ id, win }) => this.drawCanvasWindow(ctx, id, win, width, height, uiBottom));
+	        }
 	      } finally {
 	        this.canvasTileLayerWarmBudget = previousTileWarmBudget;
 	      }
-	      this.drawCanvasStatusHud(ctx, width, height);
+      // The touch HUD owns the status bar, skill slots and menu hit targets.
+      if (!this.elements?.touchControls || !this.usesTouchControls()) this.drawCanvasStatusHud(ctx, width, height);
 	      const buffTop = this.drawCanvasBuffs(ctx, width, statusBottom);
       this.drawCanvasCooldowns(ctx, width, buffTop - 8);
-      if (this.isCommandOpen) this.drawCanvasMenu(ctx, width, height, uiBottom);
+      if (this.isCommandOpen && !this.isNarrowCommandDeckMode()) {
+        ctx.fillStyle = 'rgba(4,15,30,0.46)';
+        ctx.fillRect(0, 0, width, height);
+        const progress = this.commandOpenedAt ? clamp((getUiNowMs() - this.commandOpenedAt) / 140, 0, 1) : 1;
+        ctx.save();
+        ctx.globalAlpha = 1 - 0.6 * (1 - progress) ** 3;
+        this.drawCanvasMenu(ctx, width, height, uiBottom);
+        ctx.restore();
+      }
       this.drawCanvasUpgradePrompt(ctx, width, height);
       this.drawCanvasPotentialPrompt(ctx, width, height);
       this.drawCanvasPotentialHelp(ctx, width, height);
@@ -26158,6 +27518,8 @@
           selectedBindActionId: this.selectedBindActionId,
           draggingBindActionId: this.draggingBindActionId
         });
+        if (id === 'keybinds') return [panelStateKey, this.keybindLookupRevision].join('|');
+        if (id === 'skills') return [panelStateKey, this.keybindLookupRevision, this.skillBarEdit, this.selectedSkillId, this.skillImprintsOpen].join('|');
         if (panelStateKey !== null && typeof panelStateKey !== 'undefined') return panelStateKey;
       }
       if (id === 'equipment' || id === 'character') {
@@ -26175,6 +27537,8 @@
         return [
           this.getCanvasPanelSnapshotRevision(id),
           this.activeSkillOwner || '',
+          this.keybindLookupRevision,
+          this.skillBarEdit,
           state.player && state.player.skillPoints || 0,
           state.player && state.player.baseSkillPoints || 0,
           state.player && state.player.advancedSkillPoints || 0,
@@ -26286,6 +27650,7 @@
       if (id === 'keybinds') {
         return [
           this.getCanvasPanelSnapshotRevision(id),
+          this.keybindLookupRevision,
           this.selectedBindActionId || '',
           this.draggingBindActionId || ''
         ].join('|');
@@ -26636,7 +28001,7 @@
             layerCtx.beginPath();
             layerCtx.rect(0, 0, w, h);
             layerCtx.clip();
-            contentHeight = this.drawSkillsContentCanvas(layerCtx, 0, -Number(scrollOffset || 0), w);
+            contentHeight = this.drawSkillsContentCanvas(layerCtx, 0, -Number(scrollOffset || 0), w, h, scrollOffset);
           } finally {
             layerCtx.restore();
           }
@@ -26838,6 +28203,7 @@
       if (getStationPromptContextHelper && getStationPromptLayoutHelper) {
         const prompt = getStationPromptContextHelper(this.snapshot, {
           openWindows: this.openWindows,
+          touch: this.usesTouchControls(),
           keyLabels: {
             moveUp: this.getPrimaryKeyLabel('moveUp'),
             npcTalk: this.getPrimaryKeyLabel('npcTalk'),
@@ -26846,11 +28212,14 @@
         });
         if (!prompt) return;
         const box = getStationPromptLayoutHelper(width, height, bottomY, prompt.target, {
-          camera: this.snapshot && this.snapshot.camera
+          camera: this.snapshot && this.snapshot.camera,
+          player: this.snapshot.state?.player,
+          artOffset: prompt.target === prompt.station ? 48 : 0,
+          obstacles: [this.getQuestTrackerBox(width, height, bottomY), this.getMinimapBox(width, height, bottomY)]
         });
         const getStationPromptRenderMetadataHelper = getHudWorldPromptHelper('getStationPromptRenderMetadata');
         const meta = getStationPromptRenderMetadataHelper
-          ? getStationPromptRenderMetadataHelper(prompt, box, { fill: CANVAS_UI_THEME.parchmentSoft })
+          ? getStationPromptRenderMetadataHelper(prompt, box, { fill: '#071623' })
           : null;
         if (meta) {
           this.addCanvasRegion(meta.region);
@@ -26873,6 +28242,7 @@
             color: meta.kindText.color,
             font: meta.kindText.font,
             maxWidth: meta.kindText.maxWidth,
+            maxLines: meta.kindText.maxLines,
             lineHeight: meta.kindText.lineHeight
           });
           return;
@@ -27029,7 +28399,8 @@
 
     drawCanvasQuestPrompt(ctx, width, height) {
       const prompt = this.questPrompt;
-      if (!prompt) return;
+      // Web clients use the full scrolling dialogue, including while it opens.
+      if (!prompt || typeof document !== 'undefined') return;
       const box = this.getQuestPromptBox(width, height);
       const x = box.x;
       const y = box.y;
@@ -27176,6 +28547,7 @@
     drawCanvasConfirmPrompt(ctx, width, height) {
       const prompt = this.confirmPrompt || null;
       if (!prompt) return;
+      if (prompt.onDiscard && this.elements?.hud && this.isNarrowCommandDeckMode()) return;
       const box = this.getConfirmPromptBox(width, height);
       const boxW = box.w;
       const boxH = box.h;
@@ -27201,7 +28573,15 @@
 	        this.drawCanvasButton(ctx, '+', x + boxW - 44, controlY, 28, 24, { type: 'confirm-prompt-quantity-increase' }, quantity.value >= quantity.max);
 	      }
 	      const buttonY = y + boxH - 42;
-	      this.drawCanvasButton(ctx, prompt.cancelLabel || 'Cancel', x + boxW - 160, buttonY, 72, 28, { type: 'confirm-prompt-cancel' }, false);
+      if (prompt.onDiscard) {
+        this.drawCanvasText(ctx, 'Enter to save · N to discard · Esc to keep editing', x + 16, y + boxH - 68, {
+          color: '#5f6f7a', font: '600 12px system-ui', maxWidth: boxW - 32, maxLines: 1
+        });
+        this.drawCanvasButton(ctx, prompt.cancelLabel, x + 16, buttonY, Math.min(130, boxW - 182), 28, { type: 'confirm-prompt-cancel' }, false);
+        this.drawCanvasButton(ctx, 'Discard', x + boxW - 160, buttonY, 72, 28, { type: 'confirm-prompt-discard' }, false);
+      } else {
+        this.drawCanvasButton(ctx, prompt.cancelLabel || 'Cancel', x + boxW - 160, buttonY, 72, 28, { type: 'confirm-prompt-cancel' }, false);
+      }
 	      this.drawCanvasButton(ctx, prompt.confirmLabel || 'Confirm', x + boxW - 80, buttonY, 64, 28, { type: 'confirm-prompt-accept' }, false);
     }
 
@@ -27479,14 +28859,24 @@
         const boxW = popupState.w;
         const boxH = popupState.h;
         ctx.save();
-        ctx.globalAlpha = popupState.alpha;
+        const reduced = this.prefersReducedVisuals();
+        ctx.globalAlpha = reduced ? 1 : popupState.alpha;
         ctx.shadowColor = popupState.shadowColor;
         ctx.shadowBlur = popupState.shadowBlur;
         ctx.shadowOffsetY = popupState.shadowOffsetY;
         this.drawRoundRect(ctx, x, y, boxW, boxH, 10, popupState.fill, popupState.stroke);
         ctx.shadowColor = 'transparent';
+        // A single glint travels along the frame, clear of reward text.
+        if (!reduced && popupState.age >= 0 && popupState.age < 0.65 && ctx.fillRect) {
+          const progress = popupState.age / 0.65;
+          const center = x + 26 + (boxW - 52) * progress;
+          const span = 16 * Math.sin(progress * Math.PI);
+          ctx.fillStyle = popupState.rankUp ? '#fff5c8' : '#c88c2b';
+          ctx.fillRect(center - span, y, span * 2, 2);
+          ctx.fillRect(center - 1, y - span / 4, 2, span / 2 + 2);
+        }
         if (popupState.rankUp) {
-          ctx.strokeStyle = `rgba(255,209,102,${0.28 + popupState.pulse * 0.28})`;
+          ctx.strokeStyle = `rgba(255,209,102,${reduced ? 0.42 : 0.28 + popupState.pulse * 0.28})`;
           ctx.lineWidth = 2;
           ctx.strokeRect(x + 8, y + 8, boxW - 16, boxH - 16);
         }
@@ -27576,7 +28966,7 @@
       const mapY = y + pad + titleH;
       const mapW = boxW - pad * 2;
       const mapH = boxH - pad * 2 - titleH;
-      const legendH = box.compact ? 0 : 12;
+      const legendH = box.compact ? 0 : 16;
       const plotH = Math.max(18, mapH - legendH);
       const worldW = Math.max(1, Number(runtime.worldWidth || 1));
       const worldH = Math.max(CANVAS_PLAYFIELD_HEIGHT, Number(runtime.worldHeight || CANVAS_STATUS_HUD_Y));
@@ -27612,9 +29002,8 @@
         layerCtx.fillRect(pad, pad + titleH - 2, boxW - pad * 2, 1);
         const headerTextX = pad + (box.compact ? 3 : 8);
         const toggleX = boxW - 24;
-        this.drawCanvasText(layerCtx, 'Map', headerTextX, 7, { color: '#eef9ff', font: '900 10px system-ui' });
-        const roadLabel = box.compact ? 'M' : [map.mapRoadName || map.name || '', map.layoutRoleLabel || ''].filter(Boolean).join(' - ');
-        this.drawCanvasText(layerCtx, roadLabel, toggleX - 6, 7, { color: '#9be7ff', font: '800 9px system-ui', align: 'right', maxWidth: Math.max(44, toggleX - headerTextX - 44), lineHeight: 10 });
+        const roadLabel = map.name || map.mapRoadName || 'Map';
+        this.drawCanvasText(layerCtx, roadLabel, headerTextX, 6, { color: '#c2efff', font: '800 15px system-ui', maxLines: 1, maxWidth: Math.max(44, toggleX - headerTextX - 4), lineHeight: 16 });
         this.drawRoundRect(layerCtx, toggleX, 5, 16, 13, 4, 'rgba(116,221,255,0.1)', 'rgba(116,221,255,0.24)');
         this.drawCanvasText(layerCtx, box.compact ? '+' : '-', toggleX + 8, 7, { color: '#ffffff', font: '900 10px system-ui', align: 'center' });
         this.drawRoundRect(layerCtx, localMapX, localMapY, mapW, mapH, 5, 'rgba(2,8,15,0.82)', 'rgba(116,221,255,0.18)');
@@ -27713,7 +29102,7 @@
               layerCtx.arc(itemX, legendY + 6, 2, 0, Math.PI * 2);
               layerCtx.fill();
             }
-            this.drawCanvasText(layerCtx, item.label, itemX + 5, legendY + 2, { color: '#dbeaf2', font: '800 6px system-ui', maxWidth: 32, lineHeight: 7, maxLines: 1 });
+            this.drawCanvasText(layerCtx, item.label, itemX + 5, legendY + 1, { color: '#dbeaf2', font: '700 11px system-ui', maxWidth: 40, lineHeight: 12, maxLines: 1 });
           });
         }
       });
@@ -27794,27 +29183,85 @@
       ctx.restore();
     }
 
+    usesTouchControls() {
+      return this.isNarrowCommandDeckMode() ||
+        (typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+    }
+
+    getGuideInstruction(step) {
+      const key = (id) => this.getPrimaryKeyLabel(id);
+      const touch = this.usesTouchControls();
+      switch (step && step.id) {
+        case 'first_skill_rank':
+        case 'first_gear_change': return touch ? step.summary : `${key(step.actionId)} · ${step.summary}`;
+        case 'learn_move': return touch ? 'Hold Left or Right to walk.' : `Move with ${key('moveLeft')} and ${key('moveRight')}. Jump with ${key('jump')}.`;
+        case 'learn_attack': return touch ? 'Tap Attack to practice.' : `Press ${key('attack')} to practice a basic attack.`;
+        case 'travel_greenroot': {
+          const gate = (this.snapshot.portals || []).find((portal) => portal.destinationMapId === 'greenrootMeadow');
+          const player = this.snapshot.state && this.snapshot.state.player || {};
+          const travel = touch ? 'Tap Up to travel.' : `Press ${key('moveUp')} to travel.`;
+          if (!gate) return `Follow the arrow to Starfall Verge. ${travel}`;
+          if (player.activePortalId === gate.id) return `${gate.label} reached. ${travel}`;
+          const dx = gate.x + gate.w / 2 - (player.x + player.w / 2);
+          // The main ramps lead to a one-way walkway above the gate.
+          // Its central span drops directly to the street between ledges.
+          if (player.y + player.h < gate.y && Math.abs(dx) < 140) {
+            if (!player.grounded) return 'The gate is below you.';
+            return touch ? 'Gate below. Hold Down and tap Jump.' :
+              `Gate below. Hold ${key('moveDown')} and press ${key('jump')}.`;
+          }
+          const direction = dx < 0 ? 'left' : 'right';
+          return `Go ${direction} to ${gate.label}. ${travel}`;
+        }
+        case 'defeat_enemy': {
+          const progress = `Glassbacks ${Number(step.progress || 0)}/3`;
+          const player = this.snapshot.state?.player;
+          const target = this.snapshot.questGuidance?.navigationTarget;
+          if (target?.active && target.kind === 'enemy' && target.onCurrentMap && player?.grounded &&
+            target.y < player.y && Math.abs(target.x - player.x) < 460) {
+            return `${progress} · ${touch ? 'Tap Jump' : 'Press ' + key('jump')} to reach the ledge.`;
+          }
+          const move = getCharacterRosterHelper('getClassPreview')?.(player?.classId)?.starter;
+          const action = move && SKILL_BIND_PREFIX + move.id;
+          const shortcut = action && key(action);
+          const slot = touch && this.getTouchControlSkillActions().findIndex((entry) => entry?.id === action);
+          if (!move || player.advancedClassId || (touch ? slot < 0 : shortcut === 'Unbound')) {
+            return `${progress} · Defeat Glassbacks in Starfall Verge.`;
+          }
+          const position = { fighter: 'up close', mage: 'on the ground', archer: 'in midair' };
+          return `${progress} · ${move.name} (${touch ? slot + 1 : shortcut}) ${position[player.classId]}.`;
+        }
+        case 'loot_drop': return touch ? 'Stand near a drop and tap Loot.' : `Stand near a drop and press ${key('loot')} to collect it.`;
+        case 'claim_first_steps': return touch ? 'Tap the Verge Quartermaster to collect your reward.' : `Press ${key('npcTalk')} near the Verge Quartermaster to claim your reward.`;
+        default: return step && step.summary || '';
+      }
+    }
+
     getQuestTrackerEntries() {
       const getQuestTrackerEntriesHelper = getHudWidgetHelper('getQuestTrackerEntries');
       if (getQuestTrackerEntriesHelper) {
-        return getQuestTrackerEntriesHelper(this.snapshot, { formatDungeonRespawnLabel });
+        const rows = getQuestTrackerEntriesHelper(this.snapshot, { formatDungeonRespawnLabel });
+        const guide = rows.find((row) => row.guideType === 'guide');
+        if (guide) guide.objectives[0].label = this.getGuideInstruction(this.snapshot.onboarding.nextStep || this.snapshot.onboarding.contextStep);
+        return rows;
       }
       const snapshot = this.snapshot || {};
       const progress = snapshot.progress;
       const activeDungeon = snapshot.dungeon && snapshot.dungeon.activeDungeon;
       const mapKillQuest = snapshot.mapKillQuest;
       const onboarding = snapshot.onboarding || {};
-      const nextStep = onboarding.hidden ? null : onboarding.nextStep;
+      const nextStep = onboarding.hidden ? null : onboarding.nextStep || onboarding.contextStep;
       const claimableQuests = progress && Array.isArray(progress.claimableQuests) ? progress.claimableQuests.slice(0, 2) : [];
       const showMapKillQuest = mapKillQuest && (mapKillQuest.active || mapKillQuest.claimable);
       const guideEntry = nextStep ? {
-        title: `Guide ${Number(onboarding.completeCount || 0) + 1}/${Number(onboarding.total || 0)}: ${nextStep.title}`,
+        title: onboarding.nextStep ? `Guide ${Number(onboarding.completeCount || 0) + 1}/${Number(onboarding.total || 0)}: ${nextStep.title}` : nextStep.title,
         guideType: 'guide',
         guideId: nextStep.id || nextStep.panelId || nextStep.title,
         objectives: [{ label: nextStep.summary || 'Continue the guide.', value: 0, goal: 1, complete: false, status: '' }]
       } : null;
       if (!guideEntry && (!progress || (!progress.activeQuest && !progress.activeTrial && !activeDungeon && !showMapKillQuest && !claimableQuests.length))) return [];
       const dungeonRespawnLabel = formatDungeonRespawnLabel(activeDungeon);
+      const featured = !dungeonRespawnLabel && activeDungeon?.objectives?.find((objective) => objective.featured);
       const dungeonEntry = activeDungeon ? {
         title: activeDungeon.name,
         guideType: 'dungeon',
@@ -27824,7 +29271,11 @@
           value: 0,
           goal: 1,
           complete: false
-        }, dungeonRespawnLabel ? { status: '' } : {})]
+        }, dungeonRespawnLabel ? { status: '' } : {}), ...(featured ? [{
+          label: featured.type === 'timedClear' ? featured.summary : featured.name,
+          value: featured.type === 'timedClear' ? Number(featured.complete) : featured.progress,
+          goal: featured.type === 'timedClear' ? 1 : featured.goal, complete: featured.complete
+        }] : [])]
       } : null;
       const mapKillEntry = showMapKillQuest ? {
         title: `${mapKillQuest.title} · ${mapKillQuest.completions} done`,
@@ -27846,7 +29297,7 @@
         guideType: 'trial',
         guideId: progress.activeTrial.id
       }) : null;
-      return [guideEntry, ...claimEntries, mapKillEntry, activeQuest, activeTrial, dungeonEntry].filter(Boolean);
+      return [guideEntry, dungeonEntry, ...claimEntries, mapKillEntry, activeQuest, activeTrial].filter(Boolean);
     }
 
     getQuestTrackerNaturalHeight(entries, guidance) {
@@ -27919,11 +29370,20 @@
       ctx.restore();
       this.addCanvasRegion({ type: 'quest-tracker-drag', x, y, w, h });
       if (box.compact) {
-        this.drawCanvasText(ctx, 'Objectives', x + 10, y + 8, { color: '#eef9ff', font: '900 11px system-ui', maxWidth: w - 54, lineHeight: 12, maxLines: 1 });
-        this.drawCanvasText(ctx, `${entries.length} tracked`, x + 10, y + 24, { color: '#9be7ff', font: '800 9px system-ui', maxWidth: w - 54, lineHeight: 10, maxLines: 1 });
-        this.drawRoundRect(ctx, x + w - 30, y + 8, 20, 18, 5, 'rgba(116,221,255,0.1)', 'rgba(116,221,255,0.3)');
-        this.drawCanvasText(ctx, '+', x + w - 20, y + 11, { color: '#ffffff', font: '900 12px system-ui', align: 'center', maxWidth: 16, lineHeight: 12 });
-        this.addCanvasRegion({ type: 'quest-tracker-toggle', x: x + w - 36, y: y + 4, w: 32, h: 28 });
+        const active = entries.find((item) => item.guideType === 'guide') ||
+          entries.find((item) => item.guideId === guidance.targetId && item.guideType === guidance.targetType) || entries[0];
+        const objective = (active.objectives || []).find((entry) => !entry.complete) || (active.objectives || [])[0] || {};
+        const heading = active.title.replace(/^Guide \d+\/\d+: /, '');
+        const count = objective.goal > 1 ? `  ${objective.value}/${objective.goal}` : '';
+        this.drawCanvasText(ctx, heading + count, x + 13, y + 9, {
+          color: '#ffe2a0', font: '850 15px system-ui', maxWidth: w - 60, lineHeight: 17, maxLines: 1
+        });
+        this.drawCanvasText(ctx, objective.label || guidance.hint || 'Open Quests to choose a task', x + 13, y + 29, {
+          color: '#eef9ff', font: '650 13px system-ui', maxWidth: w - 60, lineHeight: 15, maxLines: 2
+        });
+        this.drawRoundRect(ctx, x + w - 40, y + 16, 31, 31, 7, '#12364a', '#376679');
+        this.drawCanvasText(ctx, '+', x + w - 24, y + 31, { color: '#d4f6ff', font: '800 19px system-ui', align: 'center', baseline: 'middle' });
+        this.addCanvasRegion({ type: 'quest-tracker-toggle', x: x + w - 48, y: y + 6, w: 46, h: 52 });
         return;
       }
       ctx.save();
@@ -28454,7 +29914,7 @@
       const isEquipped = target.sourcePanel === 'equipment';
       const setDetails = getSetBonusDetails(this.snapshot, item);
       const equippedName = comparison.base.equipped ? comparison.base.equipped.name : 'Empty slot';
-      const powerColor = comparison.base.strengthDelta > 0 ? '#177645' : comparison.base.strengthDelta < 0 ? '#b83232' : '#5f6f7a';
+      const powerColor = comparison.current.strengthDelta > 0 ? '#177645' : comparison.current.strengthDelta < 0 ? '#b83232' : '#5f6f7a';
 	      const w = 430;
       const headerH = 84;
       const tableHeaderH = 19;
@@ -28503,10 +29963,10 @@
       });
       const powerText = isEquipped
         ? `Current PWR ${getItemStrength(item)}`
-        : `Original PWR ${getItemStrength(baseItem)} (${comparison.baseArrow.label})`;
+        : `PWR ${getItemStrength(item)} · ${comparison.currentArrow.label} vs equipped`;
       this.drawCanvasText(ctx, powerText, x + 64, y + 48, {
         color: isEquipped ? '#2f7dd6' : powerColor,
-        font: '850 11px system-ui',
+        font: '800 14px system-ui',
         maxWidth: w - 78,
         lineHeight: 12
       });
@@ -28610,8 +30070,8 @@
         maxWidth: w - 24,
         lineHeight: 12
       });
-      this.drawCanvasText(ctx, `Current PWR ${getItemStrength(item)}${isEquipped ? '' : ` (${comparison.currentArrow.label})`}`, x + 12, cy + 15, {
-        color: isEquipped ? '#2f7dd6' : comparison.current.strengthDelta > 0 ? '#177645' : comparison.current.strengthDelta < 0 ? '#b83232' : '#5f6f7a',
+      this.drawCanvasText(ctx, `Base PWR ${getItemStrength(baseItem)}${isEquipped ? '' : ` (${comparison.baseArrow.label})`}`, x + 12, cy + 15, {
+        color: isEquipped ? '#2f7dd6' : comparison.base.strengthDelta > 0 ? '#177645' : comparison.base.strengthDelta < 0 ? '#b83232' : '#5f6f7a',
         font: '850 10px system-ui',
         maxWidth: w - 24,
         lineHeight: 11
@@ -28833,50 +30293,12 @@
       const getCanvasMenuGroupsHelper = getHudMenuHelper('getCanvasMenuGroups');
       if (getCanvasMenuGroupsHelper) {
         return getCanvasMenuGroupsHelper(this.snapshot || {}, {
+          developerTools: this.engine?.developerTools,
+          page: this.commandPage,
           getCanvasChannelMenuItems: () => this.getCanvasChannelMenuItems()
         });
       }
-      return [
-        {
-          title: 'OPERATIVE',
-          items: [
-            { label: 'Operative', panel: 'character', iconId: 'character' },
-            { label: 'Loadout', panel: 'equipment', iconId: 'equipment' },
-            { label: 'Squad', panel: 'partyPanel', iconId: 'partyPanel' },
-            { label: 'Inventory', panel: 'inventory', iconId: 'inventory' },
-            { label: 'Techniques', panel: 'skills', iconId: 'skills' },
-            { label: 'Assignments', panel: 'quests', iconId: 'quests' }
-          ]
-        },
-        {
-          title: 'FIELD SYSTEMS',
-          items: [
-            { label: 'Starfall Atlas', panel: 'worldmap', iconId: 'worldmap' },
-            { label: 'Archive Index', panel: 'monsters', iconId: 'monsters' },
-            { label: 'Field Market', panel: 'shop', iconId: 'shop' },
-            { label: 'Forge', panel: 'upgrade', iconId: 'upgrade' },
-            { label: 'Signal Drop', panel: 'plinko', iconId: 'plinko' },
-            { label: this.snapshot && this.snapshot.dailyLogin && this.snapshot.dailyLogin.claimable ? 'Beacon Ready!' : 'Beacon Check-In', panel: 'daily', iconId: 'daily' },
-            { label: 'Token Exchange', panel: 'cashShop', iconId: 'cashShop' },
-            { label: 'Fracture Ops', panel: 'beta', iconId: 'beta' },
-            { label: 'Field Manual', panel: 'guide', iconId: 'guide' },
-            { label: 'Field Log', panel: 'log', iconId: 'log' }
-          ]
-        },
-        {
-          title: 'SIGNAL LINKS',
-          items: this.getCanvasChannelMenuItems()
-        },
-        {
-          title: 'COMMAND',
-          items: [
-            { label: 'Focus Stage', action: 'fullscreen', iconId: 'fullscreen' },
-            { label: 'System Settings', panel: 'settings', iconId: 'settings' },
-            { label: 'Keybinds', panel: 'keybinds', iconId: 'keybinds' },
-            { label: 'Worldwright Tools', panel: 'admin', iconId: 'admin' }
-          ]
-        }
-      ];
+      return [];
     }
 
     getCanvasChannelMenuItems() {
@@ -28898,7 +30320,7 @@
         const rawLabel = channel.label || channel.name || channel.id;
         const compactChannelMatch = /^Ch\.\s*(\d+)$/i.exec(String(rawLabel || ''));
         return {
-          label: compactChannelMatch ? `Signal ${compactChannelMatch[1]}` : rawLabel || `Signal ${index + 1}`,
+          label: compactChannelMatch ? `Channel ${compactChannelMatch[1]}` : rawLabel || `Channel ${index + 1}`,
           action: 'changeChannel',
           channelId: channel.id,
           iconId: 'worldmap',
@@ -28912,7 +30334,7 @@
       if (getCanvasMenuFooterActionHelper) {
         return getCanvasMenuFooterActionHelper();
       }
-      return { label: 'Return to Observatory', action: 'load', iconId: 'logout', danger: true };
+      return { label: 'Character Select', action: 'load', iconId: 'logout', danger: true };
     }
 
     getCanvasHudQuickActions() {
@@ -29062,7 +30484,7 @@
         ? 'rgba(173,195,207,0.14)'
         : selected ? 'rgba(116,221,255,0.72)' : danger ? 'rgba(255,139,122,0.4)' : 'rgba(116,221,255,0.2)';
       this.drawCanvasUiPanel(ctx, x, y, w, h, { fill, stroke, radius: 7, inner: false });
-      const iconSize = Math.min(16, h - 8);
+      const iconSize = Math.min(22, h - 8);
       this.drawCanvasMenuIcon(ctx, this.getCanvasMenuIconId(item), x + 6, y + Math.round((h - iconSize) / 2), iconSize, {
         danger,
         disabled,
@@ -29071,12 +30493,12 @@
       const shortcut = item.panel ? this.getPrimaryKeyLabel(item.panel) : '';
       const hasShortcut = shortcut && shortcut !== 'Unbound';
       const textColor = disabled ? '#8296a4' : danger ? '#ffad9f' : '#eaf6fb';
-      const labelX = x + 28;
+      const labelX = x + 34;
       const rightLabel = hasShortcut ? shortcut : selected ? 'ON' : '';
       const shortcutW = rightLabel ? 34 : 0;
       this.drawCanvasText(ctx, item.label, labelX, y + h / 2, {
         color: textColor,
-        font: '850 10px system-ui',
+        font: '700 16px system-ui',
         baseline: 'middle',
         maxWidth: Math.max(54, w - (labelX - x) - shortcutW - 8),
         maxLines: 1,
@@ -29085,7 +30507,7 @@
       if (rightLabel) {
         this.drawCanvasText(ctx, rightLabel, x + w - 7, y + h / 2, {
           color: selected ? '#ffe08a' : '#9be7ff',
-          font: '900 9px system-ui',
+          font: '800 14px system-ui',
           align: 'right',
           baseline: 'middle',
           maxWidth: shortcutW,
@@ -29103,13 +30525,17 @@
     drawCanvasHudQuickButton(ctx, action, x, y, size) {
       const open = this.openWindows.includes(action.panel);
       this.drawCanvasHudSocket(ctx, x, y, size, size, open, '#7bdff2');
-      this.drawCanvasMenuIcon(ctx, action.iconId, x + 6, y + 6, size - 12, { disabled: false, hud: true, open });
+      const label = { inventory: 'Bag', equipment: 'Gear', skills: 'Skills', worldmap: 'Map' }[action.panel] || action.label;
+      this.drawCanvasMenuIcon(ctx, action.iconId, x + 9, y + 2, size - 18, { disabled: false, hud: true, open });
+      this.drawCanvasText(ctx, label, x + size / 2, y + size - 10, {
+        color: '#f3faff', font: '750 12px system-ui', align: 'center', baseline: 'middle', maxWidth: size - 4, maxLines: 1
+      });
       const shortcut = this.getPrimaryKeyLabel(action.panel);
       if (shortcut && shortcut !== 'Unbound') {
-        this.drawRoundRect(ctx, x + size - 20, y + 3, 17, 12, 4, open ? 'rgba(155,231,255,0.9)' : 'rgba(7,21,34,0.92)', open ? 'rgba(116,221,255,0.38)' : 'rgba(116,221,255,0.22)');
-        this.drawCanvasText(ctx, shortcut, x + size - 11.5, y + 9, {
+        this.drawRoundRect(ctx, x + size - 16, y, 16, 16, 4, open ? '#9be7ff' : '#081f31', '#365972');
+        this.drawCanvasText(ctx, shortcut, x + size - 8, y + 8, {
           color: open ? '#102033' : '#eef9ff',
-          font: '900 7px system-ui',
+          font: '850 13px system-ui',
           align: 'center',
           baseline: 'middle',
           maxWidth: 15,
@@ -29141,8 +30567,11 @@
         const layout = getCanvasMenuLayoutHelper(width, height, bottomY, groups, { footer });
         this.addCanvasRegion({ type: 'menu-shell', x: layout.x, y: layout.y, w: layout.w, h: layout.h });
         this.drawCanvasCommandDeckFrame(ctx, layout.x, layout.y, layout.w, layout.h);
+        this.drawCanvasText(ctx, 'Combat continues', layout.x + layout.w - 13, layout.y + 10, {
+          color: '#a3e9ff', font: '800 15px system-ui', align: 'right'
+        });
         layout.groups.forEach((group) => {
-          this.drawCanvasText(ctx, group.title, group.titleX, group.titleY, { color: '#f4c45d', font: '900 9px system-ui' });
+          this.drawCanvasText(ctx, group.title, group.titleX, group.titleY, { color: '#f4c45d', font: '800 14px system-ui' });
           group.rows.forEach((row) => {
             this.drawCanvasMenuRow(ctx, row.item, row.x, row.y, row.w, row.h);
           });
@@ -29255,10 +30684,21 @@
       const bodyW = win.w - 28;
       const bodyH = win.h - headerH - 22;
       this.addCanvasRegion({ type: 'window-shell', panelId, z: win.z, x: win.x, y: win.y, w: win.w, h: win.h });
-      this.drawCanvasUiWindowFrame(ctx, win.x, win.y, win.w, win.h, headerH, {
-        radius: 9,
-        gems: panelId !== 'settings' && panelId !== 'admin'
-      });
+      const compact = panelId === 'inventory' || panelId === 'skills';
+      if (compact) {
+        ctx.save();
+        ctx.shadowColor = '#06121f66';
+        ctx.shadowBlur = 16;
+        ctx.shadowOffsetY = 5;
+        this.drawRoundRect(ctx, win.x, win.y, win.w, win.h, 10, '#163950', '#caac6c');
+        ctx.restore();
+        this.drawRoundRect(ctx, win.x + 2, win.y + headerH, win.w - 4, win.h - headerH - 2, 8, '#f3e7cd', '#fcecc9');
+      } else {
+        this.drawCanvasUiWindowFrame(ctx, win.x, win.y, win.w, win.h, headerH, {
+          radius: 9,
+          gems: panelId !== 'settings' && panelId !== 'admin'
+        });
+      }
       const closeX = win.x + win.w - 32;
       let headerActionsX = closeX;
       if (panelId === 'inventory') {
@@ -29277,7 +30717,15 @@
         maxWidth: Math.max(80, headerActionsX - win.x - 22),
         lineHeight: 16
       });
-      this.drawCanvasButton(ctx, 'X', closeX, win.y + 7, 22, 22, { type: 'close-window', panelId }, false);
+      if (compact) {
+        this.drawRoundRect(ctx, closeX - 2, win.y + 4, 28, 28, 6, '#284c64', '#507086');
+        this.drawCanvasText(ctx, '×', closeX + 12, win.y + 18, {
+          color: '#fff8ec', font: '700 21px system-ui', align: 'center', baseline: 'middle'
+        });
+        this.addCanvasRegion({ type: 'close-window', panelId, x: closeX - 4, y: win.y + 2, w: 32, h: 32, priority: 80 });
+      } else {
+        this.drawCanvasButton(ctx, 'X', closeX, win.y + 7, 22, 22, { type: 'close-window', panelId }, false);
+      }
       this.addCanvasRegion({ type: 'window-header', panelId, x: win.x, y: win.y, w: Math.max(0, headerActionsX - win.x - 4), h: headerH });
       this.addCanvasRegion({ type: 'window-body', panelId, x: bodyX, y: bodyY, w: bodyW, h: bodyH });
       const scrollable = panelId !== 'worldmap' && panelId !== 'assetPreview' && panelId !== 'plinko';
@@ -29299,7 +30747,7 @@
         this.activeCanvasClip = { x: bodyX, y: scrollY, w: bodyW, h: scrollH };
         let contentHeight = this.drawCachedSkillsContentCanvas(ctx, bodyX, scrollY, bodyW, scrollH, scrollOffset);
         if (contentHeight == null) {
-          contentHeight = this.drawSkillsContentCanvas(ctx, bodyX, scrollY - scrollOffset, bodyW);
+          contentHeight = this.drawSkillsContentCanvas(ctx, bodyX, scrollY - scrollOffset, bodyW, scrollH, scrollOffset);
         }
         this.activeCanvasClip = previousClip;
         ctx.restore();
@@ -29310,7 +30758,11 @@
         if (win.maxScroll > 0) {
           const barH = Math.max(32, scrollH * scrollH / contentHeight);
           const barY = scrollY + (scrollH - barH) * (win.scroll / win.maxScroll);
-          this.drawRoundRect(ctx, win.x + win.w - 10, barY, 4, barH, 4, 'rgba(245,207,114,0.42)', '');
+          this.drawRoundRect(ctx, win.x + win.w - 11, scrollY, 6, scrollH, 3, 'rgba(16,32,51,0.16)', '');
+          this.drawRoundRect(ctx, win.x + win.w - 11, barY, 6, barH, 3, '#39617a', '');
+          this.drawCanvasText(ctx, 'Scroll for more skills', win.x + win.w - 50, win.y + 10, {
+            color: '#c4eeff', font: '700 14px system-ui', align: 'right'
+          });
         }
         return;
       }
@@ -29891,17 +31343,7 @@
     }
 
     drawCharacterBuildSummaryCanvas(ctx, x, y, w, context) {
-      const player = context.player || {};
-      const selected = context.advancedChoices.find((branch) => branch.id === player.advancedClassId);
-      const ready = context.advancedChoices.find((branch) => this.getAdvancedClassStatus(branch, player).chooseReady);
-      const next = context.advancedChoices.find((branch) => !selected || branch.id !== selected.id);
-      const advancedLine = selected
-        ? `${selected.name}: active path.`
-        : ready
-          ? `${ready.name}: ready to choose.`
-          : next
-            ? `${next.name}: ${this.getAdvancedClassStatus(next, player).status}.`
-            : 'No branch available.';
+      const advancedLine = this.getAdvancedClassSummary(context);
       const cards = [
         {
           title: 'Class Mastery',
@@ -29964,58 +31406,61 @@
     }
 
     drawCharacterAdvancedCanvas(ctx, x, y, w, context) {
-      const player = context.player || {};
-      let cy = y;
-      if (context.role) {
-        this.drawRoundRect(ctx, x, cy, w, 58, 7, '#f3fbff', 'rgba(59,136,189,0.22)');
-        this.drawCanvasText(ctx, context.role.primary, x + 10, cy + 8, { color: '#2f7dd6', font: '900 11px system-ui', maxWidth: w - 20, lineHeight: 12, maxLines: 1 });
-        this.drawCanvasText(ctx, `${context.role.secondary} - ${context.role.specialty}`, x + 10, cy + 25, { color: '#5f6f7a', font: '850 10px system-ui', maxWidth: w - 20, lineHeight: 11, maxLines: 1 });
-        this.drawCanvasText(ctx, context.role.summary || '', x + 10, cy + 40, { color: '#5f6f7a', font: '9px system-ui', maxWidth: w - 20, lineHeight: 10, maxLines: 1 });
-        cy += 70;
+      this.drawCanvasText(ctx, 'Advanced Class', x, y, { color: '#102033', font: '900 13px system-ui' });
+      let cy = this.drawCanvasText(ctx, this.getAdvancedClassGuide(context), x, y + 19, {
+        color: '#465765', font: '650 11px system-ui', maxWidth: w, lineHeight: 14
+      }) + 8;
+      for (const branch of context.advancedChoices) {
+        cy += this.drawClassPathCanvas(ctx, x, cy, w, branch, context.player);
       }
-      this.drawCanvasText(ctx, 'Advanced Class', x, cy, { color: '#102033', font: '900 13px system-ui' });
-      cy += 24;
-      context.advancedChoices.forEach((branch) => {
-        const status = this.getAdvancedClassStatus(branch, player);
-        const cardH = 64;
-        const image = branch.asset && this.engine && this.engine.getAsset ? this.engine.getAsset(branch.asset) : null;
-        this.drawRoundRect(ctx, x, cy, w, cardH, 7, status.selected ? '#eef6ff' : '#ffffff', status.selected ? 'rgba(47,125,214,0.5)' : 'rgba(16,32,51,0.14)');
-        if (image) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(x + 8, cy + 8, 46, 46);
-          ctx.clip();
-          ctx.drawImage(image, x + 8, cy + 8, 46, 46);
-          ctx.restore();
-        } else {
-          this.drawIconBadge(ctx, String(branch.name || 'ADV').slice(0, 3).toUpperCase(), x + 8, cy + 8, 46, '#eef6ff');
-        }
-        const actionW = status.chooseReady ? 74 : 0;
-        this.drawCanvasText(ctx, branch.name, x + 64, cy + 8, { color: '#102033', font: '900 12px system-ui', maxWidth: Math.max(80, w - 76 - actionW), lineHeight: 13, maxLines: 1 });
-        this.drawCanvasText(ctx, `${branch.resourceName} - ${status.status}`, x + 64, cy + 27, { color: status.statusColor, font: '850 10px system-ui', maxWidth: Math.max(80, w - 76 - actionW), lineHeight: 11, maxLines: 1 });
-        if (branch.roleProfile) this.drawCanvasText(ctx, `${branch.roleProfile.primary} - ${branch.roleProfile.specialty}`, x + 64, cy + 43, { color: '#5f6f7a', font: '9px system-ui', maxWidth: Math.max(80, w - 76 - actionW), lineHeight: 10, maxLines: 1 });
-        this.addCanvasRegion({
-          type: 'info',
-          advancedId: branch.id,
-          tooltipTitle: branch.name,
-          tooltipSubtitle: `${branch.resourceName} - ${status.status}`,
-          tooltipLines: [
-            branch.summary || branch.description || 'Advanced class branch.',
-            `Requires level ${branch.levelRequirement || 25}.`,
-            status.trial ? `Trial: ${status.trial.title}${status.trialDone ? ' complete' : status.trialActive ? ' active' : ''}` : '',
-            status.selected ? 'This branch is active on this character.' : status.chooseReady ? 'Ready to choose.' : 'Complete the trial and level requirement first.'
-          ].filter(Boolean),
-          x,
-          y: cy,
-          w,
-          h: cardH
-        });
-        if (status.chooseReady) {
-          this.drawCanvasButton(ctx, 'Choose', x + w - 70, cy + 19, 60, 26, { type: 'advanced', advancedId: branch.id }, false);
-        }
-        cy += cardH + 8;
-      });
       return cy - y;
+    }
+
+    drawClassPathCanvas(ctx, x, y, w, branch, player, showTrial = false) {
+      const status = this.getAdvancedClassStatus(branch, player);
+      const { trial, preview } = status;
+      const starter = preview?.starter?.name;
+      const tip = preview?.tip || branch.description;
+      const cardH = w < 370 ? 90 : 76;
+      const title = showTrial && trial ? trial.title : `${branch.name} · ${preview?.style || branch.roleProfile.primary}`;
+      const image = this.engine?.getAsset?.(branch.asset);
+      const left = x + 62;
+      const bodyW = w - 74;
+      const headingW = bodyW - (status.action ? 86 : 0);
+      this.drawRoundRect(ctx, x, y, w, cardH, 7,
+        status.selected || status.trialActive ? '#eef6ff' : status.chooseReady ? '#eff9ef' : '#ffffff',
+        status.selected ? 'rgba(47,125,214,0.5)' : 'rgba(16,32,51,0.14)');
+      const imageY = y + (cardH - 46) / 2;
+      if (image) ctx.drawImage(image, x + 8, imageY, 46, 46);
+      else this.drawIconBadge(ctx, branch.name.slice(0, 3).toUpperCase(), x + 8, imageY, 46, '#eef6ff');
+      this.drawCanvasText(ctx, title, left, y + 8, { color: '#102033', font: '900 13px system-ui', maxWidth: headingW, maxLines: 1 });
+      this.drawCanvasText(ctx, `${status.status} · ${branch.resourceName}`, left, y + 26,
+        { color: status.statusColor, font: '800 11px system-ui', maxWidth: headingW, maxLines: 1 });
+      this.drawCanvasText(ctx, starter ? `${starter} · ${tip}` : tip, left, y + 44,
+        { color: '#465765', font: '600 11px system-ui', maxWidth: bodyW, lineHeight: 13, maxLines: cardH === 90 ? 3 : 2 });
+      this.addCanvasRegion({
+        type: 'info',
+        advancedId: branch.id,
+        trialId: trial?.id,
+        tooltipTitle: branch.name,
+        tooltipSubtitle: `${branch.roleProfile.primary} · ${branch.resourceName}`,
+        tooltipLines: [
+          branch.roleProfile.summary,
+          trial?.title,
+          trial?.summary,
+          ...(trial?.objectives || []).slice(0, 4).map((objective) =>
+            `${objective.complete ? 'Done' : `${formatAbbreviatedInteger(objective.value)}/${formatAbbreviatedInteger(objective.goal)}`} ${objective.label}`),
+          status.selected ? 'This is your permanent path.' : `Requires level ${branch.levelRequirement} and a completed trial.`
+        ].filter(Boolean),
+        x, y, w, h: cardH
+      });
+      if (status.action) {
+        const region = status.chooseReady
+          ? { type: 'advanced', advancedId: branch.id, tooltipTitle: `Review ${branch.name}`, tooltipLines: ['Confirm your permanent choice on the next screen.'] }
+          : { type: 'start-trial', trialId: trial.id, tooltipTitle: trial.title, tooltipLines: [trial.summary, 'Taking a trial does not choose a path.'] };
+        this.drawCanvasButton(ctx, status.action, x + w - 88, y + 8, 78, 30, region, false);
+      }
+      return cardH + 6;
     }
 
     drawCharacterCanvas(ctx, x, y, w) {
@@ -30078,7 +31523,7 @@
           this.drawIconBadge(ctx, isPlayer ? 'YOU' : ally ? ally.role.slice(0, 3).toUpperCase() : String(slot + 1), sx + 8, sy + 8, 36, isPlayer ? '#dff0ff' : ally ? '#e4f6df' : '#f3eee4');
         }
         this.drawCanvasText(ctx, isPlayer ? (classData.name || 'Player') : ally ? ally.name : 'Open Slot', sx + 52, sy + 8, { color: '#102033', font: '850 11px system-ui', maxWidth: memberW - 60, lineHeight: 12 });
-        this.drawCanvasText(ctx, isPlayer ? `Lv ${Number(player.level || 1)} - ${this.getSecondaryResourceName()}` : ally ? `Lv ${ally.level} ${ally.className || ally.classId} - HP ${ally.hpPercent || 100}%` : 'Find AI Party for allies', sx + 52, sy + 23, { color: '#5f6f7a', font: '9px system-ui', maxWidth: memberW - 60, lineHeight: 10 });
+        this.drawCanvasText(ctx, isPlayer ? `Lv ${Number(player.level || 1)} - ${this.getSecondaryResourceName()}` : ally ? `Lv ${ally.level} ${ally.className || ally.classId} - ${formatPartyHealth(ally)}` : 'Find AI Party for allies', sx + 52, sy + 23, { color: '#5f6f7a', font: '9px system-ui', maxWidth: memberW - 60, lineHeight: 10 });
         if (ally) this.drawCanvasText(ctx, `XP ${formatAbbreviatedInteger(ally.sharedXp)} - Drops ${formatAbbreviatedInteger(ally.sharedDrops)}`, sx + 52, sy + 38, { color: '#5f6f7a', font: '8px system-ui', maxWidth: memberW - 60, lineHeight: 9 });
       });
       cy += memberH * 2 + gap + 18;
@@ -30112,7 +31557,7 @@
         const cooldownLabel = partyState.remaining > 0 ? `Ready in ${formatCooldownLabel(partyState.remaining)}` : partyState.ready ? 'Ready' : partyState.blockedReason;
         const cooldownColor = partyState.ready ? '#177645' : '#8a6b53';
         this.drawCanvasText(ctx, `${partyState.skill.name} ${partyState.rank}/${partyState.skill.maxRank}`, x + 62, cy + 9, { color: '#102033', font: '850 12px system-ui', maxWidth: w - 156, lineHeight: 13 });
-        this.drawCanvasText(ctx, `MP ${formatAbbreviatedInteger(partyState.mpCost)} - CD ${formatCooldownLabel(Math.max(0.25, Number(partyState.skill.cooldown || 0.6)))}`, x + 62, cy + 27, { color: '#5f6f7a', font: '10px system-ui', maxWidth: w - 156, lineHeight: 11 });
+        this.drawCanvasText(ctx, `MP ${formatAbbreviatedInteger(partyState.mpCost)} - CD ${formatCooldownLabel(partyState.cooldown)}`, x + 62, cy + 27, { color: '#5f6f7a', font: '10px system-ui', maxWidth: w - 156, lineHeight: 11 });
         this.drawCanvasText(ctx, partyState.skill.partyEffect || partyState.skill.description, x + 62, cy + 43, { color: '#5f6f7a', font: '10px system-ui', maxWidth: w - 156, lineHeight: 12 });
         this.drawCanvasText(ctx, cooldownLabel, x + w - 92, cy + 14, { color: cooldownColor, font: '900 10px system-ui', maxWidth: 80, lineHeight: 11, align: 'right' });
         this.drawCanvasButton(ctx, 'Use', x + w - 74, cy + 48, 62, 28, { type: 'party-skill' }, !partyState.ready);
@@ -30367,20 +31812,24 @@
       const detailTextX = detailX + 12;
       const detailButtonW = 108;
       const detailTextW = Math.max(220, detailW - detailButtonW - 42);
-      this.drawCanvasText(ctx, selected.name, detailTextX, dy + 10, { color: '#102033', font: '900 15px system-ui', maxWidth: detailTextW, lineHeight: 16, maxLines: 1 });
+      const expedition = riftText || selected.dungeon;
       const range = selected.levelRange && selected.levelRange.length ? `Lv ${selected.levelRange[0]}-${selected.levelRange[1]}` : 'Any level';
-      this.drawCanvasText(ctx, `${selected.areaName || selected.region || 'Region'} - ${selected.layoutRoleLabel || (selected.dungeon ? 'Dungeon' : selected.type || 'Field')} - ${range}`, detailTextX, dy + 31, { color: '#5f6f7a', font: '850 10px system-ui', maxWidth: detailTextW, lineHeight: 12, maxLines: 1 });
+      this.drawCanvasText(ctx, expedition ? `${selected.name} · ${range}` : selected.name, detailTextX, dy + 10, { color: '#102033', font: '900 15px system-ui', maxWidth: detailTextW, lineHeight: 16, maxLines: 1 });
+      if (!expedition) this.drawCanvasText(ctx, `${selected.areaName || selected.region || 'Region'} - ${selected.layoutRoleLabel || (selected.dungeon ? 'Dungeon' : selected.type || 'Field')} - ${range}`, detailTextX, dy + 31, { color: '#5f6f7a', font: '850 10px system-ui', maxWidth: detailTextW, lineHeight: 12, maxLines: 1 });
       const statusText = selected.current ? 'Current location' : selected.lockedReason || (selected.completed ? 'Route objective complete' : 'Available by portal route');
       const routeLabel = [selected.routeStage, selected.mapRoadName].filter(Boolean).join(' - ');
-      this.drawCanvasText(ctx, [statusText, routeLabel].filter(Boolean).join(' - '), detailTextX, dy + 49, { color: selected.lockedReason ? '#9a5b36' : selected.current ? '#2f7dd6' : '#177645', font: '900 10px system-ui', maxWidth: detailTextW, lineHeight: 12, maxLines: 1 });
+      this.drawCanvasText(ctx, [statusText, routeLabel].filter(Boolean).join(' - '), detailTextX, dy + (expedition ? 28 : 49), { color: selected.lockedReason ? '#9a5b36' : selected.current ? '#2f7dd6' : '#177645', font: '900 10px system-ui', maxWidth: detailTextW, lineHeight: 12, maxLines: 1 });
       const summaryText = [
         isDirectiveNode(selected) ? `Fracture: ${directive && directive.name || selected.directiveName || 'active route'} - ${Math.max(0, Number(selected.stabilizationLevel || directiveStabilizationLevel))}/${Math.max(1, Number(selected.stabilizationMax || directiveStabilizationMax))} visual seals` : selected.stabilized || Number(selected.stabilizationLevel || 0) > 0 ? `Atlas repair: ${Math.max(0, Number(selected.stabilizationLevel || 0))}/${Math.max(1, Number(selected.stabilizationMax || 3))} visual-only seals` : '',
         routeSummary ? `Routes: ${routeSummary}` : '',
         modifierText ? `Modifiers: ${modifierText}` : '',
         riftText
       ].filter(Boolean).join('  ');
-      if (summaryText) this.drawCanvasText(ctx, summaryText, detailTextX, dy + 64, { color: '#8a6b53', font: '850 9px system-ui', maxWidth: detailTextW, lineHeight: 10, maxLines: 1 });
-      this.drawCanvasButton(ctx, 'Set Guide', detailX + detailW - 126, detailY + 18, 108, 30, { type: 'world-map-guide', mapId: selected.mapId }, false);
+      if (expedition) {
+        this.drawCanvasButton(ctx, 'Rift runs & boss challenges', detailTextX, dy + 43, Math.min(210, detailTextW), 32,
+          { type: 'expedition', action: 'open' }, false);
+      } else if (summaryText) this.drawCanvasText(ctx, summaryText, detailTextX, dy + 64, { color: '#8a6b53', font: '850 9px system-ui', maxWidth: detailTextW, lineHeight: 10, maxLines: 1 });
+      if (!selected.current) this.drawCanvasButton(ctx, 'Set Guide', detailX + detailW - 126, detailY + 18, 108, 30, { type: 'world-map-guide', mapId: selected.mapId }, false);
       if (spawnSummary.enemyIds.length) {
         this.drawCanvasButton(ctx, 'Monster Guide', detailX + detailW - 126, detailY + 52, 108, 24, {
           type: 'world-map-monsters',
@@ -30675,9 +32124,12 @@
       const collectionLine = selected.dropInfo
         ? `Drops ${selected.dropInfo.obtainedRows || 0}/${selected.dropInfo.totalRows || 0} - Guide ${guideSummary.completionPercent || 0}%`
         : `Guide ${guideSummary.sighted || 0}/${guideSummary.totalCollectible || 0} sighted`;
-      this.drawCanvasText(ctx, collectionLine, detailX + 96, dy + 49, { color: '#5f6f7a', font: '850 10px system-ui', maxWidth: detailW - 108, lineHeight: 11, maxLines: 1 });
+      const farmTextWidth = detailW - 218;
       const tagLine = [selected.threatTier, (selected.regionTags || [])[0], selected.category].filter(Boolean).join(' - ');
-      this.drawCanvasText(ctx, tagLine, detailX + 96, dy + 65, { color: '#8a6b53', font: '850 9px system-ui', maxWidth: detailW - 108, lineHeight: 10, maxLines: 1 });
+      if (farmTextWidth > 62) {
+        this.drawCanvasText(ctx, collectionLine, detailX + 96, dy + 49, { color: '#5f6f7a', font: '850 10px system-ui', maxWidth: farmTextWidth, lineHeight: 11, maxLines: 1 });
+        this.drawCanvasText(ctx, tagLine, detailX + 96, dy + 65, { color: '#8a6b53', font: '850 9px system-ui', maxWidth: farmTextWidth, lineHeight: 10, maxLines: 1 });
+      }
       const farm = this.snapshot.targetFarm || {};
       const farmActive = farm.enemyId === selected.id && farm.active;
       this.drawCanvasButton(ctx, farmActive ? `Farm ${Number(farm.streak || 0)}` : 'Target Farm', detailX + detailW - 112, dy + 48, 98, 24, { type: 'target-farm', enemyId: selected.id }, !selected.sighted);
@@ -30685,6 +32137,30 @@
       ctx.fillStyle = selected.masteryComplete ? '#ffbe55' : '#2f7dd6';
       ctx.fillRect(detailX + 96, dy + 84, (detailW - 112) * clamp(Number(selected.completionPercent || 0) / 100, 0, 1), 6);
       dy += 130;
+
+      const target = selected.sighted && this.engine && this.engine.getBossGearTarget && this.engine.getBossGearTarget(selected.id);
+      if (target) {
+        const piece = target.piece;
+        const mapName = (selected.maps || []).map((entry) => entry.name).filter(Boolean)[0] || target.name;
+        const progress = !piece ? 'All usable pieces owned' : !target.eligible ? `Clears count at Lv ${target.level}`
+          : target.guaranteed ? 'Guaranteed next clear' : `Guaranteed by clear ${target.limit} · ${target.clears} done`;
+        this.drawRoundRect(ctx, detailX, dy, detailW, 76, 7, '#eef6ff', 'rgba(47,125,214,0.32)');
+        this.drawCanvasText(ctx, `${target.rarity} · ${mapName}`, detailX + 10, dy + 8, { color: '#324d60', font: '800 10px system-ui', maxWidth: detailW - 20, maxLines: 1, lineHeight: 12 });
+        if (piece) {
+          const index = target.choices.indexOf(piece);
+          const count = target.choices.length;
+          [-1, 1].forEach((step) => {
+            const next = target.choices[(index + step + count) % count];
+            this.drawCanvasButton(ctx, step < 0 ? '<' : '>', step < 0 ? detailX + 8 : detailX + detailW - 36, dy + 23, 28, 25, {
+              type: 'boss-gear-target', enemyId: selected.id, itemId: next.id,
+              tooltipTitle: `Target ${next.name}`, tooltipLines: ['Changing pieces keeps your clear progress.']
+            }, count < 2);
+          });
+          this.drawCanvasText(ctx, piece.name, detailX + detailW / 2, dy + 30, { align: 'center', color: '#102033', font: '900 11px system-ui', maxWidth: detailW - 78, maxLines: 1, lineHeight: 13 });
+        }
+        this.drawCanvasText(ctx, progress, detailX + 10, dy + (piece ? 55 : 34), { color: '#165b45', font: '850 11px system-ui', maxWidth: detailW - 20, maxLines: 1, lineHeight: 13 });
+        dy += 86;
+      }
 
       const stats = selected.stats || {};
       const aggro = selected.aggro || {};
@@ -30911,47 +32387,13 @@
       cy += 4;
       cy = this.drawCanvasText(ctx, 'Class Trials', x, cy, { color: '#102033', font: '900 13px system-ui' }) + 8;
       const player = this.snapshot.state.player || {};
-      (progress.trials || []).forEach((trial) => {
-        const branch = Data.ADVANCED_CLASSES[trial.advancedId] || {};
-        const chooseReady = trial.complete && !player.advancedClassId && Number(player.level || 1) >= Number(branch.levelRequirement || trial.levelRequirement || 25);
-        const disabled = trial.complete || trial.active || Number(player.level || 1) < Number(trial.levelRequirement || 20) || !!player.advancedClassId;
-        this.drawRoundRect(ctx, x, cy, w, 50, 7, trial.complete ? '#eff9ef' : trial.active ? '#eef6ff' : '#ffffff', 'rgba(16,32,51,0.14)');
-        this.drawCanvasText(ctx, trial.title, x + 10, cy + 7, { color: '#102033', font: '850 12px system-ui', maxWidth: w - 94, lineHeight: 13 });
-        this.drawCanvasText(ctx, trial.complete ? 'Complete' : trial.active ? 'Active' : `Lv ${trial.levelRequirement} - ${(Data.MAPS.find((map) => map.id === trial.mapId) || {}).name || trial.mapId}`, x + 10, cy + 27, { color: trial.complete ? '#177645' : '#5f6f7a', font: '10px system-ui', maxWidth: w - 94, lineHeight: 11 });
-        this.addCanvasRegion({
-          type: 'info',
-          trialId: trial.id,
-          tooltipTitle: trial.title,
-          tooltipSubtitle: `${getClassLabel(trial.advancedId)} - ${trial.complete ? 'Complete' : trial.active ? 'Active' : `Level ${trial.levelRequirement}`}`,
-          tooltipLines: [
-            trial.summary || '',
-            branch.resourceName ? `Resource: ${branch.resourceName}` : '',
-            chooseReady ? 'Ready to choose from this Trials tab.' : trial.complete && player.advancedClassId ? 'Advanced class is already chosen.' : '',
-            ...(trial.objectives || []).slice(0, 4).map((objective) => `${objective.complete ? 'Done' : `${formatAbbreviatedInteger(objective.value)}/${formatAbbreviatedInteger(objective.goal)}`} ${objective.label}`)
-          ].filter(Boolean),
-          x,
-          y: cy,
-          w,
-          h: 50
-        });
-        if (chooseReady) {
-          this.drawCanvasButton(ctx, 'Choose', x + w - 76, cy + 11, 64, 26, {
-            type: 'advanced',
-            advancedId: trial.advancedId,
-            tooltipTitle: `Choose ${getClassLabel(trial.advancedId)}`,
-            tooltipSubtitle: 'Permanent advanced class choice',
-            tooltipLines: ['This unlocks the advanced skill batch and resource.']
-          }, false);
-        } else {
-          this.drawCanvasButton(ctx, trial.complete ? 'Done' : trial.active ? 'Active' : 'Start', x + w - 76, cy + 11, 64, 26, {
-            type: 'start-trial',
-            trialId: trial.id,
-            tooltipTitle: trial.active ? 'Trial Active' : trial.complete ? 'Trial Complete' : `Start ${trial.title}`,
-            tooltipLines: [trial.summary || '', trial.complete ? 'Use an eligible completed trial to choose an advanced class.' : 'Starts the class trial instance.'].filter(Boolean)
-          }, disabled);
-        }
-        cy += 58;
-      });
+      const advancedChoices = (progress.trials || []).map((trial) => Data.ADVANCED_CLASSES[trial.advancedId]).filter(Boolean);
+      cy = this.drawCanvasText(ctx, this.getAdvancedClassGuide({ player, advancedChoices }), x, cy, {
+        color: '#465765', font: '650 11px system-ui', maxWidth: w, lineHeight: 14
+      }) + 8;
+      for (const branch of advancedChoices) {
+        cy += this.drawClassPathCanvas(ctx, x, cy, w, branch, player, true);
+      }
       return cy - y;
     }
 
@@ -30978,7 +32420,7 @@
             dungeon.levelRequirement ? `Level ${dungeon.levelRequirement}+` : '',
             dungeon.requiresAdvancedClass ? 'Requires an advanced class.' : '',
             dungeon.complete ? `Clears: ${formatAbbreviatedInteger(dungeon.completionCount)}` : '',
-            ...(dungeon.objectives || []).slice(0, 4).map((objective) => `${objective.complete ? 'Done' : `${formatAbbreviatedInteger(objective.value)}/${formatAbbreviatedInteger(objective.goal)}`} ${objective.label}`)
+            ...(dungeon.objectives || []).slice(0, 4).map((objective) => `${objective.complete ? 'Done' : `${formatAbbreviatedInteger(objective.progress ?? objective.value)}/${formatAbbreviatedInteger(objective.goal)}`} ${objective.name || objective.label}`)
           ].filter(Boolean),
           x,
           y: cy,
@@ -31099,6 +32541,43 @@
       return cy - y;
     }
 
+    drawSkillBarCanvas(ctx, x, y, w) {
+      const { preview, editing, hint, changed, slots, suggested } = this.getSkillBarModel();
+      const control = (label, left, width, command, disabled) =>
+        this.drawCanvasButton(ctx, label, left, y + 3, width, 34, { type: 'skill-bar', command }, disabled);
+      if (!editing && !preview) {
+        this.drawCanvasText(ctx, hint, x + 4, y + 4, {
+          color: '#283f55', font: '650 14px system-ui', maxWidth: w - 150, maxLines: 2, lineHeight: 17
+        });
+        control('Quick setup', x + w - 136, 136, 'suggest');
+        return 40;
+      }
+      const title = editing ? 'Choose a slot for ' + editing.label : 'Suggested shortcuts';
+      this.drawCanvasText(ctx, title, x + 4, y + 10, {
+        font: '800 16px system-ui', color: '#20394e', maxWidth: w - (editing ? 104 : 224), maxLines: 1
+      });
+      if (preview) control(changed ? 'Apply' : 'Equipped', x + w - 204, 108, 'apply', !changed);
+      control('Cancel', x + w - 90, 90, 'cancel');
+      const width = Math.floor((w - 18) / 4);
+      slots.forEach(({ action, reserved }, i) => {
+        const left = x + (width + 6) * i;
+        const entry = preview ? suggested[i] : action;
+        const empty = reserved || !entry;
+        const label = reserved ? 'Reserved' : entry?.label || 'Empty';
+        this.drawRoundRect(ctx, left, y + 43, width, 44, 6, reserved ? '#d5c6ac' : '#142c41', '#ab8848');
+        this.drawCanvasText(ctx, String(i + 1), left + 9, y + 56, {
+          color: reserved ? '#59482e' : '#ffd88b', font: '900 15px system-ui'
+        });
+        if (!empty && width >= 140) this.drawSkillIcon(ctx, getSkillById(entry.skillId), left + 24, y + 51, 28);
+        const offset = !empty && width >= 140 ? 58 : 25;
+        this.drawCanvasText(ctx, label, left + offset, y + 50, {
+          color: reserved ? '#59482e' : '#f5faff', font: '700 13px system-ui', maxWidth: width - offset - 6, maxLines: 2, lineHeight: 15
+        });
+        if (editing && !reserved) this.addCanvasRegion({ type: 'skill-bar', command: 'slot:' + i, x: left, y: y + 43, w: width, h: 44 });
+      });
+      return 88;
+    }
+
     drawSkillsTabsCanvas(ctx, x, y, w) {
       const player = this.snapshot.state.player;
       if (!player.classId) return 0;
@@ -31106,17 +32585,21 @@
       const activeOwner = owners.includes(this.activeSkillOwner) ? this.activeSkillOwner : owners[0];
       this.activeSkillOwner = activeOwner;
       const tabGap = 4;
-      const tabH = 22;
-      const tabW = Math.floor((w - tabGap * (owners.length - 1)) / Math.max(1, owners.length));
+      const tabH = 30;
+      const practiceW = Math.min(128, Math.floor(w * 0.29));
+      this.drawCanvasButton(ctx, 'Practice', x + w - practiceW, y, practiceW, tabH, { type: 'skill-bar', command: 'practice' }, false, { fill: '#235975' });
+      const tabW = Math.floor((w - practiceW - tabGap * owners.length) / Math.max(1, owners.length));
       owners.forEach((owner, index) => {
         const ownerData = Data.BASE_CLASSES[owner] || Data.ADVANCED_CLASSES[owner];
         const tx = x + index * (tabW + tabGap);
         const selected = owner === activeOwner;
         this.drawRoundRect(ctx, tx, y, tabW, tabH, 6, selected ? '#102033' : '#fbfaf6', 'rgba(16,32,51,0.16)');
-        this.drawCanvasText(ctx, ownerData ? ownerData.name : owner, tx + tabW / 2, y + 6, { color: selected ? '#ffffff' : '#102033', font: '800 8px system-ui', align: 'center', maxWidth: tabW - 8, maxLines: 1, lineHeight: 9 });
+        const sp = owner === player.classId ? player.baseSkillPoints : player.advancedSkillPoints;
+        const label = (ownerData ? ownerData.name : owner) + '   ·   ' + Number(sp || 0) + ' SP';
+        this.drawCanvasText(ctx, label, tx + tabW / 2, y + 6, { color: selected ? '#ffffff' : '#102033', font: '800 15px system-ui', align: 'center', maxWidth: tabW - 8, maxLines: 1, lineHeight: 16 });
         this.addCanvasRegion({ type: 'skill-tab', owner, x: tx, y, w: tabW, h: tabH });
       });
-      return tabH;
+      return tabH + 5 + this.drawSkillBarCanvas(ctx, x, y + tabH + 5, w);
     }
 
     drawSkillModifierChoicesCanvas(ctx, x, y, w, ownerId) {
@@ -31124,94 +32607,119 @@
         .filter((modifier) => modifier.skillOwner === ownerId && (modifier.paid || modifier.unlocked));
       if (!modifiers.length) return 0;
       const splinters = Math.max(0, Number(this.snapshot.state.materials && this.snapshot.state.materials.riftSplinter || 0));
-      const rowH = w < 360 ? 76 : 68;
+      const rowH = w < 360 ? 136 : 104;
       const rowGap = 5;
       const headerH = 51;
       const panelH = headerH + modifiers.length * rowH + Math.max(0, modifiers.length - 1) * rowGap + 9;
       this.drawRoundRect(ctx, x, y, w, panelH, 8, '#f5f0ff', 'rgba(116,78,170,0.32)');
-      this.drawCanvasText(ctx, 'RIFT IMPRINTS', x + 10, y + 8, { color: '#684198', font: '950 9px system-ui', maxWidth: w - 90, maxLines: 1, lineHeight: 10 });
-      this.drawCanvasText(ctx, 'Horizontal signature-skill paths - safe zones only', x + 10, y + 24, { color: '#5f6f7a', font: '800 8px system-ui', maxWidth: w - 90, maxLines: 1, lineHeight: 9 });
-      this.drawCanvasText(ctx, `${splinters} RFT`, x + w - 12, y + 10, { color: '#684198', font: '950 9px system-ui', align: 'right', maxWidth: 72, maxLines: 1, lineHeight: 10 });
+      this.drawCanvasText(ctx, 'Rift imprints', x + 10, y + 8, { color: '#684198', font: '800 15px system-ui', maxWidth: w - 90, maxLines: 1, lineHeight: 17 });
+      this.drawCanvasText(ctx, 'Choose a skill effect in a safe zone.', x + 10, y + 27, { color: '#3d5262', font: '550 13px system-ui', maxWidth: w - 90, maxLines: 1, lineHeight: 16 });
+      this.drawCanvasText(ctx, `${splinters} RFT`, x + w - 12, y + 10, { color: '#684198', font: '800 15px system-ui', align: 'right', maxWidth: 72, maxLines: 1, lineHeight: 17 });
       let rowY = y + headerH;
       modifiers.forEach((modifier) => {
-        const buttonW = w < 360 ? 72 : 84;
+        const buttonW = w < 360 ? 88 : 104;
         const buttonX = x + w - buttonW - 8;
         const textW = Math.max(120, buttonX - x - 20);
         const costAmount = Number(modifier.cost && modifier.cost.amount || 0);
         const buttonLabel = modifier.active ? 'Equipped' : modifier.unlocked ? 'Equip' : modifier.canUnlock ? `Shape ${costAmount}` : `${costAmount} RFT`;
         const disabled = modifier.active || (!modifier.unlocked && !modifier.canUnlock) || (modifier.unlocked && !modifier.canSelect);
         this.drawRoundRect(ctx, x + 7, rowY, w - 14, rowH, 6, modifier.active ? '#eef6ff' : 'rgba(255,255,255,0.82)', modifier.active ? 'rgba(47,125,214,0.48)' : 'rgba(16,32,51,0.12)');
-        this.drawCanvasText(ctx, modifier.paid ? 'RIFT PATH' : 'CORE PATH', x + 15, rowY + 7, { color: modifier.paid ? '#684198' : '#2f7dd6', font: '950 7px system-ui', maxWidth: textW, maxLines: 1, lineHeight: 8 });
-        this.drawCanvasText(ctx, `${modifier.name} - ${modifier.skillName}`, x + 15, rowY + 20, { color: '#102033', font: '900 10px system-ui', maxWidth: textW, maxLines: 1, lineHeight: 11 });
-        this.drawCanvasText(ctx, modifier.summary, x + 15, rowY + 36, { color: '#5f6f7a', font: '800 8px system-ui', maxWidth: textW, maxLines: 2, lineHeight: 9 });
-        if (modifier.lockedReason) this.drawCanvasText(ctx, modifier.lockedReason, x + 15, rowY + rowH - 12, { color: '#8a5d27', font: '850 7px system-ui', maxWidth: textW, maxLines: 1, lineHeight: 8 });
+        this.drawCanvasText(ctx, modifier.paid ? 'RIFT PATH' : 'CORE PATH', x + 15, rowY + 7, { color: modifier.paid ? '#684198' : '#2f7dd6', font: '750 11px system-ui', maxWidth: textW, maxLines: 1, lineHeight: 14 });
+        this.drawCanvasText(ctx, `${modifier.name} - ${modifier.skillName}`, x + 15, rowY + 23, { color: '#102033', font: '750 15px system-ui', maxWidth: textW, maxLines: 1, lineHeight: 18 });
+        this.drawCanvasText(ctx, modifier.summary, x + 15, rowY + 46, { color: '#3d5262', font: '550 13px system-ui', maxWidth: textW, maxLines: 2, lineHeight: 16 });
+        if (modifier.lockedReason) this.drawCanvasText(ctx, modifier.lockedReason, x + 15, rowY + rowH - 21, { color: '#8a5d27', font: '650 12px system-ui', maxWidth: textW, maxLines: 1, lineHeight: 14 });
         const region = modifier.unlocked
           ? { type: 'skill-modifier-select', modifierId: modifier.id }
           : { type: 'skill-modifier-unlock', modifierId: modifier.id };
-        this.drawCanvasButton(ctx, buttonLabel, buttonX, rowY + Math.floor((rowH - 28) / 2), buttonW, 28, region, disabled);
+        this.drawCanvasButton(ctx, buttonLabel, buttonX, rowY + Math.floor((rowH - 36) / 2), buttonW, 36, region, disabled);
         rowY += rowH + rowGap;
       });
       return panelH;
     }
 
-    drawSkillsContentCanvas(ctx, x, y, w) {
+    drawSkillsContentCanvas(ctx, x, y, w, height = 460, scroll = 0) {
       const player = this.snapshot.state.player;
-      let cy = y;
-      if (!player.classId) return this.drawCanvasText(ctx, 'Select a class to view skills.', x, y, { color: '#5f6f7a' }) - y;
+      if (!player.classId) return 0;
       const owners = this.getSkillTabOwners();
-      const activeOwner = owners.includes(this.activeSkillOwner) ? this.activeSkillOwner : owners[0];
-      this.activeSkillOwner = activeOwner;
-      const rowH = w < 360 ? 70 : 78;
-      const rowGap = 7;
-      const buttonW = w < 360 ? 76 : 88;
-      const buttonH = 28;
-      cy = this.drawCanvasText(ctx, `Base SP ${Number(player.baseSkillPoints || 0)} - Advanced SP ${Number(player.advancedSkillPoints || 0)}`, x, cy, { color: '#5f6f7a', font: '10px system-ui', maxWidth: w, maxLines: 1, lineHeight: 12 }) + 6;
-      const modifierHeight = this.drawSkillModifierChoicesCanvas(ctx, x, cy, w, activeOwner);
-      if (modifierHeight) cy += modifierHeight + 8;
-      const activeOwnerSkills = SKILLS_BY_OWNER[activeOwner] || [];
-      activeOwnerSkills.forEach((skill) => {
-        const skillState = getSkillUiState(this.snapshot, skill);
-        const rank = skillState.rank;
-        const disabled = !skillState.trainable;
-        const canBind = skillState.usable;
-        const summary = this.getSkillSnapshotParts(skill).join(' - ');
-        const status = this.getSkillCardStatus(skill);
-        const nextRank = Math.min(Number(skill.maxRank || rank), rank + 1);
-        const nextSummary = skillState.unlocked && !skillState.maxed
-          ? `Next: ${getSkillPrimaryEffectSummary(this.snapshot, skill, nextRank)}`
-          : status;
-        const roleTags = (skill.roleTags || []).slice(0, w < 360 ? 2 : 3).join(' / ');
-        const categoryLabel = skill.category ? String(skill.category).replace(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase()) : '';
-        const tagLine = roleTags || categoryLabel;
-        const iconSize = w < 360 ? 28 : 34;
-        const iconX = x + 10;
-        const iconY = cy + 12;
-        const textX = x + (w < 360 ? 48 : 58);
-        const actionX = x + w - buttonW - 10;
-        const textW = Math.max(116, actionX - textX - 12);
-        this.drawCanvasUiPanel(ctx, x, cy, w, rowH, {
-          fill: skillState.unlocked ? CANVAS_UI_THEME.parchment : CANVAS_UI_THEME.disabledFill,
-          stroke: skillState.trainable ? 'rgba(245,207,114,0.62)' : CANVAS_UI_THEME.lineSoft,
-          radius: 6
+      const owner = owners.includes(this.activeSkillOwner) ? this.activeSkillOwner : owners[0];
+      const skills = SKILLS_BY_OWNER[owner] || [];
+      const selected = this.getSelectedSkill(owner);
+      if (!selected) return 0;
+      const listW = Math.round(w * 0.46);
+      const rowH = 50;
+      const top = y + Number(scroll || 0);
+      const button = (text, left, at, width, command) => {
+        this.drawCanvasButton(ctx, text, left, at, width, 34, { type: 'skill-bar', command }, false);
+      };
+      if (this.skillImprintsOpen) {
+        button('Back to skills', x, y, 168, 'imprints');
+        return 46 + this.drawSkillModifierChoicesCanvas(ctx, x, y + 46, w, owner);
+      }
+      skills.forEach((skill, i) => {
+        const rowY = y + i * rowH;
+        if (rowY + rowH <= top || rowY >= top + height) return;
+        const current = selected.id === skill.id;
+        const state = getSkillUiState(this.snapshot, skill);
+        const canBind = state.usable;
+        const ink = current ? '#ffffff' : state.unlocked ? '#10283d' : '#60584f';
+        this.drawRoundRect(ctx, x, rowY, listW, rowH - 4, 6,
+          current ? '#174763' : state.unlocked ? '#fff7e7' : '#e4d4bc', current ? '#36748a' : '#c6b294');
+        this.drawSkillIcon(ctx, skill, x + 7, rowY + 6, 34);
+        const cooldown = this.getActiveSkillCooldown(skill.id);
+        if (cooldown) this.drawCanvasSkillCooldownOverlay(ctx, x + 7, rowY + 6, 34, cooldown);
+        this.drawCanvasText(ctx, skill.name, x + 51, rowY + 7, {
+          color: ink, font: '750 15px system-ui', maxWidth: listW - 64, lineHeight: 17, maxLines: 1
         });
-        this.drawSkillIcon(ctx, skill, iconX, iconY, iconSize);
-        const activeCooldown = this.getActiveSkillCooldown(skill.id);
-        if (activeCooldown) this.drawCanvasSkillCooldownOverlay(ctx, iconX, iconY, iconSize, activeCooldown);
-        this.drawCanvasText(ctx, `${skill.name} Lv ${rank}/${skill.maxRank}`, textX, cy + 8, { color: '#102033', font: '900 11px system-ui', maxWidth: textW, maxLines: 1, lineHeight: 12 });
-        this.drawCanvasText(ctx, summary, textX, cy + 25, { color: skillState.trainable ? '#8a6b1d' : '#5f6f7a', font: '850 9px system-ui', maxWidth: textW, maxLines: 1, lineHeight: 11 });
-        if (tagLine) {
-          this.drawCanvasText(ctx, tagLine, textX, cy + 40, { color: '#8a5d27', font: '850 8px system-ui', maxWidth: textW, maxLines: 1, lineHeight: 9 });
-        }
-        this.drawCanvasText(ctx, nextSummary, textX, cy + rowH - 18, { color: skillState.trainable ? '#177645' : '#5f6f7a', font: '850 8px system-ui', maxWidth: textW, maxLines: 1, lineHeight: 9 });
-        this.addCanvasRegion({ type: 'skill-card', skillId: skill.id, usable: canBind, x, y: cy, w, h: rowH });
-        if (canBind) this.addCanvasRegion({ type: 'bind-action', actionId: `${SKILL_BIND_PREFIX}${skill.id}`, skillId: skill.id, x, y: cy, w: Math.max(0, actionX - x - 4), h: rowH });
-        this.drawCanvasButton(ctx, skillState.maxed ? 'Maxed' : 'Level Up', actionX, cy + 14, buttonW, buttonH, { type: 'skill-rank', skillId: skill.id }, disabled);
-        if (skillState.trainable || skillState.maxed) {
-          this.drawCanvasText(ctx, status, actionX, cy + 47, { color: skillState.trainable ? '#177645' : '#5f6f7a', font: '850 8px system-ui', align: 'center', maxWidth: buttonW, maxLines: 2, lineHeight: 9 });
-        }
-        cy += rowH + rowGap;
+        const rank = state.unlocked ? 'Lv ' + state.rank + ' / ' + skill.maxRank : 'Locked';
+        this.drawCanvasText(ctx, rank, x + 51, rowY + 27, {
+          color: current ? '#c9eeff' : '#575450', font: '600 12px system-ui'
+        });
+        if (state.trainable) this.drawCanvasText(ctx, '↑', x + listW - 19, rowY + 21, {
+          color: current ? '#ffdb84' : '#186340', font: '900 17px system-ui'
+        });
+        this.addCanvasRegion({ type: 'skill-card', skillId: skill.id, usable: canBind, hasDetailsPane: true,
+          x, y: rowY, w: listW, h: rowH - 4 });
       });
-      return cy - y;
+      const left = x + listW + 12;
+      const detailWidth = w - listW - 12;
+      const hasImprints = this.snapshot.skillModifiers?.modifiers?.some(m => m.skillOwner === owner && (m.paid || m.unlocked));
+      this.drawSelectedSkillCanvas(ctx, selected, left, top, detailWidth, height - (hasImprints ? 44 : 0));
+      if (hasImprints) button('Rift imprints', left, top + height - 37, detailWidth, 'imprints');
+      return skills.length * rowH;
+    }
+
+    drawSelectedSkillCanvas(ctx, skill, x, y, w, h) {
+      const state = getSkillUiState(this.snapshot, skill);
+      const slot = state.usable && this.getSkillSlotButton(skill.id);
+      const pad = 16;
+      const inner = w - 2 * pad;
+      const buttonW = slot ? (inner - 8) / 2 : inner;
+      const actions = y + h - 52;
+      this.drawRoundRect(ctx, x, y, w, h, 8, '#fffaed', '#bca57b');
+      this.drawSkillIcon(ctx, skill, x + pad, y + 16, 44);
+      if (state.usable) this.addCanvasRegion({ type: 'bind-action', actionId: SKILL_BIND_PREFIX + skill.id,
+        skillId: skill.id, x: x + pad, y: y + 16, w: 44, h: 44 });
+      this.drawCanvasText(ctx, skill.name, x + 70, y + 16, {
+        color: '#112c42', font: '850 18px system-ui', maxWidth: w - 78, maxLines: 1
+      });
+      this.drawCanvasText(ctx, `Lv ${state.rank} / ${skill.maxRank}`, x + 70, y + 42, {
+        color: '#6a5639', font: '650 14px system-ui'
+      });
+      const line = (value, at, color, weight, lines) => this.drawCanvasText(ctx, value, x + pad, at, {
+        color, font: weight + ' 15px system-ui', maxWidth: inner, lineHeight: 20, maxLines: lines
+      });
+      let at = line(this.getSkillSnapshotParts(skill).join('  ·  '), y + 79, '#235975', 750, 3);
+      at = line(skill.description || skill.type, at + 12, '#283f4d', 500, 6);
+      if (state.unlocked && !state.maxed) {
+        const next = Math.min(skill.maxRank, state.rank + 1);
+        at = line(`Next: ${getSkillPrimaryEffectSummary(this.snapshot, skill, next)}`, at + 14, '#176049', 750, 3);
+      }
+      const status = this.getSkillCardStatus(skill);
+      line(state.trainable ? 'Cost · ' + status : status, actions - 44, state.unlocked ? '#1d5749' : '#884327', 650, 2);
+      this.drawCanvasButton(ctx, state.maxed ? 'Maxed' : 'Level Up', x + pad, actions, buttonW, 36,
+        { type: 'skill-rank', skillId: skill.id }, !state.trainable);
+      if (slot) this.drawCanvasButton(ctx, slot, x + pad + buttonW + 8, actions, buttonW, 36,
+        { type: 'skill-bar', command: skill.id }, false, { fill: '#235975' });
     }
 
     drawSkillsCanvas(ctx, x, y, w) {
@@ -31336,11 +32844,7 @@
     }
 
     drawInventoryEmptySlotCanvas(ctx, x, y, w, h, locked, tabId, slotIndex) {
-      this.drawCanvasUiSlot(ctx, x, y, w, h, {
-        disabled: !!locked,
-        radius: 8,
-        stroke: locked ? 'rgba(216,165,49,0.36)' : 'rgba(245,207,114,0.18)'
-      });
+      this.drawRoundRect(ctx, x, y, w, h, 7, locked ? '#ddcfb5' : '#fff8e7', '#cbb998');
       if (locked) {
         const iconW = Math.max(12, Math.min(18, w * 0.28));
         const iconH = Math.max(10, iconW * 0.72);
@@ -31426,6 +32930,17 @@
         else this.drawInventoryEmptySlotCanvas(ctx, ix, iy, cellSize, cellSize, isInventoryPreviewSlotLocked(index, capacity), tabId, index);
       }
       ctx.restore();
+      const emptyHint = this.getEmptyInventoryHint(tab, items);
+      if (emptyHint && visibleH > 100) {
+        const top = y + Math.round(visibleH * 0.35);
+        this.drawRoundRect(ctx, startX + 8, top, gridW - 16, 84, 8, '#10263b', '#edc678');
+        this.drawCanvasText(ctx, 'No items yet', startX + gridW / 2, top + 10, {
+          font: '800 17px system-ui', color: '#ffe4a1', align: 'center'
+        });
+        this.drawCanvasText(ctx, emptyHint, startX + gridW / 2, top + 36, {
+          font: '600 15px system-ui', color: '#e3f4ff', align: 'center', maxWidth: gridW - 42, maxLines: 2, lineHeight: 18
+        });
+      }
       if (maxScroll > 0) {
         const barH = Math.max(24, visibleH * visibleH / totalH);
         const barY = y + (visibleH - barH) * (scroll / maxScroll);
@@ -31650,20 +33165,20 @@
       return Math.max(sortH, summaryBottom - y);
     }
 
-	    drawInventoryTabsCanvas(ctx, x, y, w, activeTab) {
-	      const gap = 6;
-	      const buttonW = Math.min(112, Math.floor((w - gap * (INVENTORY_TAB_OPTIONS.length - 1)) / INVENTORY_TAB_OPTIONS.length));
-	      const compactLabels = { equipment: 'Equip', usable: 'Use', etc: 'Etc', cards: 'Cards' };
-	      INVENTORY_TAB_OPTIONS.forEach((option, index) => {
-	        const bx = x + index * (buttonW + gap);
-	        this.drawCanvasButton(ctx, compactLabels[option.id] || option.label, bx, y, buttonW, 28, { type: 'inventory-tab', tabId: option.id, priority: 80 }, false);
-        if (option.id === activeTab) {
-          ctx.strokeStyle = 'rgba(47,125,214,0.86)';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(bx + 2, y + 2, buttonW - 4, 24);
-        }
+    drawInventoryTabsCanvas(ctx, x, y, w, activeTab) {
+      const gap = 4;
+      const buttonW = (w - gap * (INVENTORY_TAB_OPTIONS.length - 1)) / INVENTORY_TAB_OPTIONS.length;
+      const compactLabels = { equipment: 'Equip', usable: 'Use', etc: 'Etc', cards: 'Cards' };
+      INVENTORY_TAB_OPTIONS.forEach((option, index) => {
+        const bx = x + index * (buttonW + gap);
+        const current = option.id === activeTab;
+        this.drawRoundRect(ctx, bx, y, buttonW, 30, 6, current ? '#174763' : '#fff8e8', current ? '#36748a' : '#bda887');
+        this.drawCanvasText(ctx, compactLabels[option.id] || option.label, bx + buttonW / 2, y + 15, {
+          align: 'center', baseline: 'middle', color: current ? '#fff' : '#173247', font: '750 14px system-ui'
+        });
+        this.addCanvasRegion({ type: 'inventory-tab', tabId: option.id, priority: 80, x: bx, y, w: buttonW, h: 30 });
       });
-      return 28;
+      return 30;
     }
 
     drawInventoryControlsCanvas(ctx, x, y, w, tabId) {
@@ -31790,6 +33305,14 @@
         stroke: this.getItemTileStroke(item, selected)
       });
       this.drawItemIcon(ctx, item, iconX, iconY, iconSize, { frame: false });
+      if (selected) {
+        ctx.save();
+        ctx.lineWidth = 2;
+        this.drawRoundRect(ctx, x + 2, y + 2, w - 4, h - 4, 6, 'rgba(255,215,116,0.1)', '#ffda79');
+        ctx.fillStyle = '#ffda79';
+        ctx.fillRect(x + w / 2 - 7, y + h - 5, 14, 3);
+        ctx.restore();
+      }
 	      if (requirementBlocked) this.drawClassBlockedHaze(ctx, x, y, w, h, 8);
 	      this.drawItemClassBadgeCanvas(ctx, item, x, y, w, classBlocked);
 	      if (!classBlocked) this.drawInventoryArrowBadge(ctx, comparison.baseArrow, x + w - 19, y + 4, 16, '');
@@ -32380,7 +33903,8 @@
         maxLines: 1,
         lineHeight: 12
       });
-      this.drawCanvasText(ctx, `${this.getSlotMeta(item.slot).label} - ${getItemClassRequirementLabel(item)} - Cost ${preview.cost} dust`, x + 58, y + 25, {
+      const costLabel = preview.maxed ? 'Maximum upgrade' : `Cost ${preview.cost} dust`;
+      this.drawCanvasText(ctx, `${this.getSlotMeta(item.slot).label} - ${getItemClassRequirementLabel(item)} - ${costLabel}`, x + 58, y + 25, {
         color: '#5f6f7a',
         font: '10px system-ui',
         maxWidth: w - 112,
@@ -32456,7 +33980,7 @@
       this.drawCanvasText(ctx, `PWR ${beforeAfter.next}`, x + 20 + previewW + previewGap, cy + 21, { color: '#2f7dd6', font: '900 12px system-ui' });
       this.drawCanvasText(ctx, beforeAfter.nextStats, x + 20 + previewW + previewGap, cy + 37, { color: '#5f6f7a', font: '9px system-ui', maxWidth: previewW - 16, maxLines: 1, lineHeight: 10 });
       cy += 64;
-      const stateText = `Cost ${preview.cost} dust | Failure drops to +${Math.max(0, Number(item.upgrade || 0) - 1)} | Destroy can remove locked gear`;
+      const stateText = `Cost ${preview.cost} dust | ${upgradeTerms(preview)}`;
       this.drawCanvasText(ctx, stateText, x + 12, cy, { color: '#102033', font: '850 11px system-ui', maxWidth: w - 124, lineHeight: 13 });
       this.drawCanvasText(ctx, dust >= preview.cost ? 'Select gear card to confirm.' : `Need ${preview.cost - dust} dust`, x + w - 12, cy, { color: dust >= preview.cost ? '#177645' : '#b83232', font: '850 10px system-ui', align: 'right', maxWidth: 104, lineHeight: 12 });
       cy += 32;
@@ -32518,8 +34042,9 @@
 	        return;
       }
       if (!item) this.upgradePromptUid = '';
-      const preview = item ? getUpgradePreview(item) : null;
-      const beforeAfter = item ? getUpgradeBeforeAfterSummary(item) : null;
+      const aideIds = item ? this.pruneUpgradeAideSelections() : [];
+      const preview = item ? getUpgradePreview(item, aideIds, this.upgradeHighRisk) : null;
+      const beforeAfter = item ? getUpgradeBeforeAfterSummary(item, aideIds, preview.highRisk) : null;
       const requirements = item ? getUpgradeMaterialRequirements(this.snapshot, preview) : [];
       const canUpgrade = !!item && upgradeRequirementsMet(requirements);
       const box = this.getUpgradePromptBox(width, height);
@@ -32533,7 +34058,7 @@
       this.drawCanvasText(ctx, 'Upgrade Gear', x + 14, y + 10, { color: '#ffffff', font: '900 13px system-ui', maxWidth: boxW - 58, lineHeight: 15 });
       this.addCanvasRegion({ type: 'upgrade-prompt-header', x, y, w: boxW - 42, h: headerH });
       this.drawCanvasButton(ctx, 'X', x + boxW - 34, y + 7, 22, 22, { type: 'upgrade-prompt-close' }, false);
-      const dropY = y + headerH + 14;
+      const dropY = y + headerH + 8;
       this.drawRoundRect(ctx, x + 16, dropY, boxW - 32, 62, 8, item ? '#ffffff' : '#fbfaf6', item ? 'rgba(47,125,214,0.28)' : 'rgba(216,165,49,0.42)');
       this.addCanvasRegion({ type: 'upgrade-prompt-drop-zone', x: x + 16, y: dropY, w: boxW - 32, h: 62 });
       this.addCanvasRegion({ type: 'gear-picker-open', context: 'upgrade', x: x + 16, y: dropY, w: boxW - 32, h: 62 });
@@ -32546,7 +34071,13 @@
         this.drawCanvasText(ctx, 'Drop gear here', x + 72, dropY + 15, { color: '#102033', font: '950 13px system-ui', maxWidth: boxW - 96, maxLines: 1, lineHeight: 14 });
         this.drawCanvasText(ctx, 'Drag gear here or click this slot to choose.', x + 72, dropY + 38, { color: '#5f6f7a', font: '11px system-ui', maxWidth: boxW - 96, maxLines: 1, lineHeight: 12 });
       }
-      let cy = dropY + 76;
+      let cy = dropY + 68;
+      if (preview && preview.maxed) {
+        this.drawCanvasText(ctx, 'Maximum upgrade reached. Select another item above.', x + 16, cy, {
+          color: '#102033', font: '800 12px system-ui', maxWidth: boxW - 32, lineHeight: 16
+        });
+        return;
+      }
       if (!item) {
         this.drawRoundRect(ctx, x + 16, cy, boxW - 32, 128, 7, '#fbfaf6', 'rgba(16,32,51,0.12)');
         this.drawCanvasText(ctx, 'Select gear to preview upgrade chances, material requirements, and aide options.', x + 28, cy + 16, { color: '#5f6f7a', font: '12px system-ui', maxWidth: boxW - 56, lineHeight: 15, maxLines: 3 });
@@ -32556,7 +34087,7 @@
       const cardW = Math.floor((boxW - 32 - cardGap * 2) / 3);
       [
         ['Now', beforeAfter.current, beforeAfter.currentStats],
-        ['Success', beforeAfter.next, beforeAfter.nextStats],
+        [`Success +${preview.successLevels}`, beforeAfter.next, beforeAfter.nextStats],
         ['Fail', beforeAfter.fail, beforeAfter.failStats]
       ].forEach((entry, index) => {
         const cx = x + 16 + index * (cardW + cardGap);
@@ -32565,7 +34096,7 @@
         this.drawCanvasText(ctx, `PWR ${entry[1]}`, cx + 8, cy + 22, { color: '#102033', font: '900 11px system-ui', maxWidth: cardW - 16, maxLines: 1, lineHeight: 12 });
         this.drawCanvasText(ctx, entry[2], cx + 8, cy + 37, { color: '#5f6f7a', font: '8px system-ui', maxWidth: cardW - 16, maxLines: 1, lineHeight: 9 });
       });
-      cy += 66;
+      cy += 58;
       const chanceW = Math.floor((boxW - 32 - cardGap * 2) / 3);
       preview.outcomes.forEach((outcome, index) => {
         const cx = x + 16 + index * (chanceW + cardGap);
@@ -32573,10 +34104,20 @@
         this.drawCanvasText(ctx, outcome.label, cx + chanceW / 2, cy + 9, { color: '#5f6f7a', font: '850 9px system-ui', align: 'center', maxWidth: chanceW - 10, lineHeight: 10 });
         this.drawCanvasText(ctx, formatChance(outcome.chance), cx + chanceW / 2, cy + 25, { color: '#102033', font: '950 12px system-ui', align: 'center', maxWidth: chanceW - 10, lineHeight: 13 });
       });
-      cy += 58;
+      cy += 44;
+      this.drawCanvasText(ctx, upgradeTerms(preview), x + 16, cy + 5, {
+        color: preview.highRisk ? '#a52331' : '#324d60', font: '800 10px system-ui',
+        maxWidth: boxW - (preview.canRisk ? 136 : 32), lineHeight: 11, maxLines: 2
+      });
+      if (preview.canRisk) this.drawCanvasButton(ctx, preview.highRisk ? 'Use standard' : 'High risk', x + boxW - 112, cy, 96, 24, { type: 'upgrade-aide-toggle', aideId: 'highRisk' }, false);
+      cy += 30;
       cy = this.drawUpgradeAidesCanvas(ctx, this.getUpgradeAideOptions(item), x + 16, cy, boxW - 32) + 10;
 	      this.drawUpgradeRequirementBadgesCanvas(ctx, requirements, x + 16, cy, boxW - 144);
-	      this.drawCanvasButton(ctx, 'Upgrade', x + boxW - 116, cy, 100, 30, { type: 'upgrade-prompt-confirm', uid: item.uid }, !canUpgrade);
+	      this.drawCanvasButton(ctx, preview.highRisk ? 'Confirm risk' : 'Upgrade', x + boxW - 116, cy, 100, 30, { type: 'upgrade-prompt-confirm', uid: item.uid }, !canUpgrade);
+      this.drawCanvasText(ctx, upgradeConsequence(preview), x + 16, cy + 36, {
+        color: preview.highRisk ? '#a52331' : '#324d60', font: '800 10px system-ui',
+        maxWidth: boxW - 32, lineHeight: 11, maxLines: 2
+      });
 	    }
 
 	    drawUpgradeAidesCanvas(ctx, aides, x, y, w) {
@@ -32601,7 +34142,7 @@
 	          ctx.stroke();
 	        }
 	        this.drawCanvasText(ctx, aide.name || 'Aide', cx + 35, y + 8, { color: disabled ? '#87939b' : '#102033', font: '900 9px system-ui', maxWidth: chipW - 65, maxLines: 1, lineHeight: 10 });
-	        this.drawCanvasText(ctx, `${owned} owned`, cx + 35, y + 24, { color: selected ? '#2f7dd6' : '#5f6f7a', font: '8px system-ui', maxWidth: chipW - 65, maxLines: 1, lineHeight: 9 });
+	        this.drawCanvasText(ctx, selected ? `Use 1/${owned}` : `${owned} owned`, cx + 35, y + 24, { color: selected ? '#2f7dd6' : '#5f6f7a', font: '8px system-ui', maxWidth: chipW - 48, maxLines: 1, lineHeight: 9 });
 	        this.addCanvasRegion({ type: 'upgrade-aide-toggle', aideId: aide.materialId || aide.id, owned, disabledReason: aide.disabledReason || '', x: cx, y, w: chipW, h: 42 });
 	        cx += chipW + gap;
 	      });
@@ -34305,7 +35846,7 @@
         this.drawCanvasText(ctx, 'ACTIVE DIRECTIVE', x + 12, cy + 9, { color: '#2f6da6', font: '900 9px system-ui' });
         this.drawCanvasText(ctx, selected.name || 'Fracture Directive', x + 12, cy + 25, { color: '#102033', font: '900 13px system-ui', maxWidth: w - 24, lineHeight: 14, maxLines: 1 });
         this.drawCanvasText(ctx, selected.summary || '', x + 12, cy + 44, { color: '#5f6f7a', font: '10px system-ui', maxWidth: w - 24, lineHeight: 11, maxLines: 2 });
-        this.drawCanvasText(ctx, `${this.getFractureDirectivePlaystyleLabel(selected.playstyle)} / ${Math.max(1, Math.round(Number(selected.estimatedMinutes || 0)))} min / ${(selected.mapIds || []).length} Atlas locations`, x + 12, cy + 67, { color: '#315e82', font: '900 9px system-ui', maxWidth: w - 24, lineHeight: 10, maxLines: 1 });
+        this.drawCanvasText(ctx, `${this.getFractureDirectivePlaystyleLabel(selected.playstyle)} / ${formatDirectiveDuration(selected)} / progress saved`, x + 12, cy + 67, { color: '#315e82', font: '900 9px system-ui', maxWidth: w - 24, lineHeight: 10, maxLines: 1 });
         cy += activeH + 10;
         this.drawCanvasText(ctx, 'WEEKLY OBJECTIVES', x, cy, { color: '#102033', font: '900 11px system-ui' });
         this.drawCanvasText(ctx, `${completeCount}/${objectiveCount} COMPLETE`, x + w, cy, { color: season.complete ? '#177645' : '#5f6f7a', font: '900 9px system-ui', align: 'right' });
@@ -34326,12 +35867,12 @@
           const cardH = 96;
           this.drawRoundRect(ctx, x, cy, w, cardH, 8, disabled ? '#f1f1ec' : '#ffffff', disabled ? 'rgba(16,32,51,0.1)' : 'rgba(47,125,214,0.24)');
           this.drawCanvasText(ctx, this.getFractureDirectivePlaystyleLabel(choice.playstyle).toUpperCase(), x + 12, cy + 9, { color: disabled ? '#7f898d' : '#2f6da6', font: '900 8px system-ui', maxWidth: w - 120, lineHeight: 9, maxLines: 1 });
-          this.drawCanvasText(ctx, `${Math.max(1, Math.round(Number(choice.estimatedMinutes || 0)))} MIN`, x + w - 12, cy + 9, { color: '#7f6a3a', font: '900 8px system-ui', align: 'right' });
+          this.drawCanvasText(ctx, formatDirectiveDuration(choice), x + w - 12, cy + 9, { color: '#7f6a3a', font: '900 9px system-ui', align: 'right' });
           this.drawCanvasText(ctx, choice.name || 'Fracture Directive', x + 12, cy + 24, { color: '#102033', font: '900 12px system-ui', maxWidth: w - 122, lineHeight: 13, maxLines: 1 });
           this.drawCanvasText(ctx, choice.lockedReason || choice.summary || '', x + 12, cy + 42, { color: choice.lockedReason ? '#9a5b36' : '#5f6f7a', font: '9px system-ui', maxWidth: w - 128, lineHeight: 11, maxLines: 2 });
           const firstObjective = (choice.objectives || [])[0];
           this.drawCanvasText(ctx, firstObjective && firstObjective.label || `${(choice.objectives || []).length} operation objective${(choice.objectives || []).length === 1 ? '' : 's'}`, x + 12, cy + 76, { color: '#6f7d86', font: '8px system-ui', maxWidth: w - 128, lineHeight: 9, maxLines: 1 });
-          this.drawCanvasButton(ctx, disabled ? 'Locked' : 'Accept', x + w - 104, cy + 49, 92, 28, { type: 'directive-select', directiveId: choice.id }, disabled);
+          this.drawCanvasButton(ctx, disabled ? 'Locked' : 'Accept', x + w - 104, cy + 39, 92, 40, { type: 'directive-select', directiveId: choice.id }, disabled);
           cy += cardH + 8;
         });
       } else {
@@ -34346,7 +35887,33 @@
 
     drawBetaCanvas(ctx, x, y, w) {
       const player = this.snapshot.state.player || {};
-      let cy = y + this.drawFractureOpsCanvas(ctx, x, y, w);
+      const overview = this.engine?.getExpeditionOverview?.();
+      let cy = y;
+      if (overview && this.expeditionView) {
+        for (const row of this.getExpeditionRows(overview)) {
+          const available = w - (row.action ? 126 : 22);
+          const top = cy;
+          if (row.action) {
+            this.drawCanvasButton(ctx, row.button, x + w - 108, top + 4, 104, 38,
+              { type: 'expedition', action: row.action }, !!row.disabled, { active: !!row.selected });
+          }
+          cy = this.drawCanvasText(ctx, row.title, x + 6, top + 3, {
+            color: row.selected ? '#15744e' : '#142e48', font: '900 12px system-ui', maxWidth: available, lineHeight: 15
+          }) + 3;
+          cy = this.drawCanvasText(ctx, row.body, x + 6, cy, {
+            color: '#425c70', font: '11px system-ui', maxWidth: available, lineHeight: 14
+          }) + 9;
+          cy = Math.max(cy, top + 50);
+          this.drawRoundRect(ctx, x, cy, w, 1, 0, 'rgba(16,32,51,0.14)');
+          cy += 7;
+        }
+        return cy - y;
+      }
+      if (overview) {
+        this.drawCanvasButton(ctx, 'Rift runs & boss challenges', x, cy, w, 38, { type: 'expedition', action: 'open' }, false);
+        cy += 46;
+      }
+      cy += this.drawFractureOpsCanvas(ctx, x, cy, w);
       cy += 18;
       cy = this.drawCanvasText(ctx, 'OTHER PROGRESSION SYSTEMS', x, cy, { color: '#6f7d86', font: '900 9px system-ui', maxWidth: w, lineHeight: 10, maxLines: 1 }) + 8;
       cy = this.drawCanvasText(ctx, 'Specializations, market stock, and cosmetics', x, cy, { color: '#102033', font: '900 13px system-ui', maxWidth: w, lineHeight: 14, maxLines: 1 }) + 10;
@@ -34383,11 +35950,11 @@
       cy += 4;
       cy = this.drawCanvasText(ctx, 'Cosmetics', x, cy, { color: '#102033', font: '900 13px system-ui' }) + 8;
       (this.snapshot.cosmetics && this.snapshot.cosmetics.cosmetics || []).filter((cosmetic) => !cosmetic.cashShopOnly).forEach((cosmetic) => {
-        const disabled = cosmetic.equipped || (cosmetic.seasonReward && !cosmetic.unlocked) || (!cosmetic.unlocked && player.currency < Number(cosmetic.cost || 0));
+        const disabled = cosmetic.equipped || ((cosmetic.seasonReward || cosmetic.masteryReward) && !cosmetic.unlocked) || (!cosmetic.unlocked && player.currency < Number(cosmetic.cost || 0));
         this.drawRoundRect(ctx, x, cy, w, 50, 7, cosmetic.equipped ? '#eef6ff' : '#ffffff', 'rgba(16,32,51,0.14)');
         this.drawIconBadge(ctx, cosmetic.icon || 'COS', x + 8, cy + 10, 30, '#eef6ff');
         this.drawCanvasText(ctx, cosmetic.name, x + 48, cy + 7, { color: '#102033', font: '850 12px system-ui', maxWidth: w - 138, lineHeight: 13 });
-        const meta = cosmetic.unlocked ? (cosmetic.equipped ? 'Equipped' : 'Unlocked') : cosmetic.seasonReward ? 'Season reward' : `${cosmetic.cost || 0} coins`;
+        const meta = cosmetic.unlocked ? (cosmetic.equipped ? 'Equipped' : 'Unlocked') : cosmetic.masteryReward ? 'Flawless challenge' : cosmetic.seasonReward ? 'Season reward' : `${cosmetic.cost || 0} coins`;
         this.drawCanvasText(ctx, meta, x + 48, cy + 27, { color: cosmetic.unlocked ? '#177645' : '#5f6f7a', font: '10px system-ui', maxWidth: w - 138, lineHeight: 11 });
         const region = cosmetic.unlocked
           ? { type: 'cosmetic-equip', cosmeticId: cosmetic.id }
@@ -34431,7 +35998,17 @@
       const video = settings.video;
       const audio = settings.audio;
       const accessibility = settings.accessibility;
-      let cy = this.drawCanvasText(ctx, 'Settings', x, y, { color: '#102033', font: '900 13px system-ui' }) + 8;
+      let cy = y;
+      const unlocked = this.engine.canSetDifficulty();
+      const modes = this.engine.getDifficultyOptions();
+      const modeW = Math.floor((w - 8) / modes.length);
+      this.drawCanvasText(ctx, unlocked ? 'Character difficulty' : 'Difficulty · Change in town', x, cy, { color: '#273e55', font: '800 14px system-ui' });
+      modes.forEach((mode, i) => this.drawCanvasButton(ctx, mode.name, x + i * (modeW + 4), cy + 22, modeW, 32,
+        { type: 'difficulty', value: mode.id }, !unlocked && !mode.selected, { active: mode.selected, fill: mode.selected ? '#14617b' : '#17283d' }));
+      const current = modes.find(mode => mode.selected);
+      cy = this.drawCanvasText(ctx, current.name + ' · ' + current.detail, x, cy + 60, {
+        font: '650 13px system-ui', color: '#273e55', maxWidth: w, maxLines: 3, lineHeight: 16
+      }) + 10;
       cy = this.drawSettingsPresetControls(ctx, video, x, cy, w) + 12;
       cy = this.drawSettingsAudioControls(ctx, audio, x, cy, w) + 12;
       cy = this.drawSettingsDisplayControls(ctx, video, accessibility, x, cy, w) + 14;
@@ -34640,6 +36217,7 @@
     openAdminNumberPrompt(control, min, max, label) {
       const id = String(control || '');
       if (!id) return false;
+      this.clearHoldInputs();
       if (getAdminConfigHelper('createAdminNumberPrompt')) {
         this.adminNumberPrompt = getAdminConfigHelper('createAdminNumberPrompt')(id, min, max, label, this.adminConsole || {}, {
           formatStatName
@@ -35757,7 +37335,11 @@
     }
 
     drawKeybindsCanvas(ctx, x, y, w) {
-      let cy = this.drawCanvasText(ctx, 'Keyboard', x, y, { color: '#102033', font: '900 13px system-ui' }) + 8;
+      const heading = this.keybindDraft ? 'Keyboard · Unsaved changes' : 'Keyboard';
+      let cy = this.drawCanvasText(ctx, heading, x, y, { color: '#102033', font: '900 13px system-ui' }) + 8;
+      if (this.keybindDraft) this.drawCanvasText(ctx, 'Close to save or discard', x + w, y, {
+        color: '#774918', font: '750 12px system-ui', align: 'right'
+      });
       cy = this.drawCanvasText(ctx, 'Movement defaults to the arrow keys and WASD. Drag movement, Jump, combat, panels, and skills onto the keyboard to rebind them.', x, cy, { color: '#5f6f7a', font: '10px system-ui', maxWidth: w, lineHeight: 12 }) + 8;
       const keyboardHeight = this.drawKeyboardCanvas(ctx, x, cy, w);
       cy += keyboardHeight + 14;
@@ -35816,7 +37398,7 @@
         this.addCanvasRegion(entry.region);
       });
       cy += grid.h + 8;
-      this.drawCanvasButton(ctx, 'Restore Defaults', x, cy + 2, 130, 28, { type: 'reset-keybinds' }, false);
+      this.drawCanvasButton(ctx, 'Restore Defaults', x, cy + 2, 154, 28, { type: 'reset-keybinds' }, false);
       return cy + 40 - y;
     }
 
@@ -35825,7 +37407,7 @@
       const layout = canvasKeyboardLayoutMetadataHelper
         ? canvasKeyboardLayoutMetadataHelper(KEYBOARD_ROWS, { x, y, w }, {
           isAssignableKeyCode,
-          getKeyOwner: (code) => this.getKeyOwner(code),
+          getKeyOwner: (code) => this.getEditorKeyOwner(code),
           getBindableAction: (actionId) => this.getBindableAction(actionId)
         })
         : (() => {
@@ -35839,7 +37421,7 @@
             row.keys.forEach((key) => {
               const kw = Math.max(unit, unit * (key.units || 1));
               const disabled = !isAssignableKeyCode(key.code);
-              const ownerId = this.getKeyOwner(key.code);
+              const ownerId = this.getEditorKeyOwner(key.code);
               const action = ownerId ? this.getBindableAction(ownerId) : null;
               const iconSize = action && action.type === 'item' ? 20 : 16;
               keys.push({
@@ -35889,6 +37471,11 @@
     }
 
     handleCanvasPointerDown(event) {
+      this.pendingWorldTap = null;
+      if (this.isStartScreenOpen || this.isCharacterSelectOpen || (this.mapTransition && this.mapTransition.active)) {
+        this.canvasDownRegion = null;
+        return;
+      }
       const point = this.getCanvasPoint(event);
       this.canvasPointer = point;
       this.canvasPointerDownX = point.x;
@@ -35910,6 +37497,13 @@
         }
       }
       const region = this.findCanvasRegion(point);
+      const requiredPrefix = this.confirmPrompt ? 'confirm-prompt-' : this.adminNumberPrompt ? 'admin-number-' :
+        this.dropQuantityPrompt ? 'drop-quantity-' : '';
+      if (requiredPrefix && (!region || !region.type.startsWith(requiredPrefix))) {
+        this.canvasDownRegion = null;
+        if (event.preventDefault) event.preventDefault();
+        return;
+      }
       const isCommandRegion = this.isCommandOpen ? this.isCanvasCommandRegion(region) : false;
       const commandMenuCanvasPointerActionHelper = getPanelInteractionHelper('getCommandMenuCanvasPointerAction');
       const commandMenuPointerAction = commandMenuCanvasPointerActionHelper
@@ -35943,6 +37537,10 @@
       this.canvasDownRegion = null;
       this.canvasDownRegionModalBypass = false;
       if (!region) {
+        if (event.pointerType === 'touch' && !this.isGameInputBlocked() && !noRegionDragSourcePointerAction.handled &&
+          point.y < CANVAS_STATUS_HUD_Y) {
+          this.pendingWorldTap = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+        }
         if (noRegionDragSourcePointerAction.handled) {
           if (noRegionDragSourcePointerAction.type === 'captureDragSource') {
             this.canvasDownRegion = noRegionDragSourcePointerAction.region;
@@ -36479,6 +38077,13 @@
     }
 
     handleCanvasPointerUp(event) {
+      const tap = this.pendingWorldTap;
+      this.pendingWorldTap = null;
+      if (tap && tap.pointerId === event.pointerId && event.pointerType === 'touch' && !this.isGameInputBlocked() &&
+        Math.hypot(event.clientX - tap.x, event.clientY - tap.y) <= 10) {
+        this.handleCanvasContextMenu(event);
+        return;
+      }
       const point = this.getCanvasPoint(event);
       this.canvasPointer = point;
       const canvasWindowReleaseActionHelper = getCanvasWindowHelper('getCanvasWindowReleaseAction');
@@ -36855,6 +38460,10 @@
         }
       }
       if (region && pointInRect(point, region)) {
+        if (region.type === 'hud-skill') {
+          this.activateSkillSelection(region.skillId);
+          return;
+        }
         const skillActivation = this.getSkillActivationRegion(region);
         const skillClickHelper = getSkillStateHelper('getCanvasSkillActivationClickAction');
         if (skillClickHelper) {
@@ -36884,6 +38493,7 @@
         const isKeybindRegionType = isKeybindCanvasRegionTypeHelper
           ? isKeybindCanvasRegionTypeHelper(region.type)
           : ['bind-action', 'key-target', 'disabled-key', 'reset-keybinds', 'capture-bind'].includes(region.type);
+        if (region.type === 'close-window' && region.panelId === 'keybinds') this.clearSelectedBindAction();
         if (this.selectedBindActionId && !isKeybindRegionType && this.clearSelectedBindFromOutside()) return;
         this.executeCanvasRegion(region);
         return;
@@ -36891,6 +38501,7 @@
     }
 
     handleCanvasPointerCancel() {
+      this.pendingWorldTap = null;
       const canvasPointerCancelDragCleanupActionHelper = getCanvasRegionHelper('getCanvasPointerCancelDragCleanupAction');
       const pointerCancelDragCleanupAction = canvasPointerCancelDragCleanupActionHelper
         ? canvasPointerCancelDragCleanupActionHelper()
@@ -37105,6 +38716,7 @@
     }
 
     handleCanvasWheel(event) {
+      if (this.confirmPrompt || this.dropQuantityPrompt || this.adminNumberPrompt) return;
       const point = this.getCanvasPoint(event);
       const wheelRegions = this.getCanvasWheelRegionsAtPoint(point);
       const canvasWheelRouteHelper = getCanvasWheelHelper('getCanvasWheelRoute');
@@ -37262,10 +38874,8 @@
     }
 
     moveOrAssignActionToKey(actionId, sourceCode, targetCode) {
-      if (sourceCode && sourceCode !== targetCode) {
-        this.keybinds[actionId] = (this.keybinds[actionId] || []).filter((code) => code !== sourceCode);
-      }
-      this.assignActionToKey(actionId, targetCode, { replaceActionKeys: false });
+      if (sourceCode === targetCode) return false;
+      return this.assignActionToKey(actionId, targetCode, { replaceActionKeys: false });
     }
 
     executeCanvasRegion(region) {
@@ -37312,6 +38922,10 @@
           this.requestCanvasDraw({ force: true });
           return;
         }
+      }
+      if (region.type === 'menu-action' && ['mainMenu', 'channelsMenu', 'moreMenu'].includes(region.action)) {
+        this.handleAction(region.action);
+        return;
       }
       const commandMenuRegionActionHelper = getPanelInteractionHelper('getCommandMenuRegionAction');
       if (commandMenuRegionActionHelper) {
@@ -37554,11 +39168,13 @@
         const confirmPromptAction = confirmPromptRegionActionHelper(region);
         if (confirmPromptAction && confirmPromptAction.group === 'confirm') {
           if (confirmPromptAction.type === 'cancelConfirmPrompt') this.cancelConfirmPrompt();
+          else if (confirmPromptAction.type === 'discardConfirmPrompt') this.discardConfirmPrompt();
           else if (confirmPromptAction.type === 'adjustConfirmQuantity') this.adjustConfirmPromptQuantity(confirmPromptAction.delta);
           else if (confirmPromptAction.type === 'confirmPrompt') this.confirmInGamePrompt();
         }
       } else {
 	      if (region.type === 'confirm-prompt-cancel') this.cancelConfirmPrompt();
+        if (region.type === 'confirm-prompt-discard') this.discardConfirmPrompt();
 	      if (region.type === 'confirm-prompt-quantity-decrease') this.adjustConfirmPromptQuantity(-1);
 	      if (region.type === 'confirm-prompt-quantity-increase') this.adjustConfirmPromptQuantity(1);
         if (region.type === 'confirm-prompt-accept') this.confirmInGamePrompt();
@@ -37672,6 +39288,9 @@
       } else {
         if (region.type === 'close-window') this.closePanel(region.panelId);
       }
+      if (region.type === 'boss-gear-target' && this.engine.setBossGearTarget) {
+        this.engine.setBossGearTarget(region.enemyId, region.itemId);
+      }
       const monsterGuideSelectionRegionActionHelper = getMonsterGuideHelper('getMonsterGuideRegionAction');
       if (monsterGuideSelectionRegionActionHelper) {
         const monsterGuideRegionAction = monsterGuideSelectionRegionActionHelper(region);
@@ -37714,23 +39333,23 @@
       if (advancedSkillPanelRegionHelper) {
         const skillPanelRegionAction = advancedSkillPanelRegionHelper(region);
         if (skillPanelRegionAction && skillPanelRegionAction.type === 'chooseAdvancedClass') {
-          this.engine.chooseAdvancedClass(skillPanelRegionAction.advancedId);
+          this.reviewAdvancedClass(skillPanelRegionAction.advancedId);
         }
       } else {
-        if (region.type === 'advanced') this.engine.chooseAdvancedClass(region.advancedId);
+        if (region.type === 'advanced') this.reviewAdvancedClass(region.advancedId);
       }
       const questAdventureRegionActionHelper = getQuestHelper('getQuestAdventureRegionAction');
       if (questAdventureRegionActionHelper) {
         const questAdventureRegionAction = questAdventureRegionActionHelper(region);
         if (questAdventureRegionAction && questAdventureRegionAction.handled) {
           if (questAdventureRegionAction.type === 'startClassTrial' && this.engine.startClassTrial) {
-            this.engine.startClassTrial(questAdventureRegionAction.trialId);
+            this.beginClassTrial(questAdventureRegionAction.trialId);
           } else if (questAdventureRegionAction.type === 'startDungeon' && this.engine.startDungeon) {
             this.startDungeonTransition(questAdventureRegionAction.dungeonId);
           }
         }
       } else {
-        if (region.type === 'start-trial' && this.engine.startClassTrial) this.engine.startClassTrial(region.trialId);
+        if (region.type === 'start-trial' && this.engine.startClassTrial) this.beginClassTrial(region.trialId);
         if (region.type === 'start-dungeon' && this.engine.startDungeon) this.startDungeonTransition(region.dungeonId);
       }
       const characterRosterRegionActionHelper = getCharacterRosterHelper('getCharacterRosterRegionAction');
@@ -37793,6 +39412,7 @@
       } else {
         if (region.type === 'daily-login-claim' && this.engine.claimDailyLoginReward) this.engine.claimDailyLoginReward();
       }
+      if (region.type === 'expedition') return this.handleExpeditionAction(region.action);
       const fractureOpsPanelRegionActionHelper = getPanelInteractionHelper('getFractureOpsPanelRegionAction');
       const fractureOpsPanelAction = fractureOpsPanelRegionActionHelper
         ? fractureOpsPanelRegionActionHelper(region)
@@ -37852,6 +39472,14 @@
         if (region.type === 'party-command' && this.engine.setPartyCommand) this.engine.setPartyCommand(region.commandId);
         if (region.type === 'party-skill') this.handleAction('party');
       }
+      if (region.type === 'skill-card' && region.skillId) {
+        this.selectSkillDetail(region.skillId);
+        return;
+      }
+      if (region.type === 'skill-bar') {
+        this.handleSkillBarAction(region.command);
+        return;
+      }
       const ownerSkillPanelRegionHelper = getSkillStateHelper('getSkillPanelRegionAction');
       if (ownerSkillPanelRegionHelper) {
         const skillPanelRegionAction = ownerSkillPanelRegionHelper(region);
@@ -37877,14 +39505,14 @@
       if (rankSkillPanelRegionHelper) {
         const skillPanelRegionAction = rankSkillPanelRegionHelper(region);
         if (skillPanelRegionAction && skillPanelRegionAction.type === 'rankSkill') {
-          this.engine.rankSkill(skillPanelRegionAction.skillId);
+          this.rankAndBindSkill(skillPanelRegionAction.skillId);
         } else if (skillPanelRegionAction && skillPanelRegionAction.type === 'unlockSkillModifier' && this.engine.unlockSkillModifier) {
           this.engine.unlockSkillModifier(skillPanelRegionAction.modifierId);
         } else if (skillPanelRegionAction && skillPanelRegionAction.type === 'selectSkillModifier' && this.engine.selectSkillModifier) {
           this.engine.selectSkillModifier(skillPanelRegionAction.modifierId);
         }
       } else {
-        if (region.type === 'skill-rank') this.engine.rankSkill(region.skillId);
+        if (region.type === 'skill-rank') this.rankAndBindSkill(region.skillId);
         if (region.type === 'skill-modifier-unlock' && this.engine.unlockSkillModifier) this.engine.unlockSkillModifier(region.modifierId);
         if (region.type === 'skill-modifier-select' && this.engine.selectSkillModifier) this.engine.selectSkillModifier(region.modifierId);
       }
@@ -38102,6 +39730,7 @@
       } else {
         if (region.type === 'use-consumable' || region.type === 'consumable-item' || region.type === 'etc-item' || region.type === 'storage-consumable-item' || region.type === 'storage-etc-item') return;
       }
+      if (region.type === 'difficulty') return this.engine.setDifficulty(region.value);
       const settingsRegionActionHelper = getSettingsHelper('getSettingsRegionAction');
       if (settingsRegionActionHelper) {
         const settingsRegionAction = settingsRegionActionHelper(region);
@@ -38280,7 +39909,7 @@
           rewardPlacement: REWARD_TOAST_PLACEMENT,
           rewardDuration: REWARD_TOAST_DURATION_SECONDS,
           topDuration: 2.6,
-          maxNormalToasts: 3,
+          maxNormalToasts: 1,
           maxRewardToasts: 40
         });
         if (!update) return;

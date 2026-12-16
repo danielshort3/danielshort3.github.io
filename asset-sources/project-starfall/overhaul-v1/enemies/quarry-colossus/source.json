@@ -19,7 +19,8 @@
     "scope": "Full raw sheet inspected, 8 authored action rows, distinct contact/recovery, alpha and connected-component checks still required.",
     "animationReview": "pending-runtime-integration",
     "packedSheetReview": "All eight rows inspected for coherent anatomy, complete silhouettes, alpha isolation, deliberate action poses and fixed source scale. Runtime motion review remains pending integration.",
-    "reviewedAt": "2026-09-19"
+    "reviewedAt": "2026-09-19",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "output": "img/project-starfall/animations/enemies/quarry-colossus-sheet.png",
@@ -36,5 +37,131 @@
     "width": 1086,
     "height": 1448,
     "hasAlpha": true
+  },
+  "frames": {
+    "0": {
+      "anchor": {
+        "x": 90.5,
+        "y": 166
+      }
+    },
+    "1": {
+      "anchor": {
+        "x": 266.8880236,
+        "y": 166
+      }
+    },
+    "2": {
+      "anchor": {
+        "x": 446.3506982,
+        "y": 166
+      }
+    },
+    "3": {
+      "anchor": {
+        "x": 627.3506982,
+        "y": 166
+      }
+    },
+    "4": {
+      "anchor": {
+        "x": 808.3506982,
+        "y": 166
+      }
+    },
+    "5": {
+      "anchor": {
+        "x": 990.8880236,
+        "y": 166
+      }
+    },
+    "6": {
+      "anchor": {
+        "x": 90.5,
+        "y": 346
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 280.7239527,
+        "y": 346
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 460.1866273,
+        "y": 346
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 636.5746509,
+        "y": 346
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 817.5746509,
+        "y": 346
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 998.5746509,
+        "y": 346
+      }
+    },
+    "21": {
+      "anchor": {
+        "x": 638.1119764,
+        "y": 709
+      }
+    },
+    "22": {
+      "anchor": {
+        "x": 819.1119764,
+        "y": 709
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 992.4253491,
+        "y": 709
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 989.3506982,
+        "y": 888
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 993.9626745,
+        "y": 1070
+      }
+    },
+    "40": {
+      "anchor": {
+        "x": 811.4253491,
+        "y": 1249
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 995.5,
+        "y": 1249
+      }
+    }
+  },
+  "sharedScale": 0.6504803493449781,
+  "registrationReview": {
+    "status": "reviewed-horizontal",
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "head and chest",
+    "fixedSharedScale": 0.6504803493449781,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md"
   }
 }

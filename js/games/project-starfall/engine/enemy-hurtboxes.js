@@ -7,6 +7,7 @@
     ? module.require.bind(module) : null;
   const nodeData = nodeRequire ? nodeRequire('../data/enemy-hurtboxes.js') : null;
   const getData = () => nodeData || global.ProjectStarfallEnemyHurtboxesData;
+  const CombatGeometry = (typeof require === 'function' ? require('./combat-geometry.js') : null) || global.ProjectStarfallEngineModules.combatGeometry;
   const Visuals = (typeof require === 'function' ? require('./visuals.js') : null) || global.ProjectStarfallEngineModules && global.ProjectStarfallEngineModules.visuals;
   const decodedFrames = new Map();
   let decodedData = null;
@@ -145,6 +146,28 @@
     });
   }
 
+  // A swept shot touches an edge with zero overlap. Pick the closest visible
+  // contact to the attack center, including that edge, before recoil starts.
+  function getContactPoint(hurtbox, attack, fallbackBody) {
+    const x = attack.x + attack.w / 2;
+    const y = attack.y + attack.h / 2;
+    let best = Infinity;
+    let contact = null;
+    const consider = rect => {
+      const px = Math.max(rect.x, Math.min(x, rect.x + rect.w));
+      const py = Math.max(rect.y, Math.min(y, rect.y + rect.h));
+      if (Math.abs(px - x) > attack.w / 2 + 1e-6 || Math.abs(py - y) > attack.h / 2 + 1e-6) return;
+      const distance = (px - x) ** 2 + (py - y) ** 2;
+      if (distance < best) {
+        best = distance;
+        contact = { x: px, y: py };
+      }
+    };
+    if (hurtbox) forEachRect(hurtbox, consider);
+    else if (fallbackBody) consider(fallbackBody);
+    return contact;
+  }
+
   function overlaps(a, b) {
     return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
   }
@@ -171,6 +194,30 @@
       }
     }
     return false;
+  }
+
+  function sweepRect(hurtbox, rect, dx, dy) {
+    if (!dx && !dy) return intersectsRect(hurtbox, rect) ? 0 : Infinity;
+    if (CombatGeometry.sweepRect(rect, dx, dy, hurtbox.bounds) === Infinity) return Infinity;
+    const { mask, scaleX, scaleY, originX, originY } = hurtbox;
+    const source = {
+      x: (rect.x + (scaleX < 0 ? rect.w : 0) - originX) / scaleX,
+      y: (rect.y + (scaleY < 0 ? rect.h : 0) - originY) / scaleY,
+      w: rect.w / Math.abs(scaleX),
+      h: rect.h / Math.abs(scaleY)
+    };
+    const moveX = dx / scaleX;
+    const moveY = dy / scaleY;
+    const first = Math.max(0, Math.floor((source.y + Math.min(0, moveY)) / ROW_BAND_HEIGHT));
+    const last = Math.min(mask.rowBands.length - 1, Math.floor((source.y + source.h + Math.max(0, moveY)) / ROW_BAND_HEIGHT));
+    let contact = Infinity;
+    for (let band = first; band <= last; band += 1) {
+      for (const candidate of mask.rowBands[band]) {
+        contact = Math.min(contact, CombatGeometry.sweepRect(source, moveX, moveY, candidate));
+        if (contact === 0) return 0;
+      }
+    }
+    return contact;
   }
 
   function intersectsCircle(hurtbox, x, y, radius) {
@@ -212,7 +259,7 @@
     return false;
   }
 
-  const api = { createEnemyHurtbox, intersectsRect, intersectsCircle, getBounds, getAimPoint, forEachRect, isReady: () => Boolean(getData()) };
+  const api = { createEnemyHurtbox, intersectsRect, intersectsCircle, sweepRect, getBounds, getAimPoint, getContactPoint, forEachRect, isReady: () => Boolean(getData()) };
   const modules = global.ProjectStarfallEngineModules || {};
   modules.enemyHurtboxes = Object.assign({}, modules.enemyHurtboxes || {}, api);
   global.ProjectStarfallEngineModules = modules;

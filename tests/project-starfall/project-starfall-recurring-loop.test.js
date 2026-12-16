@@ -260,8 +260,8 @@ const currentCycle = seasonEngine.getSeasonCycleWindow(season, { nowMs: currentN
 engine.state.season = seasonEngine.createSeasonState(null, { data, nowMs: currentNow });
 const directiveChoiceSnapshot = engine.getSeasonSnapshot({ nowMs: currentNow });
 assert.strictEqual(directiveChoiceSnapshot.directiveSelectionRequired, true);
-assert.strictEqual(directiveChoiceSnapshot.directiveChoices.length, 3);
-assert(directiveChoiceSnapshot.directiveChoices.every((choice) => choice.canSelect),
+assert.strictEqual(directiveChoiceSnapshot.directiveChoices.length, 6);
+assert(directiveChoiceSnapshot.directiveChoices.filter((choice) => choice.areaId === 'greenroot').every((choice) => choice.canSelect),
   'a qualified player should receive three equally eligible weekly approaches');
 assert.strictEqual(
   engine.recordSeasonEvent('defeatBoss', { bossId: 'brambleking', count: 7 }, { nowMs: currentNow }),

@@ -77,7 +77,7 @@ assert(rendererCode.includes('this.backgroundSprites, this.worldBaseBandGraphics
 
 const standardEnemy = { id: 'slimelet', x: 100, y: 200, w: 46, h: 46, data: { behavior: 'melee' } };
 const standardEnemyBox = visuals.createEnemySpriteRenderBox(standardEnemy);
-assert.strictEqual(standardEnemyBox.w, 86, 'standard enemy art should retain its established visual height');
+assert.strictEqual(standardEnemyBox.w, 54, 'ordinary enemies should read at roughly three quarters of hero height');
 assert.strictEqual(standardEnemyBox.w, standardEnemyBox.h, 'square enemy frames should render without aspect distortion');
 assert.strictEqual(standardEnemyBox.y + standardEnemyBox.h, standardEnemy.y + standardEnemy.h - 2,
   'grounded enemy art should share the authored foot baseline');
@@ -164,6 +164,60 @@ assert(rendererCode.includes('actor.registration || ENEMY_SPRITE_REGISTRATION'),
 const Data = require(path.join(ROOT, 'js/games/project-starfall/project-starfall-data.js'));
 const { createProjectStarfallEngine } = require(path.join(ROOT, 'js/games/project-starfall/project-starfall-engine.js'));
 const engine = createProjectStarfallEngine(null, Data);
+const sturdyBox = visuals.createEnemySpriteRenderBox({ ...standardEnemy, id: 'mossback' });
+const heroHeight = engine.state.player.h;
+assert(flyerBox.h < standardEnemyBox.h && standardEnemyBox.h < sturdyBox.h && sturdyBox.h < heroHeight,
+  'flying, regular and heavy mobs should keep distinct silhouettes smaller than the hero');
+for (const data of Data.ENEMIES) {
+  const box = visuals.createEnemySpriteRenderBox({ ...standardEnemy, id: data.id, data });
+  assert(data.behavior === 'boss' ? box.h > heroHeight : box.h < heroHeight,
+    `${data.id} should keep the correct hero-relative scale for its role`);
+}
+
+// Let the simulation settle items on an incline, then compare the two render
+// paths and test pickup reach independently of the smaller painted icons.
+const field = createProjectStarfallEngine(null, Data);
+field.chooseClass('fighter');
+const townPlayer = field.state.player;
+const overhead = field.runtime.platforms.find(platform => platform.y < townPlayer.y &&
+  platform.x < townPlayer.x + townPlayer.w && platform.x + platform.w > townPlayer.x);
+const toss = field.dropLootItem({ uid: 'high_toss', id: 'ratchet_repeater', kind: 'equipment' });
+Object.assign(toss, { vx: 0, vy: -410 });
+let peak = toss.y;
+for (let frame = 0; frame < 150 && toss.airborne; frame += 1) {
+  field.updateLootDrops(1 / 60);
+  peak = Math.min(peak, toss.y);
+}
+assert(overhead && peak < overhead.y - 18, 'a high toss should exercise passage through the bridge');
+const repeater = field.lootDrawBox(toss);
+assert.strictEqual(repeater.y + repeater.h - 6, townPlayer.y + townPlayer.h,
+  'a high toss should settle the short icon on the original floor below the bridge');
+assert.strictEqual(field.findReachableLoot(), toss, 'the player can collect the drop without climbing');
+field.changeMap('greenrootMeadow', { silent: true });
+const slope = field.runtime.platforms.find(platform => platform.shape === 'slope');
+for (const [index, item, inset] of [
+  [1, { id: 'coins', kind: 'currency', assetId: 'coins_small' }, 6],
+  [2, { id: 'guard_tonic', kind: 'consumable' }, 3],
+  [3, { id: 'training_sword', kind: 'equipment' }, 3]
+]) {
+  const x = slope.x + slope.w * index / 4;
+  const ground = slope.y + (slope.y2 - slope.y) * index / 4;
+  const drop = field.dropLootItem({ ...item, uid: item.id });
+  Object.assign(drop, { x, y: ground - 65, vx: 0, vy: 0 });
+  for (let frame = 0; frame < 120 && drop.airborne; frame += 1) field.updateLootDrops(1 / 60);
+  assert(!drop.airborne, 'loot should settle after its bounce');
+  const box = field.lootDrawBox(drop);
+  assert(box.w === box.h && box.h < heroHeight * 0.36, 'dropped inventory art should be compact and square');
+  assert.strictEqual(box.shadowY, ground, 'the drop shadow should land on the slope');
+  assert.strictEqual(box.y + box.h - inset, ground, 'the painted icon should land on its shadow');
+  drop.seed += Math.PI;
+  const snapshot = field.getLootRenderSnapshots(1600, 820).find(entry => entry.uid === drop.uid);
+  assert.deepStrictEqual(snapshot.box, box, 'Canvas and Pixi share a stationary icon even when the halo pulses');
+  assert.strictEqual(field.findLootAtWorldPoint({ x, y: ground }), drop, 'the painted contact point is clickable');
+  const player = field.state.player;
+  Object.assign(player, { x: x - player.w - 28, y: ground - player.h });
+  assert.strictEqual(field.findReachableLoot(100, { drops: [drop] }), drop, 'ordinary pickup retains a generous reach');
+}
 for (const [id, windup, commitment] of [['slimelet', 0.42, 0.2], ['briarStag', 0.75, 0.2], ['brambleking', 1, 0.3]]) {
   const enemyData = Data.ENEMIES.find((enemy) => enemy.id === id);
   const actor = { data: enemyData, pendingAttack: { windup }, telegraph: windup, animationStartedAt: Date.now() / 1000, animationDuration: windup };

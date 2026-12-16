@@ -49,6 +49,8 @@
     });
     return {
       hidden: !!source.hidden,
+      pendingSkillTip: source.pendingSkillTip === true,
+      pendingGearTip: source.pendingGearTip === true,
       completedIds: Array.from(new Set(completedIds)),
       progressById
     };

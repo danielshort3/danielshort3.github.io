@@ -10,6 +10,25 @@
     Object.freeze({ id: 'claim_first_steps', event: 'questClaim', questId: 'first_steps', title: 'Report to the Quartermaster', summary: 'Finish First Expedition, then claim its reward from the Verge Quartermaster.' })
   ]);
 
+  // These are opportunities after First Expedition, not objectives required
+  // to finish the six-step guide or to claim a reward.
+  const ONBOARDING_TIPS = Object.freeze({
+    skill: Object.freeze({
+      id: 'first_skill_rank',
+      title: 'Spend a skill point',
+      summary: 'Open Skills and raise an available skill by one rank.',
+      panelId: 'skills',
+      actionId: 'skills'
+    }),
+    gear: Object.freeze({
+      id: 'first_gear_change',
+      title: 'Try new gear',
+      summary: 'Open Inventory, compare an item and equip it.',
+      panelId: 'inventory',
+      actionId: 'inventory'
+    })
+  });
+
   const AUDIO_CUES = Object.freeze({
     uiConfirm: Object.freeze({ label: 'UI Confirm', type: 'tone', frequency: 660, duration: 0.08, gain: 0.045 }),
     attack: Object.freeze({ label: 'Basic Attack', type: 'noise', frequency: 180, duration: 0.07, gain: 0.05 }),
@@ -35,12 +54,12 @@
     minor_health_potion: 3,
     minor_resource_tonic: 2,
     pet_whistle: 1,
-    stat_reset_scroll: 1,
-    admin_worldwright_console: 1
+    stat_reset_scroll: 1
   });
 
   const api = {
     ONBOARDING_STEPS,
+    ONBOARDING_TIPS,
     AUDIO_CUES,
     STARTER_ITEMS,
     STARTER_CONSUMABLES

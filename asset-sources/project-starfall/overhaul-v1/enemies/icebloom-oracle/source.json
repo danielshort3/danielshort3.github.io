@@ -21,7 +21,8 @@
     "status": "approved-for-import",
     "notes": "Raw reviewed; reuse protected approved poses during import; raw protected image unchanged.",
     "packedSheetReview": "All eight rows inspected for coherent anatomy, complete silhouettes, alpha isolation, deliberate action poses and fixed source scale. Runtime motion review remains pending integration.",
-    "reviewedAt": "2026-09-19"
+    "reviewedAt": "2026-09-19",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "output": "img/project-starfall/animations/enemies/icebloom-oracle-sheet.png",
@@ -83,5 +84,119 @@
     "sha256": "062807836c25b7ccdfcb9e65081285589a85a15dcc64473578fb4b88468a51e8",
     "unchanged": true,
     "registration": "Approved anatomical/foot-band anchors; one fixed resolution scale per source; repeated final boar drawings are explicit held commitment/recovery, not manufactured motion."
+  },
+  "frames": {
+    "0": {
+      "anchor": {
+        "x": 90.5,
+        "y": 168
+      }
+    },
+    "1": {
+      "anchor": {
+        "x": 271.5,
+        "y": 168
+      }
+    },
+    "2": {
+      "anchor": {
+        "x": 452.5,
+        "y": 168
+      }
+    },
+    "3": {
+      "anchor": {
+        "x": 633.5,
+        "y": 168
+      }
+    },
+    "4": {
+      "anchor": {
+        "x": 814.5,
+        "y": 168
+      }
+    },
+    "5": {
+      "anchor": {
+        "x": 995.5,
+        "y": 168
+      }
+    },
+    "6": {
+      "anchor": {
+        "x": 93.3598281,
+        "y": 165
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 282.9393126,
+        "y": 165
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 462.5093985,
+        "y": 165
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 640.6495704,
+        "y": 165
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 817.3598281,
+        "y": 165
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 992.6401719,
+        "y": 165
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 991.2102578,
+        "y": 165
+      }
+    },
+    "27": {
+      "anchor": {
+        "x": 636.3598281,
+        "y": 165
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 994.0700859,
+        "y": 165
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 1538.4543837,
+        "y": 844
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 996.9299141,
+        "y": 164
+      }
+    }
+  },
+  "sharedScale": 0.6993427230046948,
+  "registrationReview": {
+    "status": "reviewed-horizontal",
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "face and flower center",
+    "fixedSharedScale": 0.6993427230046948,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md"
   }
 }

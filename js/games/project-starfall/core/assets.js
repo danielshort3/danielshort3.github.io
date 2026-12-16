@@ -4,6 +4,11 @@
   const DEFAULT_ASSET_FRAME_CACHE_LIMIT = 512;
   const defaultAssetFrameCache = new Map();
   const CLASSIC_ASSET_REQUEST_VERSION = 'illustrated-v1-maps-20260919';
+  const ENEMY_MOTION_SHEET = /\/animations\/enemies\/[^/]+-sheet\.png$/;
+  const PLAYER_MOVEMENT_ART = /\/(?:animations\/players\/generic-player-sheet|characters\/generic-player)\.png$/;
+  const PLAYER_ACTION_ART = /\/animations\/players\/(?:class|signature)-actions-v1\.png$/;
+  const REALIGNED_PORTRAIT = /\/enemies\/(?:slimelet|ember-wisp)\.png$/;
+  const REALIGNED_BOW_ART = /\/equipment-atlases\/[^/]*(?:bow|recurve|repeater)-atlas(?:-v2)?\.png$/;
   const CLASSIC_ASSET_REQUEST_PATH = /^\/?img\/project-starfall\/(?!.*(?:\/source\/|\/backups\/))[^?#]+\.(?:png|webp|avif)$/;
 
   function getAssetRequestUrl(assetPath) {
@@ -17,7 +22,14 @@
     // Keep canonical paths and frame fragments intact; revise only network URLs.
     const parameters = queryIndex < 0 ? [] : source.slice(queryIndex + 1).split('&')
       .filter((parameter) => parameter && parameter.split('=')[0] !== 'v');
-    parameters.push(`v=${CLASSIC_ASSET_REQUEST_VERSION}`);
+    // Refresh registered enemy poses with their masks and bows with their grips.
+    const revision = PLAYER_MOVEMENT_ART.test(path) ? 'stride-20261215'
+      : path.endsWith('/players/class-actions-v1.png') ? 'grip-20261215'
+      : PLAYER_ACTION_ART.test(path) ? 'carry-20261215'
+      : ENEMY_MOTION_SHEET.test(path) ? 'motion-20261215'
+      : REALIGNED_PORTRAIT.test(path) || REALIGNED_BOW_ART.test(path) ? 'aligned-20261214'
+        : CLASSIC_ASSET_REQUEST_VERSION;
+    parameters.push(`v=${revision}`);
     return `${path}?${parameters.join('&')}${fragment}`;
   }
 

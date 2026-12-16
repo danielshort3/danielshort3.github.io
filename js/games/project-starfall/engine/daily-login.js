@@ -22,9 +22,11 @@
     return Math.round((to - from) / (24 * 60 * 60 * 1000));
   };
   const shiftDailyLoginDateKey = CoreTime.shiftDailyLoginDateKey || function shiftDailyLoginDateKeyFallback(dateKey, deltaDays) {
-    const timestamp = Date.parse(String(dateKey || ''));
+    const timestamp = Date.parse(`${dateKey}T00:00:00`);
     if (!Number.isFinite(timestamp)) return '';
-    return getDailyLoginDateKey(timestamp + Math.floor(Number(deltaDays || 0) || 0) * 24 * 60 * 60 * 1000);
+    const date = new Date(timestamp);
+    date.setDate(date.getDate() + Math.floor(Number(deltaDays || 0) || 0));
+    return getDailyLoginDateKey(date.getTime());
   };
 
   function getDailyLoginData(options) {

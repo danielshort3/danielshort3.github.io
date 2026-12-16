@@ -3,8 +3,8 @@
 
   const UPGRADE_OUTCOMES = Object.freeze([
     { id: 'success', label: 'Success', weightByRange: [90, 64, 39, 22], effect: 'Increase upgrade level by +1.' },
-    { id: 'fail', label: 'Failure', weightByRange: [10, 36, 53, 62], effect: 'Decrease upgrade level by -1. Upgrade Dust is consumed.' },
-    { id: 'destroy', label: 'Destroy', weightByRange: [0, 0, 8, 16], effect: 'Destroy the item. Upgrade Dust is consumed.' }
+    { id: 'fail', label: 'Failure', weightByRange: [10, 36, 53, 62], effect: 'Standard keeps your rank. High risk loses one rank down to a checkpoint. Recover some dust.' },
+    { id: 'destroy', label: 'Destroy', weightByRange: [0, 0, 8, 16], effect: 'High risk only. Lose the item and all dust spent, even if the item is locked.' }
   ]);
 
   const UPGRADE_DUST_COST_BY_RANGE = Object.freeze([1, 3, 6, 10]);
@@ -12,7 +12,7 @@
   const UPGRADE_AIDES = Object.freeze([
     Object.freeze({ id: 'upgradeCatalyst', materialId: 'upgradeCatalyst', type: 'chance', name: 'Upgrade Catalyst', icon: 'UC', rarity: 'Rare', successBonus: 10, summary: 'Adds +10% success chance to the next upgrade attempt.' }),
     Object.freeze({ id: 'wardingScroll', materialId: 'wardingScroll', type: 'protection', name: 'Warding Scroll', icon: 'WS', rarity: 'Rare', protectsDestroy: true, summary: 'Turns a destroy result into a failure so the item survives.' }),
-    Object.freeze({ id: 'refinementCore', materialId: 'refinementCore', type: 'enhancement', name: 'Refinement Core', icon: 'RC', rarity: 'Epic', successUpgradeBonus: 1, summary: 'Successful upgrades gain +2 instead of +1.' })
+    Object.freeze({ id: 'refinementCore', materialId: 'refinementCore', type: 'enhancement', name: 'Refinement Core', icon: 'RC', rarity: 'Epic', successUpgradeBonus: 1, summary: 'Gain one extra rank on success, up to +20.' })
   ]);
 
   const POTENTIAL_TIERS = Object.freeze([
@@ -66,6 +66,7 @@
   ]);
 
   const api = {
+    MAX_GEAR_UPGRADE: 20,
     UPGRADE_OUTCOMES,
     UPGRADE_DUST_COST_BY_RANGE,
     UPGRADE_AIDES,

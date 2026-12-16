@@ -25,7 +25,7 @@
   }
 
   function isHudTooltipCanvasRegion(region) {
-    return !!region && (region.type === 'hud-buff' || region.type === 'hud-cooldown');
+    return !!region && (region.type === 'hud-buff' || region.type === 'hud-cooldown' || region.type === 'hud-skill');
   }
 
   function getCanvasHudTooltipRegionCacheValue(regions, cache, options) {

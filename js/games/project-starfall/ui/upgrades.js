@@ -2,6 +2,7 @@
   'use strict';
 
   const Data = global.ProjectStarfallData || {};
+  const EngineUpgrades = (typeof require === 'function' ? require('../engine/upgrades.js') : null) || global.ProjectStarfallEngineModules.upgrades;
   const UiModules = global.ProjectStarfallUiModules || {};
   const UiCanvasWindows = (typeof require === 'function' ? require('./canvas-windows.js') : null) || UiModules.canvasWindows || {};
 
@@ -84,39 +85,11 @@
 
   function getUpgradePreview(item, aideIds, options) {
     const settings = options || {};
-    const data = settings.data || Data;
-    const upgrade = Number(item && item.upgrade || 0);
-    const rangeIndex = getUpgradeRangeIndex(upgrade);
-    const outcomes = (data.UPGRADE_OUTCOMES || [])
-      .map((outcome) => Object.assign({}, outcome, {
-        weight: Math.max(0, Number(outcome.weightByRange && outcome.weightByRange[rangeIndex]) || 0)
-      }))
-      .filter((outcome) => outcome.weight > 0);
-    const totalWeight = outcomes.reduce((sum, outcome) => sum + outcome.weight, 0);
-    const successBonusWeight = totalWeight * getUpgradeSuccessBonus(aideIds, settings) / 100;
-    if (successBonusWeight > 0) {
-      const success = outcomes.find((outcome) => outcome.id === 'success');
-      const penalties = outcomes.filter((outcome) => outcome.id !== 'success' && outcome.weight > 0);
-      const penaltyTotal = penalties.reduce((sum, outcome) => sum + outcome.weight, 0);
-      const applied = Math.min(successBonusWeight, penaltyTotal);
-      if (success && applied > 0 && penaltyTotal > 0) {
-        success.weight += applied;
-        penalties.forEach((outcome) => {
-          outcome.weight = Math.max(0, outcome.weight - applied * (outcome.weight / penaltyTotal));
-        });
-      }
-    }
-    const adjustedTotal = outcomes.reduce((sum, outcome) => sum + outcome.weight, 0);
-    return {
-      cost: getUpgradeDustCost(upgrade, data),
-      rangeIndex,
-      outcomes: outcomes.map((outcome) => Object.assign({}, outcome, {
-        chance: adjustedTotal ? outcome.weight / adjustedTotal * 100 : 0
-      }))
-    };
+    return EngineUpgrades.createUpgradePlan(item, aideIds, settings.data || Data, settings.highRisk);
   }
 
   function getUpgradeMaterialRequirements(snapshot, preview, options) {
+    if (preview && preview.maxed) return [];
     const settings = options || {};
     const data = settings.data || Data;
     const materialDisplayMeta = settings.materialDisplayMeta || {};
@@ -155,8 +128,9 @@
     const compactStats = settings.compactStats || function compactStatsFallback() { return ''; };
     const upgrade = Number(item && item.upgrade || 0);
     const current = getItemStrength(item);
-    const successItem = Object.assign({}, item, { upgrade: Math.min(20, upgrade + 1 + getUpgradeEnhancementBonus(aideIds, settings)) });
-    const failItem = Object.assign({}, item, { upgrade: Math.max(0, upgrade - 1) });
+    const plan = getUpgradePreview(item, aideIds, settings);
+    const successItem = Object.assign({}, item, { upgrade: upgrade + plan.successLevels });
+    const failItem = Object.assign({}, item, { upgrade: plan.maxed ? upgrade : plan.failLevel });
     const next = getItemStrength(successItem);
     const fail = getItemStrength(failItem);
     const currentStats = compactStats(getEffectiveStats(item), 2) || 'No stats';
@@ -179,10 +153,10 @@
     const next = Object.assign({}, item, {
       stats: Object.assign({}, item.stats || {})
     });
-    if (outcome.id === 'success') next.upgrade = upgrade + 1 + getUpgradeEnhancementBonus(aideIds, options);
-    else if (outcome.id === 'fail') next.upgrade = Math.max(0, upgrade - 1);
+    if (Number.isFinite(outcome.resultLevel)) next.upgrade = outcome.resultLevel;
+    else if (outcome.id === 'success') next.upgrade = upgrade + 1 + getUpgradeEnhancementBonus(aideIds, options);
     else next.upgrade = upgrade;
-    next.upgrade = Math.min(20, Math.max(0, next.upgrade || 0));
+    next.upgrade = Math.min((options && options.data || Data).MAX_GEAR_UPGRADE, Math.max(0, next.upgrade || 0));
     return next;
   }
 
@@ -198,10 +172,10 @@
     }
     if (outcome.id === 'destroy') {
       if (hasUpgradeDestroyProtection(aideIds, settings)) {
-        const failUpgrade = Math.max(0, currentUpgrade - 1);
+        const failUpgrade = outcome.resultLevel ?? currentUpgrade;
         const failItem = Object.assign({}, item, { upgrade: failUpgrade });
         return {
-          result: `Protected, drops to +${failUpgrade}.`,
+          result: `Protected at +${failUpgrade}.`,
           detail: compactStats(getEffectiveStats(failItem), 2) || 'The item survives this result.'
         };
       }
@@ -211,11 +185,11 @@
       };
     }
     if (outcome.id === 'fail') {
-      const failUpgrade = Math.max(0, currentUpgrade - 1);
+      const failUpgrade = projected.upgrade;
       const failItem = Object.assign({}, item, { upgrade: failUpgrade });
       return {
-        result: `Drops to +${failUpgrade} with PWR ${getItemStrength(failItem)}.`,
-        detail: failUpgrade === currentUpgrade ? 'Already +0, so stats stay at the floor.' : compactStats(getEffectiveStats(failItem), 2)
+        result: `${failUpgrade === currentUpgrade ? 'Stays at' : 'Drops to'} +${failUpgrade} with PWR ${getItemStrength(failItem)}.`,
+        detail: failUpgrade === currentUpgrade ? 'Gear and stats are preserved.' : compactStats(getEffectiveStats(failItem), 2)
       };
     }
     const stats = compactStats(getEffectiveStats(projected), 2) || 'No stats';
@@ -243,11 +217,11 @@
       getUpgradeEnhancementBonus: (aideIds) => getUpgradeEnhancementBonus(aideIds, sharedOptions),
       hasUpgradeDestroyProtection: (aideIds) => hasUpgradeDestroyProtection(aideIds, sharedOptions),
       upgradePreviewHasDestroyChance,
-      getUpgradePreview: (item, aideIds) => getUpgradePreview(item, aideIds, sharedOptions),
+      getUpgradePreview: (item, aideIds, mode) => getUpgradePreview(item, aideIds, Object.assign({}, sharedOptions, mode)),
       getUpgradeMaterialRequirements: (snapshot, preview) => getUpgradeMaterialRequirements(snapshot, preview, sharedOptions),
       upgradeRequirementsMet,
       formatUpgradeChanceSummary,
-      getUpgradeBeforeAfterSummary: (item, aideIds) => getUpgradeBeforeAfterSummary(item, aideIds, sharedOptions),
+      getUpgradeBeforeAfterSummary: (item, aideIds, mode) => getUpgradeBeforeAfterSummary(item, aideIds, Object.assign({}, sharedOptions, mode)),
       getUpgradeResultItem: (item, outcome, aideIds) => getUpgradeResultItem(item, outcome, aideIds, sharedOptions),
       getUpgradeOutcomeResult: (snapshot, item, outcome, aideIds) => getUpgradeOutcomeResult(snapshot, item, outcome, aideIds, sharedOptions),
       getAllItems,

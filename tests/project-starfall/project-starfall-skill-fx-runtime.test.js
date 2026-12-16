@@ -5,6 +5,8 @@ const data = require('../../js/games/project-starfall/project-starfall-data.js')
 const visuals = require('../../js/games/project-starfall/engine/visuals.js');
 const movement = require('../../js/games/project-starfall/engine/movement.js');
 const { createProjectStarfallEngine } = require('../../js/games/project-starfall/project-starfall-engine.js');
+const { createRenderer } = require('../../js/games/project-starfall/project-starfall-renderer-pixi.js');
+const geometry = require('../../js/games/project-starfall/engine/combat-geometry.js');
 
 function getSkill(skillId) {
   return data.SKILLS.find((skill) => skill.id === skillId);
@@ -107,4 +109,93 @@ const buffSnapshot = engine.getWorldEffectRenderSnapshot(buffEffect);
 assert.strictEqual(buffEffect.combatFxState, 'cast', 'party buff effects should explicitly carry the cast state');
 assert.strictEqual(buffSnapshot.animationFrame.row, groundSlamAnimation.states.cast.row, 'party buffs should select the cast sheet row');
 
-console.log('Project Starfall skill FX runtime tests passed.');
+// Compare actual renderer calls, including the painted cell's offset, against
+// the point and radius queried by combat. A sprite may be loading on contact.
+function checkZone(subject, effect, expected, loaded = true) {
+  const canvas = [];
+  const pixi = [];
+  const ctx = {
+    save() {}, restore() {}, beginPath() {}, fill() {}, stroke() {}, scale() {},
+    arc(x, y, r) { canvas.push(['circle', x, y, r]); },
+    rect(x, y, w, h) { canvas.push(['rect', x, y, w, h]); },
+    strokeRect(x, y, w, h) { canvas.push(['rect', x, y, w, h]); },
+    translate(x, y) { this.origin = [x, y]; },
+    drawImage(asset, sx, sy, sw, sh, dx, dy, w, h) {
+      assert.strictEqual(sy, 480);
+      canvas.push(['sprite', ...this.origin, w, h]);
+    }
+  };
+  subject.getAsset = () => loaded ? {} : null;
+  const renderer = createRenderer({ PIXI: {}, data });
+  renderer.getFrameTexture = () => loaded ? {} : null;
+  renderer.drawTexture = (layer, texture, x, y, w, h) => pixi.push(['sprite', x, y, w, h]);
+  renderer.drawShape = (layer, kind, x, y, w, h) => {
+    if (kind === 'boundary') {
+      assert.strictEqual(w, h);
+      pixi.push(['circle', x, y, w / 2]);
+    }
+  };
+  renderer.drawRectOutline = (layer, x, y, w, h) => pixi.push(['rect', x, y, w, h]);
+  renderer.drawSolidRect = () => {};
+  renderer.renderRuneFieldTimerBar = () => {};
+  subject.drawRuneFieldTimerBar = () => {};
+  subject.drawEffect(ctx, effect);
+  const snapshot = subject.getWorldEffectRenderSnapshot(effect);
+  renderer.renderWorldEffects({ worldEffects: [snapshot], visualQuality: subject.visualQuality });
+  assert.deepStrictEqual(canvas[0], expected);
+  assert.deepStrictEqual(pixi, canvas);
+  return canvas;
+}
+
+for (const facing of [-1, 1]) {
+  for (const id of [
+    'fighter_ground_slam', 'mage_energy_release', 'guardian_verdict',
+    'berserker_blood_cleave', 'fire_mage_inferno_burst', 'rune_mage_ground_glyph'
+  ]) {
+    const subject = createEngine();
+    subject.state.player.facing = facing;
+    const queries = [];
+    subject.findEnemiesNear = (x, y, r) => { queries.push(['circle', x, y, r]); return []; };
+    subject.resolvePreparedSkill(getSkill(id), 3, subject.getStats(), null, null);
+    const area = subject.effects.find(effect => effect.type === 'skillArea');
+    const calls = checkZone(subject, area, queries[0]);
+    const [, x, y, size] = calls[1];
+    assert.strictEqual(x, area.x);
+    assert(Math.abs(y + size * 21 / 160 - area.y) < 0.01, `${id} aligns the center of the painted crest`);
+    checkZone(subject, area, queries[0], false);
+    const field = subject.effects.find(effect => effect.type === 'field');
+    if (field) {
+      const b = geometry.fieldBounds(field, field.verticalTolerance);
+      const boundary = ['rect', b.x, b.y, b.w, b.h];
+      field.pulseProgress = 0.5;
+      subject.visualQuality = { reduceEffects: false };
+      const full = checkZone(subject, field, boundary);
+      assert.deepStrictEqual(full.at(-1), ['rect', b.x + b.w / 4, b.y + b.h / 4, b.w / 2, b.h / 2]);
+      subject.visualQuality = { reduceEffects: true };
+      const reduced = checkZone(subject, field, boundary);
+      assert.strictEqual(reduced.length, full.length - 1, 'reduced effects hides the moving pulse, keeping the steady boundary');
+      field.ttl = 0.01;
+      assert(subject.getSkillZoneDrawState(field).edgeAlpha > 0, 'field remains readable until its final tick');
+    }
+  }
+}
+
+const traps = createEngine();
+const tripwire = getSkill('trapper_tripwire');
+traps.resolvePreparedSkill(tripwire, 3, traps.getStats(), null, null);
+const trap = traps.state.player.activeSkillObjects[0];
+const slow = traps.effects.find(effect => effect.type === 'field');
+const bounds = geometry.fieldBounds(slow, traps.getFieldVerticalTolerance(slow));
+checkZone(traps, slow, ['rect', bounds.x, bounds.y, bounds.w, bounds.h]);
+checkZone(traps, traps.getActiveTrapVisuals()[0], ['circle', trap.x, trap.y, trap.r]);
+traps.effects = [];
+trap.armedAt = 0;
+const visibleTrap = traps.prepareVisualDrawLists(1280, 720).worldEffects.find(effect => effect.type === 'trapZone');
+assert(visibleTrap.armed, 'the trigger stays visible after its separate slow field expires');
+assert.strictEqual(traps.effects.length, 0, 'render-only trap cues never enter the gameplay effect list');
+traps.resolvePreparedSkill(getSkill('trapper_detonate'), 3, traps.getStats(), null, null);
+const detonation = traps.effects.find(effect => effect.skillId === 'trapper_detonate' && effect.type === 'skillArea');
+checkZone(traps, detonation, ['circle', trap.x, trap.y, trap.r + 60]);
+assert.strictEqual(traps.getActiveTrapVisuals().length, 0, 'consumed triggers leave no lingering active cue');
+
+console.log('Project Starfall skill FX runtime, area registration, field and trap tests passed.');

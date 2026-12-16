@@ -68,9 +68,11 @@ function drawItem(item, state, suffix = '') {
     else art += path(`M${end + 4} -15 L${end + 14} -2 L${end + 4} 13 L${end - 5} -1Z`, paint('gem')) + path(`M${end + 4} -12 L${end + 4} 8 L${end - 2} -1Z`, '#e5f8ff', 'none');
     if (type === 'forest') art += ornament('forest', 15, -8, '#91b97b', .8);
   } else if (item.kind === 'bow') {
-    const half = item.long ? 43 : 38, pull = state === 'draw' ? -22 : state === 'release' ? -7 : 0;
-    const xStart = state === 'draw' ? -30 : state === 'release' ? -14 : -10, end = state === 'release' ? 44 : 35;
-    art = path(`M-3 ${-half} Q15 ${-half + 10} 14 -15 L10 0 L14 15 Q15 ${half - 10} -3 ${half} L1 ${half - 8} Q10 23 5 9 L4 0 L5 -9 Q10 -23 1 ${-half + 8}Z`, paint('base')) + line(`M0 ${-half + 1} L${pull} 0 L0 ${half - 1}`, '#ede3ca', 1.2) + line(`M2 ${-half + 6} Q12 -22 8 -10 M8 10 Q12 22 2 ${half - 6}`, shade(base, 50), 1.8) + handle(3, 14) + line(`M${xStart} 0 L${end} 0`, '#d5b878', 2) + path(`M${end} -4 L${end + 8} 0 L${end} 4 L${end + 2} 0Z`, paint('trim')) + path(`M${xStart} 0 L${xStart + 7} -5 L${xStart + 5} 0 L${xStart + 7} 5Z`, '#e9e4d7');
+    // Full draw spans 63px between the grip (+10) and the Archer's fingers.
+    const half = item.long ? 43 : 38, pull = state === 'draw' ? -53 : state === 'release' ? 3 : 0;
+    const xStart = pull - 6, end = state === 'draw' ? 23 : 35;
+    art = path(`M-3 ${-half} Q15 ${-half + 10} 14 -15 L10 0 L14 15 Q15 ${half - 10} -3 ${half} L1 ${half - 8} Q10 23 5 9 L4 0 L5 -9 Q10 -23 1 ${-half + 8}Z`, paint('base')) + line(`M0 ${-half + 1} L${pull} 0 L0 ${half - 1}`, '#ede3ca', 1.2) + line(`M2 ${-half + 6} Q12 -22 8 -10 M8 10 Q12 22 2 ${half - 6}`, shade(base, 50), 1.8) + handle(3, 14);
+    if (state !== 'release') art += line(`M${xStart} 0 L${end} 0`, '#d5b878', 2) + path(`M${end} -4 L${end + 8} 0 L${end} 4 L${end + 2} 0Z`, paint('trim')) + path(`M${xStart} 0 L${xStart + 7} -5 L${xStart + 5} 0 L${xStart + 7} 5Z`, '#e9e4d7');
     if (type !== 'frontier') art += motif(9, -22, .55) + motif(9, 22, .55);
   } else if (item.kind === 'chest') {
     const robes = /robe|mantle/.test(item.id), plate = /plate|bulwark|harness/.test(item.id);

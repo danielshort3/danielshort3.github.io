@@ -2,6 +2,42 @@
 
 const assert = require('assert');
 const { createRenderer } = require('../../js/games/project-starfall/project-starfall-renderer-pixi.js');
+const { sampleRendererPacing } = require('../../js/games/project-starfall/engine/performance.js');
+
+function checkRendererPacing() {
+  const state = {};
+  const decisions = [];
+  function run(frames, interval, target = 1000 / 60) {
+    for (let index = 0; index < frames; index++) {
+      const result = sampleRendererPacing(state, interval, target);
+      if (result) decisions.push(result);
+    }
+  }
+  run(180, 1000 / 60, 1000 / 120);
+  run(100, 1000 / 30, 1000 / 30);
+  run(1, 6000);
+  run(40, 33);
+  run(180, 1000 / 60);
+  assert.deepStrictEqual(decisions, [], 'respect caps and ignore one spike or short slowdown');
+  run(72, 33);
+  assert.deepStrictEqual(decisions, ['canvas'], 'try Canvas after sustained slow WebGL delivery');
+  run(100, 17);
+  assert(state.finished && state.canvasMs < state.pixiMs);
+  run(120, 40);
+  assert.deepStrictEqual(decisions, ['canvas', 'canvas'], 'do not oscillate after selecting Canvas');
+
+  for (const canvasTime of [31, 33, 48]) {
+    const comparison = {};
+    const chosen = [];
+    for (let i = 0; i < 160; i++) {
+      const mode = sampleRendererPacing(comparison, comparison.pixiMs ? canvasTime : 33, 1000 / 60);
+      if (mode) chosen.push(mode);
+    }
+    assert.deepStrictEqual(chosen, ['canvas', 'pixi'], 'keep WebGL unless Canvas provides a clear gain');
+  }
+}
+
+checkRendererPacing();
 
 let mutations = 0;
 function point() {
@@ -91,6 +127,7 @@ const snapshot = {
   bounds: { left: 0, right: 1280, top: 0, bottom: 640 }
 };
 renderer.renderBackground(snapshot);
+assert.strictEqual(renderer.backgroundGraphics.visible, false, 'do not shade the full viewport behind opaque art');
 const backgroundCommands = JSON.stringify(renderer.backgroundGraphics.commands);
 snapshot.camera.x = 80;
 renderer.renderBackground(snapshot);
@@ -102,11 +139,13 @@ renderer.renderBackground(snapshot);
 assert.strictEqual(renderer.backgroundGraphics.builds, 2, 'palette edits invalidate retained graphics');
 backgroundTexture = null;
 renderer.renderBackground(snapshot);
+assert.strictEqual(renderer.backgroundGraphics.visible, true, 'keep the sky while loading a map');
 renderer.renderBackground(snapshot);
 assert.strictEqual(renderer.backgroundGraphics.builds, 4, 'procedural backgrounds continue to animate with the camera');
 backgroundTexture = { width: 1280, height: 640 };
 snapshot.map.backgroundMode = 'panorama';
 renderer.renderBackground(snapshot);
+assert.strictEqual(renderer.backgroundGraphics.visible, false, 'return to a single background layer once loaded');
 assert.strictEqual(renderer.backgroundGraphics.builds, 5, 'a newly loaded panorama replaces the procedural fallback');
 
 const mapGraphics = graphicsRecorder();

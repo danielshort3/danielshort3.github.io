@@ -20,7 +20,8 @@
     "animationReview": "pending-runtime-integration",
     "notes": "Touching actor row excluded; supplemental authored poses replace the whole row with one constant source scale.",
     "packedSheetReview": "All eight rows inspected for coherent anatomy, complete silhouettes, alpha isolation, deliberate action poses and fixed source scale. Runtime motion review remains pending integration.",
-    "reviewedAt": "2026-09-19"
+    "reviewedAt": "2026-09-19",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "output": "img/project-starfall/animations/enemies/brambleking-sheet.png",
@@ -95,27 +96,186 @@
         "x": 980.4556928034372,
         "y": 172
       }
+    },
+    "6": {
+      "anchor": {
+        "x": 90.5,
+        "y": 167
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 271.5,
+        "y": 167
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 447.4852309,
+        "y": 167
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 625.1420516,
+        "y": 167
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 814.5,
+        "y": 167
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 990.4852309,
+        "y": 167
+      }
+    },
+    "12": {
+      "anchor": {
+        "x": 244.8344935,
+        "y": 450
+      }
+    },
+    "13": {
+      "anchor": {
+        "x": 738.056329,
+        "y": 447
+      }
+    },
+    "14": {
+      "anchor": {
+        "x": 1256.3344935,
+        "y": 451
+      }
+    },
+    "15": {
+      "anchor": {
+        "x": 231.8908225,
+        "y": 930
+      }
+    },
+    "16": {
+      "anchor": {
+        "x": 736.3908225,
+        "y": 929
+      }
+    },
+    "17": {
+      "anchor": {
+        "x": 1244.3908225,
+        "y": 930
+      }
+    },
+    "21": {
+      "anchor": {
+        "x": 635.1715897,
+        "y": 164
+      }
+    },
+    "22": {
+      "anchor": {
+        "x": 816.1715897,
+        "y": 164
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 980.4556928,
+        "y": 164
+      }
+    },
+    "28": {
+      "anchor": {
+        "x": 811.1568206,
+        "y": 164
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 982.1272825,
+        "y": 164
+      }
+    },
+    "30": {
+      "anchor": {
+        "x": 83.8136412,
+        "y": 170
+      }
+    },
+    "31": {
+      "anchor": {
+        "x": 266.4852309,
+        "y": 170
+      }
+    },
+    "32": {
+      "anchor": {
+        "x": 445.8136412,
+        "y": 170
+      }
+    },
+    "33": {
+      "anchor": {
+        "x": 625.1420516,
+        "y": 170
+      }
+    },
+    "34": {
+      "anchor": {
+        "x": 804.4704619,
+        "y": 170
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 983.7988722,
+        "y": 170
+      }
+    },
+    "36": {
+      "anchor": {
+        "x": 87.1568206,
+        "y": 161
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 982.1272825,
+        "y": 161
+      }
     }
   },
   "registrationReview": {
-    "scope": "idle-horizontal only",
     "status": "reviewed-horizontal",
-    "landmark": "Face, torso and root hips; branch/crown articulation retained.",
-    "correction": {
-      "source": "Explicit source-space horizontal anchors for six idle poses; equal-column centers are not anatomical anchors.",
-      "sourceScale": 0.5982329317269076,
-      "runtimeHorizontalTranslation": [
-        0,
-        2,
-        4,
-        8,
-        8,
-        9
-      ],
-      "verticalChanges": false,
-      "otherRowsChanged": false
-    },
-    "evidencePath": "output/enemy-idle-alignment/brambleking/verification.json",
-    "limits": "Horizontal registration review only. Original authored anatomy and pose changes remain. Does not certify other action rows or transitions."
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "face and trunk chest",
+    "fixedSharedScale": 0.5982329317269076,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md",
+    "previousIdleReview": {
+      "scope": "idle-horizontal only",
+      "status": "reviewed-horizontal",
+      "landmark": "Face, torso and root hips; branch/crown articulation retained.",
+      "correction": {
+        "source": "Explicit source-space horizontal anchors for six idle poses; equal-column centers are not anatomical anchors.",
+        "sourceScale": 0.5982329317269076,
+        "runtimeHorizontalTranslation": [
+          0,
+          2,
+          4,
+          8,
+          8,
+          9
+        ],
+        "verticalChanges": false,
+        "otherRowsChanged": false
+      },
+      "evidencePath": "output/enemy-idle-alignment/brambleking/verification.json",
+      "limits": "Horizontal registration review only. Original authored anatomy and pose changes remain. Does not certify other action rows or transitions."
+    }
   }
 }

@@ -1,0 +1,346 @@
+@layer components {
+  .project-starfall-skill-header {
+    display: flex;
+    align-items: stretch;
+    gap: 5px;
+  }
+
+  .project-starfall-skill-header .project-starfall-tabs {
+    flex: 1;
+  }
+
+  .project-starfall-difficulty {
+    display: grid;
+    gap: 6px;
+  }
+
+  .project-starfall-difficulty p {
+    margin: 0;
+    color: #213753;
+  }
+
+  .project-starfall-difficulty button {
+    text-align: left;
+    padding: 8px;
+  }
+
+  .project-starfall-difficulty button strong,
+  .project-starfall-difficulty button span {
+    display: block;
+    line-height: 1.35;
+  }
+
+  .project-starfall-difficulty button span {
+    margin-top: 2px;
+    font-weight: 500;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-settings-grid input[type="number"] {
+    min-height: 44px;
+    padding: 7px;
+    font-size: 16px;
+  }
+
+  .project-starfall-page .project-starfall-difficulty [aria-pressed="true"] {
+    background: #175675;
+    box-shadow: inset 3px 0 #e7bc67;
+    color: #ffedbc;
+    opacity: 1;
+  }
+
+  dialog.project-starfall-practice {
+    width: min(1000px, 97vw);
+    max-width: 100vw;
+    max-height: 98dvh;
+    margin: auto;
+    padding: 12px;
+    border: 2px solid #d7a951;
+    border-radius: 12px;
+    background: linear-gradient(145deg,#152e46,#081422);
+    color: #ffedbc;
+    font: 650 15px/1.35 system-ui, sans-serif;
+    overscroll-behavior: contain;
+  }
+
+  .project-starfall-practice::backdrop {
+    background: rgb(3 9 18 / 82%);
+  }
+
+  .project-starfall-practice :is(header, .sf-practice-options) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .project-starfall-practice header strong {
+    font-size: 20px;
+  }
+
+  .project-starfall-practice header span {
+    font-size: 13px;
+    color: #bbcfe4;
+  }
+
+  .project-starfall-practice [data-exit] {
+    margin-left: auto;
+  }
+
+  .project-starfall-practice .sf-practice-options {
+    margin-top: 6px;
+  }
+
+  .project-starfall-practice select {
+    flex: 1;
+    min-width: 0;
+    background: #f9efd8;
+    color: #14283a;
+  }
+
+  .project-starfall-page .project-starfall-practice :is(button, select) {
+    min-height: 44px;
+    padding: 5px 9px;
+    border: 1px solid #b48a48;
+    border-radius: 7px;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .project-starfall-page .project-starfall-practice button {
+    background: #183d57;
+    color: #fff1cd;
+  }
+
+  .project-starfall-page .project-starfall-practice button:is(:hover,:active,:focus-visible) {
+    background: #1b617d;
+    border-color: #78deef;
+  }
+
+  .project-starfall-page dialog.project-starfall-practice [data-lesson] {
+    margin: 9px auto;
+    font-size: 15px;
+    color: #e0f4ff;
+  }
+
+  .sf-practice-stage {
+    position: relative;
+    overflow: hidden;
+    border-radius: 7px;
+    background: #0b1726;
+  }
+
+  .sf-practice-stage canvas {
+    display: block;
+    width: 100%;
+    max-height: max(200px, calc(97dvh - 248px));
+    object-fit: contain;
+  }
+
+  .sf-practice-stage output,
+  .sf-practice-stage strong {
+    position: absolute;
+    top: 4px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: 97%;
+    padding: 5px 10px;
+    text-align: center;
+    border-radius: 6px;
+    background: rgb(6 19 33 / 92%);
+    color: #f9e3a5;
+  }
+
+  .sf-practice-stage strong {
+    top: 42%;
+    padding: 12px 16px;
+  }
+
+  .sf-practice-controls {
+    display: grid;
+    grid-template-columns: repeat(5, .65fr) repeat(4, 1fr);
+    gap: 5px;
+    margin-top: 9px;
+    user-select: none;
+    touch-action: none;
+  }
+
+  .sf-practice-controls kbd {
+    display: block;
+    color: #9ae2ff;
+    font: 800 12px system-ui, sans-serif;
+  }
+
+  .project-starfall-practice .sf-practice-controls [aria-pressed="true"] {
+    border-color: #91e8ff;
+    background: #19516b;
+    color: white;
+  }
+
+  @media (max-width: 760px) {
+    dialog.project-starfall-practice {
+      padding: 7px;
+      font-size: 13px;
+    }
+    .project-starfall-practice header span {
+      display: none;
+    }
+    .project-starfall-practice .sf-practice-options {
+      gap: 3px;
+    }
+    .sf-practice-controls {
+      grid-template-columns: repeat(20, minmax(0, 1fr));
+    }
+    .sf-practice-controls button { grid-column: span 5; }
+    .sf-practice-controls button:where(:nth-child(-n+5)) { grid-column: span 4; }
+    .sf-practice-stage output {
+      font-size: 11px;
+    }
+  }
+
+  @media (pointer: coarse), (max-width: 700px) {
+    .project-starfall-practice .sf-practice-options select:last-of-type {
+      flex-grow: 1.25;
+    }
+
+    .project-starfall-page .project-starfall-practice select {
+      padding-inline: 4px;
+    }
+
+    .project-starfall-page .project-starfall-practice .sf-practice-controls button {
+      min-width: 0;
+      min-height: 52px;
+      padding: 4px 2px;
+      overflow-wrap: anywhere;
+      touch-action: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    .project-starfall-practice .sf-practice-controls button {
+      font-size: clamp(12px, 3.5vmin, 14px);
+    }
+
+    .project-starfall-practice .sf-practice-controls :is([data-input="left"], [data-input="right"]) {
+      font-size: 24px;
+      line-height: 1;
+    }
+
+    .sf-practice-controls :is([data-input="left"], [data-input="right"], [data-input="sprint"], [data-input="jump"], [data-input="attack"]) kbd {
+      display: none;
+    }
+  }
+
+  @media (max-width: 374px) and (orientation: portrait) {
+    dialog.project-starfall-practice[open] {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 5px;
+      width: 99vw;
+      padding-inline: 5px;
+    }
+
+    .project-starfall-practice :is(header, .sf-practice-options) {
+      display: contents;
+    }
+
+    .project-starfall-practice header strong {
+      grid-column: span 2;
+      align-self: center;
+      font-size: 17px;
+    }
+
+    .project-starfall-practice [data-exit] { grid-area: 1 / 4; margin: 0; }
+    .project-starfall-practice [data-reset] { grid-area: 1 / 3; }
+    .project-starfall-practice select { grid-column: span 2; }
+    .project-starfall-practice :is([data-lesson], .sf-practice-stage, .sf-practice-controls) { grid-column: 1 / -1; }
+
+    .project-starfall-page .project-starfall-practice .sf-practice-controls button {
+      padding-inline: 1px;
+      font-weight: 600;
+    }
+  }
+
+  /* Keep the preview between the two thumbs, with the same actions on
+     the right as in the field. The outer rows fit around the live canvas. */
+  @media (pointer: coarse) and (orientation: landscape) and (max-height: 540px),
+         (max-width: 700px) and (orientation: landscape) {
+    dialog.project-starfall-practice[open] {
+      display: grid;
+      width: 99vw;
+      height: 98dvh;
+      padding: max(5px, env(safe-area-inset-top)) max(5px, env(safe-area-inset-right))
+               max(5px, env(safe-area-inset-bottom)) max(5px, env(safe-area-inset-left));
+      grid-template-columns: repeat(2, clamp(54px, 16dvh, 78px)) minmax(0, 1fr) repeat(2, clamp(78px, 22dvh, 100px));
+      grid-template-rows: auto repeat(3, minmax(0, 1fr));
+      grid-template-areas:
+        "title  title  options options leave"
+        "lesson lesson stage   first   second"
+        "sprint sprint stage   third   fourth"
+        "left   right  stage   jump    attack";
+      gap: 5px;
+      font-size: 13px;
+    }
+
+    .project-starfall-practice :is(header, .sf-practice-controls) {
+      display: contents;
+    }
+
+    .project-starfall-practice header span {
+      display: none;
+    }
+
+    .project-starfall-practice header strong {
+      grid-area: title;
+      place-self: center;
+      font-size: 15px;
+    }
+
+    .project-starfall-practice [data-exit] {
+      grid-area: leave;
+      margin: 0;
+    }
+
+    .project-starfall-practice .sf-practice-options {
+      grid-area: options;
+      min-width: 0;
+      gap: 5px;
+      margin: 0;
+    }
+
+    .project-starfall-page dialog.project-starfall-practice [data-lesson] {
+      grid-area: lesson;
+      max-height: 100%;
+      overflow-y: auto;
+      align-self: center;
+      margin: 0;
+      padding: 4px;
+      font-size: 13px;
+    }
+
+    .sf-practice-stage {
+      grid-area: stage;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .sf-practice-stage canvas {
+      height: 100%;
+      max-height: none;
+    }
+
+    .sf-practice-stage output {
+      font-size: 12px;
+      padding: 3px 5px;
+    }
+
+    .sf-practice-controls [data-input="left"] { grid-area: left; }
+    .sf-practice-controls [data-input="sprint"] { grid-area: sprint; }
+    .sf-practice-controls [data-input="right"] { grid-area: right; }
+    .sf-practice-controls [data-input="jump"] { grid-area: jump; }
+    .sf-practice-controls [data-input="attack"] { grid-area: attack; }
+    .sf-practice-controls [data-input="0"] { grid-area: first; }
+    .sf-practice-controls [data-input="1"] { grid-area: second; }
+    .sf-practice-controls [data-input="2"] { grid-area: third; }
+    .sf-practice-controls [data-input="3"] { grid-area: fourth; }
+  }
+}

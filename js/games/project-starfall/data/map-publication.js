@@ -406,6 +406,8 @@
         spawnPoints,
         spawnGroups,
         trainingXpMultiplier: map.id === 'cinderHollow' ? 0.93 : map.trainingXpMultiplier,
+        // Native level 12 stags share the first level 5 route.
+        maxEnemyLevelLead: map.id === 'thornpathThicket' ? 1 : map.maxEnemyLevelLead,
         trainingRoute: FIELD_REGROUP_PLATFORMS[map.id] ? Object.freeze({
           regroupPlatformId: FIELD_REGROUP_PLATFORMS[map.id],
           mainRegroupPlatformId: getPublishedPlatformId(map, 0),

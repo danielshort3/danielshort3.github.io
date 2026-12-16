@@ -28,7 +28,8 @@ engine.getVisibleProjectilesForDraw = () => [];
 engine.getVisibleEnemiesForDraw = () => [{}];
 engine.getQuestGuidanceSnapshot = () => ({});
 engine.currentMapLootDrops = () => [];
-for (const name of ['drawBackground', 'drawWorldBaseBand', 'drawMap', 'drawPet', 'drawPartyMembers', 'drawQuestNavigationArrow']) engine[name] = () => {};
+for (const name of ['drawBackground', 'drawAtmosphere', 'drawWorldBaseBand', 'drawMap', 'drawActorShadows',
+  'drawPet', 'drawPartyMembers', 'drawQuestNavigationArrow']) engine[name] = () => {};
 engine.drawEnemy = () => canvasCalls.push({ type: 'actor' });
 engine.drawPlayer = () => canvasCalls.push({ type: 'actor' });
 

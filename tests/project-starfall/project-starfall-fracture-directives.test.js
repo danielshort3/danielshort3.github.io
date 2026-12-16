@@ -14,6 +14,7 @@ const season = data.SEASONS.find((entry) => entry && entry.active);
 const directives = data.FRACTURE_DIRECTIVES || [];
 const referenceNow = Date.UTC(2026, 6, 22, 12, 0, 0);
 const objectiveMinutes = Object.freeze({
+  travel: 1,
   defeat: 0.35,
   defeatBoss: 10,
   dungeonComplete: 15
@@ -54,7 +55,9 @@ function completeSelectedDirective(state, nowMs) {
 }
 
 assert(season, 'an active season should exist');
-assert.strictEqual(directives.length, 3, 'the first directive milestone should expose exactly three choices');
+const greenroot = directives.filter((directive) => directive.areaId === 'greenroot');
+assert.strictEqual(greenroot.length, 3, 'the first directive milestone should expose exactly three choices');
+assert.strictEqual(directives.length, 6, 'three checkpointed routes should supplement the Greenroot paths');
 assert.strictEqual(directiveData.FRACTURE_DIRECTIVES, directives,
   'the aggregate data index should expose the authored directive catalog');
 assert.strictEqual(new Set(directives.map((directive) => directive.id)).size, directives.length,
@@ -63,8 +66,8 @@ assert.strictEqual(new Set(directives.map((directive) => directive.playstyle)).s
   'each first-milestone choice should support a distinct playstyle');
 assert.deepStrictEqual(
   Array.from(new Set(directives.flatMap((directive) => directive.objectives.map((objective) => objective.type)))).sort(),
-  ['defeat', 'defeatBoss', 'dungeonComplete'],
-  'directives should use only the three existing repeatable progress events'
+  ['defeat', 'defeatBoss', 'dungeonComplete', 'travel'],
+  'directives should use existing repeatable progress events'
 );
 
 const knownAreaIds = new Set((data.WORLD_AREAS || []).map((area) => area.id));
@@ -139,15 +142,15 @@ const underLevelChoices = seasonEngine.getSeasonDirectiveChoices(initialState, s
   nowMs: referenceNow,
   playerLevel: 24
 });
-assert(underLevelChoices.every((choice) => !choice.eligible && choice.lockedReason.includes('level 25')),
-  'directive eligibility should explain the shared level gate');
+assert(underLevelChoices.every((choice) => !choice.eligible && choice.lockedReason.includes(`level ${choice.minLevel}`)),
+  'directive eligibility should explain the route level gate');
 const availableChoices = seasonEngine.getSeasonDirectiveChoices(initialState, season, {
   data,
   nowMs: referenceNow,
   playerLevel: 25
 });
-assert.strictEqual(availableChoices.length, 3);
-assert(availableChoices.every((choice) => choice.eligible && choice.canSelect),
+assert.strictEqual(availableChoices.filter((choice) => choice.canSelect).length, 3);
+assert(availableChoices.filter((choice) => choice.areaId === 'greenroot').every((choice) => choice.eligible && choice.canSelect),
   'all three playstyle choices should be available at the milestone gate when routes are not constrained');
 const futureSeason = Object.freeze({
   id: 'future_fracture_watch',

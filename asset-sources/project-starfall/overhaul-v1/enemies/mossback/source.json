@@ -20,7 +20,8 @@
   "visualReview": {
     "status": "approved-for-import",
     "scope": "Raw and packed contact sheets visually inspected; 48 coherent actors, transparent gutters, no clipped silhouette, consistent identity. In-game playback QA remains required.",
-    "animationReview": "pending-runtime-integration"
+    "animationReview": "pending-runtime-integration",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "frameWidth": 160,
@@ -73,5 +74,209 @@
       "projectile": 3
     },
     "note": "Peak then authored follow-through then reverse-order preparation poses retract toward rest. No synthesized interpolation."
+  },
+  "frames": {
+    "0": {
+      "anchor": {
+        "x": 90.5,
+        "y": 180
+      }
+    },
+    "1": {
+      "anchor": {
+        "x": 270.0029538,
+        "y": 180
+      }
+    },
+    "2": {
+      "anchor": {
+        "x": 451.0029538,
+        "y": 180
+      }
+    },
+    "3": {
+      "anchor": {
+        "x": 630.5059076,
+        "y": 180
+      }
+    },
+    "4": {
+      "anchor": {
+        "x": 808.5118153,
+        "y": 180
+      }
+    },
+    "5": {
+      "anchor": {
+        "x": 989.5118153,
+        "y": 180
+      }
+    },
+    "6": {
+      "anchor": {
+        "x": 89.0029538,
+        "y": 355
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 270.0029538,
+        "y": 355
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 451.0029538,
+        "y": 355
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 630.5059076,
+        "y": 355
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 814.5,
+        "y": 355
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 989.5118153,
+        "y": 355
+      }
+    },
+    "12": {
+      "anchor": {
+        "x": 86.0088614,
+        "y": 540
+      }
+    },
+    "13": {
+      "anchor": {
+        "x": 265.5118153,
+        "y": 540
+      }
+    },
+    "14": {
+      "anchor": {
+        "x": 445.0147691,
+        "y": 540
+      }
+    },
+    "15": {
+      "anchor": {
+        "x": 626.0147691,
+        "y": 540
+      }
+    },
+    "16": {
+      "anchor": {
+        "x": 807.0147691,
+        "y": 540
+      }
+    },
+    "17": {
+      "anchor": {
+        "x": 985.0206767,
+        "y": 540
+      }
+    },
+    "18": {
+      "anchor": {
+        "x": 86.0088614,
+        "y": 718
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 986.5177229,
+        "y": 718
+      }
+    },
+    "25": {
+      "anchor": {
+        "x": 267.0088614,
+        "y": 899
+      }
+    },
+    "26": {
+      "anchor": {
+        "x": 446.5118153,
+        "y": 899
+      }
+    },
+    "27": {
+      "anchor": {
+        "x": 627.5118153,
+        "y": 899
+      }
+    },
+    "28": {
+      "anchor": {
+        "x": 807.0147691,
+        "y": 899
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 988.0147691,
+        "y": 899
+      }
+    },
+    "32": {
+      "anchor": {
+        "x": 448.0088614,
+        "y": 1082
+      }
+    },
+    "34": {
+      "anchor": {
+        "x": 810.0088614,
+        "y": 1082
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 989.5118153,
+        "y": 1082
+      }
+    },
+    "37": {
+      "anchor": {
+        "x": 267.0088614,
+        "y": 1264
+      }
+    },
+    "39": {
+      "anchor": {
+        "x": 629.0088614,
+        "y": 1264
+      }
+    },
+    "40": {
+      "anchor": {
+        "x": 808.5118153,
+        "y": 1264
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 989.5118153,
+        "y": 1264
+      }
+    }
+  },
+  "sharedScale": 0.6679820627802691,
+  "registrationReview": {
+    "status": "reviewed-horizontal",
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "shell and shoulder",
+    "fixedSharedScale": 0.6679820627802691,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md"
   }
 }

@@ -19,7 +19,8 @@
     "scope": "Full raw sheet inspected, 8 authored action rows, distinct contact/recovery, alpha and connected-component checks still required.",
     "animationReview": "pending-runtime-integration",
     "packedSheetReview": "All eight rows inspected for coherent anatomy, complete silhouettes, alpha isolation, deliberate action poses and fixed source scale. Runtime motion review remains pending integration.",
-    "reviewedAt": "2026-09-19"
+    "reviewedAt": "2026-09-19",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "output": "img/project-starfall/animations/enemies/emberjaw-golem-sheet.png",
@@ -36,5 +37,143 @@
     "width": 1086,
     "height": 1448,
     "hasAlpha": true
+  },
+  "frames": {
+    "0": {
+      "anchor": {
+        "x": 90.5,
+        "y": 170
+      }
+    },
+    "1": {
+      "anchor": {
+        "x": 270.1059212,
+        "y": 170
+      }
+    },
+    "2": {
+      "anchor": {
+        "x": 453.8940788,
+        "y": 170
+      }
+    },
+    "3": {
+      "anchor": {
+        "x": 629.3177637,
+        "y": 170
+      }
+    },
+    "4": {
+      "anchor": {
+        "x": 807.5296062,
+        "y": 170
+      }
+    },
+    "5": {
+      "anchor": {
+        "x": 987.1355275,
+        "y": 170
+      }
+    },
+    "6": {
+      "anchor": {
+        "x": 91.8940788,
+        "y": 338
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 279.8644725,
+        "y": 338
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 458.076315,
+        "y": 338
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 640.4703938,
+        "y": 338
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 815.8940788,
+        "y": 338
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 989.923685,
+        "y": 338
+      }
+    },
+    "14": {
+      "anchor": {
+        "x": 449.7118425,
+        "y": 520
+      }
+    },
+    "15": {
+      "anchor": {
+        "x": 626.5296062,
+        "y": 520
+      }
+    },
+    "21": {
+      "anchor": {
+        "x": 640.4703938,
+        "y": 700
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 988.5296062,
+        "y": 700
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 991.3177637,
+        "y": 874
+      }
+    },
+    "34": {
+      "anchor": {
+        "x": 813.1059212,
+        "y": 1051
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 988.5296062,
+        "y": 1051
+      }
+    },
+    "40": {
+      "anchor": {
+        "x": 811.7118425,
+        "y": 1227
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 988.5296062,
+        "y": 1227
+      }
+    }
+  },
+  "sharedScale": 0.7173195876288659,
+  "registrationReview": {
+    "status": "reviewed-horizontal",
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "face and chest grille",
+    "fixedSharedScale": 0.7173195876288659,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md"
   }
 }

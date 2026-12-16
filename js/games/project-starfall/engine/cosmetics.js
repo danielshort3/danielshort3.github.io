@@ -94,6 +94,7 @@
 
   function createCosmeticPurchasePlan(cosmetic, cosmetics, currency) {
     if (!cosmetic) return { ok: false, missing: true };
+    if (cosmetic.masteryReward) return { ok: false, toast: `${cosmetic.name} requires a flawless boss challenge.` };
     if (cosmetic.seasonReward) return { ok: false, toast: `${cosmetic.name} is a season reward.` };
     if (cosmetic.cashShopOnly) return { ok: false, toast: `${cosmetic.name} is available in the Cash Shop.` };
     if (getCosmeticUnlockedIds(cosmetics).includes(cosmetic.id)) {

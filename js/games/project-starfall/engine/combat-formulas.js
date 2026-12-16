@@ -158,6 +158,10 @@
     return Math.max(1, Math.round((24 + 8 * normalizedLevel + Math.pow(normalizedLevel, 1.2)) * expMult));
   }
 
+  function getMonsterCoinReward(level, elite) {
+    return Math.round(5 + Math.max(1, Number(level) || 1) * 0.5 + (elite ? 15 : 0));
+  }
+
   function getTrainingXpMultiplier(map, isBoss, isTrial) {
     if (!map || map.safeZone || map.isDungeon || map.bossRoom || isBoss || isTrial ||
         !['starterField', 'trainingField', 'deepField'].includes(map.layoutRole)) return 1;
@@ -200,6 +204,7 @@
     getMonsterBaseHp,
     getMonsterHp,
     getMonsterDefense,
+    getMonsterCoinReward,
     getMonsterXp
   };
 

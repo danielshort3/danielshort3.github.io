@@ -159,7 +159,7 @@
       platforms.push(makePlatformDef(safeX, Math.round(y), safeW, visualKind === 'hop' ? 20 : 22, { kind: visualKind || 'solidLane' }));
     };
     const addSlope = (x, y, y2, w) => {
-      const safeX = Math.max(120, Math.round(x));
+      const safeX = Math.max(36, Math.round(x));
       const safeW = Math.min(Math.round(w), worldWidth - safeX - 160);
       if (safeW < 180) return;
       platforms.push(makeSlopePlatformDef(safeX, Math.round(y), Math.round(y2), safeW, 24, { kind: 'slope' }));
@@ -172,9 +172,11 @@
       const width = Number(rampW || 0);
       if (width < 180) return;
       if (toLeft >= fromLeft) {
-        const startMin = Math.max(fromLeft, toLeft - width);
-        const startMax = Math.min(fromRight, toRight - width);
-        addSlope(clamp(toLeft - width, startMin, startMax), fromY, toY, width);
+        // Land on the upper edge, leaving a short flat spot at the base
+        // when two successive flights share a shelf.
+        const minimumRun = Math.max(180, Math.ceil(Math.abs(fromY - toY) / 0.72));
+        const x = clamp(fromLeft + 36, toLeft - width, Math.max(fromLeft, toLeft - minimumRun));
+        addSlope(x, fromY, toY, Math.max(minimumRun, toLeft - x));
       } else {
         const startMin = Math.max(toLeft, fromLeft - width);
         const startMax = Math.min(toRight, fromRight - width);
@@ -240,15 +242,15 @@
       makeNamedFlat('bandit_ridge_camp_lower_barricade_lane', sectionIds.lower, 320, 456, 820, 'frontline-barricade', 'solidLane', 'dirt-terrace'),
       makeNamedFlat('bandit_ridge_camp_lower_flank', sectionIds.lower, 440, 324, 720, 'frontline-flank', 'solidLane', 'wood-scaffold'),
       makeNamedFlat('bandit_ridge_camp_lower_barricade_step', sectionIds.lower, 170, 390, 180, 'barricade-step', 'connector', 'wood-step'),
-      makeNamedFlat('bandit_ridge_camp_lower_bypass_step', sectionIds.lower, 1050, 390, 190, 'flank-step', 'connector', 'wood-step'),
+      makeNamedFlat('bandit_ridge_camp_lower_bypass_step', sectionIds.lower, 1050, 390, 200, 'flank-step', 'connector', 'wood-step'),
 
       // Middle Thrower Camp: two staggered perches with a main deck and alternate rope access.
       makeNamedFlat('bandit_ridge_camp_thrower_deck', sectionIds.middle, 1370, 456, 1010, 'thrower-camp-deck', 'solidLane', 'camp-deck'),
       makeNamedFlat('bandit_ridge_camp_thrower_perch_west', sectionIds.middle, 1450, 324, 720, 'thrower-perch-west', 'solidLane', 'lookout-deck'),
       makeNamedFlat('bandit_ridge_camp_thrower_perch_east', sectionIds.middle, 1990, 194, 650, 'thrower-perch-east', 'solidLane', 'lookout-deck'),
-      makeNamedSlope('bandit_ridge_camp_thrower_camp_slope', sectionIds.middle, 2120, 324, 456, 250, 'camp-deck-ramp'),
-      makeNamedFlat('bandit_ridge_camp_thrower_crate_step', sectionIds.middle, 1260, 390, 180, 'camp-flank-step', 'connector', 'crate-step'),
-      makeNamedFlat('bandit_ridge_camp_thrower_watch_step', sectionIds.middle, 2430, 259, 220, 'lookout-step', 'connector', 'wood-step'),
+      makeNamedSlope('bandit_ridge_camp_thrower_camp_slope', sectionIds.middle, 2170, 324, 456, 200, 'camp-deck-ramp'),
+      makeNamedFlat('bandit_ridge_camp_thrower_crate_step', sectionIds.middle, 1250, 390, 190, 'camp-flank-step', 'connector', 'crate-step'),
+      makeNamedFlat('bandit_ridge_camp_thrower_watch_step', sectionIds.middle, 2430, 259, 270, 'lookout-step', 'connector', 'wood-step'),
 
       // High Rope Bridge: a distinct bridge line with two approach ropes and a drop return below it.
       makeNamedFlat('bandit_ridge_camp_bridge_approach', sectionIds.high, 2780, 324, 720, 'bridge-approach', 'solidLane', 'watch-terrace'),
@@ -263,7 +265,7 @@
       makeNamedFlat('bandit_ridge_camp_bridge_east_tower_step', sectionIds.high, 3830, 259, 180, 'bridge-east-tower', 'connector', 'tower-step'),
 
       // Campfire Regroup: broad safe footing, a gate lookout, and no routine spawn ownership.
-      makeNamedFlat('bandit_ridge_camp_regroup_plateau', sectionIds.regroup, 4170, 456, 900, 'campfire-safe-plateau', 'solidLane', 'campfire-terrace'),
+      makeNamedFlat('bandit_ridge_camp_regroup_plateau', sectionIds.regroup, 4310, 456, 900, 'campfire-safe-plateau', 'solidLane', 'campfire-terrace'),
       makeNamedFlat('bandit_ridge_camp_exit_lookout', sectionIds.regroup, 4440, 324, 600, 'exit-lookout', 'solidLane', 'lookout-deck'),
       makeNamedFlat('bandit_ridge_camp_exit_gate_perch', sectionIds.regroup, 4760, 194, 480, 'dungeon-gate-perch', 'solidLane', 'gate-perch'),
       makeNamedSlope('bandit_ridge_camp_regroup_slope', sectionIds.regroup, 4050, 520, 456, 260, 'regroup-approach'),
@@ -420,7 +422,7 @@
       // Oracle Grove: the bloom perch overlaps a broad lower recovery lane for a deliberate drop reset.
       makeNamedSlope('frostfen_grove_entry_slope', sectionIds.grove, 3720, lanes.ground, lanes.low, 300, 'grove-entry'),
       makeNamedFlat('frostfen_oracle_recovery_run', sectionIds.grove, 4020, lanes.low, 1180, 'oracle-drop-recovery', 'solidLane', 'grove-recovery-run'),
-      makeNamedFlat('frostfen_oracle_grove_shelf', sectionIds.grove, 3820, lanes.mid, 920, 'oracle-control-shelf', 'solidLane', 'oracle-grove'),
+      makeNamedFlat('frostfen_oracle_grove_shelf', sectionIds.grove, 3820, lanes.mid, 960, 'oracle-control-shelf', 'solidLane', 'oracle-grove'),
       Object.assign(
         makeNamedFlat('frostfen_oracle_bloom_perch', sectionIds.grove, 4440, lanes.high, 760, 'oracle-drop-reset', 'solidLane', 'icebloom-perch'),
         { dropShortcut: true, dropTargetPlatformId: 'frostfen_oracle_recovery_run' }
@@ -476,9 +478,9 @@
       makeNamedFlat('rustcoil_orrery_circuit_ground', '', 0, lanes.ground, worldWidth, 'ground-throughline', 'ground'),
 
       // Surveyor Yard: a clear quest arrival flows into the first broken orrery loop.
-      makeNamedSlope('rustcoil_yard_entry_slope', sectionIds.yard, 680, lanes.ground, lanes.low, 260, 'surveyor-yard-entry'),
+      makeNamedSlope('rustcoil_yard_entry_slope', sectionIds.yard, 440, lanes.ground, lanes.low, 260, 'surveyor-yard-entry'),
       makeNamedFlat('rustcoil_yard_ratchet_lane', sectionIds.yard, 700, lanes.low, 760, 'yard-ratchet-lane', 'solidLane', 'ratchet-track'),
-      makeNamedFlat('rustcoil_yard_service_gantry', sectionIds.yard, 420, lanes.mid, 800, 'yard-service-gantry', 'solidLane', 'service-gantry'),
+      makeNamedFlat('rustcoil_yard_service_gantry', sectionIds.yard, 420, lanes.mid, 890, 'yard-service-gantry', 'solidLane', 'service-gantry'),
       makeNamedFlat('rustcoil_yard_broken_orrery', sectionIds.yard, 720, lanes.high, 720, 'yard-orrery-overlook', 'solidLane', 'broken-orrery'),
       makeNamedFlat('rustcoil_yard_ratchet_step', sectionIds.yard, 1170, lanes.lowConnector, 180, 'yard-ratchet-step', 'connector', 'gear-step'),
       makeNamedFlat('rustcoil_yard_orrery_step', sectionIds.yard, 1210, lanes.highConnector, 180, 'yard-orrery-step', 'connector', 'orrery-step'),
@@ -495,7 +497,7 @@
       // Warden Gearwell: climb the gear ring and relay dais, then drop from the starcoil to reset.
       makeNamedSlope('rustcoil_warden_entry_slope', sectionIds.gearwell, 3410, lanes.ground, lanes.low, 260, 'warden-gearwell-entry'),
       makeNamedFlat('rustcoil_warden_return_belt', sectionIds.gearwell, 3670, lanes.low, 1040, 'warden-drop-return', 'solidLane', 'return-belt'),
-      makeNamedFlat('rustcoil_warden_gear_ring', sectionIds.gearwell, 3440, lanes.mid, 820, 'warden-gear-ring', 'solidLane', 'gear-ring'),
+      makeNamedFlat('rustcoil_warden_gear_ring', sectionIds.gearwell, 3440, lanes.mid, 1100, 'warden-gear-ring', 'solidLane', 'gear-ring'),
       makeNamedFlat('rustcoil_warden_relay_dais', sectionIds.gearwell, 4200, lanes.high, 800, 'warden-relay-dais', 'solidLane', 'relay-dais'),
       Object.assign(
         makeNamedFlat('rustcoil_warden_starcoil_perch', sectionIds.gearwell, 3940, lanes.peak, 780, 'warden-starcoil-drop', 'solidLane', 'starcoil-perch'),
@@ -564,11 +566,18 @@
       const midW = Number(cluster.midW || settings.midW || (vertical ? 720 : 1240));
       const highW = Number(cluster.highW || settings.highW || (vertical ? 680 : 1180));
       const rampW = Number(cluster.rampW || settings.rampW || 260);
-      if (shouldUseSlopePhase(settings, 'groundToLow', clusterIndex, cluster)) addSlope(cluster.lowX - rampW, lanes.ground, lowY, rampW);
+      if (shouldUseSlopePhase(settings, 'groundToLow', clusterIndex, cluster)) {
+        const start = Math.max(36, cluster.lowX - rampW);
+        platforms.push(makeSlopePlatformDef(start, lanes.ground, lowY, cluster.lowX - start, 24, { kind: 'slope' }));
+      }
       addPlatform(cluster.lowX, lowY, lowW, 'solidLane');
       addFlatConnector(cluster.lowX + lowW - 280, (lowY + midY) / 2, 230);
       const lowToMidRampW = Number(cluster.lowToMidRampW || rampW);
-      if (shouldUseSlopePhase(settings, 'lowToMid', clusterIndex, cluster)) addSlope(cluster.midX - lowToMidRampW, lowY, midY, lowToMidRampW);
+      if (shouldUseSlopePhase(settings, 'lowToMid', clusterIndex, cluster)) {
+        const landing = cluster.midLandingX || cluster.midX;
+        const start = Math.max(cluster.lowX + 28, landing - lowToMidRampW);
+        addSlope(start, lowY, midY, landing - start);
+      }
       addPlatform(cluster.midX, midY, midW, 'solidLane');
       addFlatConnector(cluster.midX + Math.min(midW - 280, 320), (midY + highY) / 2, 230);
       if (shouldUseSlopePhase(settings, 'midToHigh', clusterIndex, cluster)) addSlope(cluster.highX - rampW, midY, highY, rampW);
@@ -630,7 +639,8 @@
     if (mapId === 'cinderHollow') {
       [
         { lowX: 320, midX: 600, highX: 880, lowW: 860, midW: 760, highW: 700 },
-        { lowX: 1880, midX: 2160, highX: 2460, lowW: 920, midW: 780, highW: 700 },
+        // Start the ascent beyond the regroup shelf instead of intersecting it.
+        { lowX: 1880, midX: 2160, midLandingX: 2380, highX: 2460, lowW: 920, midW: 780, highW: 700 },
         { lowX: 3440, midX: 3740, highX: 4020, lowW: 920, midW: 780, highW: 700 }
       ].forEach((cluster, index) => buildCluster(cluster, {
         rampW: 260,
@@ -727,7 +737,7 @@
       if (widthLimit >= 120) platforms.push(makePlatformDef(safeX, y, widthLimit, visualKind === 'hop' ? 20 : 22, { kind: visualKind || 'solidLane' }));
     };
     const addSlope = (x, y, y2, w, visualKind) => {
-      const safeX = Math.max(120, Math.round(x));
+      const safeX = Math.max(40, Math.round(x));
       const widthLimit = Math.min(Math.round(w), worldWidth - safeX - 180);
       if (widthLimit >= 180) platforms.push(makeSlopePlatformDef(safeX, y, y2, widthLimit, 24, { kind: visualKind || 'slope' }));
     };
@@ -743,18 +753,25 @@
         const highX = anchor + (flip ? geometry.highFlip : geometry.high) + zoneDrift * 0.25;
         const peakX = anchor + (flip ? geometry.peakFlip : geometry.peak) + geometry.peakShift;
         const skyX = anchor + (flip ? geometry.skyFlip : geometry.sky) + geometry.skyShift;
-        addSlope(lowX - 120, lanes.ground, lanes.low - lift, geometry.groundRampW, 'slope');
+        const approach = Math.min(geometry.groundRampW, lowX - 40);
+        addSlope(lowX - approach, lanes.ground, lanes.low - lift, approach, 'slope');
         addPlatform(lowX, lanes.low - lift, geometry.lowW, 'solidLane');
         addPlatform(lowX + (flip ? -120 : geometry.lowW + 20), lanes.lowConnector - lift, 240, 'connector');
         if (index % 2 === 0) {
           if (flip) addSlope(midX + 40, lanes.mid - lift, lanes.low - lift, geometry.midRampW, 'slope');
-          else addSlope(midX, lanes.low - lift, lanes.mid - lift, geometry.midRampW, 'slope');
+          else {
+            const start = Math.max(lowX + 32, midX - geometry.midRampW);
+            addSlope(start, lanes.low - lift, lanes.mid - lift, midX - start, 'slope');
+          }
         }
         addPlatform(midX, lanes.mid - lift, geometry.midW, 'solidLane');
         const midPlatform = platforms[platforms.length - 1];
         addPlatform(highX + (flip ? geometry.highW - 20 : -40), lanes.highConnector - lift, 240, 'connector');
         if (index === Math.floor(anchors.length / 2)) {
-          if (flip) addSlope(highX + 40, lanes.mid - lift, lanes.high - lift, geometry.highRampW, 'slope');
+          if (flip) {
+            const start = Math.max(midX + 72, highX - geometry.highRampW);
+            addSlope(start, lanes.mid - lift, lanes.high - lift, highX - start, 'slope');
+          }
           else addSlope(highX + 140, lanes.high - lift, lanes.mid - lift, geometry.highRampW, 'slope');
         }
         addPlatform(highX, lanes.high - lift, geometry.highW, 'solidLane');
@@ -1034,12 +1051,12 @@
     add(highMarketX, lanes.high, highMarketW);
     add(highGateX, lanes.high, highGateW);
     add(roofX, lanes.roof, roofW, 'island');
-    addSlope(lowMarketX - 220, TOWN_LANE_Y.ground - 8, lanes.low, 300);
-    addSlope(midMarketX - 160, lanes.low, lanes.mid, 300);
+    addSlope(lowMarketX - 260, TOWN_LANE_Y.ground, lanes.low, 260);
+    addSlope(midMarketX - 260, lanes.low, lanes.mid, 260);
     addSlope(highLeftX + highLeftW, lanes.high, lanes.mid, 240);
     addSlope(highGateX + highGateW, lanes.high, lanes.mid, 240);
-    add(1960 + shift(29, 26) + profileShift([0, 68, -48, 36]), lanes.roof + 46, 260, 'hop');
-    add(3160 + shift(31, 24) + profileShift([0, -62, 54, -40]), lanes.high + 58, 240, 'hop');
+    add(1960 + shift(29, 26) + profileShift([0, 68, -48, 36]), Math.min(lanes.roof + 46, lanes.high - 68), 260, 'hop');
+    add(highGateX + highGateW + 276, Math.min(lanes.high + 58, lanes.mid - 66), 240, 'hop');
     return platforms;
   }
 

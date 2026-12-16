@@ -19,6 +19,42 @@ function fixture(id, x = 500) {
 
 try {
   for (const fps of [30, 60, 120]) {
+    const engine = createProjectStarfallEngine(null, data);
+    engine.chooseClass('fighter');
+    engine.changeMap('greenrootMeadow', { silent: true });
+    const hero = engine.state.player;
+    Object.assign(hero, { x: 340, y: 500, grounded: true, facing: 1 });
+    const lantern = engine.createEnemy(data.ENEMIES.find(entry => entry.id === 'riftLantern'), { x: 420, platformIndex: 0 });
+    Object.assign(lantern, { x: 420, y: hero.y - 56, hp: 500, maxHp: 500 });
+    engine.enemies = [lantern];
+    const hover = (seconds, locked = false) => {
+      for (let frame = 0; frame < fps * seconds; frame++) {
+        engine.updateEnemyFlight(lantern, hero, 1 / fps, frame / fps, locked);
+        assert(Math.abs(lantern.vy) <= lantern.data.speed * 0.72 + 0.01);
+        lantern.y += lantern.vy / fps;
+      }
+    };
+    assert(!engine.isPlayerMeleeAligned(lantern));
+    assert.equal(engine.findMeleeSkillTarget(engine.getStats().range + 54).target, null);
+    hover(1, true);
+    assert.equal(lantern.y, hero.y - 56, 'committed shots stay locked above the player');
+    hover(3);
+    assert(engine.isPlayerMeleeAligned(lantern), 'the starting flyer should dip into the actual swing');
+    assert(lantern.y + lantern.h < hero.y + hero.h, 'the low pass stays above the ground');
+    assert.equal(engine.findMeleeSkillTarget(engine.getStats().range + 54).target, lantern);
+    assert(engine.basicAttack());
+    engine.advancePendingBasicAttack(engine.pendingPlayerAttack.releaseAt);
+    assert(lantern.hp < 500, 'the original basic attack reaches the low flyer');
+    hero.x = 100;
+    hover(3);
+    assert(!engine.isPlayerMeleeAligned(lantern), 'distant flyers keep their vertical pressure');
+    hero.x = 340;
+    engine.state.mapId = 'thornpathThicket';
+    hover(3);
+    assert(Math.abs(lantern.y - (hero.y - 56)) <= 9.01, 'the opening encounter rule stays on Starfall Verge');
+  }
+
+  for (const fps of [30, 60, 120]) {
     const { engine, enemy } = fixture('slimelet');
     const homeBounds = engine.getEnemyWanderBounds(enemy);
     enemy.x = homeBounds.right + 220;

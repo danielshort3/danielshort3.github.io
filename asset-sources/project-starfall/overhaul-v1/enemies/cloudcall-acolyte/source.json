@@ -21,7 +21,8 @@
     "status": "approved-for-import",
     "notes": "Raw reviewed, eight rows; exact component count, alpha, registration pending.",
     "packedSheetReview": "All eight rows inspected for coherent anatomy, complete silhouettes, alpha isolation, deliberate action poses and fixed source scale. Runtime motion review remains pending integration.",
-    "reviewedAt": "2026-09-19"
+    "reviewedAt": "2026-09-19",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "output": "img/project-starfall/animations/enemies/cloudcall-acolyte-sheet.png",
@@ -33,5 +34,113 @@
     "width": 1086,
     "height": 1448,
     "hasAlpha": true
+  },
+  "frames": {
+    "0": {
+      "anchor": {
+        "x": 90.5,
+        "y": 164
+      }
+    },
+    "1": {
+      "anchor": {
+        "x": 274.1987111,
+        "y": 164
+      }
+    },
+    "2": {
+      "anchor": {
+        "x": 449.8012889,
+        "y": 164
+      }
+    },
+    "3": {
+      "anchor": {
+        "x": 630.8012889,
+        "y": 164
+      }
+    },
+    "4": {
+      "anchor": {
+        "x": 811.8012889,
+        "y": 164
+      }
+    },
+    "5": {
+      "anchor": {
+        "x": 992.8012889,
+        "y": 164
+      }
+    },
+    "6": {
+      "anchor": {
+        "x": 90.5,
+        "y": 343
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 275.5480666,
+        "y": 343
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 452.5,
+        "y": 343
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 638.8974221,
+        "y": 343
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 817.1987111,
+        "y": 343
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 991.4519334,
+        "y": 343
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 995.5,
+        "y": 707
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 994.1506445,
+        "y": 888
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 990.1025779,
+        "y": 1070
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 995.5,
+        "y": 1252
+      }
+    }
+  },
+  "sharedScale": 0.741094527363184,
+  "registrationReview": {
+    "status": "reviewed-horizontal",
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "mask and hair",
+    "fixedSharedScale": 0.741094527363184,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md"
   }
 }

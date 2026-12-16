@@ -329,7 +329,7 @@
           disabled: false
         },
         {
-          label: '- Music',
+          label: '−',
           x: x + 102,
           y: y + 64,
           w: 58,
@@ -347,7 +347,7 @@
           disabled: true
         },
         {
-          label: '+ Music',
+          label: '+',
           x: x + 230,
           y: y + 64,
           w: 58,

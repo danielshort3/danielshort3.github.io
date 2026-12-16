@@ -55,6 +55,40 @@
     color: #ffffff;
   }
 
+  .project-starfall-page .project-starfall-branch-list button {
+    grid-template-columns: 54px minmax(0, 1fr);
+    gap: 10px;
+    white-space: normal;
+  }
+
+  .project-starfall-page .project-starfall-branch-list .project-starfall-branch-art {
+    width: 54px;
+    height: 54px;
+  }
+
+  .project-starfall-page .project-starfall-branch-list :is(button:disabled, button span) {
+    opacity: 1;
+  }
+
+  .project-starfall-branch-copy small {
+    font-size: 0.8rem;
+    font-weight: 500;
+    line-height: 1.4;
+  }
+
+  .project-starfall-branch-copy > strong:first-child {
+    font-size: 0.92rem;
+  }
+
+  .project-starfall-branch-action {
+    justify-self: start;
+    margin-top: 4px;
+    padding: 5px 12px;
+    border-radius: 5px;
+    background: #174561;
+    color: #ffffff;
+  }
+
   .project-starfall-worldmap-layout {
     display: grid;
     grid-template-columns: 1fr;

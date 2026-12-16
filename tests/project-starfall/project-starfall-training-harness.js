@@ -4,10 +4,12 @@
 // actors, removes enemies, awards damage/loot, or replaces combat calculations.
 const skills = require('../../js/games/project-starfall/engine/skills.js');
 const movement = require('../../js/games/project-starfall/engine/movement.js');
+const geometry = require('../../js/games/project-starfall/engine/combat-geometry.js');
 const { isPlatformJumpLinkTraversable } = require('../../js/games/project-starfall/engine/map-runtime.js');
 const { ALL_CLASS_IDS, CLASS_ROTATIONS, ADVANCED_BASE_FILLERS, getMapSpawnPopulation } = require('./project-starfall-balance-harness.js');
+const { COMBAT_SEEDS, getCombatProfile, rankCombatBuild, getCombatRotation, attemptCombatSkill } = require('./project-starfall-combat-profiles.js');
 
-const TRAINING_SEEDS = Object.freeze([0x51a7f411, 0x1c0ffee, 0x6d2b79f5]);
+const TRAINING_SEEDS = Object.freeze(COMBAT_SEEDS.slice(0, 3));
 const TRAINING_PROTOCOL = Object.freeze({ warmupSeconds: 60, measuredSeconds: 300, fps: 30, seeds: TRAINING_SEEDS });
 const ROUND = (value) => Math.round(value * 1000) / 1000;
 const BASE_TIME = Date.UTC(2026, 8, 19, 12);
@@ -45,11 +47,30 @@ function getTrainingCohorts(data) {
   return cohorts.sort((a, b) => a.level - b.level);
 }
 
-function prepareTrainingPlayer(data, engine, classId, level) {
+function prepareTrainingPlayer(data, engine, classId, level, options = {}) {
+  const profile = getCombatProfile(options);
   const baseId = data.ADVANCED_CLASSES[classId] ? data.ADVANCED_CLASSES[classId].baseClass : classId;
   if (!data.BASE_CLASSES[baseId] || !getEligibleTrainingClasses(data, level).includes(classId)) throw new Error(`Ineligible class ${classId} at level ${level}`);
   engine.chooseClass(baseId);
+  if (profile.difficulty !== 'veteran' && (!engine.setDifficulty || !engine.setDifficulty(profile.difficulty))) {
+    throw new Error('Unable to set difficulty ' + profile.difficulty);
+  }
   const player = engine.state.player;
+  if (profile.starter) {
+    if (level !== 1 || classId !== baseId) throw new Error('Starter runs require a level-one base class.');
+    const primary = skills.getPrimarySkillCandidate(engine.state, { data });
+    const potionIds = ['minor_health_potion', 'minor_resource_tonic'];
+    // Preserve the actual starting ranks, equipment, currency and supplies.
+    // Check the threshold before XP can be converted into a level.
+    engine.checkLevelUp = () => {};
+    engine.addClassMasteryXp = () => 0;
+    return {
+      ...profile, classId, baseId, rotation: [primary.id], mobilitySkills: [], potionIds,
+      equipmentIds: Object.values(engine.state.equipment).filter(Boolean).map(item => item.id),
+      skills: { ...engine.state.skills },
+      supplies: { counts: Object.fromEntries(potionIds.map(id => [id, engine.state.consumables[id]])) }
+    };
+  }
   player.level = level;
   player.advancedClassId = classId === baseId ? '' : classId;
   // Benchmark setup grants only the normal level-earned budget. rankSkill still
@@ -59,23 +80,22 @@ function prepareTrainingPlayer(data, engine, classId, level) {
   player.advancedSkillPoints = budget.advanced;
   player.skillPoints = budget.base + budget.advanced;
   engine.state.skills = Object.assign({}, skills.createDefaultRanks(baseId, { data }), player.advancedClassId ? skills.createDefaultRanks(classId, { data }) : {});
-  const accessible = data.SKILLS.filter((skill) => skill.owner === baseId || skill.owner === classId);
-  for (let round = 0; round < 30; round += 1) {
-    let changed = false;
-    accessible.forEach((skill) => { if (engine.rankSkill(skill.id)) changed = true; });
-    if (!changed) break;
-  }
-  // Equal shop budget at each level, identical selection rule for each class.
-  // Use real, unupgraded items; never manufacture stats or rarity bonuses.
+  const ids = [...(CLASS_ROTATIONS[classId] || []), ...(ADVANCED_BASE_FILLERS[classId] || [])];
+  const accessible = rankCombatBuild(data, engine, ids);
+  const primary = skills.getPrimarySkillCandidate(engine.state, { data }) || accessible[0];
+  const rotationIds = getCombatRotation(classId, primary.id, ids, profile.skillProfile);
+  // Identical shop budget. Upgrades are achieved loadout snapshots, not free
+  // item rolls counted as rewards. Equipment stats use the live upgrade field.
   const equipmentBudget = Math.max(0, level - 1) * 160;
+  const upgrade = Math.min(data.MAX_GEAR_UPGRADE, Math.floor(level / 5), { ordinary: 0, upgraded: 4, optimized: 10 }[profile.gearProfile]);
   let remaining = equipmentBudget;
   const equipment = {};
-  const slots = ['weapon', 'chest', 'head', 'boots', 'gloves', 'ring', 'offhand'];
+  const slots = ['weapon', 'chest', 'head', 'boots', 'gloves', 'ring', 'offhand', 'amulet'];
   slots.forEach((slot) => {
     const item = data.SHOP_ITEMS.filter((candidate) => candidate.slot === slot && candidate.level <= level && Number(candidate.cost || 0) <= remaining && ['any', baseId, classId].includes(candidate.classId))
       .sort((a, b) => b.level - a.level || Number(b.cost || 0) - Number(a.cost || 0) || a.id.localeCompare(b.id))[0];
     if (!item) return;
-    equipment[slot] = Object.assign({}, JSON.parse(JSON.stringify(item)), { uid: `training-${item.id}`, upgradeLevel: 0 });
+    equipment[slot] = Object.assign({}, JSON.parse(JSON.stringify(item)), { uid: `training-${item.id}`, upgrade });
     remaining -= Number(item.cost || 0);
   });
   engine.state.equipment = equipment;
@@ -84,12 +104,16 @@ function prepareTrainingPlayer(data, engine, classId, level) {
   engine.state.pet = { enabled: false };
   const tier = level >= 70 ? 'superior' : level >= 40 ? 'greater' : level >= 15 ? 'standard' : 'minor';
   const potionIds = [`${tier}_health_potion`, `${tier}_resource_tonic`];
-  engine.state.consumables = Object.fromEntries(potionIds.map((id) => [id, 99]));
+  const supplyBudget = profile.supplyProfile === 'benchmark' ? null : 175 + 20 * (level - 1);
+  const unitCosts = potionIds.map((id) => engine.getConsumableReplacementCost(id));
+  engine.state.consumables = Object.fromEntries(potionIds.map((id, i) => [id,
+    supplyBudget === null ? 99 : Math.floor(supplyBudget * (i ? 0.4 : 0.6) / Math.max(1, unitCosts[i]))]));
+  const supplies = { budget: supplyBudget, counts: { ...engine.state.consumables }, unitCosts };
   engine.invalidateStatsCache();
   const stats = engine.getStats();
   player.hp = stats.maxHp;
   player.mp = stats.maxMp;
-  player.resource = stats.secondaryResourceMax;
+  player.resource = profile.supplyProfile === 'benchmark' ? stats.secondaryResourceMax : 0;
   player.xp = 0;
   // Level and loadout are experimental controls. XP still goes through the
   // production award and telemetry paths; disable only level-up conversion.
@@ -97,10 +121,9 @@ function prepareTrainingPlayer(data, engine, classId, level) {
   // Mastery milestones grant permanent combat stats. Freeze their progression
   // along with level; otherwise faster maps change the benchmark's loadout.
   engine.addClassMasteryXp = () => 0;
-  const rotationIds = [...(CLASS_ROTATIONS[classId] || []), ...(ADVANCED_BASE_FILLERS[classId] || [])];
   const resourceCost = (skill) => engine.getRuntimeSkillResourceCost(skill, engine.state.skills[skill.id], engine.getSkillModifierForSkill(skill), stats);
   const attackMpReserve = Math.max(0, ...accessible.filter((skill) => rotationIds.includes(skill.id) && engine.state.skills[skill.id] > 0).map(resourceCost));
-  return { baseId, equipmentBudget, equipmentSpent: equipmentBudget - remaining, equipmentIds: Object.values(equipment).map((item) => item.id), skills: { ...engine.state.skills }, skillBudget: budget, potionIds, attackMpReserve,
+  return { ...profile, classId, baseId, rotation: rotationIds, upgrade, supplies, equipmentBudget, equipmentSpent: equipmentBudget - remaining, equipmentIds: Object.values(equipment).map((item) => item.id), skills: { ...engine.state.skills }, skillBudget: budget, potionIds, attackMpReserve,
     mobilitySkills: accessible.filter((skill) => skill.movementEffect && skill.movementEffect.mode !== 'leap' && engine.state.skills[skill.id] > 0).map((skill) => ({ id: skill.id, movementEffect: skill.movementEffect, mpCost: resourceCost(skill) })) };
 }
 
@@ -228,7 +251,7 @@ function selectTrainingRoute(map, runtime, options) {
     platformIds: plannedPlatformIds.filter((id) => !missingPlatformIds.includes(id)) };
 }
 
-function createTrainingController(engine, classId, loadout, portalGoal, selectedRoute) {
+function createTrainingController(engine, classId, loadout, portalGoal, selectedRoute, boss) {
   const movementStats = engine.getStats();
   const routeStats = { speed: movementStats.speed, bodyWidth: engine.state.player.w };
   const jumpOptions = {
@@ -238,7 +261,6 @@ function createTrainingController(engine, classId, loadout, portalGoal, selected
     .filter((link) => link && isPlatformJumpLinkTraversable(link, engine.runtime.platforms, jumpOptions) && !(link.type === 'walk' && links.some((other) => other.to === link.to && other.type.startsWith('ramp')))));
   const portalPlatform = portalGoal && engine.runtime.platforms.find((platform) => platform.id === portalGoal.platformId);
   const route = portalPlatform ? [{ ...portalPlatform, x: portalGoal.x, w: portalGoal.w }] : (selectedRoute ? selectedRoute.platformIds : engine.runtime.trainingRoute.routePlatformIds).map((id) => engine.runtime.platforms.find((platform) => platform.id === id)).filter(Boolean);
-  const rotation = [...(CLASS_ROTATIONS[classId] || []), ...(ADVANCED_BASE_FILLERS[classId] || [])];
   let routeIndex = 0;
   let arrivedAt = null;
   let nextDecision = 0;
@@ -259,6 +281,8 @@ function createTrainingController(engine, classId, loadout, portalGoal, selected
   let progressGoalId = '';
   let bestGoalDistance = Infinity;
   let lastProgressAt = 0;
+  let bossHealth = boss?.hp;
+  let lastBossHit = 0;
   const routeCostCache = new Map();
 
   function physicalRoute(fromIndex, toIndex, startX, targetX) {
@@ -292,6 +316,7 @@ function createTrainingController(engine, classId, loadout, portalGoal, selected
     input.loot = true;
     if (!goal) return { phase: 'idle', target: null };
     const platform = engine.getBodyPlatform(player);
+    if (boss) goal = engine.getBodyPlatform(boss) || goal;
     if (airTransfer && (elapsed >= airTransfer.until || player.grounded && platform && platform.id === airTransfer.platform.id)) airTransfer = null;
     if (player.grounded && platform && route.includes(platform)) {
       visited.add(platform.id);
@@ -300,8 +325,16 @@ function createTrainingController(engine, classId, loadout, portalGoal, selected
     const px = player.x + player.w / 2;
     const py = player.y + player.h / 2;
     const melee = loadout.baseId === 'fighter';
-    const range = melee ? 92 : classId === 'trapper' ? 205 : classId === 'runeMage' ? 255 : Math.max(255, Number(movementStats.range || 255));
-    const shootable = (enemy) => Math.abs(enemy.x + enemy.w / 2 - px) <= range && Math.abs(enemy.y + enemy.h / 2 - py) <= (melee ? 90 : 65);
+    if (boss && boss.hp < bossHealth) lastBossHit = elapsed;
+    if (boss) bossHealth = boss.hp;
+    // A ranged target above a ramp can appear reachable while arrows hit
+    // terrain. Close the gap if several attacks have made no progress.
+    const closing = boss && elapsed - lastBossHit > 5;
+    const range = melee ? 92 : closing ? 150 : classId === 'trapper' ? 205 : classId === 'runeMage' ? 255 : Math.max(255, Number(movementStats.range || 255));
+    // Melee commits against a foot-aligned lane. A flyer can be nearby
+    // without being reachable from the ground, even with a long swing.
+    const shootable = (enemy) => Math.abs(enemy.x + enemy.w / 2 - px) <= range &&
+      (melee ? engine.isPlayerMeleeAligned(enemy) : Math.abs(enemy.y + enemy.h / 2 - py) <= 65);
     if (elapsed >= nextDecision || cachedTarget && cachedTarget.hp <= 0) {
       nextDecision = elapsed + 0.15;
       const local = live.filter((enemy) => {
@@ -312,10 +345,11 @@ function createTrainingController(engine, classId, loadout, portalGoal, selected
       });
       const score = (enemy) => Math.hypot(enemy.x - player.x, (enemy.y - player.y) * 1.8) - (enemy.data.behavior === 'healer' ? 70 : 0);
       local.sort((a, b) => Number(shootable(b)) - Number(shootable(a)) || score(a) - score(b));
-      const candidate = local[0] || null;
+      const candidate = local[0] || boss || null;
       // Finish a reachable living target. In particular, never abandon an
       // immediately shootable enemy for a nearer enemy on a different floor.
-      if (!local.includes(cachedTarget) || !player.climbing && candidate && !shootable(cachedTarget) && shootable(candidate)) cachedTarget = candidate;
+      if (boss) cachedTarget = boss;
+      else if (!local.includes(cachedTarget) || !player.climbing && candidate && !shootable(cachedTarget) && shootable(candidate)) cachedTarget = candidate;
     }
     // Keep the encounter time budget after knockback or pursuing a target off
     // its platform. Otherwise ranged actors can camp forever beside the goal.
@@ -327,8 +361,8 @@ function createTrainingController(engine, classId, loadout, portalGoal, selected
     const target = cachedTarget;
     const dx = target ? target.x + target.w / 2 - px : 0;
     const dy = target ? target.y + target.h / 2 - py : 0;
-    const engaging = !portalGoal && (arrivedAt !== null || platform && platform.id === goal.id);
-    const withinWeaponReach = target && Math.abs(dx) <= range && Math.abs(dy) <= (melee ? 90 : 65);
+    const engaging = !portalGoal && (boss || arrivedAt !== null || platform && platform.id === goal.id);
+    const withinWeaponReach = target && shootable(target);
     // Attack enemies encountered along the route instead of walking through
     // them. Bound each passing encounter so repeated nearby respawns cannot
     // indefinitely prevent reaching the next authored combat pocket.
@@ -341,19 +375,17 @@ function createTrainingController(engine, classId, loadout, portalGoal, selected
     let desiredX = goal.x + goal.w / 2;
     let desiredPlatform = goal;
     if (target && engaging) {
-      desiredX = target.x + target.w / 2 - Math.sign(dx || 1) * (melee ? 60 : 180);
+      const meleeGap = target.data.behavior === 'flyer' ? 42 : 60;
+      const rangedGap = classId === 'sniper' && loadout.skillProfile === 'optimized' ? 370 : 180;
+      desiredX = target.x + target.w / 2 - Math.sign(dx || 1) * (melee ? meleeGap : rangedGap);
+      if (boss && (closing || Math.abs(dy) > 65)) desiredX = boss.x + boss.w / 2;
       desiredPlatform = engine.getBodyPlatform(target) || goal;
     }
     let moving = !inRange;
     if (inRange && !player.climbing) {
       player.facing = dx >= 0 ? 1 : -1;
       // Skills, costs, cooldowns, anticipation and target masks are production.
-      let cast = false;
-      for (const id of rotation) {
-        if (id === 'fire_mage_heat_vent' && Math.hypot(Math.abs(dx) - 138, dy) > 150 + Number(engine.state.skills[id] || 0) * 3) continue;
-        if (engine.state.skills[id] > 0 && engine.useSkill(id, { silent: true, suppressCombatEmit: true })) { cast = true; break; }
-      }
-      input.attack = !cast;
+      input.attack = !attemptCombatSkill(engine, loadout, target, dx, dy);
     } else if (airTransfer) {
       desiredX = airTransfer.x;
       // A graph drop can cross intervening one-way ramps. Continue the user's
@@ -364,7 +396,7 @@ function createTrainingController(engine, classId, loadout, portalGoal, selected
         nextJump = elapsed + 0.35;
       }
     } else if (platform && platform.id !== desiredPlatform.id) {
-      const link = physicalRoute(platform.index, desiredPlatform.index, px, desiredX).link;
+      const link = boss && Math.abs(dx) > 1400 ? null : physicalRoute(platform.index, desiredPlatform.index, px, desiredX).link;
       if (link) {
         const next = engine.runtime.platforms[link.to];
         desiredX = link.exitX;
@@ -422,6 +454,13 @@ function createTrainingController(engine, classId, loadout, portalGoal, selected
         }
       }
     }
+    if (melee && engaging && target?.data.behavior === 'flyer' && Math.abs(dx) < 75 &&
+        player.grounded && !player.climbing && !airTransfer && elapsed >= nextJump &&
+        !withinWeaponReach && target.y + target.h < player.y + player.h) {
+      input.jump = true;
+      engine.queueJumpInput();
+      nextJump = elapsed + 0.8;
+    }
     if (player.climbing) {
       const activeClimbable = engine.runtime.climbables.find((entry) => entry.id === player.climbableId);
       if (activeClimbable && (!climbCommand || climbCommand.id !== activeClimbable.id)) {
@@ -440,6 +479,27 @@ function createTrainingController(engine, classId, loadout, portalGoal, selected
       moving = false;
     }
     if (moving) { input.left = px > desiredX + 7; input.right = px < desiredX - 7; }
+    // React only to a visible, committed warning. Never move the actor directly.
+    const warning = boss && boss.bossPendingAction;
+    const zone = warning && warning.footprint;
+    if (zone && !player.climbing && loadout.skillProfile !== 'beginner' && loadout.skillProfile !== 'first-ready' &&
+      warning.profile.telegraph - boss.telegraph >= (loadout.skillProfile === 'optimized' ? 0.13 : 0.26)) {
+      const threatened = geometry.hazardHits(zone, geometry.characterBody(player));
+      if (zone.safe || threatened) {
+        if (!zone.safe && zone.h <= 30) {
+          if (boss.telegraph < 0.48 && player.grounded && elapsed >= nextJump) {
+            input.jump = true;
+            engine.queueJumpInput();
+            nextJump = elapsed + 0.65;
+          }
+        } else {
+          const center = zone.x + Number(zone.w || 0) / 2;
+          const direction = zone.safe ? Math.sign(center - px) : Math.sign(px - center || 1);
+          input.left = direction < 0 && (!zone.safe || px > center + 10);
+          input.right = direction > 0 && (!zone.safe || px < center - 10);
+        }
+      }
+    }
     if (moving && !engaging && player.grounded && !player.climbing && !airTransfer && player.mp > movementStats.maxMp * 0.5 && platform && platform.shape !== 'slope') {
       const direction = Math.sign(desiredX - px);
       for (const skill of loadout.mobilitySkills || []) {
@@ -500,19 +560,21 @@ function findRecoveryPortal(data, fromMapId, destinationMapId) {
 }
 
 function runTrainingScenario(data, createEngine, options) {
-  const map = data.MAPS.find((entry) => entry.id === options.mapId);
-  if (!map || !getPublicTrainingMaps(data).includes(map)) throw new Error(`Not a public training field: ${options.mapId}`);
+  const encounter = options.bossId && data.BOSS_ENCOUNTERS.find((entry) => entry.id === options.bossId);
+  if (options.bossId && !encounter) throw new Error('Unknown boss ' + options.bossId);
+  const map = data.MAPS.find((entry) => entry.id === (encounter ? encounter.mapId : options.mapId));
+  if (!map || !encounter && !getPublicTrainingMaps(data).includes(map)) throw new Error(`Not a public training field: ${options.mapId}`);
   const level = Number(options.level);
   if (!Number.isInteger(level) || level < map.levelRange[0] || level > map.levelRange[1]) throw new Error(`Level ${level} outside ${map.id} range`);
-  const warmupSeconds = options.warmupSeconds ?? TRAINING_PROTOCOL.warmupSeconds;
-  const measuredSeconds = options.measuredSeconds ?? TRAINING_PROTOCOL.measuredSeconds;
+  const warmupSeconds = encounter || options.starter ? 0 : options.warmupSeconds ?? TRAINING_PROTOCOL.warmupSeconds;
+  const measuredSeconds = options.measuredSeconds ?? (encounter ? 900 : options.starter ? 360 : TRAINING_PROTOCOL.measuredSeconds);
   const fps = options.fps ?? TRAINING_PROTOCOL.fps;
   if (![30, 60, 120].includes(fps)) throw new Error('Training FPS must be 30, 60 or 120');
   if (!Number.isFinite(warmupSeconds) || warmupSeconds < 0 || !Number.isFinite(measuredSeconds) || measuredSeconds <= 0) throw new Error('Training windows must have nonnegative warmup and positive measured duration');
   const seed = Number(options.seed ?? TRAINING_SEEDS[0]) >>> 0;
   const classId = options.classId || 'fighter';
   const party = !!options.party;
-  if (party && classId !== 'fighter') throw new Error('Fixed companion party requires fighter leader');
+  if (options.starter && (party || encounter)) throw new Error('Starter runs require a solo field.');
   let randomState = seed;
   let clockMs = BASE_TIME;
   const originalRandom = Math.random;
@@ -525,18 +587,53 @@ function runTrainingScenario(data, createEngine, options) {
     Math.random = () => { randomState = (Math.imul(randomState, 1664525) + 1013904223) >>> 0; return randomState / 4294967296; };
     const engine = createEngine(null, data);
     engine.playAudioCue = () => true;
-    const loadout = prepareTrainingPlayer(data, engine, classId, level);
+    const loadout = prepareTrainingPlayer(data, engine, classId, level, options);
     if (party) {
-      engine.state.party.members = ['archer', 'mage'].map((id, slot) => ({ id: `training-${id}`, classId: id, name: id, level, slot }));
+      engine.state.party.members = ['archer', 'mage', 'fighter'].filter((id) => id !== loadout.baseId).map((id, slot) => ({ id: `training-${id}`, classId: id, name: id, level, slot }));
     }
-    engine.changeMap(map.id, { silent: true });
-    const selectedRoute = selectTrainingRoute(map, engine.runtime, options);
-    const controller = createTrainingController(engine, classId, loadout, null, selectedRoute);
+    if (encounter) engine.enterBossEncounter(encounter.id, { silent: true });
+    else engine.changeMap(map.id, { silent: true });
+    const boss = encounter ? engine.getActiveBossEncounterEnemy() : null;
+    if (encounter && !boss) throw new Error('Boss failed to spawn: ' + encounter.id);
+    const selectedRoute = boss ? { scope: 'boss', platformIds: [boss.groundedPlatformId] } : selectTrainingRoute(map, engine.runtime, options);
+    const controller = createTrainingController(engine, classId, loadout, null, selectedRoute, boss);
     let recoveryController = null;
     let recoveryPortal = null;
     let recoveryMapId = '';
     let measuring = false;
     const totals = {};
+    const casts = {};
+    const cast = engine.recordCombatSkillCast.bind(engine);
+    engine.recordCombatSkillCast = (id) => {
+      if (measuring) casts[id] = (casts[id] || 0) + 1;
+      return cast(id);
+    };
+    const payoffs = { spends: 0, amount: 0, empty: 0, weakPointHits: 0, executionHits: 0, executionBonus: 0, trapExplosions: 0 };
+    const spend = engine.spendClassResource.bind(engine);
+    engine.spendClassResource = (amount) => {
+      const used = spend(amount);
+      if (measuring) {
+        if (used > 0) payoffs.spends += 1;
+        else payoffs.empty += 1;
+        payoffs.amount += used;
+      }
+      return used;
+    };
+    const projectileHit = engine.handleSkillProjectileHit.bind(engine);
+    engine.handleSkillProjectileHit = (shot, enemy, ...args) => {
+      if (measuring && shot.sourceSkillId === 'sniper_execution_shot') {
+        payoffs.executionHits += 1;
+        if (enemy.hp <= enemy.maxHp * 0.35) payoffs.executionBonus += 1;
+      }
+      if (measuring && shot.sourceSkillId === 'sniper_one_perfect_shot' && enemy.weakPoint > 0) payoffs.weakPointHits += 1;
+      return projectileHit(shot, enemy, ...args);
+    };
+    const trigger = engine.triggerSkillObject.bind(engine);
+    engine.triggerSkillObject = (object, target, forced, ...args) => {
+      const result = trigger(object, target, forced, ...args);
+      if (measuring && forced && result > 0) payoffs.trapExplosions += 1;
+      return result;
+    };
     const lootKinds = {};
     const collectedItems = {};
     const usefulLoot = { equipmentCollected: 0, equippableEquipment: 0, potentialEquipmentResale: 0, materialUnits: 0, consumableUnits: 0, cardUnits: 0 };
@@ -598,6 +695,14 @@ function runTrainingScenario(data, createEngine, options) {
     const deadMembers = new Set();
     let invalidCoordinates = 0;
     const samples = [];
+    let duration = measuredSeconds;
+    let firstBossContact = null;
+    // Level conversion is disabled to hold stats fixed. Time the first
+    // threshold from spawn, including warmup, before potions can run out.
+    const nextLevelXp = engine.getLevelXp(level);
+    const canLevel = !(Number(data.LEVEL_CAP) > 0 && level >= Number(data.LEVEL_CAP));
+    let firstLevelSeconds = null;
+    let minimumHp = engine.state.player.hp;
     for (let frame = 0; frame < warmupFrames + measuredFrames; frame += 1) {
       const elapsed = frame / fps;
       clockMs = BASE_TIME + frame * 1000 / fps;
@@ -628,6 +733,11 @@ function runTrainingScenario(data, createEngine, options) {
       engine.frameId += 1;
       engine.invalidateFrameStatsCache();
       engine.update(1 / fps);
+      if (!boss && canLevel && firstLevelSeconds == null && engine.state.player.xp >= nextLevelXp) {
+        firstLevelSeconds = ROUND(elapsed + 1 / fps);
+      }
+      if (measuring) minimumHp = Math.min(minimumHp, engine.state.player.hp);
+      if (boss && boss.hp < boss.maxHp && firstBossContact === null) firstBossContact = ROUND(elapsed);
       const moving = Math.hypot(engine.state.player.x - before.x, engine.state.player.y - before.y) > 0.1;
       const phase = classifyTrainingPhase({ ...control, moving, hasRoute: control.phase !== 'idle', combat: control.phase === 'combat', recovery: control.phase === 'recovery' });
       if (measuring) phases[phase] += 1 / fps;
@@ -648,12 +758,25 @@ function runTrainingScenario(data, createEngine, options) {
         if (member.mode !== 'down') deadMembers.delete(member.id);
       });
       if (frame % (fps * 30) === 0) samples.push({ seconds: ROUND(elapsed), mapId: engine.state.mapId, x: ROUND(engine.state.player.x), y: ROUND(engine.state.player.y), hp: ROUND(engine.state.player.hp), kills: totals.kill || 0, phase, navigation: control.navigation });
+      if ((loadout.starter && firstLevelSeconds != null) ||
+          (boss && (boss.hp <= 0 || totals.death || engine.state.mapId !== map.id))) {
+        duration = (frame + 1) / fps;
+        break;
+      }
     }
     const partyXp = engine.getActivePrototypePartyMembers().reduce((sum, member) => sum + Number(member.sharedXp || 0), 0) - partyXpBaseline;
-    const minutes = measuredSeconds / 60;
+    const minutes = duration / 60;
+    const outcome = !boss ? null : boss.hp <= 0 ? 'clear' : totals.death ? 'death' : engine.state.mapId !== map.id ? 'exit' : 'timeout';
     return {
       evidenceKind: 'observed-engine', mapId: map.id, classId, party, level, seed, routeScope: selectedRoute.scope,
-      warmupSeconds, measuredSeconds, fps, loadout,
+      warmupSeconds, measuredSeconds: ROUND(duration), fps, loadout, minimumHp, casts, payoffs,
+      encounter: boss ? { id: encounter.id, outcome, limitSeconds: measuredSeconds, firstBossContact,
+        level: boss.level, maxHp: boss.maxHp, remainingHp: Math.max(0, boss.hp), affixes: boss.eliteAffixIds.slice(),
+        clearSeconds: outcome === 'clear' ? ROUND(duration) : null, actions: boss.bossActionIndex } : null,
+      currencyPerMinute: ROUND((totals.currency || 0) / minutes),
+      netCurrencyPerMinute: ROUND(((totals.currency || 0) - (totals.potionCost || 0)) / minutes),
+      firstLevelSeconds,
+      levelMinutesAtObservedRate: !boss && canLevel && totals.xp > 0 ? ROUND(nextLevelXp * minutes / totals.xp) : null,
       population: getMapSpawnPopulation(map, party ? 3 : 1),
       totals, killsByEnemy, killsByGroup, lootKinds, collectedItems, partyDeaths,
       partyDownMemberSeconds: ROUND(partyDownMemberSeconds), partyDownsByMember,
@@ -668,20 +791,20 @@ function runTrainingScenario(data, createEngine, options) {
       consumableCostPerMinute: ROUND((totals.potionCost || 0) / minutes),
       phases: Object.fromEntries(Object.entries(phases).map(([key, value]) => [key, ROUND(value)])),
       rawMotion: Object.fromEntries(Object.entries(rawMotion).map(([key, value]) => [key, ROUND(value)])),
-      travelPercent: ROUND(phases.travel / measuredSeconds * 100),
-      respawnWaitingPercent: ROUND(phases.respawnWaiting / measuredSeconds * 100),
-      recoveryPercent: ROUND(phases.recovery / measuredSeconds * 100),
+      travelPercent: ROUND(phases.travel / duration * 100),
+      respawnWaitingPercent: ROUND(phases.respawnWaiting / duration * 100),
+      recoveryPercent: ROUND(phases.recovery / duration * 100),
       route: controller.summary(), usefulLoot, invalidCoordinates, samples,
       finalMapId: engine.state.mapId,
       limitations: [
         'Deterministic input bot; imperfect route/combat choices can limit observed throughput. Route coverage and stuck time are reported.',
-        'Character level/loadout/mastery fixed; earned XP counted without level-ups or permanent mastery gains. No manual rewards, coupons, account bonuses, upgrades or admin boosts.',
-        'Death uses the real town recovery; the bot walks through eligible portals back to the field. All return time counts against throughput.',
+        'Level, gear and mastery stay fixed. Earned XP counts without converting to level-ups. No manual rewards, coupons, account bonuses or admin boosts.',
+        boss ? 'One attempt beginning at arena entry and ending on clear, defeat, exit or timeout. No automatic retry.' : 'Death uses town recovery and the bot walks through eligible portals back to the field. All return time counts against throughput.',
         'Travel excludes active local-pack pursuit, which is reported separately along with raw moving time and time outside weapon reach.',
         'Respawn waiting requires a stationary player at the current pocket, no nearby live target, and an actual pending replacement on that platform; walking between pockets remains travel.',
         'Damage taken is production leader damage telemetry, including absorbed damage; it is not combined party HP loss.',
         'Equippable loot passes the real class/level rules but is not necessarily an upgrade. Potential equipment resale is an appraisal only; no items are sold and it is not earned currency or net profit.',
-        ...(party ? ['Fighter leader plus runtime archer/mage companions; companions use authored AI stats/skill ranks, not human equipment budgets. Companion XP credits are reported separately.',
+        ...(party ? ['The two complementary base class companions use authored AI stats and skill ranks. Companion XP credits are reported separately.',
           'Companion down counts record transitions during measurement. Down member-seconds sum each companion time in the real down state, including ongoing recovery from warmup; two companions down together contribute two member-seconds per second.'] : [])
       ]
     };
@@ -698,7 +821,7 @@ function runTrainingScenario(data, createEngine, options) {
 function summarizeTrainingRuns(runs) {
   const grouped = new Map();
   runs.forEach((run) => {
-    const key = `${run.routeScope || 'full'}:${run.level}:${run.mapId}:${run.party ? 'party' : run.classId}`;
+    const key = JSON.stringify([run.routeScope || 'full', run.level, run.mapId, run.party, run.classId, getCombatProfile(run.loadout)]);
     if (!grouped.has(key)) grouped.set(key, []);
     grouped.get(key).push(run);
   });
@@ -706,8 +829,26 @@ function summarizeTrainingRuns(runs) {
     const first = entries[0];
     const mean = (key) => ROUND(entries.reduce((sum, run) => sum + run[key], 0) / entries.length);
     const seedSet = new Set(entries.map((run) => run.seed));
-    const eligibleForAcceptance = entries.every((run) => run.warmupSeconds === 60 && run.measuredSeconds === 300 && run.fps === first.fps && run.invalidCoordinates === 0 && !run.route.fallback && !(run.route.missingPlatformIds || []).length && run.route.visitedPlatformIds.length >= run.route.routePlatformCount * 0.75 && run.route.stuckSeconds <= 18) && entries.length === TRAINING_SEEDS.length && TRAINING_SEEDS.every((seed) => seedSet.has(seed));
-    return { mapId: first.mapId, level: first.level, classId: first.classId, party: first.party, routeScope: first.routeScope || 'full', seeds: entries.length, eligibleForAcceptance,
+    const tenSeeds = entries.length === COMBAT_SEEDS.length && COMBAT_SEEDS.every((seed) => seedSet.has(seed));
+    const eligibleForAcceptance = !first.encounter && entries.every((run) => run.warmupSeconds === 60 && run.measuredSeconds === 300 && run.fps === first.fps && run.invalidCoordinates === 0 && !run.route.fallback && !(run.route.missingPlatformIds || []).length && run.route.visitedPlatformIds.length >= run.route.routePlatformCount * 0.75 && run.route.stuckSeconds <= 18) &&
+      (tenSeeds || entries.length === TRAINING_SEEDS.length && TRAINING_SEEDS.every((seed) => seedSet.has(seed)));
+    const clears = entries.filter((run) => run.encounter?.outcome === 'clear').map((run) => run.encounter.clearSeconds).sort((a, b) => a - b);
+    const mid = Math.floor(clears.length / 2);
+    // Unfinished trials are slower than the observation limit. Dropping
+    // them from the median would favor classes with frequent timeouts.
+    const levelTimes = entries.map(run => run.firstLevelSeconds ?? Infinity).sort((a, b) => a - b);
+    const middle = Math.floor(levelTimes.length / 2);
+    const medianSeconds = (levelTimes[middle] + levelTimes[levelTimes.length - 1 - middle]) / 2;
+    const boss = first.encounter ? {
+      id: first.encounter.id, clears: clears.length,
+      timeouts: entries.filter((run) => run.encounter.outcome === 'timeout').length,
+      exits: entries.filter((run) => run.encounter.outcome === 'exit').length,
+      noContact: entries.filter((run) => run.encounter.firstBossContact === null).length,
+      medianClearSeconds: clears.length ? ROUND((clears[mid] + clears[clears.length - mid - 1]) / 2) : null
+    } : null;
+    return { mapId: first.mapId, level: first.level, classId: first.classId, party: first.party, routeScope: first.routeScope || 'full', seeds: entries.length, tenSeeds, eligibleForAcceptance, boss,
+      firstLevel: { reached: levelTimes.filter(Number.isFinite).length, medianSeconds: Number.isFinite(medianSeconds) ? ROUND(medianSeconds) : null },
+      profile: getCombatProfile(first.loadout), currencyPerMinute: mean('currencyPerMinute'), netCurrencyPerMinute: mean('netCurrencyPerMinute'),
       leaderXpPerMinute: mean('leaderXpPerMinute'), aggregateXpCreditsPerMinute: mean('aggregateXpCreditsPerMinute'), killsPerMinute: mean('killsPerMinute'),
       travelPercent: mean('travelPercent'), respawnWaitingPercent: mean('respawnWaitingPercent'), recoveryPercent: mean('recoveryPercent'),
       damageTakenPerMinute: mean('damageTakenPerMinute'), consumableCostPerMinute: mean('consumableCostPerMinute'),
@@ -720,7 +861,8 @@ function summarizeTrainingRuns(runs) {
     };
   });
   return rows.map((row) => {
-    const peers = rows.filter((peer) => peer.level === row.level && peer.classId === row.classId && peer.party === row.party && peer.routeScope === row.routeScope);
+    if (row.boss) return row;
+    const peers = rows.filter((peer) => peer.level === row.level && peer.classId === row.classId && peer.party === row.party && peer.routeScope === row.routeScope && JSON.stringify(peer.profile) === JSON.stringify(row.profile));
     const sorted = peers.map((peer) => peer.leaderXpPerMinute).sort((a, b) => a - b);
     const middle = Math.floor(sorted.length / 2);
     const median = sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
@@ -730,4 +872,36 @@ function summarizeTrainingRuns(runs) {
   });
 }
 
-module.exports = { TRAINING_PROTOCOL, TRAINING_SEEDS, getPublicTrainingMaps, getEligibleTrainingClasses, getTrainingCohorts, prepareTrainingPlayer, useTrainingConsumables, assessTrainingLoot, classifyTrainingPhase, selectTrainingRoute, getTrainingLinkLandingX, getTrainingRampDirection, isTrainingDropTraversable, prepareTrainingDropLink, findTrainingRoute, runTrainingScenario, summarizeTrainingRuns };
+function summarizeClassBalance(data, rows) {
+  // Normalize inside each same-level map before weighting maps equally. A late
+  // map's much larger XP awards should never drown out the starter comparison.
+  const cohorts = new Map();
+  for (const row of rows) {
+    if (row.boss || !row.tenSeeds || row.mapId === 'endlessRift') continue;
+    const key = JSON.stringify([row.level, row.mapId, row.party, row.routeScope, row.profile]);
+    if (!cohorts.has(key)) cohorts.set(key, []);
+    cohorts.get(key).push(row);
+  }
+  const groups = new Map();
+  for (const cohort of cohorts.values()) {
+    const expected = getEligibleTrainingClasses(data, cohort[0].level);
+    if (cohort.length !== expected.length || expected.some((id) => !cohort.some((row) => row.classId === id))) continue;
+    const rates = cohort.map((row) => row.leaderXpPerMinute).sort((a, b) => a - b);
+    const mid = Math.floor(rates.length / 2);
+    const reference = (rates[mid] + rates[rates.length - 1 - mid]) / 2;
+    if (!reference) continue;
+    for (const row of cohort) {
+      const key = JSON.stringify([row.classId, row.party, row.routeScope, row.profile]);
+      if (!groups.has(key)) groups.set(key, { classId: row.classId, party: row.party, routeScope: row.routeScope, profile: row.profile, maps: [] });
+      groups.get(key).maps.push({ mapId: row.mapId, level: row.level, ratio: row.leaderXpPerMinute / reference,
+        eligible: cohort.every((entry) => entry.eligibleForAcceptance) });
+    }
+  }
+  return Array.from(groups.values(), (group) => {
+    const deviationPercent = ROUND((group.maps.reduce((sum, map) => sum + map.ratio, 0) / group.maps.length - 1) * 100);
+    const diagnostic = new Set(group.maps.map((map) => map.mapId)).size < 2 || !group.maps.every((map) => map.eligible);
+    return { ...group, deviationPercent, status: diagnostic ? 'diagnostic' : Math.abs(deviationPercent) <= 15 ? 'within-target' : 'review' };
+  });
+}
+
+module.exports = { TRAINING_PROTOCOL, TRAINING_SEEDS, getPublicTrainingMaps, getEligibleTrainingClasses, getTrainingCohorts, prepareTrainingPlayer, useTrainingConsumables, assessTrainingLoot, classifyTrainingPhase, selectTrainingRoute, getTrainingLinkLandingX, getTrainingRampDirection, isTrainingDropTraversable, prepareTrainingDropLink, findTrainingRoute, runTrainingScenario, summarizeTrainingRuns, summarizeClassBalance };

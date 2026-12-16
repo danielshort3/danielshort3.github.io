@@ -157,7 +157,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/shardling-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/shardling-sheet.png",
         "portrait": "img/project-starfall/enemies/shardling.png",
-        "sheetSha256": "c61bd208fb3f944d674b87d57585c9ef868024601bfebd88bd687a07ca237c50",
+        "sheetSha256": "61e2fe887764e693eab1652f7c04369dc331304e613f6b833183a4552592c2a3",
         "sourceSha256": "975217f04d12e0bade8b364476a60586afcc89a4542c3d738f0e3bf3d90904b1",
         "registration": {
           "originX": 80,
@@ -305,7 +305,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/void-mote-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/void-mote-sheet.png",
         "portrait": "img/project-starfall/enemies/void-mote.png",
-        "sheetSha256": "675ac5fa54ee6b108ba131d32f78c5efbcf7032c7e2d2086027809f8a41eb549",
+        "sheetSha256": "1d0922fb6a4f5cdb8f00542b9b488cf293087c9d5d9231fca7f2779d8f6f9013",
         "sourceSha256": "6e82390e29924d218f955bb42d31041f0c68d3c1b7cfb8e2bcdfba6b0d615527",
         "registration": {
           "originX": 80,
@@ -453,7 +453,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/clockbug-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/clockbug-sheet.png",
         "portrait": "img/project-starfall/enemies/clockbug.png",
-        "sheetSha256": "6af8ee6fca8ba943def79b24ee9c05707f61bf7cc79dd276cdee503a31e5f728",
+        "sheetSha256": "779650c7f495c54a7f544a38f8ad10892ab408fea57fc9de18fa8c992bf416cc",
         "sourceSha256": "d851ee38db49cafd3f918e58b29367f284e22b265b2ba34bc34f44dd1c46f3c4",
         "registration": {
           "originX": 80,
@@ -593,7 +593,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/slimelet-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/slimelet-sheet.png",
         "portrait": "img/project-starfall/enemies/slimelet.png",
-        "sheetSha256": "e529b3ce364bbaf364513e186ce01b5a8827ddb2715db54cff9967a4fa496b15",
+        "sheetSha256": "cba612ab71e70ca1ca8c68fd4ba0ad4b8d106080cd0c74bb53cce9b81854dd83",
         "sourceSha256": "7337042f125ef9bda957ec472c9199bd5d98c9eb97b270984855d7c6b71c6add",
         "registration": {
           "originX": 80,
@@ -733,7 +733,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/dew-slime-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/dew-slime-sheet.png",
         "portrait": "img/project-starfall/enemies/dew-slime.png",
-        "sheetSha256": "cfdda5bf39e174517518a1ef2da2ad80e8db1f40c807363850bceef30f8acfe1",
+        "sheetSha256": "5e788945e6aaab5fab59ff2141a578cafea6f15344203116cdb21cb24492c80b",
         "sourceSha256": "43a4a5ae7dec0ab206b43b545f39977ea045036d4149d80d23db5c183e5c4e51",
         "registration": {
           "originX": 80,
@@ -873,7 +873,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/mossback-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/mossback-sheet.png",
         "portrait": "img/project-starfall/enemies/mossback.png",
-        "sheetSha256": "a52501443775061fc26b1139cd03c070a135f5a572b0dac26527583acb709c37",
+        "sheetSha256": "b960a46550211302868e728a97791bab470558ae503c509f17172156afe35808",
         "sourceSha256": "927f174adf82b82b0f865e1b6810bda8097858cec8717e81a67950f788942a8e",
         "registration": {
           "originX": 80,
@@ -1013,7 +1013,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/thorn-sprout-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/thorn-sprout-sheet.png",
         "portrait": "img/project-starfall/enemies/thorn-sprout.png",
-        "sheetSha256": "966b74b40ab2e5e73982971897ddf62f8f194885a2e7938f49b5642f2c14ff69",
+        "sheetSha256": "17857a58b0c62669f95dcbda9f53ed3a10ca23a30d062531c441ee95fdbcb97e",
         "sourceSha256": "cf3c4430bd039f774f75ba99ac05b5bcec19da4a60943c781e9c3d503e125190",
         "registration": {
           "originX": 80,
@@ -1153,7 +1153,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/vine-snapper-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/vine-snapper-sheet.png",
         "portrait": "img/project-starfall/enemies/vine-snapper.png",
-        "sheetSha256": "5f4ec1a5f8562b02d19851d2765f1f89403780786fc30468142b254146330bd9",
+        "sheetSha256": "f08f8e5028a53da460121e6d8180670eb16082553c3d3a5de00e9a52e77ab390",
         "sourceSha256": "802b3e5d0f6827b77b2f88af7c44a774693ed1cdcf17c6dd479f8cd752412fc8",
         "registration": {
           "originX": 80,
@@ -1293,7 +1293,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/bristle-boar-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/bristle-boar-sheet.png",
         "portrait": "img/project-starfall/enemies/bristle-boar.png",
-        "sheetSha256": "2f71eabfe42818fced6d710ca26742460640b41b0141cb7b7817ef41d2bffab7",
+        "sheetSha256": "1b601235a6f65bb1b1ac36c2a88bcfe24ccade8468f00afbd03faaa35b3c3940",
         "sourceSha256": "052f40a23cd61d15bfb09edcf48914057a36c57332104e0f4d53517ce6a377d5",
         "registration": {
           "originX": 80,
@@ -1433,7 +1433,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/briar-stag-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/briar-stag-sheet.png",
         "portrait": "img/project-starfall/enemies/briar-stag.png",
-        "sheetSha256": "194fdf835ff91484e99fd80e492dbe784632bfd951c5fc0dc73a533e9b2b0667",
+        "sheetSha256": "4ac810760f2c1254cb11fe075e3d33d1053284e56d4fe312fb8874043a8bc49e",
         "sourceSha256": "e148c27fee8c9238589fa88b4d959870fe5411e9f8662984df066763df1a9f3d",
         "registration": {
           "originX": 80,
@@ -1573,7 +1573,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/dust-imp-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/dust-imp-sheet.png",
         "portrait": "img/project-starfall/enemies/dust-imp.png",
-        "sheetSha256": "6fb4da08721ae5ee3e6a6257b0abb3021079e38d31e373b43410955a2821a505",
+        "sheetSha256": "7f0948ac95d4265ed31a62ff75e7e275068b021f2550ba5842d09449356a5f22",
         "sourceSha256": "5289bf09963646f5e68e13921f5da9c5ef89ca26a9184ae7eac620a9d0a4199b",
         "registration": {
           "originX": 80,
@@ -1713,7 +1713,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/rust-ratchet-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/rust-ratchet-sheet.png",
         "portrait": "img/project-starfall/enemies/rust-ratchet.png",
-        "sheetSha256": "fcace34785d20017899d4c5a1bd34cbab88bc418e5f4777af78ac87456e4e6ac",
+        "sheetSha256": "a973078bbe8757d89a3041efd768ccdb0f2fcc422e85c15cb9f8e694bea7ebf9",
         "sourceSha256": "89297ea531a0af1c44a45230a58202cb2dfc9020d2181c1ed975b34a823085ab",
         "registration": {
           "originX": 80,
@@ -1853,7 +1853,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/coil-sentry-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/coil-sentry-sheet.png",
         "portrait": "img/project-starfall/enemies/coil-sentry.png",
-        "sheetSha256": "a8a4d3a248b00ed0994c11b45d6bc8f56587b0104d867d6989d2ce3da957fcc7",
+        "sheetSha256": "ed28a37fa87a5f7fc41a2e0ab1fd9bb99d0603cd829e7c3589dfdb1598762d62",
         "sourceSha256": "cea45a7544ab62dedc26ccda4fa202808361862deee9a2fbe0e685459e020842",
         "registration": {
           "originX": 80,
@@ -1993,7 +1993,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/scrap-warden-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/scrap-warden-sheet.png",
         "portrait": "img/project-starfall/enemies/scrap-warden.png",
-        "sheetSha256": "2a00cd753195cdb5deae9cc381973fb78dfd52c793999211347b64f0bc555b0b",
+        "sheetSha256": "bc3e12415cbbd39fbc0f3d921ad7b8409be6ced5f00cfe4c9316b897123fe5db",
         "sourceSha256": "d21ad50d49b46cb4ec23bdccdbae666daac91acc741b2c6cde82aca2738d8c4d",
         "registration": {
           "originX": 80,
@@ -2133,7 +2133,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/ember-wisp-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/ember-wisp-sheet.png",
         "portrait": "img/project-starfall/enemies/ember-wisp.png",
-        "sheetSha256": "09778a89315cc7bf12a65409fd39c0f5b8c35d3fd5b7cf9a4e72c610b31d893e",
+        "sheetSha256": "2679033478d27daebd351da4b98921bfdbd95de4ce2b83393a79d26dd22e803b",
         "sourceSha256": "a1de2341470f3406ffef82cec8a9086231eac7540368cc6bad1c794add1b344b",
         "registration": {
           "originX": 80,
@@ -2273,7 +2273,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/ash-crawler-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/ash-crawler-sheet.png",
         "portrait": "img/project-starfall/enemies/ash-crawler.png",
-        "sheetSha256": "b23eea056ca81676eec0c88828800c57d32d6a7d8cb2350ed98d2e2f67c299b1",
+        "sheetSha256": "a149f0c26d41803437e4558a34f43165fce1bba8d48b9546cfd180546fb90a97",
         "sourceSha256": "e7bd59d63f02378aca932f1d9a693e29b20d7359efeb9ce9ff32c8f32b3d77e1",
         "registration": {
           "originX": 80,
@@ -2553,7 +2553,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/cinder-spitter-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/cinder-spitter-sheet.png",
         "portrait": "img/project-starfall/enemies/cinder-spitter.png",
-        "sheetSha256": "87cf7d4f1654d3fc7d3f6f0b9904e7c0b31970731caa8eadfbf8be06010770f2",
+        "sheetSha256": "88e5c31b1f7b4e61aaef2ed1b18e1ca5dbcda4f0a4f582bd1cd5b1d00bbf32b1",
         "sourceSha256": "26e136025df218ddba788024e7e16cdcca944f3da50567da303e885608f9bcdc",
         "registration": {
           "originX": 80,
@@ -2693,7 +2693,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/bandit-cutter-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/bandit-cutter-sheet.png",
         "portrait": "img/project-starfall/enemies/bandit-cutter.png",
-        "sheetSha256": "79e41bb5fb245330e4bc3e925c51a414b791fba875330e85d21f66c222e8f6d9",
+        "sheetSha256": "4e95799e51dc79e98ca3451b2b7440a33d7055b3ba5cf93aa30e6492a00fc314",
         "sourceSha256": "44fa1b28be0f13eaf053167ac2041d2ebbca7ad9081b7966f949114e84af851f",
         "registration": {
           "originX": 80,
@@ -2834,7 +2834,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/bandit-cutter-direct-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/bandit-cutter-direct-sheet.png",
         "portrait": "img/project-starfall/enemies/bandit-cutter-direct.png",
-        "sheetSha256": "79e41bb5fb245330e4bc3e925c51a414b791fba875330e85d21f66c222e8f6d9",
+        "sheetSha256": "4e95799e51dc79e98ca3451b2b7440a33d7055b3ba5cf93aa30e6492a00fc314",
         "sourceSha256": "44fa1b28be0f13eaf053167ac2041d2ebbca7ad9081b7966f949114e84af851f",
         "registration": {
           "originX": 80,
@@ -2976,7 +2976,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/bandit-cutter-reference-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/bandit-cutter-reference-sheet.png",
         "portrait": "img/project-starfall/enemies/bandit-cutter-reference.png",
-        "sheetSha256": "79e41bb5fb245330e4bc3e925c51a414b791fba875330e85d21f66c222e8f6d9",
+        "sheetSha256": "4e95799e51dc79e98ca3451b2b7440a33d7055b3ba5cf93aa30e6492a00fc314",
         "sourceSha256": "44fa1b28be0f13eaf053167ac2041d2ebbca7ad9081b7966f949114e84af851f",
         "registration": {
           "originX": 80,
@@ -3118,7 +3118,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/bandit-cutter-hybrid-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/bandit-cutter-hybrid-sheet.png",
         "portrait": "img/project-starfall/enemies/bandit-cutter-hybrid.png",
-        "sheetSha256": "79e41bb5fb245330e4bc3e925c51a414b791fba875330e85d21f66c222e8f6d9",
+        "sheetSha256": "4e95799e51dc79e98ca3451b2b7440a33d7055b3ba5cf93aa30e6492a00fc314",
         "sourceSha256": "44fa1b28be0f13eaf053167ac2041d2ebbca7ad9081b7966f949114e84af851f",
         "registration": {
           "originX": 80,
@@ -3260,7 +3260,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/bandit-cutter-puppet-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/bandit-cutter-puppet-sheet.png",
         "portrait": "img/project-starfall/enemies/bandit-cutter-puppet.png",
-        "sheetSha256": "79e41bb5fb245330e4bc3e925c51a414b791fba875330e85d21f66c222e8f6d9",
+        "sheetSha256": "4e95799e51dc79e98ca3451b2b7440a33d7055b3ba5cf93aa30e6492a00fc314",
         "sourceSha256": "44fa1b28be0f13eaf053167ac2041d2ebbca7ad9081b7966f949114e84af851f",
         "registration": {
           "originX": 80,
@@ -3401,7 +3401,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/bandit-thrower-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/bandit-thrower-sheet.png",
         "portrait": "img/project-starfall/enemies/bandit-thrower.png",
-        "sheetSha256": "9cd1ec3283e7860535aacd8c143bfc5630edee26ff443c948bf937b12bbd820a",
+        "sheetSha256": "17aa66ccb28f63c4d78ff3598c7bf15372f2f789c1165a27922dbd9997eba61f",
         "sourceSha256": "2b95cd89cd4a6a16f2e24443030a093839ffb1cd230a2b17603f103d38ba5175",
         "registration": {
           "originX": 80,
@@ -3541,7 +3541,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/oreback-beetle-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/oreback-beetle-sheet.png",
         "portrait": "img/project-starfall/enemies/oreback-beetle.png",
-        "sheetSha256": "c5d24b7dde14fdf4d4d2c7c55e6e12b1b98eeff9a2fb6f68d3bb260597a5590c",
+        "sheetSha256": "b6c102b88eec05ba7281294cde659756ef1455b37a8d5b1351a60601b8f0fad9",
         "sourceSha256": "21442c8bb107ac05459566a0afc997424262f9d61f7ec0776c5b5aa45ecf0d9f",
         "registration": {
           "originX": 80,
@@ -3681,7 +3681,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/glowcap-healer-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/glowcap-healer-sheet.png",
         "portrait": "img/project-starfall/enemies/glowcap-healer.png",
-        "sheetSha256": "db74e6897f26c291da22a6c0d5afdd4eb83dc9f980862cdf48b77b8c8fe2fcdb",
+        "sheetSha256": "3ecf1f95d9b127c86abbaa51dbaa8cddc26b064d61d7706b0848d1946439b5fd",
         "sourceSha256": "695f5f60f60769ff269c7231369e5fe2d0451037f4e471c36482146252a5ab66",
         "registration": {
           "originX": 80,
@@ -3821,7 +3821,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/cracked-mimic-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/cracked-mimic-sheet.png",
         "portrait": "img/project-starfall/enemies/cracked-mimic.png",
-        "sheetSha256": "29ee11e432f40c0cc01c987ae6a20618cb66c2f84304c0e408379617f0a7f484",
+        "sheetSha256": "a1b8e18c67ee424e80e7b98a0eb169be77417ac09841695fee92ec17473a3d3a",
         "sourceSha256": "f148b0109db7bad7a80423c1c5ae4f9865bf9ff81fadeaf66c153f4d38c60d00",
         "registration": {
           "originX": 80,
@@ -3961,7 +3961,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/brambleking-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/brambleking-sheet.png",
         "portrait": "img/project-starfall/enemies/brambleking.png",
-        "sheetSha256": "c7ec24f30ef1a2b078597d25a9d3eed2b13e8de36fd5aa7f20b84e377307b7d5",
+        "sheetSha256": "6b1ead546764656872e8978a18315137c1782e16ae1beaf47b719ead12ba1c39",
         "sourceSha256": "c4275d4ed8ff37f0348ec4dd60c53b0888bee147543afedd3464227f3d6818aa",
         "registration": {
           "originX": 80,
@@ -4101,7 +4101,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/clockwork-titan-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/clockwork-titan-sheet.png",
         "portrait": "img/project-starfall/enemies/clockwork-titan.png",
-        "sheetSha256": "72e7eee69cec9d23397e92227701f121aa7be4f6c4f37076bc25a13e898b3370",
+        "sheetSha256": "9af18f7be3cbf1425886efbab8f1debc574cd64390ab7c9055e526ec625ab239",
         "sourceSha256": "c89570ee2cf725c4601c35810f8be266e0df831dfd4a1e973c5e7257319aa5d8",
         "registration": {
           "originX": 80,
@@ -4241,7 +4241,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/quarry-colossus-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/quarry-colossus-sheet.png",
         "portrait": "img/project-starfall/enemies/quarry-colossus.png",
-        "sheetSha256": "36011871684ce3a956e9acaf297fae620fea6dab16bb3c2f2dce3e8118c62ffb",
+        "sheetSha256": "c87e573a0461c8c89df032939d167620c9803a2f15d1c4361b70469d9640a34f",
         "sourceSha256": "62f12c0721ad66b449af73f241107f01dc5ffe2d59ad9b769692dca7222d8696",
         "registration": {
           "originX": 80,
@@ -4381,7 +4381,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/emberjaw-golem-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/emberjaw-golem-sheet.png",
         "portrait": "img/project-starfall/enemies/emberjaw-golem.png",
-        "sheetSha256": "518c3008df30a700dee21055928e59eb86021b7d6132398620b9f4285334c0ff",
+        "sheetSha256": "5f6f4f7ecb417b18cdd4d4edca850be73bae6a157e5194f711987229328d28fd",
         "sourceSha256": "748395ac2f61276ee16475550e956540a51ef85935ef140ad5f9b1e6f6eeec17",
         "registration": {
           "originX": 80,
@@ -4521,7 +4521,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/frostling-scout-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/frostling-scout-sheet.png",
         "portrait": "img/project-starfall/enemies/frostling-scout.png",
-        "sheetSha256": "0b8bc445e2552a1bd53361040a7ba11848d412fde99f9919bc3113e6b196e755",
+        "sheetSha256": "daf6ba7693bcffae3c4168d69de48282cf53e958506c9632583c13fb8a62d820",
         "sourceSha256": "444f687092d5fb41bf66d2c069c1da28e1618468202881002d097b96d00771b3",
         "registration": {
           "originX": 80,
@@ -4661,7 +4661,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/rimeback-brute-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/rimeback-brute-sheet.png",
         "portrait": "img/project-starfall/enemies/rimeback-brute.png",
-        "sheetSha256": "35578bc7099b2ad1fb67bb82290514d0a2c327e3a7c4390c0f0df2750ceed448",
+        "sheetSha256": "3d34fd10f04f89d23f749d2f5cb996b21cfc7d0b88e2e7278dde0a15cc2fe2f3",
         "sourceSha256": "2234a1ab57633294730e513d0721b86d0b94ba9484592671f185a22f29258359",
         "registration": {
           "originX": 80,
@@ -4801,7 +4801,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/glacier-sentinel-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/glacier-sentinel-sheet.png",
         "portrait": "img/project-starfall/enemies/glacier-sentinel.png",
-        "sheetSha256": "e8dac2480e150f3a980163264684eeb713b323efaee65297248cf21a7024299c",
+        "sheetSha256": "cc531314bb680e2a9f8dc05aae60755b860338624de05d7703716f687f6d0c9b",
         "sourceSha256": "43a3f0a577154ec8d3911c1f9c4aaf2a9fde050ce846ca706f79d3d8077cbda1",
         "registration": {
           "originX": 80,
@@ -4941,7 +4941,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/snowglare-wisp-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/snowglare-wisp-sheet.png",
         "portrait": "img/project-starfall/enemies/snowglare-wisp.png",
-        "sheetSha256": "68313b0e7cb3ae5976b2886c8e664d47e06d45f8fa4acba4b16c914eda2b8a4b",
+        "sheetSha256": "efac40388d024fc1d8a5e8fb441d5d63768b950461c140c80a0a5607c12f7fd8",
         "sourceSha256": "e834e8303579589876743ec01e8d1364248fafb9d06a6ff5f0daf39a3275d356",
         "registration": {
           "originX": 80,
@@ -5081,7 +5081,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/icebloom-oracle-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/icebloom-oracle-sheet.png",
         "portrait": "img/project-starfall/enemies/icebloom-oracle.png",
-        "sheetSha256": "e0082f2718c3f83d55bd65eca9fde6bdb50fb07b234dd17d86bea621c70e0f84",
+        "sheetSha256": "f7e4086eefc2f4720d40610ca010c5cade62a8b8fd540473a16c64488a57da7c",
         "sourceSha256": "7ec7ad0c6742654f62a25bac41c3f20ccb1aa189ddaea65c96950171a8c95149",
         "registration": {
           "originX": 80,
@@ -5221,7 +5221,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/gale-harrier-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/gale-harrier-sheet.png",
         "portrait": "img/project-starfall/enemies/gale-harrier.png",
-        "sheetSha256": "0fb60623db39c3bd85174126d0195bd8a081a460ba61a1259ed605b5ed8a6fc9",
+        "sheetSha256": "c8d496bd7cb0bf1beb4b949f010a276e8adb2b6e995953672742490e1d937746",
         "sourceSha256": "a20cb43c75de1aaeadb58ddc6498c0b7e3da85ef4bc12cce66d6f12be4341cb6",
         "registration": {
           "originX": 80,
@@ -5361,7 +5361,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/stormbound-archer-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/stormbound-archer-sheet.png",
         "portrait": "img/project-starfall/enemies/stormbound-archer.png",
-        "sheetSha256": "623d99b2483e43e0662009123695d52a7d599d8bd429369925078cac202ba76c",
+        "sheetSha256": "5da0f8cb4aab4f6bff0f25406abdaeb224ea49a13117169533683769821db298",
         "sourceSha256": "997d149956d0a01d036f37f023cb7ae26a95834062ed7da33d4d4d68d8714804",
         "registration": {
           "originX": 80,
@@ -5501,7 +5501,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/thunder-ram-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/thunder-ram-sheet.png",
         "portrait": "img/project-starfall/enemies/thunder-ram.png",
-        "sheetSha256": "ae033c08144f44119623f15030f43da9c0960924b37ed2c6b5107fc562fd93cd",
+        "sheetSha256": "86e0d4b4bcf39dca89a345efbe433f8a09e2c193a10e8d2b998ca0e82ee31676",
         "sourceSha256": "02fc33ed7624a0b5922bd01a65c34444ccd9a159afad4709060495459c6c0d40",
         "registration": {
           "originX": 80,
@@ -5641,7 +5641,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/cloudcall-acolyte-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/cloudcall-acolyte-sheet.png",
         "portrait": "img/project-starfall/enemies/cloudcall-acolyte.png",
-        "sheetSha256": "edd8400466e31d76ac099f3a90444bf3d4568be6e1fb53d504096a7279dec4ab",
+        "sheetSha256": "d2947158b309c8617f3ae657781156a5e73cf7fbebba75fbcef757a06d9debdd",
         "sourceSha256": "bdc473d8b9760a2702a5b31d34658006b496f39af94a19e6b1dd486b7aeac59f",
         "registration": {
           "originX": 80,
@@ -5781,7 +5781,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/index-scribe-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/index-scribe-sheet.png",
         "portrait": "img/project-starfall/enemies/index-scribe.png",
-        "sheetSha256": "4801984ee4c98a2ae60eb8c6c40021cb971b2c0986321403a1be5626e954b98a",
+        "sheetSha256": "962803c951bf4590f07515dd09489048599d44edebc07bc00d436faca62b5ebd",
         "sourceSha256": "5395948101f4d7c4f9d0ffc86970f1246a758ebcdcaa2ad2c1054c4ee421e2db",
         "registration": {
           "originX": 80,
@@ -5921,7 +5921,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/lumen-sentinel-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/lumen-sentinel-sheet.png",
         "portrait": "img/project-starfall/enemies/lumen-sentinel.png",
-        "sheetSha256": "fc227e7244c1cdb7bede5d5bc6d8e24b719ca125c8b6469d0c9963fbbfa77955",
+        "sheetSha256": "10a9b9d930ccf076bb500eb847e62bab651408445b9a18e9eaabc9590afd72b6",
         "sourceSha256": "09c9a00cad1fa58ca33a8c96eeab4a0582e95d0b83dcd734f73e1445dc8c415c",
         "registration": {
           "originX": 80,
@@ -6061,7 +6061,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/eclipse-duelist-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/eclipse-duelist-sheet.png",
         "portrait": "img/project-starfall/enemies/eclipse-duelist.png",
-        "sheetSha256": "4a9c32746e4e14f68e32c502d344ffd87a8e14e930af916e2be1d7cd816e5f9b",
+        "sheetSha256": "d6dd5d95fbb4ad27aa0add5288bb238f5a3d51d5fae48d2769620745f961db6b",
         "sourceSha256": "abc1d9a45fffe9752e790a6f40118ba6dd14b89cabdf5cc2831d463dc229b776",
         "registration": {
           "originX": 80,
@@ -6201,7 +6201,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/rift-aberration-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/rift-aberration-sheet.png",
         "portrait": "img/project-starfall/enemies/rift-aberration.png",
-        "sheetSha256": "ee1320c1c4e7cc8a92544769d5769e7d79d636ecd919d54589cac51433aae839",
+        "sheetSha256": "d1e816915f7b396cd5b81b1add207bd27432683866d7494f1c9e28d55d9f2dbb",
         "sourceSha256": "d723a66383c9b2b48579b9dbc5274e6a155833bab3644dba0f043ed4642fc806",
         "registration": {
           "originX": 80,
@@ -6341,7 +6341,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/rimewarden-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/rimewarden-sheet.png",
         "portrait": "img/project-starfall/enemies/rimewarden.png",
-        "sheetSha256": "559cf55eff74bccfb541a7724a76e1967628f845657d40958ba9fd7a58284a99",
+        "sheetSha256": "53110570d3913a6bc041c68db34a467cde0701ad749b3f2632e3d44dbfb00c84",
         "sourceSha256": "eee708d26b5e73d7676e5b45327b0f14153caa65609b601b7670f46dd0e9a0aa",
         "registration": {
           "originX": 80,
@@ -6481,7 +6481,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/stormbreak-roc-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/stormbreak-roc-sheet.png",
         "portrait": "img/project-starfall/enemies/stormbreak-roc.png",
-        "sheetSha256": "4ffc087a8cad81d8b815a6f51c7f897d7750cf8056021b9ae71108b18ca5c983",
+        "sheetSha256": "357fffa4eccff872e2c3109ee2d21401a018cea2b9a3a93afb6f799a4b25ff98",
         "sourceSha256": "dbc6cbf1a1ca3a0992a9f7840d9fcabcaacc5a9e806fcbbae9ce076ae6363fca",
         "registration": {
           "originX": 80,
@@ -6621,7 +6621,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/astral-archivist-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/astral-archivist-sheet.png",
         "portrait": "img/project-starfall/enemies/astral-archivist.png",
-        "sheetSha256": "7458023e1b115bdbaaf4be0bf5b406487d0cd6ba891d2567c040e82e6cf41d8a",
+        "sheetSha256": "667f4154a0b4d71153702eefebf4dd6ee3affedc60107a665592a17636073041",
         "sourceSha256": "e9515fd9369e0e6b1bdc06d7e29b4ed28fc886a96b103ac5b7dacec3067f547b",
         "registration": {
           "originX": 80,
@@ -6761,7 +6761,7 @@
         "oldSheet": "img/project-starfall/animations/enemies/eclipse-sovereign-compact-sheet.png",
         "sheet": "img/project-starfall/animations/enemies/eclipse-sovereign-sheet.png",
         "portrait": "img/project-starfall/enemies/eclipse-sovereign.png",
-        "sheetSha256": "4b8bd578f8fb3c7c24e82c3c8de59bc364ed6379a899c9ee0a3ad7dbf077c978",
+        "sheetSha256": "4728673a3ac7ec9411f02ec83aa157727be471adfb33d02cfa6703f411359412",
         "sourceSha256": "d9ee5d98f1d828beb76b692d04cae3563fe7a32391d3866c55f995d6e1833182",
         "registration": {
           "originX": 80,

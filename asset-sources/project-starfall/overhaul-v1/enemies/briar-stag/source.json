@@ -20,7 +20,8 @@
   "visualReview": {
     "status": "approved-for-import",
     "scope": "Raw and packed contact sheets visually inspected; 48 coherent actors, transparent gutters, no clipped silhouette, consistent identity. In-game playback QA remains required.",
-    "animationReview": "pending-runtime-integration"
+    "animationReview": "pending-runtime-integration",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "frameWidth": 160,
@@ -42,8 +43,8 @@
   "rowPoseOrder": {
     "attack": [
       3,
-      4,
       2,
+      4,
       1,
       0,
       5
@@ -111,106 +112,230 @@
         "x": 983.093984962406,
         "y": 172
       }
+    },
+    "6": {
+      "anchor": {
+        "x": 87.3984962,
+        "y": 357
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 269.9492481,
+        "y": 357
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 454.0507519,
+        "y": 357
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 638.1522556,
+        "y": 357
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 814.5,
+        "y": 357
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 983.093985,
+        "y": 357
+      }
+    },
+    "12": {
+      "anchor": {
+        "x": 81.1954887,
+        "y": 540
+      }
+    },
+    "13": {
+      "anchor": {
+        "x": 265.2969925,
+        "y": 540
+      }
+    },
+    "14": {
+      "anchor": {
+        "x": 447.8477444,
+        "y": 540
+      }
+    },
+    "15": {
+      "anchor": {
+        "x": 627.2969925,
+        "y": 540
+      }
+    },
+    "16": {
+      "anchor": {
+        "x": 808.2969925,
+        "y": 540
+      }
+    },
+    "17": {
+      "anchor": {
+        "x": 984.6447368,
+        "y": 540
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 981.5432331,
+        "y": 725
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 983.093985,
+        "y": 915
+      }
+    },
+    "31": {
+      "anchor": {
+        "x": 276.1522556,
+        "y": 1096
+      }
+    },
+    "32": {
+      "anchor": {
+        "x": 455.6015038,
+        "y": 1096
+      }
+    },
+    "33": {
+      "anchor": {
+        "x": 636.6015038,
+        "y": 1096
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 979.9924812,
+        "y": 1096
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 979.9924812,
+        "y": 1273
+      }
     }
   },
   "registrationReview": {
     "status": "reviewed-horizontal",
-    "scope": "idle-horizontal only",
-    "method": "Reviewed stable anatomical-core translation against idle frame 0, corroborated by whole-silhouette translation and fixed-guide contact sheets. No bounding-box centering. Only X anchors changed; authored Y, all drawing pixels and fixed identity scale are preserved.",
-    "landmark": "torso and planted leg root; antler tips and leaf ornaments are excluded",
-    "referenceFrame": 0,
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "neck and torso",
     "fixedSharedScale": 0.6448484848484849,
     "sourceUnchanged": true,
-    "actionsChanged": [
-      "idle"
-    ],
-    "visualVerification": "Before/after fixed-guide strips inspected for the declared rigid anatomical landmarks and last-to-first horizontal closure. All six poses retain their authored vertical variation. This review does not certify other action rows or all shape and transition quality.",
-    "evidence": "output/enemy-idle-alignment/briar-stag/alignment-evidence.json",
-    "corrections": [
-      {
-        "frame": 0,
-        "measuredPriorBodyDriftX": 0,
-        "outputTranslationX": 0,
-        "previousAnchor": {
-          "x": 90.5,
-          "y": 172
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md",
+    "order": "Group the airborne poses ahead of the landing and recovery steps.",
+    "previousIdleReview": {
+      "status": "reviewed-horizontal",
+      "scope": "idle-horizontal only",
+      "method": "Reviewed stable anatomical-core translation against idle frame 0, corroborated by whole-silhouette translation and fixed-guide contact sheets. No bounding-box centering. Only X anchors changed; authored Y, all drawing pixels and fixed identity scale are preserved.",
+      "landmark": "torso and planted leg root; antler tips and leaf ornaments are excluded",
+      "referenceFrame": 0,
+      "fixedSharedScale": 0.6448484848484849,
+      "sourceUnchanged": true,
+      "actionsChanged": [
+        "idle"
+      ],
+      "visualVerification": "Before/after fixed-guide strips inspected for the declared rigid anatomical landmarks and last-to-first horizontal closure. All six poses retain their authored vertical variation. This review does not certify other action rows or all shape and transition quality.",
+      "evidence": "output/enemy-idle-alignment/briar-stag/alignment-evidence.json",
+      "corrections": [
+        {
+          "frame": 0,
+          "measuredPriorBodyDriftX": 0,
+          "outputTranslationX": 0,
+          "previousAnchor": {
+            "x": 90.5,
+            "y": 172
+          },
+          "anchor": {
+            "x": 90.5,
+            "y": 172
+          },
+          "scaleFactor": 1
         },
-        "anchor": {
-          "x": 90.5,
-          "y": 172
+        {
+          "frame": 1,
+          "measuredPriorBodyDriftX": 4,
+          "outputTranslationX": -4,
+          "previousAnchor": {
+            "x": 271.5,
+            "y": 172
+          },
+          "anchor": {
+            "x": 277.703007518797,
+            "y": 172
+          },
+          "scaleFactor": 1
         },
-        "scaleFactor": 1
-      },
-      {
-        "frame": 1,
-        "measuredPriorBodyDriftX": 4,
-        "outputTranslationX": -4,
-        "previousAnchor": {
-          "x": 271.5,
-          "y": 172
+        {
+          "frame": 2,
+          "measuredPriorBodyDriftX": 2,
+          "outputTranslationX": -2,
+          "previousAnchor": {
+            "x": 452.5,
+            "y": 172
+          },
+          "anchor": {
+            "x": 455.6015037593985,
+            "y": 172
+          },
+          "scaleFactor": 1
         },
-        "anchor": {
-          "x": 277.703007518797,
-          "y": 172
+        {
+          "frame": 3,
+          "measuredPriorBodyDriftX": 1,
+          "outputTranslationX": -1,
+          "previousAnchor": {
+            "x": 633.5,
+            "y": 172
+          },
+          "anchor": {
+            "x": 635.0507518796992,
+            "y": 172
+          },
+          "scaleFactor": 1
         },
-        "scaleFactor": 1
-      },
-      {
-        "frame": 2,
-        "measuredPriorBodyDriftX": 2,
-        "outputTranslationX": -2,
-        "previousAnchor": {
-          "x": 452.5,
-          "y": 172
+        {
+          "frame": 4,
+          "measuredPriorBodyDriftX": -7,
+          "outputTranslationX": 7,
+          "previousAnchor": {
+            "x": 814.5,
+            "y": 172
+          },
+          "anchor": {
+            "x": 803.6447368421053,
+            "y": 172
+          },
+          "scaleFactor": 1
         },
-        "anchor": {
-          "x": 455.6015037593985,
-          "y": 172
-        },
-        "scaleFactor": 1
-      },
-      {
-        "frame": 3,
-        "measuredPriorBodyDriftX": 1,
-        "outputTranslationX": -1,
-        "previousAnchor": {
-          "x": 633.5,
-          "y": 172
-        },
-        "anchor": {
-          "x": 635.0507518796992,
-          "y": 172
-        },
-        "scaleFactor": 1
-      },
-      {
-        "frame": 4,
-        "measuredPriorBodyDriftX": -7,
-        "outputTranslationX": 7,
-        "previousAnchor": {
-          "x": 814.5,
-          "y": 172
-        },
-        "anchor": {
-          "x": 803.6447368421053,
-          "y": 172
-        },
-        "scaleFactor": 1
-      },
-      {
-        "frame": 5,
-        "measuredPriorBodyDriftX": -8,
-        "outputTranslationX": 8,
-        "previousAnchor": {
-          "x": 995.5,
-          "y": 172
-        },
-        "anchor": {
-          "x": 983.093984962406,
-          "y": 172
-        },
-        "scaleFactor": 1
-      }
-    ]
+        {
+          "frame": 5,
+          "measuredPriorBodyDriftX": -8,
+          "outputTranslationX": 8,
+          "previousAnchor": {
+            "x": 995.5,
+            "y": 172
+          },
+          "anchor": {
+            "x": 983.093984962406,
+            "y": 172
+          },
+          "scaleFactor": 1
+        }
+      ]
+    }
   }
 }

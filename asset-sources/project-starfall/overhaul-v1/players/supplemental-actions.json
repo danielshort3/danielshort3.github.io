@@ -1,0 +1,42 @@
+{
+  "source": "asset-sources/project-starfall/overhaul-v1/players/player-ranged-action.png",
+  "sourceSha256": "d1707736d4de51f54aaa16242ca3a7d8664e889898024192dd1a440b784da1b6",
+  "keys": [
+    {
+      "file": "action-poses.js",
+      "sha256": "39c522834f5c15606dd7b217fb59bf324d362cd67a60e9f9f0e6b893e14f8948"
+    },
+    {
+      "file": "movement-poses.js",
+      "sha256": "4af9d296c0767a38487a6a24af633fcd8a4763917c53485a2bb5fb87c47060fa"
+    }
+  ],
+  "cell": 160,
+  "originX": 80,
+  "groundY": 150,
+  "sheets": [
+    {
+      "output": "img/project-starfall/animations/players/signature-actions-v1.png",
+      "sha256": "c6f9d1d47dfbc271c80f49014d12c4ed0083c2d46aefb9b4626ac10ec95bb6bd",
+      "rows": [
+        "guardian_shield_bash",
+        "berserker_blood_cleave",
+        "duelist_quick_cut",
+        "fire_mage_fireball",
+        "rune_mage_rune_mark",
+        "storm_mage_chain_bolt",
+        "sniper_aimed_shot",
+        "trapper_snare_trap",
+        "beast_archer_companion_strike"
+      ]
+    },
+    {
+      "output": "img/project-starfall/animations/players/aerial-actions-v1.png",
+      "sha256": "c552ac510898a62e50557328aef897b48c57b41307898f89c0d1d6188d978f3d",
+      "rows": [
+        "air_fighter",
+        "air_archer"
+      ]
+    }
+  ]
+}

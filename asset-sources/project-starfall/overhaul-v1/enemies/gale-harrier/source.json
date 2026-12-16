@@ -21,7 +21,8 @@
     "status": "approved-for-import",
     "notes": "Eight rows, coherent identity; alpha fringe and packed registration checks pending.",
     "packedSheetReview": "All eight rows inspected for coherent anatomy, complete silhouettes, alpha isolation, deliberate action poses and fixed source scale. Runtime motion review remains pending integration.",
-    "reviewedAt": "2026-09-19"
+    "reviewedAt": "2026-09-19",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "output": "img/project-starfall/animations/enemies/gale-harrier-sheet.png",
@@ -33,5 +34,149 @@
     "width": 1086,
     "height": 1448,
     "hasAlpha": true
+  },
+  "frames": {
+    "0": {
+      "anchor": {
+        "x": 90.5,
+        "y": 94
+      }
+    },
+    "1": {
+      "anchor": {
+        "x": 271.5,
+        "y": 94
+      }
+    },
+    "2": {
+      "anchor": {
+        "x": 453.7229892,
+        "y": 94
+      }
+    },
+    "3": {
+      "anchor": {
+        "x": 632.2770108,
+        "y": 94
+      }
+    },
+    "4": {
+      "anchor": {
+        "x": 818.1689676,
+        "y": 94
+      }
+    },
+    "5": {
+      "anchor": {
+        "x": 999.1689676,
+        "y": 94
+      }
+    },
+    "6": {
+      "anchor": {
+        "x": 94.1689676,
+        "y": 271.5
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 275.1689676,
+        "y": 271.5
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 452.5,
+        "y": 271.5
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 631.0540216,
+        "y": 271.5
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 812.0540216,
+        "y": 271.5
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 994.2770108,
+        "y": 271.5
+      }
+    },
+    "21": {
+      "anchor": {
+        "x": 637.1689676,
+        "y": 629
+      }
+    },
+    "22": {
+      "anchor": {
+        "x": 819.3919568,
+        "y": 629
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 997.9459784,
+        "y": 629
+      }
+    },
+    "27": {
+      "anchor": {
+        "x": 638.3919568,
+        "y": 811.5
+      }
+    },
+    "28": {
+      "anchor": {
+        "x": 818.1689676,
+        "y": 811.5
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 999.1689676,
+        "y": 811.5
+      }
+    },
+    "34": {
+      "anchor": {
+        "x": 821.8379352,
+        "y": 989
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 999.1689676,
+        "y": 989
+      }
+    },
+    "40": {
+      "anchor": {
+        "x": 819.3919568,
+        "y": 1167.5
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 999.1689676,
+        "y": 1167.5
+      }
+    }
+  },
+  "sharedScale": 0.8176687116564416,
+  "registrationReview": {
+    "status": "reviewed-horizontal",
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "head and eye",
+    "fixedSharedScale": 0.8176687116564416,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md"
   }
 }

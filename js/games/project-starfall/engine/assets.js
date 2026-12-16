@@ -202,6 +202,7 @@
     addAssetPath(paths, source.WORLD_MAP_ATLAS && source.WORLD_MAP_ATLAS.asset);
     addAssetPath(paths, source.GENERIC_PLAYER_ASSET);
     collectAnimationAssetPaths(source.GENERIC_PLAYER_ANIMATION_ASSET, paths);
+    addAssetPath(paths, source.CLASS_ACTION_SHEET);
     collectAnimationAssetPaths(source.PET_ANIMATION_ASSET, paths);
     addAssetPath(paths, source.CHARACTER_SLOT_PEDESTAL_ASSET);
     Object.values(source.UI_ASSETS || {}).forEach((assetPath) => addAssetPath(paths, assetPath));

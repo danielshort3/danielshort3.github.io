@@ -659,6 +659,12 @@
     const rateValue = settings.sellValueRate == null ? 0.25 : Number(settings.sellValueRate);
     const sellValueRate = Math.max(0, Number.isFinite(rateValue) ? rateValue : 0.25);
     const base = getDefinition(item && item.id);
+    // Free vendor replacements must stay free on resale. Drop-only sets also
+    // carry a zero shop cost, but still have their normal salvage value.
+    if (base && !base.dropOnly && base.cost != null) {
+      const cost = Math.max(0, Number(base.cost) || 0);
+      return Math.min(cost, Math.round(cost * sellValueRate));
+    }
     const baseValue = Math.max(0, Number(item && item.baseCost || base && base.cost || 0)) || Math.max(1, getStrength(item) * 8);
     return Math.max(1, Math.round(baseValue * sellValueRate));
   }

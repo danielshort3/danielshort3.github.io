@@ -311,7 +311,7 @@
         "x": 90.5,
         "y": 349
       },
-      "anchorSource": "nominal-source-grid",
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 0,
       "outputBounds": {
         "left": 32,
@@ -349,22 +349,22 @@
       "scaleFactor": 1,
       "overrideAnchor": null,
       "anchor": {
-        "x": 271.5,
+        "x": 275.9911386,
         "y": 349
       },
-      "anchorSource": "nominal-source-grid",
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 1,
       "outputBounds": {
-        "left": 32,
+        "left": 29,
         "top": 46,
-        "right": 137,
+        "right": 134,
         "bottom": 149,
         "width": 106,
         "height": 104,
         "pixels": 6677,
         "edgePixels": 0
       },
-      "sha256": "cea75f011e08cb9d96b00785b3db1f8caddb4d862a094194973e5cc1363cfce0"
+      "sha256": "f40faf9be7809e4af3ceef12db9ae44703afb641107408c5287f2ab6c81abb28"
     },
     {
       "index": 8,
@@ -390,22 +390,22 @@
       "scaleFactor": 1,
       "overrideAnchor": null,
       "anchor": {
-        "x": 452.5,
+        "x": 458.4881847,
         "y": 349
       },
-      "anchorSource": "nominal-source-grid",
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 2,
       "outputBounds": {
-        "left": 38,
+        "left": 34,
         "top": 46,
-        "right": 141,
+        "right": 137,
         "bottom": 148,
         "width": 104,
         "height": 103,
         "pixels": 6595,
         "edgePixels": 0
       },
-      "sha256": "93714261c0572f04531d78eb47fa780921f0c9e836eae9ec422c1df52401c991"
+      "sha256": "edf709747e02bdc8085e0d581fc1ac8dff18dd422c1ff65a171c8cfca11aa3d3"
     },
     {
       "index": 9,
@@ -434,7 +434,7 @@
         "x": 633.5,
         "y": 349
       },
-      "anchorSource": "nominal-source-grid",
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 3,
       "outputBounds": {
         "left": 38,
@@ -472,22 +472,22 @@
       "scaleFactor": 1,
       "overrideAnchor": null,
       "anchor": {
-        "x": 814.5,
+        "x": 817.4940924,
         "y": 349
       },
-      "anchorSource": "nominal-source-grid",
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 4,
       "outputBounds": {
-        "left": 29,
+        "left": 27,
         "top": 47,
-        "right": 134,
+        "right": 132,
         "bottom": 149,
         "width": 106,
         "height": 103,
         "pixels": 6371,
         "edgePixels": 0
       },
-      "sha256": "143bf44955727cd6fece024e49a2f815bb69154f1175d09e81296781302c3e28"
+      "sha256": "30ab6d3d350aa6f91f67cfdee1d99d2b5266dce08f746217c8d1848e7a55b19c"
     },
     {
       "index": 11,
@@ -513,22 +513,22 @@
       "scaleFactor": 1,
       "overrideAnchor": null,
       "anchor": {
-        "x": 995.5,
+        "x": 991.0088614,
         "y": 349
       },
-      "anchorSource": "nominal-source-grid",
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 5,
       "outputBounds": {
-        "left": 29,
+        "left": 32,
         "top": 46,
-        "right": 132,
+        "right": 135,
         "bottom": 149,
         "width": 104,
         "height": 104,
         "pixels": 6683,
         "edgePixels": 0
       },
-      "sha256": "a78b420f461e1873dea88c1c1a7f1243ed2bea3a52ee411c2ac979e5a4c66f71"
+      "sha256": "1274d50fc3389f65153fc5c1130d5be9832f6d712352e3f7f7fc5e7c992448ae"
     },
     {
       "index": 12,
@@ -1005,22 +1005,22 @@
       "scaleFactor": 1,
       "overrideAnchor": null,
       "anchor": {
-        "x": 995.5,
+        "x": 991.0088614,
         "y": 716
       },
-      "anchorSource": "nominal-source-grid",
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 5,
       "outputBounds": {
-        "left": 29,
+        "left": 32,
         "top": 45,
-        "right": 133,
+        "right": 136,
         "bottom": 146,
         "width": 105,
         "height": 102,
         "pixels": 6880,
         "edgePixels": 0
       },
-      "sha256": "0c4109a782b4223a7413c57b0002dce4f5274f0b6a29cc012568987962b1ae92"
+      "sha256": "110c894165285e29c1c342738c8091375cf723c4fe8ae617514319001a8400aa"
     },
     {
       "index": 24,
@@ -1210,22 +1210,22 @@
       "scaleFactor": 1,
       "overrideAnchor": null,
       "anchor": {
-        "x": 814.5,
+        "x": 811.5059076,
         "y": 889
       },
-      "anchorSource": "nominal-source-grid",
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 4,
       "outputBounds": {
-        "left": 34,
+        "left": 36,
         "top": 48,
-        "right": 137,
+        "right": 139,
         "bottom": 149,
         "width": 104,
         "height": 102,
         "pixels": 7031,
         "edgePixels": 0
       },
-      "sha256": "732184452453f1fd2da2641318b7c57414a43563d312f6b177472c2225cbdbe5"
+      "sha256": "c1e83f04b1412f70e75feb97e255358743b18b63689f7258049806b3bd8117e3"
     },
     {
       "index": 29,
@@ -1251,22 +1251,22 @@
       "scaleFactor": 1,
       "overrideAnchor": null,
       "anchor": {
-        "x": 995.5,
+        "x": 982.0265843,
         "y": 889
       },
-      "anchorSource": "nominal-source-grid",
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 5,
       "outputBounds": {
-        "left": 26,
+        "left": 35,
         "top": 48,
-        "right": 132,
+        "right": 141,
         "bottom": 149,
         "width": 107,
         "height": 102,
         "pixels": 7055,
         "edgePixels": 0
       },
-      "sha256": "ea3ddc7160153805a4ee2f4008810df96b1baaf0d4c8278a642238195b45fe31"
+      "sha256": "7d93103460a84c40cccd31fb654b86af8bf816c23f4e15a5e65849e2497109be"
     },
     {
       "index": 30,
@@ -1497,22 +1497,22 @@
       "scaleFactor": 1,
       "overrideAnchor": null,
       "anchor": {
-        "x": 995.5,
+        "x": 991.0088614,
         "y": 1075
       },
-      "anchorSource": "nominal-source-grid",
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 5,
       "outputBounds": {
-        "left": 28,
+        "left": 31,
         "top": 46,
-        "right": 133,
+        "right": 136,
         "bottom": 149,
         "width": 106,
         "height": 104,
         "pixels": 7144,
         "edgePixels": 0
       },
-      "sha256": "2dd53ebf30bba787779655de5face4cbbb8058a50d1cd7d317feee539ea29c72"
+      "sha256": "d3371416cb0c54272566c746d356589806c65b0e7a762308156e11dcd7666f8c"
     },
     {
       "index": 36,
@@ -1743,22 +1743,22 @@
       "scaleFactor": 1,
       "overrideAnchor": null,
       "anchor": {
-        "x": 995.5,
+        "x": 988.0147691,
         "y": 1254
       },
-      "anchorSource": "nominal-source-grid",
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 5,
       "outputBounds": {
-        "left": 28,
+        "left": 33,
         "top": 46,
-        "right": 133,
+        "right": 138,
         "bottom": 150,
         "width": 106,
         "height": 105,
         "pixels": 7064,
         "edgePixels": 0
       },
-      "sha256": "8659f3aae46460367287d1c8eb9066466bb659a15e97608ff1249e5dc36a40a2"
+      "sha256": "260b46b5f369841a7588266c463d0698a5cc6ed0e5ef45cbac323cd9ea5153a7"
     },
     {
       "index": 42,
@@ -2011,25 +2011,34 @@
   "sourcePoseOverrides": {},
   "rowPoseOrder": {},
   "registrationReview": {
-    "scope": "idle-horizontal only",
     "status": "reviewed-horizontal",
-    "landmark": "Crown, face and chest armor; hammer and arm articulation retained.",
-    "correction": {
-      "source": "Explicit source-space horizontal anchors for six idle poses; equal-column centers are not anatomical anchors.",
-      "sourceScale": 0.6679820627802691,
-      "runtimeHorizontalTranslation": [
-        0,
-        2,
-        3,
-        5,
-        5,
-        8
-      ],
-      "verticalChanges": false,
-      "otherRowsChanged": false
-    },
-    "evidencePath": "output/enemy-idle-alignment/rimewarden/verification.json",
-    "limits": "Horizontal registration review only. Original authored anatomy and pose changes remain. Does not certify other action rows or transitions."
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "face and upper chest",
+    "fixedSharedScale": 0.6679820627802691,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md",
+    "previousIdleReview": {
+      "scope": "idle-horizontal only",
+      "status": "reviewed-horizontal",
+      "landmark": "Crown, face and chest armor; hammer and arm articulation retained.",
+      "correction": {
+        "source": "Explicit source-space horizontal anchors for six idle poses; equal-column centers are not anatomical anchors.",
+        "sourceScale": 0.6679820627802691,
+        "runtimeHorizontalTranslation": [
+          0,
+          2,
+          3,
+          5,
+          5,
+          8
+        ],
+        "verticalChanges": false,
+        "otherRowsChanged": false
+      },
+      "evidencePath": "output/enemy-idle-alignment/rimewarden/verification.json",
+      "limits": "Horizontal registration review only. Original authored anatomy and pose changes remain. Does not certify other action rows or transitions."
+    }
   },
-  "nominalGridAnchorCount": 42
+  "nominalGridAnchorCount": 31
 }

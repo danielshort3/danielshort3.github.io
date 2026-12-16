@@ -3,6 +3,7 @@
 const assert = require('assert');
 const data = require('../../js/games/project-starfall/project-starfall-data.js');
 const { createProjectStarfallEngine } = require('../../js/games/project-starfall/project-starfall-engine.js');
+const { ProjectStarfallUi } = require('../../js/games/project-starfall/project-starfall-ui.js');
 
 const steps = data.ONBOARDING_STEPS;
 assert.strictEqual(steps.length, 6, 'the first expedition guide should contain six focused beats');
@@ -21,6 +22,44 @@ const travelStep = steps.find((step) => step.id === 'travel_greenroot');
 const defeatStep = steps.find((step) => step.id === 'defeat_enemy');
 const lootStep = steps.find((step) => step.id === 'loot_drop');
 const claimStep = steps.find((step) => step.id === 'claim_first_steps');
+{
+  const game = createProjectStarfallEngine(null, data);
+  game.chooseClass('fighter');
+  const ui = Object.create(ProjectStarfallUi.prototype);
+  const player = game.state.player;
+  const gate = game.runtime.portals.find(portal => portal.destinationMapId === travelStep.mapId);
+  ui.snapshot = { state: game.state, portals: [gate] };
+  ui.getPrimaryKeyLabel = id => ({ moveDown: 'Down', jump: 'C', moveUp: 'Up' })[id];
+  ui.usesTouchControls = () => false;
+  assert.match(ui.getGuideInstruction(travelStep), /Go right/);
+  player.x = gate.x + (gate.w - player.w) / 2;
+  player.y = game.runtime.platforms[5].y - player.h;
+  player.grounded = true;
+  assert.match(ui.getGuideInstruction(travelStep), /Hold Down and press C/);
+  ui.usesTouchControls = () => true;
+  assert.match(ui.getGuideInstruction(travelStep), /Hold Down and tap Jump/);
+  const hint = {};
+  ui.elements = { touchControls: {
+    querySelector: selector => selector === '[data-starfall-touch-hint]' ? hint : null,
+    querySelectorAll: () => []
+  } };
+  ui.snapshot.onboarding = { nextStep: travelStep };
+  ui.syncTouchControlState(ui.snapshot);
+  assert.match(hint.textContent, /Hold Down and tap Jump/);
+  player.y = gate.y + gate.h - player.h;
+  game.updateActiveStation();
+  ui.syncTouchControlState(ui.snapshot);
+  assert.match(hint.textContent, /Tap Up to travel/, 'same step, new position, updated touch instruction');
+  game.changeMap(travelStep.mapId, { silent: true });
+  player.grounded = true;
+  player.y = game.runtime.platforms[0].y - player.h;
+  ui.snapshot.questGuidance = { navigationTarget: { active: true, kind: 'enemy', onCurrentMap: true, x: player.x + 100, y: player.y - 12 } };
+  assert.match(ui.getGuideInstruction(defeatStep), /Tap Jump/);
+  ui.usesTouchControls = () => false;
+  assert.match(ui.getGuideInstruction(defeatStep), /Press C/);
+  player.y = game.runtime.platforms[1].y - player.h;
+  assert.doesNotMatch(ui.getGuideInstruction(defeatStep), /reach the ledge/);
+}
 assert.strictEqual(travelStep.mapId, 'greenrootMeadow', 'travel should require Starfall Verge');
 assert.strictEqual(defeatStep.mapId, 'greenrootMeadow', 'the first defeat should happen in Starfall Verge');
 assert.strictEqual(defeatStep.enemyId, 'glassback', 'the first defeat should require a Glassback');
@@ -134,5 +173,47 @@ assert.strictEqual(legacySnapshot.completeCount, 6,
 assert.deepStrictEqual(new Set(legacySnapshot.completedIds), new Set(steps.map((step) => step.id)),
   'claimed existing saves should not regress to movement or combat tutorial prompts');
 assert.strictEqual(legacySnapshot.nextStep, null);
+legacyEngine.state.onboarding.hidden = false;
+assert.strictEqual(legacyEngine.getOnboardingSnapshot().contextStep, null,
+  'existing saves should not be opted into new character tips');
+
+assert.strictEqual(engine.getHudSnapshot().onboarding.contextStep.id, 'first_skill_rank');
+const points = engine.state.player.skillPoints;
+const mageSkill = data.SKILLS.find((skill) => skill.owner === 'mage' && !skill.prerequisites?.length);
+assert.strictEqual(engine.rankSkill(mageSkill.id), false, 'a Fighter cannot rank a Mage skill');
+assert.strictEqual(engine.state.player.skillPoints, points);
+assert.strictEqual(engine.getHudSnapshot().onboarding.contextStep.id, 'first_skill_rank');
+assert.strictEqual(engine.rankSkill('fighter_heavy_strike'), true);
+assert.strictEqual(engine.getHudSnapshot().onboarding.contextStep, null,
+  'do not suggest an equipment change until there is a usable item');
+const starter = engine.state.equipment.weapon;
+const drop = engine.dropLootItem({ ...starter, uid: 'first_gear' }, engine.state.player);
+drop.airborne = false;
+drop.x = drop.landX;
+drop.y = drop.landY;
+assert.strictEqual(engine.lootItem(drop.uid), true);
+assert.strictEqual(engine.lootItem(drop.uid), false, 'a field drop can only be collected once');
+assert.strictEqual(engine.getHudSnapshot().onboarding.contextStep.id, 'first_gear_change');
+assert.strictEqual(engine.equipItem('first_gear'), true);
+assert.strictEqual(engine.state.equipment.weapon.uid, 'first_gear');
+assert.strictEqual(engine.state.inventory.filter((item) => item.uid === starter.uid).length, 1);
+assert.strictEqual(engine.getHudSnapshot().onboarding.contextStep, null);
+const restored = createProjectStarfallEngine(null, data);
+restored.restore(engine.serialize());
+assert.strictEqual(restored.getOnboardingSnapshot().contextStep, null,
+  'completed tips stay dismissed when the starter weapon is still in the bag');
+assert.strictEqual(restored.getOnboardingSnapshot().total, 6);
+
+const early = createProjectStarfallEngine(null, data);
+early.chooseClass('fighter');
+assert.strictEqual(early.getOnboardingSnapshot().contextStep, null);
+assert.strictEqual(early.rankSkill('fighter_heavy_strike'), true);
+const earlyStarter = early.state.equipment.weapon;
+assert.strictEqual(early.unequipItem(earlyStarter.uid), true);
+assert.strictEqual(early.equipItem(earlyStarter.uid), true);
+early.state.inventory.push({ ...earlyStarter, uid: 'extra_gear' });
+early.state.progress.claimedQuestIds.push('first_steps');
+assert.strictEqual(early.getOnboardingSnapshot().contextStep, null,
+  'players who already ranked and equipped before reporting need neither tip');
 
 console.log('Project Starfall guided First Expedition tests passed.');

@@ -19,7 +19,8 @@
   "visualReview": {
     "status": "approved-for-import",
     "scope": "Raw and packed contact sheets visually inspected; 48 coherent actors, transparent gutters, no clipped silhouette, consistent identity. In-game playback QA remains required.",
-    "animationReview": "pending-runtime-integration"
+    "animationReview": "pending-runtime-integration",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "output": "img/project-starfall/animations/enemies/dust-imp-sheet.png",
@@ -66,5 +67,125 @@
       "projectile": 3
     },
     "note": "Peak then authored follow-through then reverse-order preparation poses retract toward rest. No synthesized interpolation."
+  },
+  "frames": {
+    "0": {
+      "anchor": {
+        "x": 90.5,
+        "y": 170
+      }
+    },
+    "1": {
+      "anchor": {
+        "x": 270.1640709,
+        "y": 170
+      }
+    },
+    "2": {
+      "anchor": {
+        "x": 451.1640709,
+        "y": 170
+      }
+    },
+    "3": {
+      "anchor": {
+        "x": 632.1640709,
+        "y": 170
+      }
+    },
+    "4": {
+      "anchor": {
+        "x": 807.8203545,
+        "y": 170
+      }
+    },
+    "5": {
+      "anchor": {
+        "x": 986.1484962,
+        "y": 170
+      }
+    },
+    "6": {
+      "anchor": {
+        "x": 90.5,
+        "y": 342
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 274.1718582,
+        "y": 342
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 452.5,
+        "y": 342
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 633.5,
+        "y": 342
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 813.1640709,
+        "y": 342
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 994.1640709,
+        "y": 342
+      }
+    },
+    "18": {
+      "anchor": {
+        "x": 87.8281418,
+        "y": 705
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 983.476638,
+        "y": 705
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 987.4844253,
+        "y": 886
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 984.8125671,
+        "y": 1070
+      }
+    },
+    "40": {
+      "anchor": {
+        "x": 810.4922127,
+        "y": 1250
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 986.1484962,
+        "y": 1250
+      }
+    }
+  },
+  "sharedScale": 0.7485427135678392,
+  "registrationReview": {
+    "status": "reviewed-horizontal",
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "face and chest",
+    "fixedSharedScale": 0.7485427135678392,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md"
   }
 }

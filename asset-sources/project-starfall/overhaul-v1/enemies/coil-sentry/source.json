@@ -19,7 +19,8 @@
   "visualReview": {
     "status": "approved-for-import",
     "scope": "Raw and packed contact sheets visually inspected; 48 coherent actors, transparent gutters, no clipped silhouette, consistent identity. In-game playback QA remains required.",
-    "animationReview": "pending-runtime-integration"
+    "animationReview": "pending-runtime-integration",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "output": "img/project-starfall/animations/enemies/coil-sentry-sheet.png",
@@ -66,5 +67,113 @@
       "projectile": 3
     },
     "note": "Peak then authored follow-through then reverse-order preparation poses retract toward rest. No synthesized interpolation."
+  },
+  "frames": {
+    "0": {
+      "anchor": {
+        "x": 90.5,
+        "y": 177
+      }
+    },
+    "1": {
+      "anchor": {
+        "x": 271.5,
+        "y": 177
+      }
+    },
+    "2": {
+      "anchor": {
+        "x": 452.5,
+        "y": 177
+      }
+    },
+    "3": {
+      "anchor": {
+        "x": 633.5,
+        "y": 177
+      }
+    },
+    "4": {
+      "anchor": {
+        "x": 814.5,
+        "y": 177
+      }
+    },
+    "5": {
+      "anchor": {
+        "x": 995.5,
+        "y": 177
+      }
+    },
+    "6": {
+      "anchor": {
+        "x": 90.5,
+        "y": 356
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 271.5,
+        "y": 356
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 452.5,
+        "y": 356
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 632.2319928,
+        "y": 356
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 814.5,
+        "y": 356
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 994.2319928,
+        "y": 356
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 995.5,
+        "y": 720
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 995.5,
+        "y": 900
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 995.5,
+        "y": 1081
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 995.5,
+        "y": 1261
+      }
+    }
+  },
+  "sharedScale": 0.7886390532544378,
+  "registrationReview": {
+    "status": "reviewed-horizontal",
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "rigid base",
+    "fixedSharedScale": 0.7886390532544378,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md"
   }
 }

@@ -30,10 +30,10 @@ const rewardEnemy = engine.createEnemy(data.ENEMIES.find(entry => entry.id === '
 rewardEnemy.elite = false;
 rewardEnemy.eliteAffixIds = [];
 const rewardStart = { xp: engine.state.player.xp, currency: engine.state.player.currency };
-const expectedXp = Math.max(1, Math.round(getMonsterXp(rewardEnemy.level, rewardEnemy.data) * 0.93));
+const expectedXp = Math.max(1, Math.round(getMonsterXp(rewardEnemy.level, rewardEnemy.data) * engine.getFieldProgressionScale(rewardEnemy) * 0.93));
 engine.defeatEnemy(rewardEnemy);
 assert.strictEqual(engine.state.player.xp - rewardStart.xp, expectedXp, 'real ordinary kills apply the authored scalar with per-kill integer rounding');
-assert.strictEqual(engine.state.player.currency - rewardStart.currency, 14 + rewardEnemy.level * 4, 'the XP adjustment does not scale earned currency');
+assert.strictEqual(engine.state.player.currency - rewardStart.currency, engine.getMonsterCoinReward(rewardEnemy.level, false), 'the XP adjustment does not scale earned currency');
 assert.strictEqual(engine.getTrainingXpMultiplier({ data: { behavior: 'boss' } }), 1, 'Cinder boss rewards remain excluded');
 const eliteEnemy = engine.createEnemy(data.ENEMIES.find(entry => entry.id === 'lavaTick'), { x: 1300, platformIndex: 0 });
 eliteEnemy.elite = true;
@@ -41,7 +41,9 @@ eliteEnemy.eliteAffixIds = [];
 const eliteXpStart = engine.state.player.xp;
 assert.strictEqual(engine.getTrainingXpMultiplier(eliteEnemy), 1, 'the engine protects random elites through its boss-or-elite reward predicate');
 engine.defeatEnemy(eliteEnemy);
-assert.strictEqual(engine.state.player.xp - eliteXpStart, getMonsterXp(eliteEnemy.level, eliteEnemy.data), 'real elite kills retain full XP despite the Cinder normal-kill adjustment');
+assert.strictEqual(engine.state.player.xp - eliteXpStart,
+  Math.round(getMonsterXp(eliteEnemy.level, eliteEnemy.data) * engine.getFieldProgressionScale(eliteEnemy)),
+  'elite kills follow progression pacing without the Cinder normal-kill adjustment');
 engine.runtime.isTrialInstance = true;
 assert.strictEqual(engine.getTrainingXpMultiplier(enemy), 1, 'Cinder trial rewards remain excluded');
 console.log('Starfall training reward scope/default/bounds passed.');

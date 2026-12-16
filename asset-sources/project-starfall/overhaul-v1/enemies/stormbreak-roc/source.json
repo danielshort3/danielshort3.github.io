@@ -20,7 +20,8 @@
     "scope": "Full raw sheet inspected, 8 authored action rows, distinct contact/recovery, alpha and connected-component checks still required.",
     "animationReview": "pending-runtime-integration",
     "packedSheetReview": "All eight rows inspected for coherent anatomy, complete silhouettes, alpha isolation, deliberate action poses and fixed source scale. Runtime motion review remains pending integration.",
-    "reviewedAt": "2026-09-19"
+    "reviewedAt": "2026-09-19",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "output": "img/project-starfall/animations/enemies/stormbreak-roc-sheet.png",
@@ -37,5 +38,113 @@
     "width": 1086,
     "height": 1448,
     "hasAlpha": true
+  },
+  "frames": {
+    "0": {
+      "anchor": {
+        "x": 90.5,
+        "y": 114
+      }
+    },
+    "1": {
+      "anchor": {
+        "x": 261.0676692,
+        "y": 114
+      }
+    },
+    "2": {
+      "anchor": {
+        "x": 443.806391,
+        "y": 114
+      }
+    },
+    "3": {
+      "anchor": {
+        "x": 624.806391,
+        "y": 114
+      }
+    },
+    "4": {
+      "anchor": {
+        "x": 800.5902256,
+        "y": 114
+      }
+    },
+    "5": {
+      "anchor": {
+        "x": 978.112782,
+        "y": 114
+      }
+    },
+    "6": {
+      "anchor": {
+        "x": 92.2387218,
+        "y": 296.5
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 276.7161654,
+        "y": 296.5
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 445.5451128,
+        "y": 296.5
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 624.806391,
+        "y": 296.5
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 795.3740602,
+        "y": 296.5
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 978.112782,
+        "y": 296.5
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 993.7612782,
+        "y": 652
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 993.7612782,
+        "y": 819.5
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 993.7612782,
+        "y": 991
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 990.2838346,
+        "y": 1167.5
+      }
+    }
+  },
+  "sharedScale": 0.5751351351351351,
+  "registrationReview": {
+    "status": "reviewed-horizontal",
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "breastplate and central jewel",
+    "fixedSharedScale": 0.5751351351351351,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md"
   }
 }

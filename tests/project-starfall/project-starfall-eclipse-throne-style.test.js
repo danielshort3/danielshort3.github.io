@@ -66,14 +66,14 @@ function main() {
   assert.strictEqual(
     map.platforms.map(platformFingerprint).join('|'),
     'eclipse_throne_ground:0:520::4600:80:flat|' +
-      'eclipse_throne_slope_01:120:520:460:260:24:slope|' +
+      'eclipse_throne_slope_01:36:520:460:244:24:slope|' +
       'eclipse_throne_solid_lane_01:280:460::960:22:flat|' +
       'eclipse_throne_slope_02:340:460:300:260:24:slope|' +
       'eclipse_throne_solid_lane_02:600:300::800:22:flat|' +
       'eclipse_throne_solid_lane_03:940:172::700:22:flat|' +
       'eclipse_throne_slope_03:2220:520:460:280:24:slope|' +
       'eclipse_throne_solid_lane_04:2500:460::960:22:flat|' +
-      'eclipse_throne_slope_04:2500:460:300:280:24:slope|' +
+      'eclipse_throne_slope_04:2500:460:300:223:24:slope|' +
       'eclipse_throne_solid_lane_05:2680:300::800:22:flat|' +
       'eclipse_throne_solid_lane_06:2960:172::700:22:flat|' +
       'eclipse_throne_connector_01:1880:387::260:22:flat|' +

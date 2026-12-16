@@ -21,7 +21,8 @@
     "status": "approved-for-import",
     "notes": "Raw inspected: identity and actor-only articulation accepted pending registration.",
     "packedSheetReview": "All eight rows inspected for coherent anatomy, complete silhouettes, alpha isolation, deliberate action poses and fixed source scale. Runtime motion review remains pending integration.",
-    "reviewedAt": "2026-09-19"
+    "reviewedAt": "2026-09-19",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "output": "img/project-starfall/animations/enemies/ash-crawler-sheet.png",
@@ -33,5 +34,191 @@
     "width": 1086,
     "height": 1448,
     "hasAlpha": true
+  },
+  "frames": {
+    "0": {
+      "anchor": {
+        "x": 90.5,
+        "y": 156
+      }
+    },
+    "1": {
+      "anchor": {
+        "x": 275.9911386,
+        "y": 156
+      }
+    },
+    "2": {
+      "anchor": {
+        "x": 456.9911386,
+        "y": 156
+      }
+    },
+    "3": {
+      "anchor": {
+        "x": 634.9970462,
+        "y": 156
+      }
+    },
+    "4": {
+      "anchor": {
+        "x": 815.9970462,
+        "y": 156
+      }
+    },
+    "5": {
+      "anchor": {
+        "x": 994.0029538,
+        "y": 156
+      }
+    },
+    "6": {
+      "anchor": {
+        "x": 91.9970462,
+        "y": 336
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 277.4881847,
+        "y": 336
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 456.9911386,
+        "y": 336
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 633.5,
+        "y": 336
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 820.4881847,
+        "y": 336
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 994.0029538,
+        "y": 336
+      }
+    },
+    "13": {
+      "anchor": {
+        "x": 274.4940924,
+        "y": 525
+      }
+    },
+    "14": {
+      "anchor": {
+        "x": 458.4881847,
+        "y": 525
+      }
+    },
+    "15": {
+      "anchor": {
+        "x": 639.4881847,
+        "y": 525
+      }
+    },
+    "16": {
+      "anchor": {
+        "x": 820.4881847,
+        "y": 525
+      }
+    },
+    "17": {
+      "anchor": {
+        "x": 999.9911386,
+        "y": 525
+      }
+    },
+    "21": {
+      "anchor": {
+        "x": 639.4881847,
+        "y": 700
+      }
+    },
+    "22": {
+      "anchor": {
+        "x": 818.9911386,
+        "y": 700
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 995.5,
+        "y": 700
+      }
+    },
+    "28": {
+      "anchor": {
+        "x": 821.9852309,
+        "y": 881
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 995.5,
+        "y": 881
+      }
+    },
+    "30": {
+      "anchor": {
+        "x": 97.9852309,
+        "y": 1060
+      }
+    },
+    "31": {
+      "anchor": {
+        "x": 277.4881847,
+        "y": 1060
+      }
+    },
+    "32": {
+      "anchor": {
+        "x": 459.9852309,
+        "y": 1060
+      }
+    },
+    "34": {
+      "anchor": {
+        "x": 818.9911386,
+        "y": 1060
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 995.5,
+        "y": 1060
+      }
+    },
+    "40": {
+      "anchor": {
+        "x": 820.4881847,
+        "y": 1237
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 995.5,
+        "y": 1237
+      }
+    }
+  },
+  "sharedScale": 0.6679820627802691,
+  "registrationReview": {
+    "status": "reviewed-horizontal",
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "carapace and shoulder",
+    "fixedSharedScale": 0.6679820627802691,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md"
   }
 }

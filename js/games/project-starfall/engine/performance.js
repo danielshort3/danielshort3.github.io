@@ -270,6 +270,49 @@
     return JSON.parse(JSON.stringify(value));
   }
 
+  // Compare real presentation intervals, including GPU stalls outside draw().
+  // Ignore loading gaps and cap isolated spikes so one slow upload cannot
+  // change the renderer. Never chase a user-selected cap above 60 Hz.
+  function sampleRendererPacing(state, frameMs, targetMs) {
+    if (state.finished || !(frameMs > 0) || frameMs > 150) return '';
+    const budget = Math.max(1000 / 60, targetMs || 0);
+    if (state.budget !== budget) {
+      state.budget = budget;
+      state.count = state.total = state.late = state.slowWindow = 0;
+      state.warmup = 400;
+      if (state.pixiMs) {
+        state.finished = true;
+        return 'pixi';
+      }
+    }
+    if (state.warmup > 0) {
+      state.warmup -= frameMs;
+      return '';
+    }
+    state.count++;
+    state.total += Math.min(frameMs, budget * 4);
+    if (frameMs > budget * 1.35) state.late++;
+    if (state.total < 1000 || state.count < 16) return '';
+
+    const mean = state.total / state.count;
+    const slow = state.late >= state.count / 2 && mean > budget * 1.35;
+    state.count = state.total = state.late = 0;
+    if (state.pixiMs) {
+      // Keep Canvas only for a clear improvement. A slower CPU, a display
+      // capped at 30 Hz or browser throttling can limit both equally.
+      state.canvasMs = mean;
+      state.finished = true;
+      return mean < state.pixiMs * 0.85 ? 'canvas' : 'pixi';
+    }
+    if (!slow || !state.slowWindow) {
+      state.slowWindow = slow ? mean : 0;
+      return '';
+    }
+    state.pixiMs = (state.slowWindow + mean) / 2;
+    state.warmup = 400;
+    return 'canvas';
+  }
+
   function averagePerformanceValue(values) {
     const list = (values || []).filter((value) => Number.isFinite(Number(value)));
     if (!list.length) return 0;
@@ -1204,7 +1247,7 @@
       chainPulses: clonePlain(captured.chainPulses || []),
       petRuntime: captured.petRuntime ? clonePlain(captured.petRuntime) : createPetRuntime(),
       camera: captured.camera ? clonePlain(captured.camera) : { x: 0, y: 0 },
-      input: Object.assign({ left: false, right: false, up: false, jump: false, down: false, attack: false, loot: false }, captured.input || {}),
+      input: Object.assign({ left: false, right: false, up: false, jump: false, down: false, sprint: false, attack: false, loot: false }, captured.input || {}),
       heldSkillIds: new Set(captured.heldSkillIds || []),
       heldSkillRetryAt: Object.assign({}, captured.heldSkillRetryAt || {}),
       nextHeldLootAt: Number(captured.nextHeldLootAt || 0),
@@ -1239,6 +1282,7 @@
     recordPerformanceOverlayStatsState,
     resetPerformanceDebugRuntimeState,
     createPerformanceDebugCountsState,
+    sampleRendererPacing,
     averagePerformanceValue,
     percentilePerformanceValue,
     summarizePerformancePhases,

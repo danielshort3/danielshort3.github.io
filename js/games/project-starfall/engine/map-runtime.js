@@ -282,9 +282,16 @@
         const transferBA = platformTransferX(b, a);
         const vertical = getPlatformSurfaceY(b, transferAB) - getPlatformSurfaceY(a, transferAB);
         if (Math.abs(vertical) <= 24) {
-          const sameTierType = gap <= 28 ? 'walk' : 'jump';
-          addPlatformLink(graph, a.index, b.index, sameTierType, transferAB);
-          addPlatformLink(graph, b.index, a.index, sameTierType, transferBA);
+          // A projected midpoint on a slope is not a seam. Walking towards
+          // that point can strand an actor between two overlapping ramps.
+          // Ramp travel is defined by the authored endpoints below.
+          if (gap <= 28 && (isSlopePlatform(a) || isSlopePlatform(b))) continue;
+          const sameTierType = gap === 0 && Math.abs(vertical) <= 2 ? 'walk' : 'jump';
+          // A walk joins the actual shared surface. The padded jump takeoff
+          // point can be 28px short of a narrow bridge.
+          const seam = (Math.max(a.x, b.x) + Math.min(a.x + a.w, b.x + b.w)) / 2;
+          addPlatformLink(graph, a.index, b.index, sameTierType, sameTierType === 'walk' ? seam : transferAB);
+          addPlatformLink(graph, b.index, a.index, sameTierType, sameTierType === 'walk' ? seam : transferBA);
         } else if (vertical > 24) {
           if (vertical <= maxDrop) addPlatformLink(graph, a.index, b.index, 'drop', transferAB);
           if (vertical <= maxJump) addPlatformLink(graph, b.index, a.index, 'jump', transferBA);

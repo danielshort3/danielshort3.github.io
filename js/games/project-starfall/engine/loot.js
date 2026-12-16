@@ -9,13 +9,6 @@
   const rectOverlapsBox = CoreMath.rectOverlapsBox || function rectOverlapsBoxFallback(rect, x, y, w, h) {
     return !!rect && x < rect.x + rect.w && x + w > rect.x && y < rect.y + rect.h && y + h > rect.y;
   };
-  const rectsOverlap = CoreMath.rectsOverlap || function rectsOverlapFallback(a, b) {
-    return !!(a && b &&
-      a.x < b.x + b.w &&
-      a.x + a.w > b.x &&
-      a.y < b.y + b.h &&
-      a.y + a.h > b.y);
-  };
   const normalizeId = CoreIds.normalizeId || function normalizeIdFallback(value) {
     return String(value || '').trim();
   };
@@ -808,19 +801,17 @@
   }
 
   function petLootTouchBoxOverlapsDrop(touchBox, drop, options) {
-    if (!touchBox || !drop) return false;
-    const settings = options || {};
-    const overlaps = typeof settings.rectsOverlap === 'function' ? settings.rectsOverlap : rectsOverlap;
-    const drawBox = typeof settings.createLootDrawBox === 'function'
-      ? settings.createLootDrawBox(drop)
-      : createLootDrawBox(drop, settings);
-    return overlaps(touchBox, drawBox);
+    return lootDrawBoxOverlapsBox(drop, touchBox, options);
   }
 
-  function lootNowSeconds(options) {
-    const settings = options || {};
-    return typeof settings.nowSeconds === 'function' ? settings.nowSeconds() : Date.now() / 1000;
-  }
+  // Saved drop coordinates are physics centers, 18 units above the surface.
+  const LOOT_GROUND_OFFSET = 18;
+  // Transparent pixels below the painted object at its in-world size.
+  const LOOT_ICON_INSETS = Object.freeze({
+    coins: 4, coins_small: 6, coins_medium: 6, coins_large: 4,
+    archivist_crown: 5, briar_crown: 5, eclipse_silk: 5, lavaforged_gauntlets: 5,
+    quarry_fists: 5, ratchet_repeater: 6, trap_kit: 5
+  });
 
   function lootItemShouldShowTierAura(item, options) {
     const settings = options || {};
@@ -834,30 +825,29 @@
   }
 
   function createLootDrawBox(drop, options) {
-    const settings = options || {};
-    const hover = drop.airborne ? 0 : Math.sin(lootNowSeconds(settings) * 3.2 + Number(drop.seed || 0)) * 5;
-    const size = lootItemShouldShowTierAura(drop && drop.item, settings) ? 44 : 58;
-    const lift = lootItemShouldShowTierAura(drop && drop.item, settings) ? 36 : 48;
+    const size = lootItemShouldShowTierAura(drop.item, options) ? 24 : 26;
+    const item = drop.item || {};
+    const asset = item.assetId || item.id;
+    const inset = Number(LOOT_ICON_INSETS[asset] || LOOT_ICON_INSETS[item.visualId]) || 3;
     return {
       x: drop.x - size / 2,
-      y: drop.y - lift + hover,
+      y: drop.y + LOOT_GROUND_OFFSET + inset - size,
+      shadowY: Number(drop.landY ?? drop.y) + LOOT_GROUND_OFFSET,
       w: size,
       h: size
     };
   }
 
-  function lootDrawBoxOverlapsBox(drop, box, hoverPhase, options) {
+  function lootDrawBoxOverlapsBox(drop, box, options) {
     if (!drop || !box) return false;
     const settings = options || {};
     const overlapsBox = typeof settings.rectOverlapsBox === 'function' ? settings.rectOverlapsBox : rectOverlapsBox;
+    // Keep the established pickup widths for the player and companions.
     const size = lootItemShouldShowTierAura(drop && drop.item, settings) ? 44 : 58;
-    const lift = lootItemShouldShowTierAura(drop && drop.item, settings) ? 36 : 48;
-    const phase = Number.isFinite(Number(hoverPhase)) ? Number(hoverPhase) : lootNowSeconds(settings) * 3.2;
-    const hover = drop.airborne ? 0 : Math.sin(phase + Number(drop.seed || 0)) * 5;
     return overlapsBox(
       box,
       Number(drop.x || 0) - size / 2,
-      Number(drop.y || 0) - lift + hover,
+      Number(drop.y || 0) + LOOT_GROUND_OFFSET - size,
       size,
       size
     );
@@ -868,7 +858,7 @@
     const settings = options || {};
     const broadHalfWidth = Math.max(0, Number(settings.broadHalfWidth == null ? 32 : settings.broadHalfWidth) || 0);
     const broadTop = Math.max(0, Number(settings.broadTop == null ? 53 : settings.broadTop) || 0);
-    const broadBottom = Math.max(0, Number(settings.broadBottom == null ? 15 : settings.broadBottom) || 0);
+    const broadBottom = Math.max(0, Number(settings.broadBottom == null ? LOOT_GROUND_OFFSET + 7 : settings.broadBottom) || 0);
     const dropX = Number(drop.x || 0);
     const dropY = Number(drop.y || 0);
     return dropX >= Number(box.x || 0) - broadHalfWidth &&
@@ -1779,6 +1769,28 @@
     };
   }
 
+  function getBossGearClearLimit(source) {
+    return source.rarity === 'Relic' ? 20 : 12;
+  }
+
+  function getBossGearTarget(source, state, options) {
+    if (!source || !source.bossId) return null;
+    const settings = options || {};
+    const target = (state.bossGearTargets || {})[source.bossId] || {};
+    const limit = getBossGearClearLimit(source);
+    const owned = new Set([...(state.inventory || []), ...Object.values(state.equipment || {})]
+      .filter(Boolean).map((item) => item.id));
+    const choices = (settings.items || []).filter((item) =>
+      item.setId === source.setId && !owned.has(item.id) && settings.matchesClass(item));
+    const piece = choices.find((item) => item.id === target.itemId) || choices[0] || null;
+    const eligible = !!piece && Number(state.player.level) >= Number(piece.level || source.level);
+    const clears = piece ? Math.max(0, Math.min(limit - 1, Math.floor(Number(target.clears ?? settings.initialMisses) || 0))) : 0;
+    return {
+      bossId: source.bossId, name: source.name, rarity: source.rarity, level: source.level, choices,
+      piece, eligible, limit, clears, guaranteed: eligible && clears + 1 >= limit
+    };
+  }
+
   function makeBossDroppedItem(enemy, player, state, options) {
     const settings = options || {};
     const enemyData = getEnemyData(enemy);
@@ -1808,6 +1820,7 @@
     if (!source) return null;
     const candidates = bossEquipmentItems.filter((item) => {
       if (!item || item.setId !== source.setId) return false;
+      if (settings.guaranteedItemId && item.id !== settings.guaranteedItemId) return false;
       return true;
     });
     const weightedCandidates = candidates.map((item) => ({
@@ -1924,6 +1937,7 @@
   }
 
   const api = {
+    LOOT_GROUND_OFFSET,
     POTION_DROP_TIERS,
     getMonsterDropPoolConfig,
     normalizeDropWeight,
@@ -2008,6 +2022,8 @@
     getBossSetDropChance,
     recordBossSetDropRoll,
     createBossDropPreview,
+    getBossGearClearLimit,
+    getBossGearTarget,
     makeBossDroppedItem,
     makeDroppedItem,
     makeSpecificDroppedItem

@@ -6,6 +6,7 @@ const path = require('path');
 const data = require('../../js/games/project-starfall/project-starfall-data.js');
 const modifierSystem = require('../../js/games/project-starfall/engine/skill-modifiers.js');
 const skillUi = require('../../js/games/project-starfall/ui/skill-state.js');
+const { getDomClickTarget } = require('../../js/games/project-starfall/ui/input.js');
 const { RIFT_FIRST_CLEAR_REWARD } = require('../../js/games/project-starfall/engine/map-mechanics.js');
 const { createProjectStarfallEngine } = require('../../js/games/project-starfall/project-starfall-engine.js');
 const { createRetentionHealthReport } = require('./project-starfall-balance-harness.js');
@@ -122,7 +123,12 @@ assert.strictEqual(paidSnapshot.actionState, 'locked', 'field maps should replac
 assert(/safe zone/i.test(paidSnapshot.lockedReason), 'the field lock should tell the player where shaping is available');
 
 function fakeTarget(attributes) {
-  return { getAttribute: (name) => attributes[name] || null };
+  // Exercise the same delegated selector that runs before the skill router.
+  const button = {
+    getAttribute: (name) => attributes[name] || null,
+    closest: (selector) => Object.keys(attributes).some(name => selector.includes('[' + name + ']')) ? button : null
+  };
+  return getDomClickTarget(button);
 }
 
 assert.deepStrictEqual(skillUi.getSkillPanelDomAction(fakeTarget({

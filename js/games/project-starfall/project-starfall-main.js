@@ -6,7 +6,14 @@
     const canvas = document.getElementById('project-starfall-canvas');
     if (!root || !canvas || !global.createProjectStarfallEngine || !global.createProjectStarfallUi) return;
 
-    const engine = global.createProjectStarfallEngine(canvas, global.ProjectStarfallData);
+    const launch = new URL(global.location?.href || document.baseURI);
+    const developerTools = ['http:', 'https:'].includes(launch.protocol) &&
+      (launch.hostname === 'localhost' || launch.hostname === '127.0.0.1') &&
+      launch.searchParams.get('dev') === '1';
+    if (developerTools) document.title = `[Dev] ${document.title}`;
+    const engine = global.createProjectStarfallEngine(canvas, global.ProjectStarfallData, { developerTools });
+    // Read the launch preference once so Alt+F3 can still toggle it in play.
+    engine.combatGeometryDebug = launch.searchParams.get('hitboxes') === '1';
     const ui = global.createProjectStarfallUi(root, engine);
 
     const configuredSource = root.getAttribute('data-starfall-hurtboxes-src');

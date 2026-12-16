@@ -10,6 +10,7 @@
     const adminConsoleItemId = settings.adminConsoleItemId || 'admin_worldwright_console';
     const getConsumableItem = settings.getConsumableItem || (() => null);
     if (!save || typeof save !== 'object' || !save.state || typeof save.state !== 'object') return save;
+    if (!save.state.consumables?.[adminConsoleItemId]) return save;
     const hasConsoleDefinition = !!getConsumableItem(adminConsoleItemId);
     if (!hasConsoleDefinition) return save;
     const consumables = save.state.consumables && typeof save.state.consumables === 'object' ? save.state.consumables : {};

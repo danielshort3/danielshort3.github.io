@@ -8,10 +8,26 @@
     Object.freeze({ id: 'special', label: 'Special Shop', panelLabel: 'Specials', x: 1220, platformIndex: 1, facadeCell: 'astralObservatory', facadeWidth: 154, facadeHeight: 142 })
   ]);
 
+  // Keep the forge and armorer on the left ledge, clear of the ladder.
+  // The other two shops fit on the street between the market and the gates.
+  function townShopLayout(left) {
+    return Object.freeze({
+      weapon: Object.freeze({ x: left, platformIndex: 1 }),
+      armor: Object.freeze({ x: left + 168, platformIndex: 1 }),
+      supply: Object.freeze({ x: 1940, platformIndex: 0 }),
+      special: Object.freeze({ x: 2110, platformIndex: 0 })
+    });
+  }
+
   const TOWN_SHOP_PORTAL_LAYOUTS = Object.freeze({
+    rustcoilOutpost: townShopLayout(180),
+    cinderRefuge: townShopLayout(316),
+    frostfenCamp: townShopLayout(220),
+    stormbreakHaven: townShopLayout(240),
+    astralObservatory: townShopLayout(266),
     starfallCrossing: Object.freeze({
       weapon: Object.freeze({ x: 360, platformIndex: 1, facadeCell: 'cinderForge', facadeWidth: 154, facadeHeight: 142 }),
-      armor: Object.freeze({ x: 700, platformIndex: 1, facadeCell: 'rustcoilWorkshop', facadeWidth: 154, facadeHeight: 142 }),
+      armor: Object.freeze({ x: 630, platformIndex: 1, facadeCell: 'rustcoilWorkshop', facadeWidth: 154, facadeHeight: 142 }),
       supply: Object.freeze({ x: 1260, platformIndex: 2, facadeCell: 'marketAwning', facadeWidth: 154, facadeHeight: 142 }),
       special: Object.freeze({ x: 1600, platformIndex: 2, facadeCell: 'astralObservatory', facadeWidth: 154, facadeHeight: 142 })
     })
@@ -136,12 +152,12 @@
         shopEquipment('stitched_vest'), shopEquipment('traveler_boots'), shopEquipment('plain_ring')
       ]),
       shopVendorCatalog('starfallCrossing', 'supply', 1, [
-        shopConsumable('minor_health_potion', 35, 1), shopConsumable('minor_resource_tonic', 35, 1),
-        shopConsumable('camp_ration', 45, 1), shopConsumable('town_return_scroll', 60, 1)
+        shopConsumable('minor_health_potion', 8, 1), shopConsumable('minor_resource_tonic', 8, 1),
+        shopConsumable('camp_ration', 13, 1), shopConsumable('town_return_scroll', 60, 1)
       ]),
       shopVendorCatalog('starfallCrossing', 'special', 1, [
         shopConsumable('pet_whistle', 500, 1),
-        shopBundle('crossing_training_bundle', 'Training Bundle', 180, { consumables: { minor_health_potion: 3, minor_resource_tonic: 2 }, materials: { upgradeDust: 5 } }, 'Starter supplies and upgrade dust.')
+        shopBundle('crossing_training_bundle', 'Training Bundle', 75, { consumables: { minor_health_potion: 3, minor_resource_tonic: 2 }, materials: { upgradeDust: 5 } }, 'Starter supplies and upgrade dust.')
       ]),
 
       shopVendorCatalog('rustcoilOutpost', 'weapon', 2, [
@@ -151,8 +167,8 @@
         shopEquipment('rustcoil_field_helm'), shopEquipment('rustcoil_work_vest'), shopEquipment('rustcoil_grip_gloves'), shopEquipment('traveler_boots')
       ]),
       shopVendorCatalog('rustcoilOutpost', 'supply', 2, [
-        shopConsumable('standard_health_potion', 85, 1), shopConsumable('standard_resource_tonic', 85, 1),
-        shopConsumable('field_ration', 105, 1), shopConsumable('town_return_scroll', 60, 1)
+        shopConsumable('standard_health_potion', 15, 1), shopConsumable('standard_resource_tonic', 15, 1),
+        shopConsumable('field_ration', 25, 1), shopConsumable('town_return_scroll', 60, 1)
       ]),
       shopVendorCatalog('rustcoilOutpost', 'special', 2, [
         shopConsumable('guard_tonic', 140, 1), shopConsumable('swiftstep_oil', 140, 1),
@@ -166,8 +182,8 @@
         shopEquipment('cinder_reinforced_mail'), shopEquipment('cinder_forge_boots'), shopEquipment('cinder_ember_band')
       ]),
       shopVendorCatalog('cinderRefuge', 'supply', 3, [
-        shopConsumable('greater_health_potion', 175, 1), shopConsumable('greater_resource_tonic', 175, 1),
-        shopConsumable('expedition_ration', 210, 1), shopConsumable('town_return_scroll', 60, 1)
+        shopConsumable('greater_health_potion', 26, 1), shopConsumable('greater_resource_tonic', 26, 1),
+        shopConsumable('expedition_ration', 42, 1), shopConsumable('town_return_scroll', 60, 1)
       ]),
       shopVendorCatalog('cinderRefuge', 'special', 3, [
         shopEquipment('guardian_tower_shield'), shopEquipment('berserker_war_grip'), shopEquipment('ember_core'),
@@ -182,11 +198,11 @@
         shopEquipment('frostfen_iceguard_coat'), shopEquipment('frostfen_snowstep_boots'), shopEquipment('frostfen_rime_ring')
       ]),
       shopVendorCatalog('frostfenCamp', 'supply', 4, [
-        shopConsumable('greater_health_potion', 160, 1), shopConsumable('greater_resource_tonic', 160, 1),
-        shopConsumable('expedition_ration', 195, 1), shopConsumable('magnet_charm', 220, 1)
+        shopConsumable('greater_health_potion', 24, 1), shopConsumable('greater_resource_tonic', 24, 1),
+        shopConsumable('expedition_ration', 39, 1), shopConsumable('magnet_charm', 220, 1)
       ]),
       shopVendorCatalog('frostfenCamp', 'special', 4, [
-        shopConsumable('xp_coupon_1_2_1h', 520, 1), shopConsumable('drop_coupon_1_2_1h', 560, 1),
+        shopConsumable('xp_coupon_1_2_1h', 4500, 1), shopConsumable('drop_coupon_1_2_1h', 4800, 1),
         shopBundle('frostfen_slot_cache', 'Frostfen Slot Cache', 1200, { consumables: { usable_slot_coupon: 1, etc_slot_coupon: 1 } }, 'Utility inventory expansion.')
       ]),
 
@@ -197,11 +213,11 @@
         shopEquipment('stormbreak_tempest_mantle'), shopEquipment('stormbreak_cloudrunner_boots'), shopEquipment('stormbreak_lightning_charm')
       ]),
       shopVendorCatalog('stormbreakHaven', 'supply', 5, [
-        shopConsumable('superior_health_potion', 320, 1), shopConsumable('superior_resource_tonic', 320, 1),
-        shopConsumable('hero_ration', 380, 1), shopConsumable('town_return_scroll', 60, 1)
+        shopConsumable('superior_health_potion', 45, 1), shopConsumable('superior_resource_tonic', 45, 1),
+        shopConsumable('hero_ration', 72, 1), shopConsumable('town_return_scroll', 60, 1)
       ]),
       shopVendorCatalog('stormbreakHaven', 'special', 5, [
-        shopConsumable('xp_coupon_1_5_1h', 1350, 1), shopConsumable('drop_coupon_1_5_1h', 1450, 1),
+        shopConsumable('xp_coupon_1_5_1h', 8600, 1), shopConsumable('drop_coupon_1_5_1h', 9200, 1),
         shopBundle('stormbreak_echo_cache', 'Stormbreak Echo Cache', 1800, { consumables: { preservation_cube: 1 }, materials: { refinementCore: 2 } }, 'High-risk upgrade support.')
       ]),
 
@@ -212,11 +228,11 @@
         shopEquipment('astral_starwoven_robes'), shopEquipment('astral_orbitstep_boots'), shopEquipment('astral_lens_amulet')
       ]),
       shopVendorCatalog('astralObservatory', 'supply', 6, [
-        shopConsumable('superior_health_potion', 300, 1), shopConsumable('superior_resource_tonic', 300, 1),
-        shopConsumable('hero_ration', 360, 1), shopConsumable('magnet_charm', 240, 1)
+        shopConsumable('superior_health_potion', 42, 1), shopConsumable('superior_resource_tonic', 42, 1),
+        shopConsumable('hero_ration', 69, 1), shopConsumable('magnet_charm', 240, 1)
       ]),
       shopVendorCatalog('astralObservatory', 'special', 6, [
-        shopConsumable('xp_coupon_2_0_1h', 3200, 1), shopConsumable('drop_coupon_2_0_1h', 3400, 1),
+        shopConsumable('xp_coupon_2_0_1h', 16800, 1), shopConsumable('drop_coupon_2_0_1h', 18000, 1),
         shopBundle('astral_slot_cache', 'Astral Slot Cache', 2400, { consumables: { equipment_slot_coupon: 1, card_slot_coupon: 1 }, materials: { cubeFragment: 12 } }, 'Late-game account expansion.')
       ])
     ]);

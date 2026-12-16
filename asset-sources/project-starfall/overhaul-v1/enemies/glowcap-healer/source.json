@@ -21,7 +21,8 @@
     "status": "approved-for-import",
     "notes": "Raw reviewed; reuse protected approved poses during import; raw protected image unchanged.",
     "packedSheetReview": "All eight rows inspected for coherent anatomy, complete silhouettes, alpha isolation, deliberate action poses and fixed source scale. Runtime motion review remains pending integration.",
-    "reviewedAt": "2026-09-19"
+    "reviewedAt": "2026-09-19",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "output": "img/project-starfall/animations/enemies/glowcap-healer-sheet.png",
@@ -93,5 +94,287 @@
     "sha256": "6a5466fefd53d0b308b9ef071674fefe72a1ee9584849c76cb72c1024d3826e2",
     "unchanged": true,
     "registration": "Approved anatomical/foot-band anchors; one fixed resolution scale per source; repeated final boar drawings are explicit held commitment/recovery, not manufactured motion."
+  },
+  "frames": {
+    "0": {
+      "anchor": {
+        "x": 221,
+        "y": 417
+      }
+    },
+    "1": {
+      "anchor": {
+        "x": 669,
+        "y": 417
+      }
+    },
+    "2": {
+      "anchor": {
+        "x": 1108,
+        "y": 419
+      }
+    },
+    "3": {
+      "anchor": {
+        "x": 221,
+        "y": 850
+      }
+    },
+    "4": {
+      "anchor": {
+        "x": 664.5,
+        "y": 850
+      }
+    },
+    "5": {
+      "anchor": {
+        "x": 1556,
+        "y": 850
+      }
+    },
+    "6": {
+      "anchor": {
+        "x": 98.8176692,
+        "y": 162
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 279.8176692,
+        "y": 162
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 458.4411923,
+        "y": 162
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 641.8176692,
+        "y": 162
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 819.2529538,
+        "y": 162
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 997.8764769,
+        "y": 162
+      }
+    },
+    "12": {
+      "anchor": {
+        "x": 104.7588614,
+        "y": 163
+      }
+    },
+    "13": {
+      "anchor": {
+        "x": 284.570623,
+        "y": 163
+      }
+    },
+    "14": {
+      "anchor": {
+        "x": 463.1941461,
+        "y": 163
+      }
+    },
+    "15": {
+      "anchor": {
+        "x": 639.4411923,
+        "y": 163
+      }
+    },
+    "16": {
+      "anchor": {
+        "x": 819.2529538,
+        "y": 163
+      }
+    },
+    "17": {
+      "anchor": {
+        "x": 999.0647154,
+        "y": 163
+      }
+    },
+    "18": {
+      "anchor": {
+        "x": 103.570623,
+        "y": 165
+      }
+    },
+    "19": {
+      "anchor": {
+        "x": 278.6294307,
+        "y": 165
+      }
+    },
+    "22": {
+      "anchor": {
+        "x": 820.4411923,
+        "y": 165
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 996.6882385,
+        "y": 165
+      }
+    },
+    "24": {
+      "anchor": {
+        "x": 104.7588614,
+        "y": 165
+      }
+    },
+    "25": {
+      "anchor": {
+        "x": 282.1941461,
+        "y": 165
+      }
+    },
+    "26": {
+      "anchor": {
+        "x": 459.6294307,
+        "y": 165
+      }
+    },
+    "27": {
+      "anchor": {
+        "x": 639.4411923,
+        "y": 165
+      }
+    },
+    "28": {
+      "anchor": {
+        "x": 822.8176692,
+        "y": 165
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 997.8764769,
+        "y": 165
+      }
+    },
+    "30": {
+      "anchor": {
+        "x": 103.570623,
+        "y": 164
+      }
+    },
+    "31": {
+      "anchor": {
+        "x": 279.8176692,
+        "y": 164
+      }
+    },
+    "32": {
+      "anchor": {
+        "x": 458.4411923,
+        "y": 164
+      }
+    },
+    "33": {
+      "anchor": {
+        "x": 637.0647154,
+        "y": 164
+      }
+    },
+    "34": {
+      "anchor": {
+        "x": 820.4411923,
+        "y": 164
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 996.6882385,
+        "y": 164
+      }
+    },
+    "36": {
+      "anchor": {
+        "x": 105.9470999,
+        "y": 162
+      }
+    },
+    "37": {
+      "anchor": {
+        "x": 279.8176692,
+        "y": 162
+      }
+    },
+    "38": {
+      "anchor": {
+        "x": 456.0647154,
+        "y": 162
+      }
+    },
+    "39": {
+      "anchor": {
+        "x": 635.8764769,
+        "y": 162
+      }
+    },
+    "40": {
+      "anchor": {
+        "x": 819.2529538,
+        "y": 162
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 995.5,
+        "y": 162
+      }
+    },
+    "42": {
+      "anchor": {
+        "x": 98.8176692,
+        "y": 160
+      }
+    },
+    "43": {
+      "anchor": {
+        "x": 279.8176692,
+        "y": 160
+      }
+    },
+    "44": {
+      "anchor": {
+        "x": 459.6294307,
+        "y": 160
+      }
+    },
+    "45": {
+      "anchor": {
+        "x": 638.2529538,
+        "y": 160
+      }
+    },
+    "46": {
+      "anchor": {
+        "x": 818.0647154,
+        "y": 160
+      }
+    }
+  },
+  "sharedScale": 0.8415819209039548,
+  "registrationReview": {
+    "status": "reviewed-horizontal",
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "feet and base of the stem",
+    "fixedSharedScale": 0.8415819209039548,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md"
   }
 }

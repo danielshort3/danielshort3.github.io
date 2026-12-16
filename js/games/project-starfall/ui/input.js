@@ -3,6 +3,7 @@
 
   const DOM_CLICK_TARGET_ATTRIBUTES = Object.freeze([
     'data-starfall-confirm-accept',
+    'data-starfall-confirm-discard',
     'data-starfall-confirm-cancel',
     'data-starfall-confirm-quantity-delta',
     'data-starfall-action',
@@ -18,6 +19,10 @@
     'data-starfall-reset-keybinds',
     'data-starfall-reset-settings',
     'data-starfall-setting-preset',
+    'data-starfall-difficulty',
+    'data-starfall-expedition',
+    'data-starfall-directive-select',
+    'data-starfall-season-claim',
     'data-starfall-setting-hud',
     'data-starfall-setting-damage',
     'data-starfall-reset-admin',
@@ -111,6 +116,10 @@
     'data-starfall-bulk-sell',
     'data-starfall-class',
     'data-starfall-skill',
+    'data-starfall-skill-bar',
+    'data-starfall-skill-modifier-unlock',
+    'data-starfall-skill-modifier-select',
+    'data-starfall-skill-select',
     'data-starfall-skill-use',
     'data-starfall-skill-tab',
     'data-starfall-shop-buy-entry',
@@ -164,6 +173,7 @@
     .map((attribute) => `[${attribute}]`)
     .join(', ');
   const DOM_INPUT_TARGET_ATTRIBUTES = Object.freeze([
+    'data-starfall-destination',
     'data-starfall-admin-rate',
     'data-starfall-admin-console-control',
     'data-starfall-admin-command-input',
@@ -211,7 +221,8 @@
     .map((attribute) => `[${attribute}]`)
     .join(', ');
   const DOM_TOUCH_CONTROL_TARGET_ATTRIBUTES = Object.freeze([
-    'data-starfall-touch-action'
+    'data-starfall-touch-action',
+    'data-starfall-touch-stick'
   ]);
   const DOM_TOUCH_CONTROL_TARGET_SELECTOR = DOM_TOUCH_CONTROL_TARGET_ATTRIBUTES
     .map((attribute) => `[${attribute}]`)
@@ -330,7 +341,7 @@
   function getClearHoldInputsMetadata(inputNames) {
     const sourceNames = Array.isArray(inputNames) && inputNames.length
       ? inputNames
-      : ['left', 'right', 'up', 'jump', 'down', 'attack', 'loot'];
+      : ['left', 'right', 'up', 'jump', 'down', 'sprint', 'attack', 'loot'];
     return {
       shouldClearHeldAttackKeys: true,
       shouldClearHeldSkillKeys: true,
@@ -403,6 +414,21 @@
       : null;
   }
 
+  // Project the thumb onto one axis. A small neutral area allows stopping
+  // without lifting, and a bias near diagonals avoids jitter on ladders.
+  function getTouchDirection(x, y, bounds, previous) {
+    const dx = x - bounds.left - bounds.width / 2;
+    const dy = y - bounds.top - bounds.height / 2;
+    const distance = Math.hypot(dx, dy);
+    const radius = Math.min(bounds.width, bounds.height) / 2;
+    if (!radius || distance < radius * 0.22 || distance > radius * 1.6) return '';
+    const horizontal = dx < 0 ? 'moveLeft' : 'moveRight';
+    const vertical = dy < 0 ? 'moveUp' : 'moveDown';
+    if (previous === horizontal && Math.abs(dx) * 1.25 >= Math.abs(dy)) return horizontal;
+    if (previous === vertical && Math.abs(dy) * 1.25 >= Math.abs(dx)) return vertical;
+    return Math.abs(dx) >= Math.abs(dy) ? horizontal : vertical;
+  }
+
   function getTouchControlPointerAction(event, options) {
     const source = event || {};
     const settings = options || {};
@@ -410,7 +436,7 @@
     const pointerId = source.pointerId == null ? '' : String(source.pointerId);
     const pointerType = String(source.pointerType || 'touch');
     const actionId = target && typeof target.getAttribute === 'function'
-      ? String(target.getAttribute('data-starfall-touch-action') || '')
+      ? String(target.getAttribute('data-starfall-touch-action') || target.getAttribute('data-starfall-touch-stick') || '')
       : '';
     const inRoot = !!(target && settings.root && typeof settings.root.contains === 'function' && settings.root.contains(target));
     const disabled = !!(target && (target.disabled || target.getAttribute && target.getAttribute('aria-disabled') === 'true'));
@@ -779,7 +805,7 @@
         shouldConfirmQuestPrompt: true
       });
     }
-    if (keyCode === 'KeyN') {
+    if (keyCode === 'KeyN' || keyCode === 'Escape') {
       return Object.assign({}, base, {
         handled: true,
         action: 'decline',
@@ -1011,6 +1037,7 @@
       getDomPointerReleaseCleanupMetadata,
       getDomAttackButtonPointerAction,
       getTouchControlTarget,
+      getTouchDirection,
       getTouchControlPointerAction,
       getTouchControlReleaseAction,
       getOutOfRootClickAction,
@@ -1079,6 +1106,7 @@
     getDomPointerReleaseCleanupMetadata,
     getDomAttackButtonPointerAction,
     getTouchControlTarget,
+    getTouchDirection,
     getTouchControlPointerAction,
     getTouchControlReleaseAction,
     getOutOfRootClickAction,

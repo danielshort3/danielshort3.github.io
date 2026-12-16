@@ -20,7 +20,8 @@
     "status": "approved-for-import",
     "notes": "Touching actor row excluded; supplemental authored poses replace the whole row with one constant source scale.",
     "packedSheetReview": "All eight rows inspected for coherent anatomy, complete silhouettes, alpha isolation, deliberate action poses and fixed source scale. Runtime motion review remains pending integration.",
-    "reviewedAt": "2026-09-19"
+    "reviewedAt": "2026-09-19",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "output": "img/project-starfall/animations/enemies/bandit-cutter-sheet.png",
@@ -85,106 +86,302 @@
         "x": 974.7561761546724,
         "y": 172
       }
+    },
+    "6": {
+      "anchor": {
+        "x": 88.4256176,
+        "y": 164
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 277.7231472,
+        "y": 164
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 460.7975295,
+        "y": 164
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 643.8719119,
+        "y": 164
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 816.5743824,
+        "y": 164
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 991.3512352,
+        "y": 164
+      }
+    },
+    "12": {
+      "anchor": {
+        "x": 86.3512352,
+        "y": 174
+      }
+    },
+    "13": {
+      "anchor": {
+        "x": 271.5,
+        "y": 174
+      }
+    },
+    "14": {
+      "anchor": {
+        "x": 452.5,
+        "y": 174
+      }
+    },
+    "15": {
+      "anchor": {
+        "x": 633.5,
+        "y": 174
+      }
+    },
+    "16": {
+      "anchor": {
+        "x": 814.5,
+        "y": 174
+      }
+    },
+    "17": {
+      "anchor": {
+        "x": 991.3512352,
+        "y": 174
+      }
+    },
+    "18": {
+      "anchor": {
+        "x": 84.2768528,
+        "y": 165
+      }
+    },
+    "19": {
+      "anchor": {
+        "x": 283.9462943,
+        "y": 165
+      }
+    },
+    "20": {
+      "anchor": {
+        "x": 460.7975295,
+        "y": 165
+      }
+    },
+    "22": {
+      "anchor": {
+        "x": 806.2024705,
+        "y": 165
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 974.7561762,
+        "y": 165
+      }
+    },
+    "24": {
+      "anchor": {
+        "x": 86.3512352,
+        "y": 165
+      }
+    },
+    "25": {
+      "anchor": {
+        "x": 273.5743824,
+        "y": 165
+      }
+    },
+    "26": {
+      "anchor": {
+        "x": 456.6487648,
+        "y": 165
+      }
+    },
+    "27": {
+      "anchor": {
+        "x": 627.2768528,
+        "y": 165
+      }
+    },
+    "28": {
+      "anchor": {
+        "x": 808.2768528,
+        "y": 165
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 980.9793233,
+        "y": 165
+      }
+    },
+    "34": {
+      "anchor": {
+        "x": 808.2768528,
+        "y": 165
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 972.6817938,
+        "y": 165
+      }
+    },
+    "39": {
+      "anchor": {
+        "x": 625.2024705,
+        "y": 171
+      }
+    },
+    "40": {
+      "anchor": {
+        "x": 804.1280881,
+        "y": 171
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 974.7561762,
+        "y": 171
+      }
     }
   },
   "registrationReview": {
     "status": "reviewed-horizontal",
-    "scope": "idle-horizontal only",
-    "method": "Reviewed stable anatomical-core translation against idle frame 0, corroborated by whole-silhouette translation and fixed-guide contact sheets. No bounding-box centering. Only X anchors changed; authored Y, all drawing pixels and fixed identity scale are preserved.",
-    "landmark": "hood, torso and pelvis together; blade and shield extremities are excluded",
-    "referenceFrame": 0,
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "hood and torso",
     "fixedSharedScale": 0.48207119741100324,
     "sourceUnchanged": true,
-    "actionsChanged": [
-      "idle"
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md",
+    "order": "Group the three low telegraph poses before the three rising poses. Follow the three throws with the three guard poses. Preserve the first and last poses and all six unique drawings in both rows.",
+    "previousIdleReview": {
+      "status": "reviewed-horizontal",
+      "scope": "idle-horizontal only",
+      "method": "Reviewed stable anatomical-core translation against idle frame 0, corroborated by whole-silhouette translation and fixed-guide contact sheets. No bounding-box centering. Only X anchors changed; authored Y, all drawing pixels and fixed identity scale are preserved.",
+      "landmark": "hood, torso and pelvis together; blade and shield extremities are excluded",
+      "referenceFrame": 0,
+      "fixedSharedScale": 0.48207119741100324,
+      "sourceUnchanged": true,
+      "actionsChanged": [
+        "idle"
+      ],
+      "visualVerification": "Before/after fixed-guide strips inspected for the declared rigid anatomical landmarks and last-to-first horizontal closure. All six poses retain their authored vertical variation. This review does not certify other action rows or all shape and transition quality.",
+      "evidence": "output/enemy-idle-alignment/bandit-cutter/alignment-evidence.json",
+      "corrections": [
+        {
+          "frame": 0,
+          "measuredPriorBodyDriftX": 0,
+          "outputTranslationX": 0,
+          "previousAnchor": {
+            "x": 90.5,
+            "y": 172
+          },
+          "anchor": {
+            "x": 90.5,
+            "y": 172
+          },
+          "scaleFactor": 1
+        },
+        {
+          "frame": 1,
+          "measuredPriorBodyDriftX": -2,
+          "outputTranslationX": 2,
+          "previousAnchor": {
+            "x": 271.5,
+            "y": 172
+          },
+          "anchor": {
+            "x": 267.3512352309345,
+            "y": 172
+          },
+          "scaleFactor": 1
+        },
+        {
+          "frame": 2,
+          "measuredPriorBodyDriftX": -4,
+          "outputTranslationX": 4,
+          "previousAnchor": {
+            "x": 452.5,
+            "y": 172
+          },
+          "anchor": {
+            "x": 444.202470461869,
+            "y": 172
+          },
+          "scaleFactor": 1
+        },
+        {
+          "frame": 3,
+          "measuredPriorBodyDriftX": -5,
+          "outputTranslationX": 5,
+          "previousAnchor": {
+            "x": 633.5,
+            "y": 172
+          },
+          "anchor": {
+            "x": 623.1280880773362,
+            "y": 172
+          },
+          "scaleFactor": 1
+        },
+        {
+          "frame": 4,
+          "measuredPriorBodyDriftX": -10,
+          "outputTranslationX": 10,
+          "previousAnchor": {
+            "x": 814.5,
+            "y": 172
+          },
+          "anchor": {
+            "x": 793.7561761546724,
+            "y": 172
+          },
+          "scaleFactor": 1
+        },
+        {
+          "frame": 5,
+          "measuredPriorBodyDriftX": -10,
+          "outputTranslationX": 10,
+          "previousAnchor": {
+            "x": 995.5,
+            "y": 172
+          },
+          "anchor": {
+            "x": 974.7561761546724,
+            "y": 172
+          },
+          "scaleFactor": 1
+        }
+      ]
+    }
+  },
+  "rowPoseOrder": {
+    "telegraph": [
+      0,
+      2,
+      4,
+      1,
+      3,
+      5
     ],
-    "visualVerification": "Before/after fixed-guide strips inspected for the declared rigid anatomical landmarks and last-to-first horizontal closure. All six poses retain their authored vertical variation. This review does not certify other action rows or all shape and transition quality.",
-    "evidence": "output/enemy-idle-alignment/bandit-cutter/alignment-evidence.json",
-    "corrections": [
-      {
-        "frame": 0,
-        "measuredPriorBodyDriftX": 0,
-        "outputTranslationX": 0,
-        "previousAnchor": {
-          "x": 90.5,
-          "y": 172
-        },
-        "anchor": {
-          "x": 90.5,
-          "y": 172
-        },
-        "scaleFactor": 1
-      },
-      {
-        "frame": 1,
-        "measuredPriorBodyDriftX": -2,
-        "outputTranslationX": 2,
-        "previousAnchor": {
-          "x": 271.5,
-          "y": 172
-        },
-        "anchor": {
-          "x": 267.3512352309345,
-          "y": 172
-        },
-        "scaleFactor": 1
-      },
-      {
-        "frame": 2,
-        "measuredPriorBodyDriftX": -4,
-        "outputTranslationX": 4,
-        "previousAnchor": {
-          "x": 452.5,
-          "y": 172
-        },
-        "anchor": {
-          "x": 444.202470461869,
-          "y": 172
-        },
-        "scaleFactor": 1
-      },
-      {
-        "frame": 3,
-        "measuredPriorBodyDriftX": -5,
-        "outputTranslationX": 5,
-        "previousAnchor": {
-          "x": 633.5,
-          "y": 172
-        },
-        "anchor": {
-          "x": 623.1280880773362,
-          "y": 172
-        },
-        "scaleFactor": 1
-      },
-      {
-        "frame": 4,
-        "measuredPriorBodyDriftX": -10,
-        "outputTranslationX": 10,
-        "previousAnchor": {
-          "x": 814.5,
-          "y": 172
-        },
-        "anchor": {
-          "x": 793.7561761546724,
-          "y": 172
-        },
-        "scaleFactor": 1
-      },
-      {
-        "frame": 5,
-        "measuredPriorBodyDriftX": -10,
-        "outputTranslationX": 10,
-        "previousAnchor": {
-          "x": 995.5,
-          "y": 172
-        },
-        "anchor": {
-          "x": 974.7561761546724,
-          "y": 172
-        },
-        "scaleFactor": 1
-      }
+    "projectile": [
+      0,
+      2,
+      4,
+      1,
+      3,
+      5
     ]
   }
 }

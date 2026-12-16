@@ -3,6 +3,7 @@
 
   const CoreMath = (typeof require === 'function' ? require('../core/math.js') : null) || global.ProjectStarfallCore || {};
   const CoreIds = (typeof require === 'function' ? require('../core/ids.js') : null) || global.ProjectStarfallCore || {};
+  const CombatGeometry = (typeof require === 'function' ? require('./combat-geometry.js') : null) || global.ProjectStarfallEngineModules?.combatGeometry;
   const clamp = CoreMath.clamp || function clampFallback(value, min, max) {
     return Math.max(min, Math.min(max, value));
   };
@@ -23,9 +24,10 @@
     authoredBodyHeight: 102
   });
   const ENEMY_SPRITE_RENDER_PROFILES = Object.freeze({
-    default: Object.freeze({ size: 86, grounded: true }),
-    sturdy: Object.freeze({ size: 92, grounded: true }),
-    flyer: Object.freeze({ size: 76, grounded: false }),
+    // Painted height relative to a 74-unit hero. Terrain bodies stay independent.
+    default: Object.freeze({ size: 54, grounded: true }),
+    sturdy: Object.freeze({ size: 62, grounded: true }),
+    flyer: Object.freeze({ size: 48, grounded: false }),
     boss: Object.freeze({ size: 150, grounded: true }),
     stormbreakRoc: Object.freeze({ size: 178, grounded: true }),
     astralArchivist: Object.freeze({ size: 154, grounded: true })
@@ -59,6 +61,51 @@
     };
   }
 
+  // The shared actor atlas has eight poses per row. Preserve the original
+  // run and ladder cadence at 220 and 230 world pixels per second respectively.
+  const RUN_CYCLE_DISTANCE = 132;
+  const CLIMB_CYCLE_DISTANCE = 184;
+  const LANDING_SECONDS = 0.1;
+
+  function advanceLocomotionPose(actor, previous, start, delta, jumpSpeed) {
+    const dx = actor.x - start.x;
+    const dy = actor.y - start.y;
+    if (actor.climbing) {
+      // Climb poses face away from the camera. Retrace them when descending
+      // and keep the same grip when the actor pauses on a rung.
+      const phase = previous?.state === 'climb' ? previous.phase : 0;
+      const distance = actor.climbMoving ? -dy : 0;
+      const next = ((phase + distance / CLIMB_CYCLE_DISTANCE) % 1 + 1) % 1;
+      return { state: 'climb', phase: next, frame: Math.round(next * 8 + 1e-9) % 8 };
+    }
+    if (!actor.grounded) {
+      // The extended arms in jump 7 meet fall 0 at the apex. Fall 5–7
+      // plant both boots and are reserved for actual contact with terrain.
+      const speed = Math.max(1, jumpSpeed);
+      if (actor.vy < 0) {
+        const ascent = clamp(1 + actor.vy / speed, 0, 1);
+        return { state: 'jump', frame: Math.min(7, Math.floor(ascent * 8)) };
+      }
+      return { state: 'fall', frame: Math.min(4, Math.floor(actor.vy / speed * 5)) };
+    }
+    // Even the first small acceleration step must cancel a landing at 240 Hz.
+    const minimumTravel = previous?.state === 'fall' ? 0 : 18 * delta;
+    if (Math.abs(dx) > minimumTravel) {
+      const phase = previous?.state === 'run' ? previous.phase : 0;
+      const next = (phase + Math.abs(dx) / RUN_CYCLE_DISTANCE) % 1;
+      return { state: 'run', phase: next, frame: Math.floor(next * 8 + 1e-9) % 8 };
+    }
+    if (previous?.state === 'fall' && previous.frame >= 1) {
+      // A strike can cover the touchdown. Start counting the visible landing
+      // only when contact has finished. Jumping or moving still cancels it.
+      const landing = previous.landing == null || previous.holdLanding ? 0 : previous.landing + delta;
+      if (landing + 1e-9 < LANDING_SECONDS) {
+        return { state: 'fall', frame: 5 + Math.floor(3 * landing / LANDING_SECONDS + 1e-9), landing };
+      }
+    }
+    return { state: 'idle' };
+  }
+
   function getActorAnimationElapsed(frameDef, actor, now, getAnimationDuration) {
     const source = actor || {};
     const elapsed = Math.max(0, Number(now || 0) - Number(source.animationStartedAt || 0));
@@ -86,7 +133,14 @@
         h: Math.abs(y2 - y1) + pad * 2
       };
     }
-    if (effect.type === 'telegraph') {
+    if (effect.shots && effect.shots.length) {
+      const xs = [effect.x, ...effect.shots.map(shot => shot.targetX)];
+      const ys = [effect.y, ...effect.shots.map(shot => shot.targetY)];
+      const left = Math.min(...xs);
+      const top = Math.min(...ys);
+      return { x: left - 32, y: top - 32, w: Math.max(...xs) - left + 64, h: Math.max(...ys) - top + 64 };
+    }
+    if (effect.type === 'telegraph' || (effect.type === 'bossHazard' && effect.w && effect.h)) {
       const pad = 32;
       return {
         x: Number(effect.x || 0) - pad,
@@ -332,13 +386,14 @@
   function getWorldEffectPriority(effect) {
     const type = effect && effect.type || '';
     let score = 0;
-    if (type === 'telegraph' || effect.phase === 'prepare' || (type === 'bossHazard' && effect.telegraph)) score = 1400;
+    if (type === 'telegraph' || effect.phase === 'prepare' || type === 'bossHazard') score = 1400;
     else if (type === 'lootPickup' || type === 'upgradeResult' || type === 'potentialCubeResult') score = 800;
     else if (type === 'recoveryPulse') score = 650;
     else if (type === 'skillImpact' || type === 'shockBurst') score = 500;
     else if (type === 'slash' || type === 'cast' || type === 'arrowRelease') score = 420;
     else if (type === 'chainLine') score = 320;
     else if (type === 'field') score = 140;
+    else if (type === 'trapZone' || (type === 'skillArea' && !effect.accentOnly)) score = 480;
     score += Math.max(0, Number(effect && effect.ttl || 0)) * 10;
     return score;
   }
@@ -726,6 +781,39 @@
     return fallback || 'impact';
   }
 
+  // Bounds of the solid travel drawing (alpha >= 128) inside each 160px cell.
+  // The six frames share three pulse positions. Sparse accent sparks and the
+  // separately drawn trail are not part of the projectile's contact rectangle.
+  const PROJECTILE_CORE_BOUNDS = {
+    basicArrow: [[40, 71, 122, 89], [39, 72, 123, 91], [41, 70, 121, 88]],
+    basicBolt: [[39, 64, 110, 96], [38, 65, 111, 98], [40, 63, 110, 94]],
+    skillArrow: [[48, 72, 114, 88], [47, 73, 115, 89], [48, 72, 113, 86]],
+    skillBolt: [[48, 67, 105, 93], [47, 67, 105, 95], [48, 66, 104, 92]]
+  };
+  const PROJECTILE_CORE_PHASE = [0, 1, 1, 0, 2, 2];
+
+  function createFriendlyProjectileDrawState(projectile, frame) {
+    if (!projectile || projectile.owner === 'enemy' || !frame) return null;
+    // Lure Shot launches like an arrow but its travel drawing is a bolt.
+    const arrow = projectile.type === 'arrow' && projectile.sourceSkillId !== 'trapper_lure_shot';
+    const rows = projectile.sourceSkillId
+      ? (arrow ? PROJECTILE_CORE_BOUNDS.skillArrow : PROJECTILE_CORE_BOUNDS.skillBolt)
+      : (arrow ? PROJECTILE_CORE_BOUNDS.basicArrow : PROJECTILE_CORE_BOUNDS.basicBolt);
+    const bounds = rows[PROJECTILE_CORE_PHASE[frame.frameIndex]];
+    if (!bounds || !projectile.w || !projectile.h) return null;
+    const [left, top, right, bottom] = bounds;
+    // Keep the body on its axis-aligned swept rectangle during homing. The
+    // tail can turn with travel without rotating a long tip outside that box.
+    return {
+      width: projectile.w * frame.frameWidth / (right - left),
+      height: projectile.h * frame.frameHeight / (bottom - top),
+      anchorX: (left + right) / (2 * frame.frameWidth),
+      anchorY: (top + bottom) / (2 * frame.frameHeight),
+      flipX: (projectile.vx || projectile.facing || 1) < 0,
+      alpha: 0.96
+    };
+  }
+
   function getProjectileCombatFxSize(projectile) {
     const explicitSize = Number(projectile && (projectile.projectileVisualSize || projectile.visualSize) || 0);
     if (explicitSize > 0) return explicitSize;
@@ -784,6 +872,11 @@
       : resolvedState === 'melee' || resolvedState === 'trail'
         ? Math.max(96, radius * 2.2)
         : Math.max(86, radius * 1.85);
+    // At contact the solid sweep fills [30,129) x [37,121) of its 160px
+    // cell. The remaining frames fade inward by one texel at each edge.
+    const sweep = effect.type === 'slash' && effect.basicFxId === 'fighter' && effect.footprint;
+    const width = sweep ? sweep.w * 160 / 99 : size;
+    const height = sweep ? sweep.h * 160 / 84 : size;
     return {
       state: resolvedState,
       duration,
@@ -793,9 +886,11 @@
       oneShot,
       radius,
       size,
+      width,
+      height,
       elapsed: Number.isFinite(Number(effect.visualAge)) ? Number(effect.visualAge) : null,
-      x: effect.x,
-      y: effect.y,
+      x: sweep ? effect.x + (effect.facing < 0 ? -1 : 1) * width / 320 : effect.x,
+      y: sweep ? effect.y + height / 160 : effect.y,
       facing: Number(effect.facing || 1)
     };
   }
@@ -1110,7 +1205,9 @@
     const boundaryScale = 1;
     const sectionLabel = String(effect.spatialSectionLabel || '').trim();
     const label = String(effect.label || '').trim().toUpperCase().slice(0, 24);
-    const callout = sectionLabel
+    const callout = effect.spatialResponseType === 'reachSection' && effect.hitOrigin !== 'target'
+      ? label
+      : sectionLabel
       ? ((safeZone ? 'SAFE: ' : 'DANGER: ') + sectionLabel.toUpperCase()).slice(0, 32)
       : safeZone
         ? 'SAFE ZONE'
@@ -1134,9 +1231,9 @@
       secondaryColor,
       x: Number(effect.x || 0),
       y: Number(effect.y || 0),
-      centerY: Number(effect.y || 0) - 8,
+      centerY: Number(effect.y || 0),
       boundaryWidth: radius * 2 * boundaryScale,
-      boundaryHeight: Math.max(28, radius * 0.42 * boundaryScale),
+      boundaryHeight: radius * 2 * boundaryScale,
       innerWidth: radius * (safeZone ? 1.5 : 1.05),
       innerHeight: Math.max(22, radius * (safeZone ? 0.32 : 0.24)),
       rotation: progress * Math.PI * 2,
@@ -1198,75 +1295,24 @@
   }
 
   function createRuneFieldGroundVisualDrawState(effect, color, lifeRatio, options) {
-    if (!effect || Number(effect.ttl || 0) <= 0) return null;
     const settings = options || {};
-    const drawAura = settings.aura !== false;
-    const drawPulse = settings.pulse !== false;
-    const radius = Math.max(1, Number(effect.r || 80));
-    const fieldHeight = Math.max(22, Number(effect.verticalTolerance || radius * 0.18));
-    const x = Number(effect.x || 0);
-    const y = Number(effect.y || 0);
-    let aura = null;
-    if (drawAura) {
-      aura = {
-        alpha: clamp(0.42 + lifeRatio * 0.36, 0, 0.82),
-        fillAlpha: 0.12 + lifeRatio * 0.14,
-        strokeAlpha: 0.26 + lifeRatio * 0.36,
-        lineWidth: 2.2,
-        shadowColor: color,
-        shadowBlur: 8 + lifeRatio * 12,
-        fillEllipse: { x, y, radiusX: radius, radiusY: fieldHeight, rotation: 0 },
-        strokeEllipse: { x, y, radiusX: radius * 0.98, radiusY: fieldHeight * 0.98, rotation: 0 }
-      };
+    const strokes = [];
+    if (!effect || effect.ttl <= 0 || effect.activationDelay > 0 || settings.pulse === false) return { strokes };
+    const bounds = settings.bounds || CombatGeometry.fieldBounds(effect, effect.verticalTolerance || 60);
+    const progress = clamp(Number(effect.pulseProgress || 0), 0, 1);
+    if (progress > 0.02 && !settings.reduced) {
+      const pulse = Math.sin(progress * Math.PI);
+      strokes.push({
+        x: bounds.x + bounds.w * (1 - progress) / 2, y: bounds.y + bounds.h * (1 - progress) / 2,
+        w: bounds.w * progress, h: bounds.h * progress,
+        alpha: 0.45 * pulse, width: 1.4 + pulse * 1.6
+      });
     }
-    let pulse = null;
-    let impact = null;
-    if (drawPulse) {
-      const progress = clamp(Number(effect.pulseProgress || 0), 0, 1);
-      if (progress > 0.02) {
-        const pulseAlpha = Math.sin(progress * Math.PI);
-        pulse = {
-          progress,
-          pulseAlpha,
-          alpha: clamp(0.18 + pulseAlpha * 0.7, 0, 0.88),
-          strokeAlpha: 0.22 + pulseAlpha * 0.54,
-          lineWidth: 1.4 + pulseAlpha * 3.2,
-          shadowColor: color,
-          shadowBlur: 10 + pulseAlpha * 18,
-          ellipse: {
-            x,
-            y,
-            radiusX: Math.max(10, radius * progress),
-            radiusY: Math.max(8, fieldHeight * progress),
-            rotation: 0
-          }
-        };
-      }
-      const currentTime = Number(settings.nowSeconds);
-      const pulseAge = currentTime - Number(effect.lastPulseAt || 0);
-      if (Number(effect.lastPulseHits || 0) > 0 && pulseAge >= 0 && pulseAge < 0.16) {
-        impact = {
-          age: pulseAge,
-          alpha: 0.46 * (1 - pulseAge / 0.16),
-          strokeAlpha: 0.72,
-          lineWidth: 3,
-          ellipse: { x, y, radiusX: radius, radiusY: fieldHeight, rotation: 0 }
-        };
-      }
+    const age = Number(settings.nowSeconds) - Number(effect.lastPulseAt || 0);
+    if (effect.lastPulseHits > 0 && age >= 0 && age < 0.16) {
+      strokes.push({ ...bounds, alpha: (settings.reduced ? 0.22 : 0.46) * (1 - age / 0.16), width: 2 });
     }
-    return {
-      drawAura,
-      drawPulse,
-      radius,
-      fieldHeight,
-      x,
-      y,
-      color,
-      lifeRatio,
-      aura,
-      pulse,
-      impact
-    };
+    return { strokes };
   }
 
   function createShockBurstEffectDrawState(effect, visual) {
@@ -1350,7 +1396,9 @@
     const ty = dy / length;
     const nx = -ty;
     const ny = tx;
-    const head = clamp(0.08 + progress * 1.08, 0.08, 1);
+    const head = effect.flightProgress == null
+      ? clamp(0.08 + progress * 1.08, 0.08, 1)
+      : 0.08 + effect.flightProgress * 0.92;
     const tail = clamp(head - 0.42, 0, 1);
     const pulseIndex = Number(effect.pulseIndex || 0);
     const points = [];
@@ -1462,6 +1510,40 @@
     };
   }
 
+  // Row 3 in the native 160px skill sheets draws the damaging crest around
+  // (80, 101), half-width 39px. Status glyphs are centered in the cell.
+  // Keep one scale and anchor across all frames. The contour marks the
+  // exact extent of the resolving skill as the animated spikes move.
+  function createSkillZoneDrawState(effect, bounds, category) {
+    const radius = Math.max(1, Number(effect.r || 0));
+    const field = effect.type === 'field';
+    if (field && !bounds) bounds = CombatGeometry.fieldBounds(effect, effect.verticalTolerance || 60);
+    const trap = effect.type === 'trapZone';
+    const glyph = category === 'mobility' || category === 'buff' ||
+      /power_break|spell_mark|burning_mark|rune_mark|mana_seal|weak_point_mark|pierce_armor|snare|tripwire/.test(effect.skillId || '');
+    const duration = Math.max(0.01, Number(effect.duration || effect.ttl || 1));
+    const life = clamp(Number(effect.ttl || 0) / duration, 0, 1);
+    const visible = effect.activationDelay > 0 || !life ? 0 : 1;
+    const fade = field || trap ? visible : visible * Math.min(1, life * 2);
+    const x = Number(effect.x || 0);
+    const y = Number(effect.y || 0);
+    const reach = field ? Math.min(radius, bounds.h / 2) : radius;
+    const size = Math.min(reach * (field || glyph ? 3 : 3.6), effect.accentOnly ? 170 : Infinity);
+    // The trap's short-lived slow is a separate rectangular debuff. Its
+    // circular damage cue follows charges independently of the slow.
+    const slowOnly = field && effect.slow && !effect.damage;
+    return {
+      x, y, radius, size, lifeRatio: life, duration,
+      shape: effect.accentOnly ? 'accent' : field ? 'rect' : 'circle',
+      bounds,
+      color: slowOnly ? '#B88AF3' : trap && !effect.armed ? '#F2EBDD' : '#F06A60',
+      edgeAlpha: fade * (trap ? 0.44 : field ? 0.54 : 0.72),
+      fillAlpha: fade * (trap ? 0.028 : field ? 0.065 : 0.075),
+      alpha: trap || slowOnly ? 0 : fade * (field ? 0.45 : 0.82),
+      spriteY: glyph ? y : y - size * 21 / 160
+    };
+  }
+
   function createFieldEffectDrawState(effect) {
     if (!effect) return null;
     const color = effect.color || '#28c7b7';
@@ -1471,25 +1553,51 @@
       color,
       duration,
       lifeRatio,
-      runeField: !!effect.runeField,
-      fillAlpha: 0.33,
-      ellipse: {
-        x: effect.x,
-        y: effect.y,
-        radiusX: effect.r,
-        radiusY: 22,
-        rotation: 0
-      }
+      runeField: !!effect.runeField
     };
   }
 
   function createTelegraphEffectDrawState(effect) {
     if (!effect) return null;
+    const color = effect.color || '#F06A60';
+    const committed = !!effect.active || Number(effect.ttl || 0) <= 0.2;
+    let x = effect.x;
+    let w = effect.w;
+    const lines = [];
+    if (effect.telegraphKind === 'charge') {
+      const sign = effect.facing < 0 ? -1 : 1;
+      if (effect.active && Number.isFinite(effect.front)) {
+        const front = clamp(effect.front, x, x + w);
+        w = sign > 0 ? x + w - front : front - x;
+        if (sign > 0) x = front;
+      }
+      const y = effect.y + effect.h / 2;
+      const count = Math.min(5, Math.floor(w / 34));
+      for (let i = 0; i < count; i += 1) {
+        const cx = x + (i + 0.5) * w / count;
+        lines.push({ x: cx - sign * 4, y: y - 3, x2: cx + sign * 3, y2: y });
+        lines.push({ x: cx - sign * 4, y: y + 3, x2: cx + sign * 3, y2: y });
+      }
+    } else if (effect.shots) {
+      for (const shot of effect.shots) {
+        const dx = shot.targetX - shot.x;
+        const dy = shot.targetY - shot.y;
+        for (let i = 0; i < 3; i += 1) {
+          const start = i / 3;
+          const end = (i + 0.75) / 3;
+          lines.push({ x: shot.x + dx * start, y: shot.y + dy * start, x2: shot.x + dx * end, y2: shot.y + dy * end });
+        }
+      }
+    }
     return {
-      fillStyle: `${effect.color || '#ef5b4c'}88`,
-      x: effect.x,
+      color,
+      alpha: committed ? 0.98 : 0.72,
+      fillAlpha: effect.active ? 0.35 : committed ? 0.22 : 0.1,
+      thickness: committed ? 3 : 1.5,
+      lines,
+      x,
       y: effect.y,
-      w: effect.w,
+      w,
       h: effect.h
     };
   }
@@ -1571,12 +1679,215 @@
     );
   }
 
+  // Keep the bright contact mark separate from the painted FX under actors.
+  // Only the mark holds on a finisher. Simulation time, poses and masks do not.
+  function createContactAccent(effect, reduced) {
+    const finish = !!effect.finisher;
+    const strong = finish || effect.critical;
+    const hold = reduced ? 0 : finish ? 0.055 : strong ? 0.035 : 0;
+    const age = Math.max(0, effect.duration - effect.ttl - hold);
+    const progress = clamp(age / (reduced ? 0.1 : strong ? 0.205 : 0.145), 0, 1);
+    if (progress >= 1) return null;
+    const color = finish ? '#ffd166' : strong ? '#ffe998' : '#a7efff';
+    const alpha = (1 - progress) * (reduced ? 0.66 : 0.96);
+    const size = finish ? 34 : strong ? 25 : 16;
+    const reach = size * (0.62 + Math.sqrt(progress) * 0.78);
+    const lines = [];
+    const count = reduced ? 0 : finish ? 10 : strong ? 7 : 4;
+    for (let index = 0; index < count; index += 1) {
+      const angle = index * (Math.PI * 2 / count) - 0.46;
+      const length = reach * (index % 2 ? 0.69 : 1);
+      const dx = length * Math.cos(angle) * (effect.facing < 0 ? -1 : 1);
+      const dy = length * Math.sin(angle) * 0.8;
+      const inset = 0.24 + progress * 0.7;
+      lines.push({
+        x: effect.x + dx * inset, y: effect.y + dy * inset,
+        x2: effect.x + dx, y2: effect.y + dy,
+        w: (index % 2 ? 1.7 : 3) * (1 - progress * 0.65),
+        color: index % 2 ? '#fffdf2' : color
+      });
+    }
+    return { x: effect.x, y: effect.y, alpha, lines, radius: (strong ? 5 : 3) * (1 - progress) };
+  }
+
+  const TRAIL_ALPHAS = [0.17, 0.38, 0.78];
+
+  function getProjectileTravelDistance(projectile, speed) {
+    if (projectile.owner === 'enemy' || !projectile.totalTtl || projectile.ttl == null) return Infinity;
+    return Math.max(0, projectile.totalTtl - projectile.ttl) * speed;
+  }
+
+  function createProjectileTrail(projectile, vx, vy, reduced) {
+    const speed = Math.hypot(vx, vy);
+    if (!speed) return [];
+    const length = Math.min(getProjectileTravelDistance(projectile, speed),
+      projectile.owner === 'enemy' ? 36 : 56, speed * 0.084) * (reduced ? 0.5 : 1);
+    if (!length) return [];
+    const width = clamp(Number(projectile.h || 10) * 0.36, 2, 6);
+    const x = projectile.x + Number(projectile.w || 0) / 2;
+    const y = projectile.y + Number(projectile.h || 0) / 2;
+    const lines = [];
+    const count = reduced ? 1 : 3;
+    for (let i = 0; i < count; i += 1) {
+      const t = 1 - i / count;
+      lines.push({
+        x, y, x2: x - vx / speed * length * t, y2: y - vy / speed * length * t,
+        w: width * (reduced ? 0.58 : 1.18 - i * 0.4),
+        alpha: reduced ? 0.35 : TRAIL_ALPHAS[i]
+      });
+    }
+    return lines;
+  }
+
+  function createHostileCore(projectile) {
+    const w = Number(projectile.w || 12);
+    const h = Number(projectile.h || 12);
+    const x = projectile.x + w / 2;
+    const y = projectile.y + h / 2;
+    const r = clamp(Math.min(w, h) / 2, 3, 8);
+    return [
+      { x, y, r: r + 1, color: '#45182c' },
+      { x, y, r, color: '#f05f52' },
+      { x, y, r: r * 0.54, color: '#fff6de' }
+    ];
+  }
+
+  // Resolve close, simultaneous hits once before either renderer sees them.
+  // A spatial grid keeps the work bounded even for a full screen of damage.
+  function layoutDamageSplats(effects, top = 0) {
+    if (!effects.length) return effects;
+    const occupied = new Map();
+    const result = effects.slice();
+    for (let index = effects.length - 1; index >= 0; index -= 1) {
+      const effect = effects[index];
+      if (effect.age < 0 || effect.targetType !== 'enemy' || !Number.isFinite(effect.x) || !Number.isFinite(effect.y)) continue;
+      const halfWidth = clamp(String(effect.text || '').length * 6.5 * (effect.scale || 1), 16, 90);
+      const left = Math.floor((effect.x - halfWidth) / 22);
+      const right = Math.floor((effect.x + halfWidth) / 22);
+      const minY = top + 18;
+      if (effect.y < minY - 52) continue;
+      // Earlier lines are already moving upward as each delayed line arrives.
+      // Leave a full line of clearance after accounting for that drift.
+      let y = Math.max(minY, effect.y - (effect.stacked ? Number(effect.lineIndex || 0) * 8 : 0));
+      for (let step = 0; step < 3 && y >= minY + 22; step += 1) {
+        let conflict = false;
+        for (let column = left; column <= right && !conflict; column += 1) {
+          const rows = occupied.get(column);
+          if (!rows) continue;
+          const row = Math.floor(y / 22);
+          for (let key = row - 1; key <= row + 1; key += 1) {
+            if (Math.abs(y - rows.get(key)) < 21) { conflict = true; break; }
+          }
+        }
+        if (!conflict) break;
+        y -= 22;
+      }
+      for (let column = left; column <= right; column += 1) {
+        if (!occupied.has(column)) occupied.set(column, new Map());
+        occupied.get(column).set(Math.floor(y / 22), y);
+      }
+      if (y !== effect.y) result[index] = { ...effect, y };
+    }
+    return result;
+  }
+
+  const ATTACK_TRACE_MS = 1000;
+  const ATTACK_TRACE_LIMIT = 128;
+  const HITBOX_COLORS = { friendly: '#67F5FF', hostile: '#FF756B', warning: '#FFD263' };
+
+  // The diagnostic overlay owns only world coordinates. No combat entities or
+  // effects are kept alive, even while the simulation is in hit stop.
+  class AttackHitboxOverlay {
+    constructor(now) {
+      this.now = now;
+      this.traces = [];
+    }
+
+    recordProjectile(projectile, hit) {
+      this.record(projectile, {
+        hostile: projectile.owner === 'enemy',
+        hit: projectile.owner === 'party' ? undefined : hit
+      });
+    }
+
+    record(shape, { hostile = false, hit } = {}) {
+      if (!shape) return;
+      const { x, y } = shape;
+      const rect = shape.w > 0 && shape.h > 0;
+      const w = rect ? shape.w : 0;
+      const h = rect ? shape.h : 0;
+      const r = rect ? 0 : shape.r;
+      if (![x, y, w, h, r].every(Number.isFinite) || (!rect && r <= 0)) return;
+      const safe = !!shape.safe;
+      // Refresh identical footprints instead of stacking translucent fills.
+      const index = this.traces.findIndex(t => t.x === x && t.y === y && t.w === w && t.h === h &&
+        t.r === r && t.hostile === hostile && t.safe === safe);
+      if (index >= 0) this.traces.splice(index, 1);
+      if (this.traces.length >= ATTACK_TRACE_LIMIT) this.traces.shift();
+      this.traces.push({ x, y, w, h, r, hostile, safe, hit, expiresAt: this.now() + ATTACK_TRACE_MS });
+    }
+
+    drawHistory(ctx) {
+      const now = this.now();
+      while (this.traces.length && this.traces[0].expiresAt <= now) this.traces.shift();
+      let latest;
+      for (const trace of this.traces) {
+        const opacity = Math.min(1, (trace.expiresAt - now) / 200);
+        this.drawShape(ctx, trace, trace.hostile ? 'hostile' : 'friendly', opacity);
+        if (!trace.hostile && typeof trace.hit === 'boolean') latest = trace;
+      }
+      // One result label stays legible even when a volley lands together.
+      if (latest) {
+        const { x, y, w, h, r, hit, expiresAt } = latest;
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, (expiresAt - now) / 200);
+        ctx.translate(Math.round(x + w / 2), Math.round(y + (r > 48 ? -r : r || h) + 14));
+        ctx.fillStyle = '#09172B';
+        ctx.fillRect(-22, -9, 44, 18);
+        ctx.fillStyle = hit ? HITBOX_COLORS.friendly : '#FFFFFF';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(hit ? 'HIT' : 'MISS', 0, 1);
+        ctx.restore();
+      }
+    }
+
+    drawShape(ctx, shape, kind = 'friendly', traceOpacity = null) {
+      const past = traceOpacity !== null;
+      const color = shape.safe ? HITBOX_COLORS.friendly : HITBOX_COLORS[kind];
+      ctx.save();
+      ctx.beginPath();
+      if (shape.w && shape.h) ctx.rect(shape.x, shape.y, shape.w, shape.h);
+      else ctx.arc(shape.x, shape.y, shape.r, 0, Math.PI * 2);
+      ctx.globalAlpha = past ? traceOpacity * 0.16 : 0.23;
+      ctx.fillStyle = color;
+      if (!shape.safe) ctx.fill();
+      ctx.globalAlpha = past ? traceOpacity : 1;
+      ctx.strokeStyle = '#09172B';
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      if (past) ctx.setLineDash([6, 3]);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   const api = {
+    AttackHitboxOverlay,
+    createContactAccent,
+    getProjectileTravelDistance,
+    createProjectileTrail,
+    createHostileCore,
+    layoutDamageSplats,
     PLAYER_SPRITE_REGISTRATION,
     ENEMY_SPRITE_REGISTRATION,
     ENEMY_SPRITE_RENDER_PROFILES,
     getEnemySpriteRenderProfile,
     createEnemySpriteRenderBox,
+    advanceLocomotionPose,
     getActorAnimationElapsed,
     getEffectDrawBox,
     isEffectVisible,
@@ -1606,6 +1917,7 @@
     createCombatFxAnimationFrame,
     createTimedCombatFxAnimationFrame,
     getEffectCombatFxState,
+    createFriendlyProjectileDrawState,
     getProjectileCombatFxSize,
     createProjectileCombatFxDrawState,
     createEffectCombatFxDrawState,
@@ -1624,6 +1936,7 @@
     createSemanticRecoveryDrawState,
     createFloatingNumberEffectDrawState,
     createFieldEffectDrawState,
+    createSkillZoneDrawState,
     createTelegraphEffectDrawState,
     createFallbackCircleEffectDrawState,
     createAttractScreenDrawState,

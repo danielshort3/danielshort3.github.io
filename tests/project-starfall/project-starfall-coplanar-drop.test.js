@@ -56,6 +56,29 @@ try {
     'real collision resolution clears a straddled adjacent seam and catches its lower floor');
 
   for (const fps of [30, 60, 120]) {
+    // A 520 px/s jump rises 84.5 px. The ledge 90 px above this connector
+    // must not catch the fighter as they start descending toward the ramp.
+    const rift = createProjectStarfallEngine(null, data);
+    rift.chooseClass('fighter');
+    rift.changeMap('endlessRift', { silent: true });
+    const connector = rift.runtime.platforms.find(entry => entry.id === 'endless_rift_connector_01');
+    const overhead = rift.runtime.platforms.find(entry => entry.id === 'endless_rift_solid_lane_02');
+    rift.placePlayerOnRuntimePlatform(connector.index, 980);
+    const runner = rift.state.player;
+    runner.vx = rift.getStats().speed;
+    rift.setInput('right', true);
+    rift.setInput('jump', true);
+    let peak = Infinity;
+    for (let frame = 0; frame < fps * 2; frame += 1) {
+      clock += 1000 / fps;
+      rift.updatePlayer(1 / fps);
+      peak = Math.min(peak, runner.y + runner.h);
+      if (frame === 0) rift.setInput('jump', false);
+      if (runner.grounded) break;
+    }
+    check(peak > overhead.y && peak < overhead.y + 6, `${fps}FPS: an overhead floor cannot pull a jump up from below`);
+    check(runner.grounded && runner.groundedPlatformId === 'endless_rift_slope_02', `${fps}FPS: jump clears the connector and lands on the lower ramp`);
+
     for (const sourceId of ['rustcoil_switchworks_west_catwalk', 'rustcoil_switchworks_return_deck']) {
       const engine = createProjectStarfallEngine(null, data);
       engine.chooseClass('fighter');

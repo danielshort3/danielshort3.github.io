@@ -71,6 +71,11 @@ async function main() {
     importedHashes.set(item.fileId, productionHash);
   }
   for (const source of report.protectedSourcesVerified) {
+    // The approved studies are now tracked alongside their source configs.
+    // A clean checkout has no output/ review folder.
+    if (source.path.startsWith('output/starfall-animation-samples/')) {
+      source.path = path.relative(ROOT, path.join(SOURCE_ROOT, source.fileId, path.basename(source.path))).replaceAll('\\', '/');
+    }
     if (hash(path.join(ROOT, source.path)) !== source.sha256) throw new Error(`${source.fileId}: protected study hash changed.`);
   }
   const aggregatePath = path.join(ROOT, 'output/enemy-idle-alignment/confirmed-idle-corrections.json');

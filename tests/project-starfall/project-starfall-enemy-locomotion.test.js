@@ -180,6 +180,98 @@ function testActualPlayerRampInput(map) {
   }
 }
 
+// Regression routes between shelves and neighboring flights. Direct ramp
+// tests start at an authored entrance, so they miss shortcuts between two
+// overlapping slopes where an enemy used to reverse every frame.
+function testRampApproaches() {
+  const pairs = {
+    brambleDepths: [[6, 8]], gearworksVault: [[1, 3]], cinderHollow: [[7, 10], [10, 11]],
+    emberjawLair: [[1, 3], [6, 8]], orebackQuarry: [[1, 4], [13, 24], [15, 18]],
+    ashglassPass: [[1, 4]], rimewardenSanctum: [[1, 3], [6, 8]], endlessRift: [[7, 10]],
+    bramblekingCourt: [[1, 3], [6, 8]], titanFoundry: [[1, 3]], deepcoreCore: [[1, 3], [6, 8]],
+    emberjawFurnace: [[1, 3], [6, 8]], rimewardenVault: [[1, 3], [6, 8]],
+    stormbreakAerie: [[1, 3]], astralStacks: [[1, 3]], eclipseThrone: [[1, 3], [6, 8]]
+  };
+  const originalNow = Date.now;
+  let clock = 1800000000000;
+  Date.now = () => clock;
+  try {
+    for (const [mapId, routes] of Object.entries(pairs)) {
+      const map = data.MAPS.find(entry => entry.id === mapId);
+      for (const [a, b] of routes) {
+        for (const [start, end] of [[a, b], [b, a]]) {
+          const { engine, enemy } = fixture(map, 0, false);
+          const player = engine.state.player;
+          for (const [actor, index] of [[enemy, start], [player, end]]) {
+            const platform = engine.runtime.platforms[index];
+            const x = platform.x + platform.w / 2;
+            Object.assign(actor, {
+              x: x - actor.w / 2, y: getPlatformSurfaceY(platform, x) - actor.h,
+              groundedPlatformId: platform.id, groundedPlatformIndex: index
+            });
+          }
+          let reversals = 0;
+          for (let frame = 0; frame < 600; frame++) {
+            const vx = enemy.vx;
+            clock += 1000 / 60;
+            engine.frameId++;
+            engine.updateEnemies(1 / 60);
+            if (enemy.vx * vx < 0) reversals++;
+            if (enemy.grounded && enemy.groundedPlatformIndex === end) break;
+          }
+          const label = mapId + '/' + start + '→' + end;
+          check(enemy.grounded && enemy.groundedPlatformIndex === end, label + ': reaches destination within 10s');
+          check(reversals <= 4, label + ': no oscillation');
+        }
+      }
+    }
+  } finally {
+    Date.now = originalNow;
+  }
+}
+
+function testBlockedSeam(map) {
+  const { engine, enemy, source, destination } = fixture(map, 0, false);
+  const player = engine.state.player;
+  // Freeze horizontal travel to simulate an obstruction without introducing
+  // impossible coordinates into the actual map.
+  const original = engine.findEnemyPlatformLink(source, destination, enemy);
+  for (let frame = 0; frame < 52; frame++) {
+    engine.updateEnemyPlatformJump(enemy, player, 1, 30 + frame / 60, destination);
+  }
+  const alternate = engine.enemyRouteProgress.get(enemy);
+  check(alternate.blocked && alternate.link !== original, 'an obstructed actor replans outside the shared cache');
+  check(engine.findEnemyPlatformLink(source, destination, enemy) === original,
+    'unobstructed enemies retain the preferred ramp route');
+
+  // Force the stalled entrance to be the only way out. Abandon the chase
+  // and walk home instead of spending every frame reversing at the seam.
+  engine.enemyRouteProgress.delete(enemy);
+  engine.runtime.platformGraph[source.index] = [original];
+  engine.enemyPlatformLinkCache.clear();
+  const x = enemy.x;
+  enemy.leashReturning = false;
+  enemy.aggroTargetKind = 'player';
+  for (let frame = 0; frame < 52; frame++) {
+    engine.updateEnemyPlatformJump(enemy, player, 1, 45 + frame / 60, destination);
+  }
+  check(enemy.leashReturning && !enemy.aggroTargetKind && enemy.x === x, 'failed reroute ends pursuit without warping home');
+  const now = Date.now;
+  let clock = 46000;
+  Date.now = () => clock;
+  try {
+    for (let frame = 0; frame < 300 && enemy.leashReturning; frame++) {
+      clock += 1000 / 60;
+      engine.frameId++;
+      engine.updateEnemies(1 / 60);
+    }
+  } finally {
+    Date.now = now;
+  }
+  check(!enemy.leashReturning && enemy.groundedPlatformIndex === source.index && Math.abs(enemy.x - enemy.spawnX) <= 50,
+    'enemy returns to a supported patrol after a blocked chase');
+}
+
 function main() {
   let rampCount = 0;
   for (const map of data.MAPS) {
@@ -203,6 +295,8 @@ function main() {
   testFallsAndOneWayPlatforms(meadow);
   testRampSlowing(meadow);
   testActualPlayerRampInput(meadow);
+  testRampApproaches();
+  testBlockedSeam(meadow);
   console.log(`Project Starfall enemy locomotion: ${checks} checks passed across ${rampCount} authored combat ramps, both directions, body sizes, and 30/60/120Hz.`);
 }
 

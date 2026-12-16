@@ -235,6 +235,8 @@
       this.anchorCanvas = options.anchorCanvas || null;
       this.data = options.data || {};
       this.assetBackupPaths = this.data && this.data.ASSET_BACKUP_PATHS || {};
+      this.getPreviewImage = options.getPreviewImage;
+      this.previewTextures = new WeakSet();
       this.assetPaths = Array.isArray(options.assetPaths) ? options.assetPaths.slice() : [];
       this.getRenderScale = typeof options.getRenderScale === 'function'
         ? options.getRenderScale
@@ -384,6 +386,7 @@
       if (!src || !texture) return false;
       const shared = Array.from(this.textures.entries()).some(([otherPath, otherTexture]) => otherPath !== src && otherTexture === texture);
       if (shared) return false;
+      if (this.previewTextures.has(texture)) return this.destroyTexture(texture, true);
       const assets = this.PIXI && this.PIXI.Assets;
       if (assets && typeof assets.unload === 'function') {
         try {
@@ -911,6 +914,22 @@
       if (this.loadingTextures.has(src)) return this.loadingTextures.get(src);
       const promise = Promise.resolve()
         .then(() => {
+          // Character select already decoded the actor and worn gear for Canvas.
+          // Skip Pixi's global cache so eviction only releases our own texture.
+          if (this.getPreviewImage && /\/(?:animations\/players|equipment-atlases)\//.test(src)) {
+            const image = this.getPreviewImage(src);
+            if (image && this.PIXI.Texture?.from) {
+              try {
+                const texture = this.PIXI.Texture.from(image, true);
+                if (texture) {
+                  this.previewTextures.add(texture);
+                  return texture;
+                }
+              } catch {
+                // Some backends only accept URL sources. Use the standard loader.
+              }
+            }
+          }
           const requestUrl = getAssetRequestUrl(src);
           if (this.PIXI.Assets && typeof this.PIXI.Assets.load === 'function') return this.PIXI.Assets.load(requestUrl);
           return this.PIXI.Texture.from(requestUrl);
@@ -989,7 +1008,8 @@
       if (!global.document || typeof global.document.createElement !== 'function' || !this.PIXI || !this.PIXI.Texture) {
         return this.PIXI && this.PIXI.Texture ? this.PIXI.Texture.WHITE : null;
       }
-      const size = kind === 'slash' ? { w: 128, h: 64 } : kind === 'diamond' ? { w: 48, h: 48 } : { w: 96, h: 96 };
+      const size = kind === 'boundary' ? { w: 384, h: 384 }
+        : kind === 'slash' ? { w: 128, h: 64 } : kind === 'diamond' ? { w: 48, h: 48 } : { w: 96, h: 96 };
       const canvas = global.document.createElement('canvas');
       canvas.width = size.w;
       canvas.height = size.h;
@@ -1005,6 +1025,13 @@
         ctx.beginPath();
         ctx.arc(size.w / 2, size.h / 2, size.w / 2, 0, Math.PI * 2);
         ctx.fill();
+      } else if (kind === 'boundary') {
+        // Unlike decorative rings, this texture has no transparent gutter.
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(size.w / 2, size.h / 2, size.w / 2 - 2, 0, Math.PI * 2);
+        ctx.stroke();
       } else if (kind === 'ring') {
         ctx.strokeStyle = 'rgba(255,255,255,0.94)';
         ctx.lineWidth = 7;
@@ -1369,9 +1396,11 @@
         this.beginPools();
         this.clearGraphics();
         this.renderBackground(snapshot);
+        this.renderAtmosphere(snapshot);
         marker = markTiming(timings, 'background', marker);
         this.updateWorldTransform(snapshot);
         this.renderMap(snapshot);
+        this.renderActorShadows(snapshot);
         marker = markTiming(timings, 'map', marker);
         this.renderWorldEffects(snapshot);
         marker = markTiming(timings, 'effects', marker);
@@ -1424,6 +1453,14 @@
       );
     }
 
+    renderAtmosphere(snapshot) {
+      const quality = snapshot.visualQuality || {};
+      SceneryPlacement.visitAtmosphere(snapshot.width, snapshot.playfieldHeight, snapshot.map?.id, snapshot.camera || {},
+        snapshot.nowSec || 0, quality.reduceEffects || quality.level === 'reduced', (x, y, radius, tint, alpha) => {
+          this.drawShape('background', 'circle', x, y, radius * 2, radius * 2, { tint, alpha });
+        });
+    }
+
     renderBackground(snapshot) {
       const width = Math.max(1, Number(snapshot.width || this.width || 1));
       const playfieldHeight = Math.max(1, Number(snapshot.playfieldHeight || snapshot.height || this.height || 1));
@@ -1434,6 +1471,9 @@
       const skyMid = colorToNumber(palette[1], 0x91dbe8);
       const ground = colorToNumber(palette[0], 0x77bf65);
       const texture = this.getTexture(map.asset);
+      // The illustrated map fills the viewport and is opaque. Skip the sky
+      // and tint passes underneath it, retaining them for the loading scene.
+      this.backgroundGraphics.visible = !texture;
       const graphicsKey = texture ? [width, height, map.id, map.backgroundMode, skyTop, skyMid, ground].join(':') : '';
       const rebuildGraphics = !graphicsKey || this.backgroundGraphicsKey !== graphicsKey || this.cachedBackgroundGraphics !== this.backgroundGraphics;
       if (rebuildGraphics) {
@@ -1462,12 +1502,9 @@
         const runtime = snapshot.runtime || {};
         const camera = snapshot.camera || {};
         const worldWidth = Math.max(width, Number(runtime.worldWidth || width));
-        const cameraMax = Math.max(1, worldWidth - Math.max(1, Number(camera.w || width)));
-        const panoramaTravel = Math.max(0, drawWidth - width);
-        const panoramaProgress = Math.max(0, Math.min(1, Number(camera.x || 0) / cameraMax));
-        const drawX = -Math.round(panoramaTravel * panoramaProgress);
-        const drawY = -Math.round(Math.max(0, parallaxY * 0.16));
-        this.drawTexture('background', texture, drawX, drawY, drawWidth, drawHeight + Math.abs(drawY), {
+        const box = SceneryPlacement.getPanoramaBox(width, height, imageWidth, imageHeight, camera, camera.w || width,
+          worldWidth, snapshot.reducedEnvironmentMotion);
+        this.drawTexture('background', texture, box.x, box.y, box.w, box.h, {
           anchorX: 0,
           anchorY: 0
         });
@@ -1816,32 +1853,29 @@
       };
     }
 
-    drawEnvironmentModularStrip(snapshot, kind, profile, leftCell, midCells, rightCell, x, y, w, h, seed, options) {
-      const width = Math.max(0, Number(w || 0));
-      const asset = this.getEnvironmentAsset(kind, profile);
-      if (!width || !asset) return false;
-      const tileW = Math.max(1, Number(asset.cellSize || 64));
-      let midCell = this.pickEnvironmentCell(midCells, seed, 'mid');
-      if (midCell == null) midCell = leftCell == null ? rightCell : leftCell;
-      const fixedEdgeCells = !!(options && options.fullEdgeCells);
-      if ((!fixedEdgeCells && width <= tileW * 1.35) || (fixedEdgeCells && width < tileW * 2) || leftCell == null || rightCell == null) {
-        if (midCell == null) return false;
-        return this.drawEnvironmentTileStrip(snapshot, kind, profile, midCell, x, y, width, h, `${seed}:mid`, null, options);
-      }
-      const edgeW = fixedEdgeCells ? tileW : Math.min(tileW, Math.max(28, Math.floor(width * 0.24)));
+    drawEnvironmentModularStrip(snapshot, profile, surface, platform, y, h, seed, style) {
+      const asset = this.getEnvironmentAsset('terrain', profile);
+      if (!asset || !platform.w) return false;
+      const edges = SceneryPlacement.getTerrainEdges(snapshot.runtime, platform);
+      edges.contactAligned = !!style.contactAligned;
       let drew = false;
-      if (this.drawEnvironmentCell(kind, profile, leftCell, x, y, edgeW, h, options)) drew = true;
-      if (this.drawEnvironmentCell(kind, profile, rightCell, x + width - edgeW, y, edgeW, h, options)) drew = true;
-      const midX = x + edgeW;
-      const midW = Math.max(0, width - edgeW * 2);
-      if (midW > 0 && midCell != null && this.drawEnvironmentTileStrip(snapshot, kind, profile, midCells, midX, y, midW, h, `${seed}:mid`, null, options)) drew = true;
+      SceneryPlacement.forEachTerrainCell(platform.x, platform.w, asset.cellSize || 64, edges, (side, x, width, index) => {
+        if (snapshot.bounds && (x + width < snapshot.bounds.left - 80 || x > snapshot.bounds.right + 80)) return;
+        const cell = this.pickEnvironmentCell(surface[side] ?? surface.mid, seed, index);
+        if (cell != null && this.drawEnvironmentCell('terrain', profile, cell, x, y, width, h)) drew = true;
+      });
+      if (drew && (edges.exposedLeft || edges.exposedRight)) {
+        const length = Math.min(18, platform.w / 3);
+        const graphics = this.mapGraphics;
+        if (edges.exposedLeft) graphics.rect(platform.x, platform.y, length, 2).fill({ color: 0xfff2cc, alpha: 0.54 });
+        if (edges.exposedRight) graphics.rect(platform.x + platform.w - length, platform.y, length, 2).fill({ color: 0xfff2cc, alpha: 0.54 });
+      }
       return drew;
     }
 
-    drawTerrainSurface(snapshot, profile, cells, isGround, x, y, w, h, seed, options) {
+    drawTerrainSurface(snapshot, profile, cells, isGround, platform, y, h, seed, style) {
       const surface = this.getTerrainSurfaceCells(cells, isGround);
-      const drawOptions = Object.assign({}, options || {}, { fullEdgeCells: true });
-      return this.drawEnvironmentModularStrip(snapshot, 'terrain', profile, surface.left, surface.mid, surface.right, x, y, w, h, seed, drawOptions);
+      return this.drawEnvironmentModularStrip(snapshot, profile, surface, platform, y, h, seed, style);
     }
 
     drawTerrainBodyBand(snapshot, profile, cells, x, y, w, bodyH, undersideH, seed, alpha, options) {
@@ -1931,7 +1965,9 @@
       const cell = cells[kind] == null ? cells.grass : cells[kind];
       const alpha = layer === 'rear' ? 0.68 : 0.88;
       const flip = seededUnit(seed, 'flip') > 0.5;
-      return this.drawEnvironmentCell('props', profile, cell, x, y, w, h, { alpha, flip, trim: true });
+      const drawn = this.drawEnvironmentCell('props', profile, cell, x, y, w, h, { alpha, flip, trim: true });
+      if (drawn) SceneryPlacement.collectSceneryLights(this.sceneryLights, kind, x, y, w, h);
+      return drawn;
     }
 
     getMapSceneryRuntimeSignature(snapshot, runtime, refresh) {
@@ -2081,9 +2117,10 @@
       const baseY = station ? Number(station.y || 0) + 44 : groundY;
       const y = baseY - h + Number(entry.footOffset || 0);
       if (!isRectInBounds({ x, y, w, h }, snapshot.bounds, 240)) return;
-      this.drawEnvironmentStructureCell(entry.cell, x, y, w, h, {
+      const drawn = this.drawEnvironmentStructureCell(entry.cell, x, y, w, h, {
         alpha: entry.alpha == null ? 0.96 : Number(entry.alpha)
       });
+      if (drawn) SceneryPlacement.collectSceneryLights(this.sceneryLights, entry.cell, x, y, w, h);
     }
 
     renderTownStreetProp(snapshot, runtime, profile, entry, groundPlatform, seed, blockers) {
@@ -2297,13 +2334,10 @@
     }
 
     drawFieldPlatformLedge(snapshot, map, platform, index, profile, cells, style, seed) {
-      const ledgeOverhang = Math.max(10, Math.min(18, Number(style.overhang || 12)));
       const topH = Math.max(14, Math.min(22, Math.round(Number(style.topHeight || 24) * 0.72)));
       const ledgeH = Math.max(38, Math.min(48, topH + Math.round(Number(style.platformBodyDepth || 30) * 0.82)));
-      const ledgeX = platform.x - ledgeOverhang;
-      const ledgeW = platform.w + ledgeOverhang * 2;
       const ledgeY = SceneryPlacement.getTerrainSurfaceTop(platform, style, topH, false);
-      this.drawTerrainSurface(snapshot, profile, cells, false, ledgeX, ledgeY, ledgeW, ledgeH, `${seed}:ledge`, { overlap: 0 });
+      this.drawTerrainSurface(snapshot, profile, cells, false, platform, ledgeY, ledgeH, `${seed}:ledge`, style);
       this.drawPlatformThemeTrim(this.mapGraphics, map, platform, index);
     }
 
@@ -2484,31 +2518,41 @@
       return false;
     }
 
+    drawScenerySection(key, x, y, make) {
+      let surface = this.getCacheValue(this.environmentTextures, key);
+      if (!surface) {
+        const raster = make();
+        surface = { ...raster, texture: this.PIXI.Texture.from(raster.canvas) };
+        this.setCacheValue(this.environmentTextures, key, surface, ENVIRONMENT_TEXTURE_CACHE_LIMIT);
+      }
+      this.drawTexture('map', surface.texture, x, y, surface.width, surface.height, { anchorX: 0, anchorY: 0 });
+    }
+
     drawTiledPlatformTerrain(snapshot, map, platform, index) {
       const profile = this.getEnvironmentProfile(map);
       const asset = this.getEnvironmentAsset('terrain', profile);
       const cells = this.getEnvironmentCells('terrain');
-      if (!asset || !asset.path || !this.getTexture(asset.path)) {
+      const terrain = asset?.path && this.getTexture(asset.path);
+      if (!terrain) {
         this.drawPlatformFallback(this.mapGraphics, map, platform, index);
         return;
       }
       const seed = `${map.id}:platform:${index}`;
       const style = this.getEnvironmentTerrainStyle(profile);
+      if (!this.isEclipseObservatoryDeck(map, profile) &&
+        SceneryPlacement.drawTerrainSections(snapshot.runtime, platform, style, asset, this.getTextureSourceResource(terrain),
+          snapshot.bounds, (key, x, y, make) => this.drawScenerySection(key, x, y, make))) return;
       if (this.drawFieldVisualPlatformTerrain(snapshot, map, platform, index, profile, cells, style, seed)) return;
       const isGround = index === 0;
-      const overhang = isGround ? Number(style.groundOverhang || 0) : Number(style.overhang || 12);
       const topH = isGround ? Number(style.groundTopHeight || 28) : Number(style.topHeight || 24);
       const platformList = snapshot && snapshot.runtime && Array.isArray(snapshot.runtime.platforms) ? snapshot.runtime.platforms : [];
       const bodyBaseH = this.getPlatformTerrainBodyDepth(platformList, platform, index, style, topH, isGround);
-      const left = platform.x - overhang;
-      const right = platform.x + platform.w + overhang;
       const topY = SceneryPlacement.getTerrainSurfaceTop(platform, style, topH, isGround);
       const layerH = Math.max(topH, Math.round(topH + bodyBaseH));
       const bounds = snapshot.bounds || {};
-      const terrainOverlap = 10;
 
-      if (isRectInBounds({ x: left, y: topY, w: right - left, h: layerH }, bounds, 120)) {
-        this.drawTerrainSurface(snapshot, profile, cells, isGround, left, topY, right - left, layerH, `${seed}:single`, { overlap: terrainOverlap });
+      if (isRectInBounds({ x: platform.x, y: topY, w: platform.w, h: layerH }, bounds, 120)) {
+        this.drawTerrainSurface(snapshot, profile, cells, isGround, platform, topY, layerH, `${seed}:single`, style);
         if (this.isEclipseObservatoryDeck(map, profile)) {
           this.drawEclipseObservatoryDeckTreatment(this.mapGraphics, map, platform, index);
         }
@@ -2571,13 +2615,16 @@
       const map = snapshot.map || {};
       const runtime = snapshot.runtime || {};
       const bounds = snapshot.bounds || {};
-      // Retain a little offscreen terrain so smooth camera movement does not
-      // rebuild all tile transforms and graphics tessellation every frame.
+      // Warm both neighboring strips. Keep this coverage until the padded
+      // viewport actually leaves it, including when reversing near a seam.
       const step = 256;
-      const left = Math.floor(Number(bounds.left || 0) / step) * step;
-      const right = Math.ceil(Number(bounds.right || 0) / step) * step;
-      const top = Math.floor(Number(bounds.top || 0) / step) * step;
-      const bottom = Math.ceil(Number(bounds.bottom || 0) / step) * step;
+      const last = this.staticMapCache?.bounds;
+      const fitsX = last && bounds.left >= last.left && bounds.right <= last.right;
+      const fitsY = last && bounds.top >= last.top && bounds.bottom <= last.bottom;
+      const left = fitsX ? last.left : Math.floor(Number(bounds.left || 0) / step) * step - step;
+      const right = fitsX ? last.right : Math.ceil(Number(bounds.right || 0) / step) * step + step;
+      const top = fitsY ? last.top : Math.floor(Number(bounds.top || 0) / step) * step - step;
+      const bottom = fitsY ? last.bottom : Math.ceil(Number(bounds.bottom || 0) / step) * step + step;
       const key = [
         left, right, top, bottom, snapshot.width, snapshot.height, snapshot.playfieldHeight, this.textureRevision,
         this.getMapSceneryRuntimeSignature(snapshot, runtime, true),
@@ -2592,18 +2639,33 @@
     }
 
     renderStaticMap(snapshot) {
+      this.sceneryLights = [];
       const runtime = snapshot.runtime || {};
       const map = snapshot.map || {};
       const bounds = snapshot.bounds || {};
       this.renderTownStructures(snapshot, map, 'rear');
       this.renderFieldCompositionLandmarks(snapshot, map);
       this.renderMapScenery(snapshot, map, 'rear');
-      (runtime.platforms || []).forEach((platform, index) => {
+      SceneryPlacement.forEachTerrainPlatform(runtime.platforms || [], (platform, index) => {
         if (!platform || platform.x + platform.w < bounds.left - 80 || platform.x > bounds.right + 80) return;
         this.drawTiledPlatformTerrain(snapshot, map, platform, index);
       });
       this.renderMapScenery(snapshot, map, 'front');
       this.renderTownStructures(snapshot, map, 'front');
+    }
+
+    renderActorShadows(snapshot) {
+      const platforms = snapshot.runtime?.platforms;
+      const scratch = this.shadowScratch || (this.shadowScratch = {});
+      const draw = (actor) => {
+        const shadow = SceneryPlacement.getActorShadow(actor, platforms, scratch);
+        if (!shadow) return;
+        this.drawShape('world', 'circle', shadow.x, shadow.y, shadow.rx * 2, shadow.ry * 2,
+          { tint: 0x0a1828, rotation: shadow.angle, alpha: shadow.alpha });
+      };
+      (snapshot.enemies || []).forEach(draw);
+      (snapshot.partyMembers || []).forEach(draw);
+      draw(snapshot.player);
     }
 
     renderMap(snapshot) {
@@ -2623,12 +2685,12 @@
           this.staticMapDerivativeCollector = derivatives;
           try {
             this.renderStaticMap(state.snapshot);
+            this.renderClimbables(this.mapClimbableGraphics, runtime, map, state.snapshot.bounds);
           } finally {
             this.staticMapAssetCollector = null;
             this.staticMapDerivativeCollector = null;
           }
-          this.renderClimbables(this.mapClimbableGraphics, runtime, map, state.snapshot.bounds);
-          this.staticMapCache = { key: state.key, spriteCount: this.spritePools.map.active, assets, derivatives };
+          this.staticMapCache = { key: state.key, bounds: state.snapshot.bounds, spriteCount: this.spritePools.map.active, assets, derivatives };
           this.frameStats.staticMapRebuilt = true;
         } else {
           this.spritePools.map.active = this.staticMapCache.spriteCount;
@@ -2649,11 +2711,18 @@
         this.renderStaticMap(snapshot);
       }
       this.renderBossRoomAmbience(snapshot, 'front', this.mapFrontGraphics);
+      const quality = snapshot.visualQuality || {};
+      if (this.spritePools.world) {
+        SceneryPlacement.visitSceneryLights(this.sceneryLights, bounds.left, bounds.right, snapshot.nowSec || 0,
+          quality.reduceEffects || quality.level === 'reduced', (x, y, radius, tint, alpha) => {
+            this.drawShape('world', 'glow', x, y, radius * 2.7, radius * 2.7, { tint, alpha: alpha * 1.8 });
+          });
+      }
       if (!retained) this.renderClimbables(this.mapGraphics, runtime, map, bounds);
       const graphics = this.mapInteractionGraphics || this.mapGraphics;
       this.renderPortals(graphics, runtime, snapshot);
-      this.renderQuestNpcs(graphics, runtime, bounds);
       this.renderStations(graphics, runtime, bounds);
+      this.renderQuestNpcs(graphics, runtime, bounds);
     }
 
     getClimbableVisualStyle(map, climbable) {
@@ -2686,6 +2755,8 @@
     renderClimbables(graphics, runtime, map, bounds) {
       (runtime.climbables || []).forEach((climbable) => {
         if (!isRectInBounds(climbable, bounds, 24)) return;
+        if (SceneryPlacement.drawClimbableSection(runtime, map, climbable,
+          (key, x, y, make) => this.drawScenerySection(key, x, y, make))) return;
         const style = this.getClimbableVisualStyle(map, climbable);
         const left = climbable.x + climbable.w * 0.28;
         const right = climbable.x + climbable.w * 0.72;
@@ -2733,10 +2804,11 @@
       const camera = snapshot && snapshot.camera || {};
       const cameraLeft = Number(camera.x || 0);
       const cameraRight = cameraLeft + Math.max(1, Number(camera.w || snapshot && snapshot.width || this.width || 1));
+      if (portal.shopDoor) return SceneryPlacement.getShopDoorLabel(portal, cameraLeft, cameraRight);
       const cx = Number(portal.x || 0) + Number(portal.w || 0) / 2;
       const margin = 170;
       if (cx < cameraLeft - margin || cx > cameraRight + margin) return null;
-      const edgePad = portal.shopDoor ? 70 : 62;
+      const edgePad = 62;
       const x = clamp(cx, cameraLeft + edgePad, Math.max(cameraLeft + edgePad, cameraRight - edgePad));
       return {
         x,
@@ -2759,25 +2831,20 @@
     renderPortalLabel(graphics, portal, runtime, snapshot, locked, color) {
       const labelState = this.getPortalLabelRenderState(portal, runtime, snapshot);
       if (!labelState) return;
-      const vendorType = String(portal.shopVendorType || '').toLowerCase();
-      const shopLabel = {
-        weapon: 'Weapon',
-        armor: 'Armor',
-        supply: 'Supply',
-        special: 'Special'
-      }[vendorType];
-      const rawLabel = String(shopLabel || portal.label || portal.destinationName || 'Portal').trim();
+      const rawLabel = String(labelState.label || portal.label || portal.destinationName || 'Portal').trim();
       const label = rawLabel.length > 22 ? `${rawLabel.slice(0, 21)}...` : rawLabel;
-      const labelY = labelState.y - (vendorType === 'armor' || vendorType === 'special' ? 13 : 0);
-      const markerX = labelState.x + labelState.direction * (Math.min(62, Math.max(30, label.length * 3.2)) + 8);
-      this.drawPortalDirectionMarker(
-        graphics,
-        markerX,
-        labelY + 5,
-        labelState.direction,
-        locked ? 0x8a97a5 : color,
-        labelState.edgeCue ? 0.96 : 0.72
-      );
+      const labelY = labelState.y;
+      if (!portal.shopDoor) {
+        const markerX = labelState.x + labelState.direction * (Math.min(62, Math.max(30, label.length * 3.2)) + 8);
+        this.drawPortalDirectionMarker(
+          graphics,
+          markerX,
+          labelY + 5,
+          labelState.direction,
+          locked ? 0x8a97a5 : color,
+          labelState.edgeCue ? 0.96 : 0.72
+        );
+      }
       this.drawText('damageText', label, labelState.x, labelY, {
         fontSize: portal.shopDoor ? 11 : 10,
         fontWeight: '900',
@@ -2835,47 +2902,20 @@
     }
 
     renderStarstonePortal(graphics, portal, runtime, snapshot, locked, pulse) {
-      const x = Number(portal.x || 0);
-      const y = Number(portal.y || 0);
-      const w = Math.max(64, Number(portal.w || 88));
-      const h = Math.max(92, Number(portal.h || 120));
-      const cx = x + w / 2;
-      const baseY = y + h;
-      const stone = locked ? 0x394452 : 0x26364a;
-      const edge = locked ? 0x778391 : 0x587086;
-      const light = locked ? 0x8a97a5 : 0x9cebf2;
-      const coreAlpha = locked ? 0.28 : 0.56 + pulse * 0.28;
-      graphics.ellipse(cx, baseY + 2, w * 0.56, 7)
+      const gate = SceneryPlacement.getStarstoneGate(portal, locked, pulse);
+      graphics.ellipse(gate.cx, gate.baseY + 2, gate.w * 0.56, 7)
         .fill({ color: 0x07101e, alpha: 0.48 });
-      [-1, 1].forEach((side) => {
-        const innerX = cx + side * w * 0.17;
-        const outerX = cx + side * w * 0.47;
-        graphics
-          .moveTo(innerX, baseY - 4)
-          .lineTo(outerX, baseY - h * 0.2)
-          .lineTo(cx + side * w * 0.38, baseY - h * 0.72)
-          .lineTo(cx + side * w * 0.18, baseY - h)
-          .lineTo(cx + side * w * 0.08, baseY - h * 0.46)
-          .closePath()
-          .fill({ color: stone, alpha: 0.98 })
-          .stroke({ width: 2, color: edge, alpha: 0.88 });
-        graphics
-          .moveTo(cx + side * w * 0.2, baseY - h * 0.16)
-          .lineTo(cx + side * w * 0.27, baseY - h * 0.48)
-          .lineTo(cx + side * w * 0.2, baseY - h * 0.78)
-          .stroke({ width: 2, color: light, alpha: coreAlpha });
-      });
-      graphics
-        .moveTo(cx, baseY - 10)
-        .lineTo(cx - w * 0.08, baseY - h * 0.28)
-        .lineTo(cx + w * 0.06, baseY - h * 0.52)
-        .lineTo(cx, baseY - h * 0.86)
-        .stroke({ width: 3, color: light, alpha: coreAlpha });
-      graphics.circle(cx, baseY - h * 0.55, 3 + pulse * 2)
-        .fill({ color: 0xffffff, alpha: locked ? 0.24 : 0.52 + pulse * 0.34 });
-      graphics.rect(x + 4, baseY - 7, w - 8, 7)
+      for (const path of gate.paths) {
+        graphics.moveTo(...path.points[0]);
+        for (let i = 1; i < path.points.length; i += 1) graphics.lineTo(...path.points[i]);
+        if (path.fill) graphics.closePath().fill({ color: colorToNumber(path.fill), alpha: 0.98 });
+        graphics.stroke({ width: path.width, color: colorToNumber(path.stroke), alpha: path.alpha });
+      }
+      graphics.circle(gate.cx, gate.coreY, gate.coreRadius)
+        .fill({ color: 0xffffff, alpha: gate.coreAlpha });
+      graphics.rect(gate.cx - gate.w / 2 + 4, gate.baseY - 7, gate.w - 8, 7)
         .fill({ color: 0x101a28, alpha: 0.92 });
-      this.renderPortalLabel(graphics, portal, runtime, snapshot, locked, light);
+      this.renderPortalLabel(graphics, portal, runtime, snapshot, locked, colorToNumber(gate.light));
     }
 
     renderPortals(graphics, runtime, snapshot) {
@@ -2888,21 +2928,31 @@
         const cy = portal.y + portal.h / 2;
         const locked = !!portal.locked;
         const color = locked ? 0x8a97a5 : portal.bossPortal ? 0xb073ff : 0x36c5ff;
-        const pulse = 0.5 + Math.sin(now * 3.4 + portal.x * 0.01) * 0.5;
+        const reduced = snapshot.visualQuality?.reduceEffects || snapshot.visualQuality?.level === 'reduced';
+        const pulse = SceneryPlacement.getPortalPulse(portal, now, reduced || locked);
         if (portal.shopDoor) {
           this.renderShopDoorPortal(graphics, portal, runtime, snapshot, locked, pulse);
           return;
         }
-        if (/starstone/.test(String(portal.portalStyle || '').toLowerCase())) {
+        if (!locked && !reduced && this.spritePools.world) {
+          this.drawShape('world', 'glow', cx, cy, portal.w * 1.48, portal.h * 1.26, { tint: color, alpha: 0.21 + pulse * 0.14 });
+        }
+        if (SceneryPlacement.isStarstoneGate(portal)) {
           this.renderStarstonePortal(graphics, portal, runtime, snapshot, locked, pulse);
           return;
         }
-        graphics.ellipse(cx, cy, portal.w * 0.42, portal.h * 0.48)
-          .stroke({ width: locked ? 3 : 4, color, alpha: locked ? 0.72 : 0.9 });
-        graphics.ellipse(cx, cy, portal.w * (0.18 + pulse * 0.05), portal.h * 0.28)
-          .stroke({ width: 2, color, alpha: locked ? 0.46 : 0.64 });
-        graphics.rect(portal.x + 4, portal.y + portal.h - 8, portal.w - 8, 5)
-          .fill({ color: 0x091f3b, alpha: locked ? 0.62 : 0.76 });
+        const draw = portal.animationDraw;
+        const texture = draw && this.getFrameTexture(draw.frame);
+        const base = { color: 0x091f3b, alpha: locked ? 0.62 : 0.76 };
+        if (texture && this.drawTexture('world', texture, draw.x, draw.y, draw.w, draw.h, { alpha: draw.alpha })) {
+          this.drawSolidRect('world', portal.x + 4, portal.y + portal.h - 8, portal.w - 8, 5, { tint: base.color, alpha: base.alpha });
+        } else {
+          graphics.ellipse(cx, cy, portal.w * 0.42, portal.h * 0.48)
+            .stroke({ width: locked ? 3 : 4, color, alpha: locked ? 0.72 : 0.9 });
+          graphics.ellipse(cx, cy, portal.w * (0.18 + pulse * 0.05), portal.h * 0.28)
+            .stroke({ width: 2, color, alpha: locked ? 0.46 : 0.64 });
+          graphics.rect(portal.x + 4, portal.y + portal.h - 8, portal.w - 8, 5).fill(base);
+        }
         this.renderPortalLabel(graphics, portal, runtime, snapshot, locked, color);
       });
     }
@@ -2970,39 +3020,31 @@
     }
 
     renderRuneFieldGroundVisual(effect, x, y, radius, tint, alpha, lifeRatio, now, simplified, options) {
-      if (!effect || Number(effect.ttl || 0) <= 0) return;
-      const settings = options || {};
-      const drawAura = settings.aura !== false;
-      const drawPulse = settings.pulse !== false;
-      const fieldRadius = Math.max(1, Number(radius || effect.r || 80));
-      const verticalRadius = Math.max(22, Number(effect.verticalTolerance || fieldRadius * 0.18));
-      const fieldW = fieldRadius * 2;
-      const fieldH = verticalRadius * 2;
-      if (drawAura) {
-        const auraAlpha = Math.max(0.08, alpha * (0.28 + lifeRatio * 0.34));
-        this.drawShape('vfx', 'glow', x, y, fieldW, fieldH, {
-          tint,
-          alpha: simplified ? auraAlpha * 0.55 : auraAlpha
-        });
-        this.drawShape('vfx', 'ring', x, y, fieldW * 0.98, fieldH * 0.98, {
-          tint,
-          alpha: Math.max(0.1, alpha * (0.18 + lifeRatio * 0.5))
-        });
+      const state = EngineVisuals.createRuneFieldGroundVisualDrawState(effect, tint, lifeRatio, {
+        ...options, nowSeconds: now, bounds: effect.combatFxDrawState?.bounds, reduced: simplified
+      });
+      for (const stroke of state.strokes) {
+        this.drawRectOutline('vfx', stroke.x, stroke.y, stroke.w, stroke.h, stroke.width,
+          { tint: 0xffffff, alpha: stroke.alpha });
       }
-      if (!drawPulse) return;
-      const progress = clamp(Number(effect.pulseProgress || 0), 0, 1);
-      if (progress > 0.02) {
-        const pulseAlpha = Math.sin(progress * Math.PI);
-        this.drawShape('vfx', 'ring', x, y, Math.max(20, fieldW * progress), Math.max(16, fieldH * progress), {
-          tint: 0xffffff,
-          alpha: (simplified ? 0.55 : 1) * Math.max(0.1, alpha * (0.22 + pulseAlpha * 0.58))
-        });
+    }
+
+    renderSkillZone(effect, zone) {
+      if (!zone.edgeAlpha) return;
+      const tint = colorToNumber(zone.color);
+      if (zone.shape === 'rect') {
+        const { x, y, w, h } = zone.bounds;
+        this.drawSolidRect('vfx', x, y, w, h, { tint, alpha: zone.fillAlpha });
+        this.drawRectOutline('vfx', x, y, w, h, 2, { tint, alpha: zone.edgeAlpha });
+      } else if (zone.shape === 'circle') {
+        const diameter = zone.radius * 2;
+        this.drawShape('vfx', 'circle', zone.x, zone.y, diameter, diameter, { tint, alpha: zone.fillAlpha });
+        this.drawShape('vfx', 'boundary', zone.x, zone.y, diameter, diameter, { tint, alpha: zone.edgeAlpha });
       }
-      const pulseAge = Number(now || 0) - Number(effect.lastPulseAt || 0);
-      if (Number(effect.lastPulseHits || 0) > 0 && pulseAge >= 0 && pulseAge < 0.16) {
-        this.drawShape('vfx', 'ring', x, y, fieldW, fieldH, {
-          tint: 0xffffff,
-          alpha: Math.max(0.1, alpha * 0.72 * (1 - pulseAge / 0.16))
+      const texture = zone.alpha > 0 && effect.animationFrame && this.getFrameTexture(effect.animationFrame);
+      if (texture) {
+        this.drawTexture('vfx', texture, zone.x, zone.spriteY, zone.size, zone.size, {
+          alpha: zone.alpha, flipX: Number(effect.facing || 1) < 0
         });
       }
     }
@@ -3019,22 +3061,26 @@
       const y = drawState.y;
       const centerY = drawState.centerY;
       const shape = drawState.shape;
-      const lineAlpha = Math.max(0.42, alpha * 0.94);
-      if (shape === 'lane' || shape === 'charge') {
+      const lineAlpha = alpha * 0.96;
+      if (shape === 'volley') {
+        for (const shot of effect.shots || []) {
+          this.drawLine('damage', x, y, shot.targetX, shot.targetY, 2, { tint: primary, alpha: lineAlpha });
+        }
+      } else if (shape === 'lane' || shape === 'charge') {
         const width = Math.max(120, Number(effect.w || 360));
         const height = Math.max(16, Number(effect.h || 22));
-        this.drawSolidRect('vfx', x, y - 14 - height / 2, width, height, {
+        this.drawSolidRect('vfx', x, y, width, height, {
           tint: primary,
-          alpha: drawState.telegraph ? 0.14 + drawState.urgency * 0.12 : 0.32
+          alpha: drawState.telegraph ? 0.14 + drawState.urgency * 0.12 : 0.32 * alpha
         });
-        this.drawRectOutline('vfx', x, y - 14 - height / 2, width, height, drawState.telegraph ? 2 + drawState.urgency * 2 : 4, {
+        this.drawRectOutline('damage', x, y, width, height, drawState.telegraph ? 2 + drawState.urgency * 2 : 4, {
           tint: secondary,
           alpha: lineAlpha
         });
         const marks = simplified ? 3 : 6;
         for (let index = 0; index < marks; index += 1) {
           const offset = (index + drawState.progress) / marks * width;
-          this.drawLine('vfx', x + offset - 22, y - 14 - height * 0.78, x + offset + 22, y - 14 + height * 0.78, 2, {
+          this.drawLine('vfx', x + Math.max(0, offset - 12), y, x + Math.min(width, offset + 12), y + height, 2, {
             tint: secondary,
             alpha: 0.46 * alpha
           });
@@ -3044,9 +3090,9 @@
         const height = Math.max(90, Number(effect.h || 190));
         this.drawSolidRect('vfx', x, y, width, height, {
           tint: primary,
-          alpha: drawState.telegraph ? 0.12 + drawState.urgency * 0.12 : 0.34
+          alpha: drawState.telegraph ? 0.12 + drawState.urgency * 0.12 : 0.34 * alpha
         });
-        this.drawRectOutline('vfx', x, y, width, height, drawState.telegraph ? 2 + drawState.urgency * 2 : 4, {
+        this.drawRectOutline('damage', x, y, width, height, drawState.telegraph ? 2 + drawState.urgency * 2 : 4, {
           tint: secondary,
           alpha: lineAlpha
         });
@@ -3055,7 +3101,7 @@
           tint: primary,
           alpha: simplified ? 0.14 * alpha : 0.24 * alpha
         });
-        this.drawShape('vfx', 'ring', x, centerY, drawState.boundaryWidth, drawState.boundaryHeight, {
+        this.drawShape('damage', 'boundary', x, centerY, drawState.boundaryWidth, drawState.boundaryHeight, {
           tint: primary,
           alpha: lineAlpha
         });
@@ -3084,7 +3130,7 @@
           tint: colorToNumber('#514077', 0x514077),
           alpha: simplified ? 0.14 * alpha : 0.26 * alpha
         });
-        this.drawShape('vfx', 'ring', x, centerY, drawState.boundaryWidth, drawState.boundaryHeight, {
+        this.drawShape('damage', 'boundary', x, centerY, drawState.boundaryWidth, drawState.boundaryHeight, {
           tint: primary,
           alpha: lineAlpha
         });
@@ -3116,7 +3162,7 @@
           tint: secondary,
           alpha: simplified ? 0.12 * alpha : 0.22 * alpha
         });
-        this.drawShape('vfx', 'ring', x, centerY, drawState.boundaryWidth * 1.1, drawState.boundaryHeight * 1.18, {
+        this.drawShape('damage', 'boundary', x, centerY, drawState.boundaryWidth, drawState.boundaryHeight, {
           tint: secondary,
           alpha: 0.88 * alpha,
           rotation: drawState.rotation * 0.08
@@ -3150,8 +3196,8 @@
           tint: primary,
           alpha: simplified ? 0.12 * alpha : 0.22 * alpha
         });
-        this.drawShape('vfx', 'ring', x, centerY, drawState.boundaryWidth, drawState.boundaryHeight, {
-          tint: secondary,
+        this.drawShape('damage', 'boundary', x, centerY, drawState.boundaryWidth, drawState.boundaryHeight, {
+          tint: primary,
           alpha: lineAlpha
         });
       } else {
@@ -3217,16 +3263,33 @@
           state.orbs.forEach((orb) => this.drawShape(orb.layer === 'ground' ? 'vfx' : 'damage', 'circle', orb.x, orb.y, orb.radius * 2, orb.radius * 2, { tint, alpha: state.alpha }));
           continue;
         }
-        const isRuneFieldEffect = type === 'field' && effect.runeField;
-        const runeFieldRadius = isRuneFieldEffect ? Math.max(8, Number(effect.r || effect.radius || 32)) : 0;
-        const runeFieldDuration = isRuneFieldEffect ? Math.max(0.01, Number(effect.duration || effect.baseDuration || ttl || 1)) : 1;
-        const runeFieldLifeRatio = isRuneFieldEffect ? clamp(ttl / runeFieldDuration, 0, 1) : 0;
-        if (isRuneFieldEffect) {
-          this.renderRuneFieldGroundVisual(effect, x, y, runeFieldRadius, color, alpha, runeFieldLifeRatio, now, simplified, { pulse: false });
+        if (type === 'field' || type === 'skillArea' || type === 'trapZone') {
+          if (effect.activationDelay > 0 || ttl <= 0) continue;
+          const zone = combatFxDrawState?.shape ? combatFxDrawState : EngineVisuals.createSkillZoneDrawState(effect);
+          this.renderSkillZone(effect, zone);
+          if (type === 'field' && effect.runeField) {
+            const radius = zone.radius;
+            this.renderRuneFieldGroundVisual(effect, x, y, radius, color, alpha, lifeRatio, now, simplified, { aura: false });
+            this.renderRuneFieldTimerBar(effect, x, y, radius, color, alpha, lifeRatio, now);
+          }
+          continue;
         }
         if (type === 'bossHazard') {
           this.renderBossHazardEffect(effect, simplified);
           continue;
+        }
+        if (type === 'impact' && effect.contact) {
+          const accent = EngineVisuals.createContactAccent(effect, simplified);
+          if (accent) {
+            for (const line of accent.lines) {
+              this.drawLine('damage', line.x, line.y, line.x2, line.y2, line.w, {
+                tint: colorToNumber(line.color), alpha: accent.alpha
+              });
+            }
+            this.drawShape('damage', 'circle', x, y, accent.radius * 2, accent.radius * 2, {
+              tint: 0xfffdf2, alpha: accent.alpha
+            });
+          }
         }
         if (effect.animationFrame && type !== 'chainLine') {
           const texture = this.getFrameTexture(effect.animationFrame);
@@ -3241,21 +3304,25 @@
                 : type === 'slash' || type === 'impact'
                   ? Math.max(96, radius * 2.2)
                   : Math.max(86, radius * 1.85);
-            this.drawTexture('vfx', texture, x, y, size, size, {
+            this.drawTexture('vfx', texture, combatFxDrawState?.x ?? x, combatFxDrawState?.y ?? y,
+              combatFxDrawState?.width || size, combatFxDrawState?.height || size, {
               alpha,
               blendMode: 'normal',
               flipX: Number(effect.facing || 1) < 0
             });
-            if (type === 'field' && effect.runeField) {
-              const duration = Math.max(0.01, Number(effect.duration || effect.baseDuration || ttl || 1));
-              const lifeRatio = clamp(ttl / duration, 0, 1);
-              this.renderRuneFieldGroundVisual(effect, x, y, radius, color, alpha, lifeRatio, now, simplified, { aura: false });
-              this.renderRuneFieldTimerBar(effect, x, y, radius, color, alpha, lifeRatio, now);
-            }
             continue;
           }
         }
         if (type === 'chainLine') {
+          if (effect.flightProgress != null) {
+            const { points } = EngineVisuals.createChainLineEffectDrawState(effect);
+            for (let i = 1; i < points.length; i += 1) {
+              const a = points[i - 1];
+              const b = points[i];
+              this.drawLine('vfx', a.x, a.y, b.x, b.y, simplified ? 2 : 4, { tint: color, alpha: 0.85 });
+            }
+            continue;
+          }
           this.drawLine('vfx', x, y, Number(effect.x2 == null ? x : effect.x2), Number(effect.y2 == null ? y : effect.y2), Math.max(2, Number(effect.width || 4)), {
             tint: color,
             alpha: simplified ? 0.34 : 0.55
@@ -3263,10 +3330,15 @@
           continue;
         }
         if (type === 'telegraph') {
-          const w = Math.max(1, Number(effect.w || 0));
-          const h = Math.max(1, Number(effect.h || 0));
-          this.drawSolidRect('vfx', x, y, w, h, { tint: 0xf06a60, alpha: simplified ? 0.06 : 0.08 });
-          this.drawRectOutline('vfx', x, y, w, h, 2, { tint: 0xf06a60, alpha: simplified ? 0.65 : 0.85 });
+          const cue = EngineVisuals.createTelegraphEffectDrawState(effect);
+          const tint = colorToNumber(cue.color, 0xf06a60);
+          if (!effect.shots) {
+            this.drawSolidRect('damage', cue.x, cue.y, cue.w, cue.h, { tint, alpha: cue.fillAlpha });
+            this.drawRectOutline('damage', cue.x, cue.y, cue.w, cue.h, cue.thickness, { tint, alpha: cue.alpha });
+          }
+          for (const line of cue.lines) {
+            this.drawLine('damage', line.x, line.y, line.x2, line.y2, cue.thickness, { tint, alpha: cue.alpha });
+          }
           continue;
         }
         if (type === 'recoveryPulse') {
@@ -3290,25 +3362,10 @@
           }
           continue;
         }
-        if (type === 'field') {
-          const radius = Math.max(8, Number(effect.r || effect.radius || 32));
-          const duration = Math.max(0.01, Number(effect.duration || effect.baseDuration || ttl || 1));
-          const lifeRatio = clamp(ttl / duration, 0, 1);
-          if (effect.runeField) {
-            this.renderRuneFieldGroundVisual(effect, x, y, radius, color, alpha, lifeRatio, now, simplified, { aura: false });
-            this.renderRuneFieldTimerBar(effect, x, y, radius, color, alpha, lifeRatio, now);
-            continue;
-          }
-          const fieldW = radius * 2;
-          const fieldH = Math.max(30, radius * 0.34);
-          const fieldAlpha = Math.max(0.08, alpha * (0.34 + lifeRatio * 0.44));
-          this.drawShape('vfx', 'glow', x, y, fieldW, fieldH, { tint: color, alpha: simplified ? fieldAlpha * 0.55 : fieldAlpha });
-          this.drawShape('vfx', 'ring', x, y, fieldW * 0.94, fieldH * 1.16, { tint: color, alpha: Math.max(0.12, alpha * (0.18 + lifeRatio * 0.68)) });
-          continue;
-        }
         if (type === 'slash' || type === 'arrowRelease') {
           const facing = Number(effect.facing || 1) >= 0 ? 1 : -1;
-          this.drawShape('vfx', 'slash', x + facing * 34, y - 10, 92, 46, {
+          const sweep = effect.footprint;
+          this.drawShape('vfx', 'slash', sweep ? x : x + facing * 34, sweep ? y : y - 10, sweep?.w || 92, sweep?.h || 46, {
             tint: color,
             alpha: Math.max(0.22, simplified ? alpha * 0.72 : alpha),
             flipX: facing < 0
@@ -3361,12 +3418,33 @@
         const horizontalProjectileFx = shouldRenderProjectileFxHorizontally(projectile);
         const trailVx = horizontalProjectileFx ? (vx || Math.sign(Number(projectile.facing || 1)) || 1) : vx;
         const trailVy = horizontalProjectileFx ? 0 : vy;
-        this.drawLine('vfx', centerX, centerY, centerX - trailVx * 0.035, centerY - trailVy * 0.035, Math.max(2, radius * 0.54), {
-          tint: color,
-          alpha: 0.36
-        });
+        const reduced = !!snapshot.visualQuality?.reduceEffects || snapshot.visualQuality?.level === 'reduced';
+        const hostile = projectile.owner === 'enemy';
+        const trail = EngineVisuals.createProjectileTrail(projectile, trailVx, trailVy, reduced);
+        for (const line of trail) {
+          this.drawLine('vfx', line.x, line.y, line.x2, line.y2, line.w, {
+            tint: hostile ? 0xf06a60 : color, alpha: line.alpha
+          });
+        }
+        if (hostile) {
+          for (const disc of EngineVisuals.createHostileCore(projectile)) {
+            this.drawShape('damage', 'circle', disc.x, disc.y, disc.r * 2, disc.r * 2, { tint: colorToNumber(disc.color) });
+          }
+        }
         if (projectile.animationFrame) {
           const texture = this.getFrameTexture(projectile.animationFrame);
+          const body = EngineVisuals.createFriendlyProjectileDrawState(projectile, projectile.animationFrame);
+          if (body) {
+            if (texture) {
+              this.drawTexture('vfx', texture, centerX, centerY, body.width, body.height, {
+                anchorX: body.anchorX, anchorY: body.anchorY, flipX: body.flipX,
+                alpha: body.alpha, blendMode: 'add'
+              });
+            } else {
+              this.drawShape('vfx', 'circle', centerX, centerY, projectile.w, projectile.h, { tint: 0xf06a60 });
+            }
+            return;
+          }
           if (texture) {
             const explicitSize = Number(projectile.projectileVisualSize || projectile.visualSize || 0);
             const size = explicitSize > 0
@@ -3400,22 +3478,21 @@
         const centerY = box.y + box.h / 2;
         const color = colorToNumber(drop.rarityColor, 0xd8e5ec);
         const alpha = drop.otherPlayerDrop ? 0.52 : 1;
-        const shadowY = Number(drop.landY || drop.y || centerY) + 14;
-        graphics.ellipse(centerX, shadowY, drop.airborne ? box.w * 0.28 : box.w * 0.42, drop.airborne ? 3 : 4)
+        graphics.ellipse(centerX, box.shadowY, drop.airborne ? box.w * 0.28 : box.w * 0.42, drop.airborne ? 1.5 : 2)
           .fill({ color: 0x091f3b, alpha: drop.airborne ? 0.28 * alpha : 0.58 * alpha });
         if (drop.showTierAura) {
-          const pulse = 0.5 + Math.sin(now * 4.2 + Number(drop.seed || 0)) * 0.5;
-          graphics.circle(centerX, centerY, box.w * 0.45 + pulse * 2)
+          const pulse = drop.rarityPulse ? 0.5 + Math.sin(now * 4.2 + Number(drop.seed || 0)) * 0.5 : 0;
+          graphics.circle(centerX, centerY, box.w * 0.44 + pulse)
             .stroke({ width: Math.max(1.5, Number(drop.rarityRing || 1.5)), color, alpha: Math.min(1, Number(drop.rarityAlpha || 0.5) + pulse * Number(drop.rarityPulse || 0)) * alpha });
-          graphics.circle(centerX, centerY, box.w * 0.56 + pulse * 2.5)
+          graphics.circle(centerX, centerY, box.w * 0.53 + pulse * 1.5)
             .stroke({ width: 1, color, alpha: 0.24 * alpha });
         }
         const texture = this.getAssetFrameTexture(drop.itemAsset);
         if (texture) {
-          this.drawTexture('entities', texture, centerX, centerY, box.w - 8, box.h - 8, { alpha });
+          this.drawTexture('entities', texture, centerX, centerY, box.w, box.h, { alpha });
           return;
         }
-        graphics.roundRect(box.x + 8, box.y + 8, box.w - 16, box.h - 16, 5)
+        graphics.roundRect(box.x + 4, box.y + 3, box.w - 8, box.h - 6, 4)
           .fill({ color: drop.showTierAura ? color : 0xeef6ff, alpha: 0.88 * alpha })
           .stroke({ width: 1, color: 0x102033, alpha: 0.18 * alpha });
       });
@@ -3424,10 +3501,6 @@
     renderEnemies(snapshot) {
       const bounds = snapshot.bounds || {};
       const now = Number(snapshot.nowSec || 0);
-      const quality = snapshot.visualQuality || {};
-      const hideFarHpBars = !!quality.hideFarHpBars;
-      const camera = snapshot.camera || {};
-      const player = snapshot.player || {};
       (snapshot.enemies || []).forEach((enemy) => {
         if (!enemy || !enemy.renderBox || !isRectInBounds(enemy.renderBox, bounds, 120)) return;
         const box = enemy.renderBox;
@@ -3438,21 +3511,24 @@
           if (enemy.behavior === 'flyer') this.drawShape('entities', 'circle', box.x + box.w / 2, box.y + box.h / 2, box.w, box.h, { tint: color, alpha });
           else this.drawSolidRect('entities', box.x, box.y, box.w, box.h, { tint: color, alpha });
         }
-        if (enemy.marked > 0) {
-          this.drawShape('damage', 'ring', enemy.x + enemy.w / 2, enemy.y - 8, 20, 20, { tint: 0xffe16a, alpha: 0.9 });
-        }
         if (enemy.burning > 0) {
           this.drawShape('damage', 'glow', enemy.x + enemy.w / 2, enemy.y + enemy.h * 0.2, 26, 26, { tint: 0xff6b35, alpha: 0.55 });
         }
-        this.renderQuestMarker(enemy, snapshot.questGuidance, now);
-        if (Number(enemy.hpBarUntil || 0) > now || enemy.hp < enemy.maxHp) {
-          const dx = enemy.x + enemy.w / 2 - Number(player.x || camera.x || 0);
-          const farFromPlayer = Math.abs(dx) > Math.max(460, Number(camera.w || 0) * 0.45);
-          if (hideFarHpBars && farFromPlayer && !enemy.questTarget && enemy.behavior !== 'boss') return;
-          const ratio = clamp(Number(enemy.hp || 0) / Math.max(1, Number(enemy.maxHp || 1)), 0, 1);
-          this.drawSolidRect('damage', enemy.x, enemy.y - 12, enemy.w, 5, { tint: 0x091f3b, alpha: 0.45 });
-          this.drawSolidRect('damage', enemy.x, enemy.y - 12, enemy.w * ratio, 5, { tint: 0xff6b35, alpha: 0.86 });
+        const indicators = enemy.indicators;
+        if (!indicators) return;
+        const { bar, quest, mark } = indicators;
+        if (bar) {
+          this.drawSolidRect('damage', bar.x, bar.y, bar.w, bar.h, { tint: 0x091f3b, alpha: 0.9 });
+          this.drawSolidRect('damage', bar.x + 2, bar.y + bar.h - 5, bar.fill, 3, { tint: colorToNumber(bar.color) });
+          if (bar.text) {
+            this.drawText('damageText', bar.text, bar.x + bar.w / 2, bar.y + 10, {
+              fontSize: 10, fontWeight: '800', fill: '#ffffff', strokeWidth: 0,
+              scaleX: Math.min(1, (bar.w - 8) / (bar.text.length * 6.2))
+            });
+          }
         }
+        if (quest) this.renderQuestMarker(quest);
+        if (mark) this.drawShape('damage', 'ring', mark.x, mark.y, 15, 15, { tint: 0xffe16a });
       });
     }
 
@@ -3595,17 +3671,11 @@
       return true;
     }
 
-    renderQuestMarker(enemy, guidance, now) {
-      const data = guidance || {};
-      const targets = Array.isArray(data.targetEnemyIds) ? data.targetEnemyIds : [];
-      if (!data.active || !enemy || enemy.hp <= 0 || data.recommendedMapId && data.recommendedMapId !== enemy.mapId) return;
-      if (!targets.includes(enemy.id)) return;
-      const pulse = (Math.sin(now * 5 + enemy.x * 0.015) + 1) / 2;
-      const cx = enemy.x + enemy.w / 2;
-      const cy = enemy.y - 24 - pulse * 4;
-      const size = enemy.behavior === 'boss' ? 16 : 13;
-      this.drawShape('damage', 'diamond', cx, cy, size * 2.1, size * 2.3, { tint: 0x102033, alpha: 0.18 });
-      this.drawShape('damage', 'diamond', cx, cy, size * 1.6, size * 1.8, { tint: 0xffd166, alpha: 0.92 });
+    renderQuestMarker(marker) {
+      const { x, y, size } = marker;
+      this.drawShape('damage', 'diamond', x, y, size * 2.1, size * 2.4, { tint: 0x102033 });
+      this.drawShape('damage', 'diamond', x, y, size * 1.7, size * 2, { tint: 0xffd166 });
+      this.drawText('damageText', '!', x, y + 1, { fill: '#102033', fontSize: 11, strokeWidth: 0 });
     }
 
     renderParty(snapshot) {
@@ -3625,9 +3695,13 @@
           });
         }
         this.renderActorAtlasLayers(member, box, 1, false);
-        const ratio = clamp(Number(member.hp || 0) / Math.max(1, Number(member.maxHp || 1)), 0, 1);
+        const indicator = member.indicator;
+        if (!indicator) return;
         this.drawSolidRect('damage', member.x + 3, member.y - 11, member.w - 6, 4, { tint: 0x091f3b, alpha: 0.55 });
-        this.drawSolidRect('damage', member.x + 3, member.y - 11, (member.w - 6) * ratio, 4, { tint: 0x68d58d, alpha: 1 });
+        if (indicator.fill) this.drawSolidRect('damage', member.x + 3, member.y - 11, indicator.fill, 4, { tint: 0x68d58d, alpha: 1 });
+        this.drawText('damageText', indicator.text, indicator.x, indicator.y, {
+          fontWeight: '700', fontSize: 10, fill: indicator.color, strokeWidth: 3
+        });
       });
     }
 
@@ -3641,7 +3715,8 @@
         const texture = this.getFrameTexture(pet.animationFrame);
         if (texture) {
           this.drawShape('entities', 'glow', x, y + 5, 36, 9, { tint: 0x091f3b, alpha: 0.22 });
-          this.drawTexture('entities', texture, x, y - 36, 88, 88, {
+          this.drawTexture('entities', texture, x, y - 36 + Number(pet.hopOffset || 0), 88, 88, {
+            alpha: pet.alpha ?? 1,
             anchorX: 0.5,
             anchorY: 0.5,
             flipX: facing < 0
@@ -3710,11 +3785,13 @@
           const scaleY = Math.max(0.05, Number(part.scaleY || 1));
           const worldX = Number(box.x || 0) + Number(box.w || 0) / 2 + facing * (Number(part.socket.x || 0) - originX) * bodyScale;
           const worldY = Number(box.y || 0) + Number(box.h || 0) + (Number(part.socket.y || 0) - groundY) * bodyScale;
+          const flipX = (facing < 0) !== !!part.trailing;
           if (this.drawTexture('entities', texture, worldX, worldY, frameWidth * bodyScale * scaleX, frameHeight * bodyScale * scaleY, {
             alpha,
             anchorX: Number(part.pivot.x || 0) / frameWidth,
             anchorY: Number(part.pivot.y || 0) / frameHeight,
-            flipX: facing < 0
+            flipX,
+            rotation: Number(part.rotation || 0) * (flipX ? -1 : 1)
           })) {
             drawn += 1;
           }
@@ -3796,7 +3873,8 @@
 
     renderCriticalDamageSplatBurst(effect, metrics) {
       const progress = clamp(Number(metrics && metrics.progress || 0), 0, 1);
-      const alpha = clamp(Number(metrics && metrics.alpha || 0), 0, 1);
+      if (metrics?.simplified || progress >= 0.42) return;
+      const alpha = clamp(Number(metrics && metrics.alpha || 0), 0, 1) * (1 - progress / 0.42);
       if (alpha <= 0) return;
       const x = Number(metrics && metrics.x || 0);
       const y = Number(metrics && metrics.y || 0);
@@ -3975,13 +4053,13 @@
         const tint = colorToNumber(color, critical ? 0xfff4c7 : 0xffffff);
         const baseScale = Number(effect.scale) || 1;
         const popProgress = clamp(progress / 0.2, 0, 1);
-        const scale = baseScale * (0.92 + clamp(progress / 0.08, 0, 1) * 0.08 + (simplified ? 0 : Math.sin(popProgress * Math.PI) * 0.14));
+        const scale = simplified ? baseScale : baseScale * (0.92 + clamp(progress / 0.08, 0, 1) * 0.08 + Math.sin(popProgress * Math.PI) * 0.1);
         const fontSize = text.length > 4 ? 13 : stacked ? 17 : 20;
         const x = Number(effect.x || 0);
         const y = Number(effect.y || 0);
         const glowW = Math.max(stacked ? 42 : 34, text.length * fontSize * 0.42 + 18);
         const glowH = stacked ? 20 : 24;
-        if (effect.damageSplatStyleId && (!simplified || critical)) {
+        if (effect.damageSplatStyleId && !simplified) {
           this.renderDamageSplatCosmeticAccent(effect, {
             alpha,
             progress,

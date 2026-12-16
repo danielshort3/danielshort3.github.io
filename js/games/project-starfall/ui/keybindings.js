@@ -18,6 +18,7 @@
     { id: 'moveUp', label: 'Move Up / Travel', type: 'hold', input: 'up', defaultKeys: ['ArrowUp', 'KeyW'], allowMultiple: true, maxKeys: 2, onboardingEvent: 'move' },
     { id: 'moveDown', label: 'Move Down', type: 'hold', input: 'down', defaultKeys: ['ArrowDown', 'KeyS'], allowMultiple: true, maxKeys: 2, onboardingEvent: 'move' },
     { id: 'jump', label: 'Jump', type: 'hold', input: 'jump', defaultKeys: ['Space'], onboardingEvent: 'jump' },
+    { id: 'sprint', label: 'Sprint', type: 'hold', input: 'sprint', defaultKeys: ['KeyX'] },
     { id: 'attack', label: 'Attack', type: 'action', action: 'attack', defaultKeys: ['KeyJ', 'ShiftLeft'], onboardingEvent: 'attack' },
     { id: 'party', label: 'Party Skill', type: 'action', action: 'party', defaultKeys: ['KeyL'] },
     { id: 'interact', label: 'Interact', type: 'action', action: 'interact', defaultKeys: ['KeyF'], onboardingEvent: 'interact' },
@@ -187,6 +188,7 @@
     moveUp: 'UP',
     moveDown: 'DOWN',
     jump: '^',
+    sprint: '»',
     attack: 'ATK',
     party: 'PTY',
     interact: 'USE',
@@ -483,7 +485,7 @@
 
   function getCoreActionGroup(action) {
     const entry = action || {};
-    if (entry.id === 'jump' || String(entry.id || '').startsWith('move')) return 'Movement';
+    if (entry.id === 'jump' || entry.id === 'sprint' || String(entry.id || '').startsWith('move')) return 'Movement';
     if (['attack', 'party', 'interact', 'npcTalk', 'loot'].includes(entry.id)) return 'Combat';
     if (entry.id === 'menu' || entry.type === 'panel') return 'Menu/Panels';
     return 'System';
@@ -1893,12 +1895,20 @@
   function normalizeKeybinds(value) {
     const defaults = createDefaultKeybinds();
     if (!value || typeof value !== 'object') return defaults;
+    // Current layouts always serialize Sprint, even when unbound. Only
+    // earlier saves need the Slash migration and an extra Shift attack.
+    const legacy = !Object.hasOwn(value, 'sprint');
     const used = new Set();
     KEYBIND_ACTIONS.forEach((action) => {
-      const source = action.id === 'keybinds' ? normalizeLegacyKeybindMenuKeys(value[action.id]) : value[action.id];
-      defaults[action.id] = normalizeKeyList(source, action.defaultKeys, used, {
-        allowMultiple: !!action.allowMultiple,
-        maxKeys: action.maxKeys
+      if (action.id === 'sprint') return;
+      const saved = value[action.id];
+      const source = legacy && action.id === 'keybinds' ? normalizeLegacyKeybindMenuKeys(saved) : saved;
+      // Restoring a deliberately cleared default can steal a skill or item key.
+      const cleared = !legacy && Array.isArray(saved) && !saved.length;
+      const attack = !legacy && action.id === 'attack';
+      defaults[action.id] = normalizeKeyList(source, cleared ? [] : action.defaultKeys, used, {
+        allowMultiple: attack || !!action.allowMultiple,
+        maxKeys: attack ? 2 : action.maxKeys
       });
     });
     Object.keys(value).forEach((id) => {
@@ -1909,7 +1919,10 @@
       if (!id.startsWith(ITEM_BIND_PREFIX)) return;
       defaults[id] = normalizeKeyList(value[id], [], used);
     });
-    if ((defaults.attack || []).length === 1 &&
+    // Add Sprint to old saves only if X wasn't already assigned to an item,
+    // skill or other control. Respect a player's explicit empty binding.
+    defaults.sprint = normalizeKeyList(value.sprint, value.sprint == null ? defaults.sprint : [], used);
+    if (legacy && (defaults.attack || []).length === 1 &&
       defaults.attack[0] === 'KeyJ' &&
       isAssignableKeyCode(ATTACK_HOLD_DEFAULT_KEY) &&
       !used.has(ATTACK_HOLD_DEFAULT_KEY)) {

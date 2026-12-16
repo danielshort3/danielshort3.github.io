@@ -511,43 +511,59 @@
   }
 
   .project-starfall-resource-widget strong {
-    color: var(--resource-color, #74ddff);
+    color: #e2f4ff;
     font-size: 0.74rem;
     line-height: 1.1;
   }
 
   .project-starfall-resource-widget span,
   .project-starfall-resource-widget small {
-    color: #b8c8d3;
-    font-size: 0.66rem;
-    font-weight: 850;
+    color: #c2d6e5;
+    font-size: 0.75rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
     line-height: 1.2;
   }
 
-  .project-starfall-resource-widget.is-warning,
+  .project-starfall-resource-widget.is-funded {
+    border-color: #f2c45e;
+  }
+
+  .project-starfall-resource-widget small.is-active {
+    color: #ffda80;
+  }
+
+  .project-starfall-resource-widget--segments small.is-active {
+    color: #86e6f2;
+  }
+
   .project-starfall-resource-widget.is-danger {
-    border-color: rgba(240, 174, 90, 0.5);
-    background: rgba(42, 26, 17, 0.94);
+    border-color: #f06a60;
+    background: #3b1e23;
   }
 
   .project-starfall-resource-marks {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(10px, 1fr);
-    gap: 4px;
+    position: relative;
     min-width: 0;
-  }
-
-  .project-starfall-resource-marks span {
-    display: block;
-    height: 8px;
+    height: 7px;
     border-radius: 3px;
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(216, 244, 255, 0.21);
   }
 
   .project-starfall-resource-marks span.is-filled {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
     background: var(--resource-color, #74ddff);
-    box-shadow: 0 0 7px color-mix(in srgb, var(--resource-color, #74ddff) 58%, transparent);
+  }
+
+  .project-starfall-resource-marks span.is-threshold {
+    position: absolute;
+    inset-block: -3px;
+    width: 2px;
+    transform: translateX(-50%);
+    background: #e2f1fa;
+    box-shadow: 0 0 0 1px #0c2437;
   }
 
   .project-starfall-meter-group {
@@ -614,14 +630,16 @@
     display: none;
     gap: 8px;
     margin-top: 8px;
-    padding: 9px;
-    border: 1px solid rgba(116, 221, 255, 0.24);
-    border-radius: 10px;
+    padding: 8px;
+    border-top: 1px solid rgba(116, 221, 255, 0.24);
     background:
       linear-gradient(180deg, rgba(14, 36, 53, 0.98), rgba(3, 10, 18, 0.99));
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
     color: #eef9ff;
     touch-action: pan-y;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
   }
 
   .project-starfall-touch-controls[hidden] {
@@ -630,8 +648,9 @@
 
   .project-starfall-touch-control-heading {
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
     gap: 10px;
     min-width: 0;
   }
@@ -646,17 +665,16 @@
 
   .project-starfall-touch-control-heading span {
     min-width: 0;
-    overflow: hidden;
-    color: #9fb4c1;
-    font-size: 0.64rem;
+    color: #e1f4ff;
+    font-size: 0.76rem;
+    line-height: 1.3;
     font-weight: 750;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   .project-starfall-touch-control-layout {
     display: grid;
-    grid-template-columns: minmax(132px, 0.92fr) minmax(148px, 1.08fr);
+    grid-template-columns: repeat(2, var(--sf-pad));
+    justify-content: space-between;
     gap: 8px;
     align-items: stretch;
     min-width: 0;
@@ -665,18 +683,45 @@
   .project-starfall-touch-movement,
   .project-starfall-touch-combat {
     display: grid;
-    gap: 5px;
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    height: var(--sf-pad);
+    gap: var(--sf-gap);
     min-width: 0;
+    touch-action: none;
   }
 
   .project-starfall-touch-movement {
+    grid-template-areas:
+      "use up loot"
+      "left stick right"
+      "party down sprint";
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    align-items: center;
+    background: radial-gradient(closest-side, #19425f99, transparent);
+  }
+
+  .project-starfall-touch-movement [data-starfall-touch-action="interact"] { grid-area: use; }
+  .project-starfall-touch-movement [data-starfall-touch-action="loot"] { grid-area: loot; }
+  .project-starfall-touch-movement [data-starfall-touch-action="moveUp"] { grid-area: up; }
+  .project-starfall-touch-movement [data-starfall-touch-action="moveLeft"] { grid-area: left; }
+  .project-starfall-touch-movement [data-starfall-touch-action="moveRight"] { grid-area: right; }
+  .project-starfall-touch-movement [data-starfall-touch-action="moveDown"] { grid-area: down; }
+  .project-starfall-touch-movement [data-starfall-touch-action="sprint"] { grid-area: sprint; }
+  .project-starfall-touch-party { grid-area: party; }
+
+  .project-starfall-touch-movement [data-starfall-touch-stick] {
+    grid-area: stick;
+    border: 2px solid #58839a;
+    border-radius: 50%;
+    background: radial-gradient(circle, #91d8eb 10%, #245473 13%, #10293c 64%, #061725 66%);
+    box-shadow: 0 2px 5px #0009;
+  }
+
+  .project-starfall-touch-movement:has(.is-held[data-starfall-touch-action^="move"]) [data-starfall-touch-stick] {
+    border-color: #90eaff;
   }
 
   .project-starfall-touch-combat {
-    grid-template-columns: minmax(52px, 1.08fr) repeat(2, minmax(42px, 0.92fr));
-    grid-template-rows: repeat(2, 52px);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .project-starfall-touch-control {
@@ -684,11 +729,13 @@
     display: grid;
     place-items: center;
     min-width: 0;
-    min-height: 52px;
-    padding: 4px;
+    min-height: 44px;
+    align-content: center;
+    gap: 2px;
+    padding: 1px;
     overflow: hidden;
     border: 1px solid rgba(116, 221, 255, 0.3);
-    border-radius: 9px;
+    border-radius: 14px;
     background: linear-gradient(180deg, #102d42, #071827);
     color: #eef9ff;
     box-shadow:
@@ -722,24 +769,42 @@
 
   .project-starfall-touch-control--move b {
     color: #bfefff;
-    font-size: 1.35rem;
-    line-height: 1;
+    font: 800 24px/1 system-ui, sans-serif;
+  }
+
+  .project-starfall-touch-control.is-nearby {
+    color: #fff0bb;
+    background: linear-gradient(#583d21, #271e1a);
+    border-color: #f2c45e;
+  }
+
+  .project-starfall-touch-control.is-nearby :is(b,small),
+  .project-starfall-touch-control--attack small {
+    color: inherit;
   }
 
   .project-starfall-touch-control small {
-    color: #b8c8d3;
-    font-size: 0.58rem;
+    color: #d0e4ef;
+    font-size: 10px;
     font-weight: 850;
     letter-spacing: 0.04em;
     line-height: 1;
     text-transform: uppercase;
   }
 
+  .project-starfall-touch-jump {
+    grid-column: 1;
+    grid-row: 3;
+    color: #a9e7ff;
+  }
+
   .project-starfall-touch-control--attack {
-    grid-row: 1 / 3;
-    gap: 5px;
-    border-color: rgba(240, 174, 90, 0.48);
-    background: linear-gradient(180deg, #3c2a1f, #1b1513);
+    grid-column: 2;
+    grid-row: 3;
+    gap: 0;
+    color: #ffe5a5;
+    border-color: #edb35d;
+    background: linear-gradient(180deg, #6a4326, #2e1d15);
   }
 
   .project-starfall-touch-control--attack.is-held,
@@ -752,18 +817,17 @@
   .project-starfall-touch-action-icon.project-starfall-action-icon,
   .project-starfall-touch-action-icon.project-starfall-skill-icon {
     z-index: 1;
-    width: 30px;
-    height: 30px;
+    width: clamp(32px, calc(var(--sf-pad) * .22), 44px);
+    height: clamp(32px, calc(var(--sf-pad) * .22), 44px);
     border-color: rgba(155, 231, 255, 0.32);
     border-radius: 7px;
     background: #071522;
     color: #eef9ff;
   }
 
-  .project-starfall-touch-control--attack .project-starfall-touch-action-icon {
-    width: 36px;
-    height: 36px;
-    border-color: rgba(240, 174, 90, 0.46);
+  .project-starfall-touch-party .project-starfall-touch-action-icon {
+    width: 28px;
+    height: 28px;
   }
 
   .project-starfall-touch-control--skill::after {
@@ -772,13 +836,37 @@
     inset: auto 0 0;
     z-index: 2;
     height: var(--starfall-touch-cooldown, 0%);
-    background: rgba(1, 8, 14, 0.74);
+    background: linear-gradient(#8de5ff 2px, rgba(1, 8, 14, 0.74) 2px);
     pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    [data-starfall-root]:not([data-starfall-reduced-effects]) .project-starfall-touch-control--skill::after {
+      transition: height 90ms linear;
+    }
+
+    [data-starfall-root]:not([data-starfall-reduced-effects]) :is(.project-starfall-command-deck, .project-starfall-character-create-modal) {
+      animation: starfall-panel-open 140ms ease-out;
+    }
+
+    [data-starfall-root]:not([data-starfall-reduced-effects]) :is(.project-starfall-command-deck, .project-starfall-character-create-modal) button {
+      transition: background-color 110ms ease, border-color 110ms ease, box-shadow 110ms ease;
+    }
+  }
+
+  @keyframes starfall-panel-open {
+    from { opacity: 0.45; }
+    to { opacity: 1; }
+  }
+
+  :is(.project-starfall-command-deck, .project-starfall-character-create-modal) button:active:not(:disabled) {
+    box-shadow: inset 0 2px 6px rgba(0, 8, 16, 0.58);
   }
 
   .project-starfall-touch-control--skill.is-empty {
     border-style: dashed;
-    opacity: 0.42;
+    background: #071827dd;
+    box-shadow: none;
   }
 
   .project-starfall-touch-slot,
@@ -794,7 +882,7 @@
     top: 4px;
     left: 5px;
     color: #9be7ff;
-    font-size: 0.56rem;
+    font-size: 11px;
   }
 
   .project-starfall-touch-empty {
@@ -803,10 +891,11 @@
   }
 
   .project-starfall-touch-cooldown {
-    right: 4px;
-    bottom: 4px;
+    border-radius: 6px;
+    padding: 4px;
+    background: #020b16ee;
     color: #ffffff;
-    font-size: 0.56rem;
+    font-size: 13px;
     text-shadow: 0 1px 2px #000000;
   }
 }

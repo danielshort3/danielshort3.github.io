@@ -65,6 +65,7 @@
         "x": 90.5,
         "y": 114
       },
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 0,
       "outputBounds": {
         "left": 30,
@@ -105,6 +106,7 @@
         "x": 271.5,
         "y": 114
       },
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 1,
       "outputBounds": {
         "left": 24,
@@ -142,21 +144,22 @@
       "scaleFactor": 1,
       "overrideAnchor": null,
       "anchor": {
-        "x": 452.5,
+        "x": 453.8090763,
         "y": 114
       },
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 2,
       "outputBounds": {
-        "left": 28,
+        "left": 27,
         "top": 29,
-        "right": 139,
+        "right": 138,
         "bottom": 127,
         "width": 112,
         "height": 99,
         "pixels": 7168,
         "edgePixels": 0
       },
-      "sha256": "82a1e83cc96d8c8ec66cb6933ec3b1fcfdef7272eb46176249257af6ce2d188c"
+      "sha256": "26e756e513dedd180e662b4a3c3048b6fe0c87285e0b744f43dee2237f1cd9ac"
     },
     {
       "index": 3,
@@ -185,6 +188,7 @@
         "x": 633.5,
         "y": 114
       },
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 3,
       "outputBounds": {
         "left": 21,
@@ -222,21 +226,22 @@
       "scaleFactor": 1,
       "overrideAnchor": null,
       "anchor": {
-        "x": 814.5,
+        "x": 823.6635338,
         "y": 114
       },
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 4,
       "outputBounds": {
-        "left": 28,
+        "left": 21,
         "top": 33,
-        "right": 141,
+        "right": 134,
         "bottom": 126,
         "width": 114,
         "height": 94,
         "pixels": 7094,
         "edgePixels": 0
       },
-      "sha256": "da5d104bf00b3353db70308be5f523487c91c0dba0d72d266538795224deec74"
+      "sha256": "a08607a21f32b0ffc264ae67e46bb79fab8573d0d1ffe7858883cf09ab8365c0"
     },
     {
       "index": 5,
@@ -262,21 +267,22 @@
       "scaleFactor": 1,
       "overrideAnchor": null,
       "anchor": {
-        "x": 995.5,
+        "x": 990.263695,
         "y": 114
       },
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 5,
       "outputBounds": {
-        "left": 25,
+        "left": 29,
         "top": 32,
-        "right": 134,
+        "right": 138,
         "bottom": 126,
         "width": 110,
         "height": 95,
         "pixels": 6713,
         "edgePixels": 0
       },
-      "sha256": "67ed3da611a83f97e903fc836be3024fae6a7381259908e311575712609f045a"
+      "sha256": "f06d2822c965c0cced96058a3dc8f64f98bd3abdd88d4b84bc654616c9062b09"
     },
     {
       "index": 6,
@@ -302,21 +308,22 @@
       "scaleFactor": 1,
       "overrideAnchor": null,
       "anchor": {
-        "x": 90.5,
+        "x": 94.4272288,
         "y": 289
       },
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 0,
       "outputBounds": {
-        "left": 24,
+        "left": 21,
         "top": 33,
-        "right": 144,
+        "right": 141,
         "bottom": 121,
         "width": 121,
         "height": 89,
         "pixels": 6530,
         "edgePixels": 0
       },
-      "sha256": "69f4760020c231a7723985d425eb5432a95c3292e01a1fda6ba5e2a5bdc90c0c"
+      "sha256": "8d772f8a9caec94bd8fba6baa85ced6d639a3c0c3fb2b4bf775d4a7a9585ec88"
     },
     {
       "index": 7,
@@ -342,21 +349,22 @@
       "scaleFactor": 1,
       "overrideAnchor": null,
       "anchor": {
-        "x": 271.5,
+        "x": 279.3544576,
         "y": 289
       },
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 1,
       "outputBounds": {
-        "left": 23,
+        "left": 17,
         "top": 34,
-        "right": 145,
+        "right": 139,
         "bottom": 125,
         "width": 123,
         "height": 92,
         "pixels": 7074,
         "edgePixels": 0
       },
-      "sha256": "2c20fb9eea35d46e90bf3e11d29449f1b2677385a3c53e774790ccde35babc18"
+      "sha256": "5c7b8fae7bd5cffc1c63d1851126e1e6b715d78fc11b3dd16f35a0e5247e75aa"
     },
     {
       "index": 8,
@@ -382,21 +390,22 @@
       "scaleFactor": 1,
       "overrideAnchor": null,
       "anchor": {
-        "x": 452.5,
+        "x": 456.4272288,
         "y": 289
       },
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 2,
       "outputBounds": {
-        "left": 21,
+        "left": 18,
         "top": 32,
-        "right": 143,
+        "right": 140,
         "bottom": 121,
         "width": 123,
         "height": 90,
         "pixels": 6828,
         "edgePixels": 0
       },
-      "sha256": "7f2bdecef3b687501fed5fdb185493a32e30081bba06c250eb909779f8af4b15"
+      "sha256": "4394acc835d0f53ba8b9fa3c1901d4be3c4b3561e5263192bf97603286ffb4ce"
     },
     {
       "index": 9,
@@ -425,6 +434,7 @@
         "x": 633.5,
         "y": 289
       },
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 3,
       "outputBounds": {
         "left": 26,
@@ -465,6 +475,7 @@
         "x": 814.5,
         "y": 289
       },
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 4,
       "outputBounds": {
         "left": 22,
@@ -502,21 +513,22 @@
       "scaleFactor": 1,
       "overrideAnchor": null,
       "anchor": {
-        "x": 995.5,
+        "x": 990.263695,
         "y": 289
       },
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 5,
       "outputBounds": {
-        "left": 20,
+        "left": 24,
         "top": 33,
-        "right": 137,
+        "right": 141,
         "bottom": 125,
         "width": 118,
         "height": 93,
         "pixels": 6862,
         "edgePixels": 0
       },
-      "sha256": "a6fca9aa8f6c0496acf49e3752f1a7f30866087ba59a315d815de4bb89a15f2c"
+      "sha256": "7b22a6197aa68333e0d6c3a38a72b70a55cda5ae95c302e050ce86d5fe658cf6"
     },
     {
       "index": 12,
@@ -545,6 +557,7 @@
         "x": 90.5,
         "y": 462
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 0,
       "outputBounds": {
         "left": 28,
@@ -585,6 +598,7 @@
         "x": 271.5,
         "y": 462
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 1,
       "outputBounds": {
         "left": 35,
@@ -625,6 +639,7 @@
         "x": 452.5,
         "y": 462
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 2,
       "outputBounds": {
         "left": 26,
@@ -665,6 +680,7 @@
         "x": 633.5,
         "y": 462
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 3,
       "outputBounds": {
         "left": 24,
@@ -705,6 +721,7 @@
         "x": 814.5,
         "y": 462
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 4,
       "outputBounds": {
         "left": 29,
@@ -745,6 +762,7 @@
         "x": 995.5,
         "y": 462
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 5,
       "outputBounds": {
         "left": 24,
@@ -785,6 +803,7 @@
         "x": 90.5,
         "y": 643.5
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 0,
       "outputBounds": {
         "left": 24,
@@ -825,6 +844,7 @@
         "x": 271.5,
         "y": 643.5
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 1,
       "outputBounds": {
         "left": 32,
@@ -865,6 +885,7 @@
         "x": 452.5,
         "y": 643.5
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 2,
       "outputBounds": {
         "left": 29,
@@ -905,6 +926,7 @@
         "x": 633.5,
         "y": 643.5
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 3,
       "outputBounds": {
         "left": 24,
@@ -945,6 +967,7 @@
         "x": 814.5,
         "y": 643.5
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 4,
       "outputBounds": {
         "left": 26,
@@ -982,21 +1005,22 @@
       "scaleFactor": 1,
       "overrideAnchor": null,
       "anchor": {
-        "x": 995.5,
+        "x": 983.7183136,
         "y": 643.5
       },
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 5,
       "outputBounds": {
-        "left": 21,
+        "left": 30,
         "top": 37,
-        "right": 128,
+        "right": 137,
         "bottom": 126,
         "width": 108,
         "height": 90,
         "pixels": 6450,
         "edgePixels": 0
       },
-      "sha256": "3897d7e094cd83a65f9415d1f7c7e49c29c9beb5b9f5509f5d2999a9c0aebc46"
+      "sha256": "2c066d78c94da412468e4aad0e626fe57951f89a987caf205f45a8046f04ba7e"
     },
     {
       "index": 24,
@@ -1025,6 +1049,7 @@
         "x": 90.5,
         "y": 818
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 0,
       "outputBounds": {
         "left": 28,
@@ -1065,6 +1090,7 @@
         "x": 271.5,
         "y": 818
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 1,
       "outputBounds": {
         "left": 33,
@@ -1105,6 +1131,7 @@
         "x": 452.5,
         "y": 818
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 2,
       "outputBounds": {
         "left": 30,
@@ -1145,6 +1172,7 @@
         "x": 633.5,
         "y": 818
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 3,
       "outputBounds": {
         "left": 26,
@@ -1185,6 +1213,7 @@
         "x": 814.5,
         "y": 818
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 4,
       "outputBounds": {
         "left": 21,
@@ -1222,21 +1251,22 @@
       "scaleFactor": 1,
       "overrideAnchor": null,
       "anchor": {
-        "x": 995.5,
+        "x": 987.6455424,
         "y": 818
       },
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 5,
       "outputBounds": {
-        "left": 22,
+        "left": 28,
         "top": 36,
-        "right": 132,
+        "right": 138,
         "bottom": 126,
         "width": 111,
         "height": 91,
         "pixels": 6629,
         "edgePixels": 0
       },
-      "sha256": "60bf4bc9d0367b63e6a5d65eae61fc4d6728c1d9e1042691634d09c61739264a"
+      "sha256": "d1085fd98c5ee8a24165cfb7ca547503bfd162ea019f41f83efa11994318069a"
     },
     {
       "index": 30,
@@ -1265,6 +1295,7 @@
         "x": 90.5,
         "y": 987.5
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 0,
       "outputBounds": {
         "left": 33,
@@ -1305,6 +1336,7 @@
         "x": 271.5,
         "y": 987.5
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 1,
       "outputBounds": {
         "left": 40,
@@ -1345,6 +1377,7 @@
         "x": 452.5,
         "y": 987.5
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 2,
       "outputBounds": {
         "left": 30,
@@ -1385,6 +1418,7 @@
         "x": 633.5,
         "y": 987.5
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 3,
       "outputBounds": {
         "left": 22,
@@ -1425,6 +1459,7 @@
         "x": 814.5,
         "y": 987.5
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 4,
       "outputBounds": {
         "left": 24,
@@ -1462,21 +1497,22 @@
       "scaleFactor": 1,
       "overrideAnchor": null,
       "anchor": {
-        "x": 995.5,
+        "x": 988.9546187,
         "y": 987.5
       },
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 5,
       "outputBounds": {
-        "left": 22,
+        "left": 27,
         "top": 35,
-        "right": 133,
+        "right": 138,
         "bottom": 125,
         "width": 112,
         "height": 91,
         "pixels": 6616,
         "edgePixels": 0
       },
-      "sha256": "86ea8a366e39f031919b5ea3abfcf049b25504108196529a86574c7d58a07106"
+      "sha256": "937d73226df1da841fc934d4f6c76bd0747d4cae2fe55cc404c5eef530564a2b"
     },
     {
       "index": 36,
@@ -1505,6 +1541,7 @@
         "x": 90.5,
         "y": 1168.5
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 0,
       "outputBounds": {
         "left": 37,
@@ -1545,6 +1582,7 @@
         "x": 271.5,
         "y": 1168.5
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 1,
       "outputBounds": {
         "left": 43,
@@ -1585,6 +1623,7 @@
         "x": 452.5,
         "y": 1168.5
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 2,
       "outputBounds": {
         "left": 36,
@@ -1625,6 +1664,7 @@
         "x": 633.5,
         "y": 1168.5
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 3,
       "outputBounds": {
         "left": 25,
@@ -1665,6 +1705,7 @@
         "x": 814.5,
         "y": 1168.5
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 4,
       "outputBounds": {
         "left": 28,
@@ -1702,21 +1743,22 @@
       "scaleFactor": 1,
       "overrideAnchor": null,
       "anchor": {
-        "x": 995.5,
+        "x": 983.7183136,
         "y": 1168.5
       },
+      "anchorSource": "explicit-pose-landmark",
       "outputColumn": 5,
       "outputBounds": {
-        "left": 19,
+        "left": 28,
         "top": 37,
-        "right": 128,
+        "right": 137,
         "bottom": 125,
         "width": 110,
         "height": 89,
         "pixels": 6410,
         "edgePixels": 0
       },
-      "sha256": "88c9b44d52372112692b29a3dc9d51b89c12b88afc825e4922c1b20a7f86cc1c"
+      "sha256": "71bc457909726597d9f72729b8407bbdb73df767997e57c18475daf31a8053a0"
     },
     {
       "index": 42,
@@ -1745,6 +1787,7 @@
         "x": 90.5,
         "y": 1369.5
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 0,
       "outputBounds": {
         "left": 28,
@@ -1785,6 +1828,7 @@
         "x": 271.5,
         "y": 1369.5
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 1,
       "outputBounds": {
         "left": 32,
@@ -1825,6 +1869,7 @@
         "x": 452.5,
         "y": 1369.5
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 2,
       "outputBounds": {
         "left": 25,
@@ -1865,6 +1910,7 @@
         "x": 633.5,
         "y": 1369.5
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 3,
       "outputBounds": {
         "left": 23,
@@ -1905,6 +1951,7 @@
         "x": 814.5,
         "y": 1369.5
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 4,
       "outputBounds": {
         "left": 22,
@@ -1945,6 +1992,7 @@
         "x": 995.5,
         "y": 1369.5
       },
+      "anchorSource": "nominal-source-grid",
       "outputColumn": 5,
       "outputBounds": {
         "left": 28,
@@ -1961,5 +2009,15 @@
   ],
   "intentionalHolds": {},
   "sourcePoseOverrides": {},
-  "rowPoseOrder": {}
+  "rowPoseOrder": {},
+  "registrationReview": {
+    "status": "reviewed-horizontal",
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "front contour of the face",
+    "fixedSharedScale": 0.7638974358974359,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md"
+  },
+  "nominalGridAnchorCount": 32
 }

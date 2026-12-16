@@ -9,6 +9,12 @@ const hud = require(path.join(ROOT, 'js/games/project-starfall/ui/hud.js'));
 const panels = require(path.join(ROOT, 'js/games/project-starfall/ui/panels.js'));
 const input = require(path.join(ROOT, 'js/games/project-starfall/ui/input.js'));
 const canvasWindows = require(path.join(ROOT, 'js/games/project-starfall/ui/canvas-windows.js'));
+const skillDisplay = require(path.join(ROOT, 'js/games/project-starfall/ui/skill-display.js'));
+
+assert.strictEqual(skillDisplay.formatSkillMissingRequirementSummary([
+  'Heavy Strike level 5', 'One of Dash Slash level 3 / Ground Slam level 3 / Power Break level 3'
+], 3), 'Heavy Strike Lv 5 and (Dash Slash Lv 3 or Ground Slam Lv 3 or Power Break Lv 3)',
+'preserve every alternative and distinguish required groups from optional branches');
 
 const hudBox = hud.getCanvasStatusHudBox(1280, 806, {
   settings: { video: { hudScale: 1 } },
@@ -26,21 +32,67 @@ const commandGroups = hud.getCanvasMenuGroups({
 });
 const commandFooter = hud.getCanvasMenuFooterAction();
 
+const station = { id: 'storage', name: 'Storage Keeper', x: 360, y: 736, w: 88, h: 56 };
+const nearby = {
+  state: { player: { activeStation: station.id, activePortalId: 'gate' } },
+  map: { stations: [{ id: 'storage', x: 360, platformIndex: 0 }] },
+  runtime: { stations: [station] },
+  portals: [{ id: 'gate', label: 'Greenroot Gate' }]
+};
+const storage = hud.getStationPromptContext(nearby, { keyLabels: { interact: 'E' } });
+assert.strictEqual(storage.target, station);
+assert.strictEqual(storage.promptAction, 'interact');
+assert.strictEqual(storage.hint, 'E Use');
+const storageBox = hud.getStationPromptLayout(1280, 806, 710, storage.target, {
+  camera: { x: 0, y: 390, zoom: 1.32 }, artOffset: 48
+});
+assert(storageBox.y > 200 && storageBox.y + storageBox.h < 394, 'prompt sits above the chest in world space');
+const tracker = { x: 16, y: 16, w: 340, h: 66 };
+const highBox = hud.getStationPromptLayout(1280, 806, 710, { x: 200, y: 78 }, { obstacles: [tracker] });
+assert(highBox.y > tracker.y + tracker.h, 'top-row interactions must clear the objective');
+nearby.state.player.activeQuestNpcId = 'merchant';
+nearby.questNpcs = { npcs: [{ id: 'merchant', name: 'Vendor', servicePanelId: 'shop' }] };
+const vendor = hud.getStationPromptContext(nearby, { keyLabels: { npcTalk: 'Q' } });
+assert.deepStrictEqual([vendor.title, vendor.hint, vendor.promptAction], ['Vendor', 'Q Talk', 'npcTalk']);
+const quartermaster = { id: 'guide', x: 340, y: 600, w: 44, h: 74, iconStates: [{ action: 'active' }, { action: 'accept' }] };
+const camera = { x: 50, y: 220, zoom: 1.32 };
+const questBox = hud.getStationPromptLayout(1280, 806, 710, quartermaster, { camera });
+const icons = hud.getQuestNpcIconEntries({ camera, questNpcs: { npcs: [quartermaster] } }, 1280);
+assert.strictEqual(icons.length, 2);
+assert(icons.every(icon => questBox.y + questBox.h < icon.y), 'quest icons must leave the NPC name and talk prompt readable');
+
+// Starfall Crossing's service host and Class Master stand on the same platform.
+// Their nameplates start 22 world pixels above their heads even without badges.
+const host = { x: 2260, y: 472, w: 38, h: 68, servicePanelId: 'plinko', iconStates: [] };
+for (const zoom of [1, 1.32, 1.6]) {
+  const view = { x: 1750, y: 200, zoom };
+  const player = { x: 2195, y: 466, w: 44, h: 74 };
+  const layout = () => hud.getStationPromptLayout(1280, 806, 710, host, { camera: view, player });
+  const labelTop = (host.y - 22 - view.y) * zoom;
+  const talk = layout();
+  assert(talk.y + talk.h <= labelTop - 4, 'service prompt must clear both labels at zoom ' + zoom);
+  player.y -= 60;
+  const jumping = layout();
+  assert(jumping.y + jumping.h < (player.y - view.y) * zoom, 'a jump must not take the player behind a service prompt');
+}
+
 assert.strictEqual(quickActions.length, 4, 'the compact HUD should preserve its four direct panel shortcuts');
 assert.strictEqual(hudFrame.shadowRect, null, 'the status HUD should not render a full-width background slab');
 assert.strictEqual(hudFrame.panels.length, 3, 'character, vitals, and shortcut groups should render as floating modules');
 assert(hudFrame.panels.every((panel) => !String(panel.stroke).includes('245,207,114')),
   'floating HUD modules should use restrained cyan lines instead of ornate gold borders');
-assert.deepStrictEqual(commandGroups.map((group) => group.title), ['OPERATIVE', 'FIELD SYSTEMS', 'SIGNAL LINKS', 'COMMAND'],
-  'the command deck should use Starfall-native information architecture instead of generic MMO menu headings');
-assert(commandGroups[1].items.some((item) => item.panel === 'worldmap' && item.label === 'Starfall Atlas'));
-assert(commandGroups[1].items.some((item) => item.panel === 'daily' && item.label === 'Beacon Ready!'));
-assert.strictEqual(commandGroups[2].items[0].label, 'Signal 1');
-assert.strictEqual(commandFooter.label, 'Return to Observatory');
-assert.strictEqual(canvasWindows.getWindowTitle('worldmap'), 'Starfall Atlas',
-  'canvas windows should use the same Starfall-native vocabulary as the command deck');
-assert.strictEqual(panels.getDomPanelPresentation('skills').title, 'Techniques',
-  'semantic panel titles should mirror the command-deck label without changing panel IDs');
+assert.deepStrictEqual(commandGroups.map((group) => group.title), ['CHARACTER', 'PROGRESSION', 'SETTINGS', 'SESSION']);
+assert(commandGroups[3].items.some(item => item.action === 'title'));
+assert(commandGroups[1].items.some((item) => item.panel === 'worldmap' && item.label === 'World Map'));
+assert(commandGroups[1].items.some((item) => item.action === 'moreMenu' && item.label.includes('Reward')));
+assert(!commandGroups.flatMap(group => group.items).some(item => item.channelId));
+assert.strictEqual(hud.getCanvasMenuGroups({}, { page: 'channels' })[0].items[0].label, 'Channel 1');
+assert.strictEqual(commandFooter.label, 'Character Select');
+assert.strictEqual(canvasWindows.getWindowTitle('worldmap'), 'World Map');
+assert.strictEqual(panels.getDomPanelPresentation('skills').title, 'Skills');
+assert.strictEqual(hudLayout.skillSlots.length, 4);
+assert(hudLayout.skillSlots[0].x > hudLayout.meters.xp.x + hudLayout.meters.xp.w);
+assert(hudLayout.skillSlots[3].x + hudLayout.skillSlots[3].size < hudLayout.quickX);
 Object.keys(canvasWindows.WINDOW_TITLES).forEach((panelId) => {
   assert.strictEqual(panels.getDomPanelPresentation(panelId).title, canvasWindows.getWindowTitle(panelId),
     `${panelId} should use the canonical canvas-window title in semantic panels`);

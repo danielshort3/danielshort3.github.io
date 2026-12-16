@@ -102,7 +102,13 @@
     if (!entries.length) return '';
     const visible = entries.slice(0, Math.max(1, Number(limit || 1) || 1));
     const suffix = entries.length > visible.length ? ` +${entries.length - visible.length} more` : '';
-    return limitSkillSummaryText(`${visible.join(' or ')}${suffix}`, 54);
+    // Each missing group is mandatory. Alternatives live inside that group.
+    return visible.map(label => {
+      const compact = label.replace(/ level (\d+)/g, ' Lv $1');
+      if (!compact.startsWith('One of ')) return compact;
+      const alternatives = compact.slice(7).split(' / ').join(' or ');
+      return visible.length > 1 ? `(${alternatives})` : alternatives;
+    }).join(' and ') + suffix;
   }
 
   function getSkillBreakpointLabels(skill, options) {

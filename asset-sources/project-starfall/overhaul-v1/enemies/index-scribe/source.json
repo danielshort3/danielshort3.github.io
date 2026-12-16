@@ -71,27 +71,356 @@
         "x": 984.4903329752954,
         "y": 177
       }
+    },
+    "6": {
+      "anchor": {
+        "x": 93.25241675617616,
+        "y": 354
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 277.0048335123523,
+        "y": 354
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 449.74758324382384,
+        "y": 354
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 632.1237916219119,
+        "y": 354
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 811.7475832438239,
+        "y": 354
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 985.8665413533835,
+        "y": 354
+      }
+    },
+    "12": {
+      "anchor": {
+        "x": 90.5,
+        "y": 531
+      }
+    },
+    "13": {
+      "anchor": {
+        "x": 274.25241675617616,
+        "y": 531
+      }
+    },
+    "14": {
+      "anchor": {
+        "x": 452.5,
+        "y": 531
+      }
+    },
+    "15": {
+      "anchor": {
+        "x": 629.3713748657358,
+        "y": 531
+      }
+    },
+    "16": {
+      "anchor": {
+        "x": 807.6189581095596,
+        "y": 531
+      }
+    },
+    "17": {
+      "anchor": {
+        "x": 984.4903329752954,
+        "y": 531
+      }
+    },
+    "18": {
+      "anchor": {
+        "x": 90.5,
+        "y": 709
+      }
+    },
+    "19": {
+      "anchor": {
+        "x": 274.25241675617616,
+        "y": 709
+      }
+    },
+    "20": {
+      "anchor": {
+        "x": 452.5,
+        "y": 709
+      }
+    },
+    "21": {
+      "anchor": {
+        "x": 630.7475832438239,
+        "y": 709
+      }
+    },
+    "22": {
+      "anchor": {
+        "x": 806.2427497314716,
+        "y": 709
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 983.1141245972073,
+        "y": 709
+      }
+    },
+    "24": {
+      "anchor": {
+        "x": 90.5,
+        "y": 888
+      }
+    },
+    "25": {
+      "anchor": {
+        "x": 274.25241675617616,
+        "y": 888
+      }
+    },
+    "26": {
+      "anchor": {
+        "x": 452.5,
+        "y": 888
+      }
+    },
+    "27": {
+      "anchor": {
+        "x": 630.7475832438239,
+        "y": 888
+      }
+    },
+    "28": {
+      "anchor": {
+        "x": 807.6189581095596,
+        "y": 888
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 983.1141245972073,
+        "y": 888
+      }
+    },
+    "30": {
+      "anchor": {
+        "x": 93.25241675617616,
+        "y": 1068
+      }
+    },
+    "31": {
+      "anchor": {
+        "x": 274.25241675617616,
+        "y": 1068
+      }
+    },
+    "32": {
+      "anchor": {
+        "x": 452.5,
+        "y": 1068
+      }
+    },
+    "33": {
+      "anchor": {
+        "x": 630.7475832438239,
+        "y": 1068
+      }
+    },
+    "34": {
+      "anchor": {
+        "x": 804.8665413533835,
+        "y": 1068
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 981.7379162191193,
+        "y": 1068
+      }
+    },
+    "36": {
+      "anchor": {
+        "x": 90.5,
+        "y": 1244
+      }
+    },
+    "37": {
+      "anchor": {
+        "x": 274.25241675617616,
+        "y": 1244
+      }
+    },
+    "38": {
+      "anchor": {
+        "x": 452.5,
+        "y": 1244
+      }
+    },
+    "39": {
+      "anchor": {
+        "x": 629.3713748657358,
+        "y": 1244
+      }
+    },
+    "40": {
+      "anchor": {
+        "x": 808.9951664876477,
+        "y": 1244
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 984.4903329752954,
+        "y": 1244
+      }
+    },
+    "42": {
+      "anchor": {
+        "x": 90.5,
+        "y": 1428
+      }
+    },
+    "43": {
+      "anchor": {
+        "x": 274.25241675617616,
+        "y": 1428
+      }
+    },
+    "44": {
+      "anchor": {
+        "x": 452.5,
+        "y": 1428
+      }
+    },
+    "45": {
+      "anchor": {
+        "x": 630.7475832438239,
+        "y": 1428
+      }
+    },
+    "46": {
+      "anchor": {
+        "x": 807.6189581095596,
+        "y": 1428
+      }
+    },
+    "47": {
+      "anchor": {
+        "x": 984.4903329752954,
+        "y": 1428
+      }
     }
   },
   "registrationReview": {
-    "scope": "idle-horizontal only",
+    "scope": "Horizontal registration of all eight rows with measured idle and movement loops",
     "status": "reviewed-horizontal",
-    "landmark": "Hood and face, cross-checked against book; arm/book articulation retained.",
+    "landmark": "Glasses, hood and book. Preserve the walking tilt, spell reach, flinch and collapse.",
     "correction": {
-      "source": "Explicit source-space horizontal anchors for six idle poses; equal-column centers are not anatomical anchors.",
+      "source": "Per-pose source-space anchors in source column order. Preserve vertical movement and the shared scale.",
       "sourceScale": 0.7266341463414634,
       "runtimeHorizontalTranslation": [
-        0,
-        1,
-        1,
-        2,
-        4,
-        8
+        [
+          0,
+          1,
+          1,
+          2,
+          4,
+          8
+        ],
+        [
+          -2,
+          -4,
+          2,
+          1,
+          2,
+          7
+        ],
+        [
+          0,
+          -2,
+          0,
+          3,
+          5,
+          8
+        ],
+        [
+          0,
+          -2,
+          0,
+          2,
+          6,
+          9
+        ],
+        [
+          0,
+          -2,
+          0,
+          2,
+          5,
+          9
+        ],
+        [
+          -2,
+          -2,
+          0,
+          2,
+          7,
+          10
+        ],
+        [
+          0,
+          -2,
+          0,
+          3,
+          4,
+          8
+        ],
+        [
+          0,
+          -2,
+          0,
+          2,
+          5,
+          8
+        ]
       ],
       "verticalChanges": false,
-      "otherRowsChanged": false
+      "otherRowsChanged": true
     },
-    "evidencePath": "output/enemy-idle-alignment/index-scribe/verification.json",
-    "limits": "Horizontal registration review only. Original authored anatomy and pose changes remain. Does not certify other action rows or transitions."
+    "previousIdleReview": {
+      "scope": "idle-horizontal only",
+      "status": "reviewed-horizontal",
+      "landmark": "Hood and face, cross-checked against book; arm/book articulation retained.",
+      "correction": {
+        "source": "Explicit source-space horizontal anchors for six idle poses; equal-column centers are not anatomical anchors.",
+        "sourceScale": 0.7266341463414634,
+        "runtimeHorizontalTranslation": [
+          0,
+          1,
+          1,
+          2,
+          4,
+          8
+        ],
+        "verticalChanges": false,
+        "otherRowsChanged": false
+      },
+      "evidencePath": "output/enemy-idle-alignment/index-scribe/verification.json",
+      "limits": "Horizontal registration review only. Original authored anatomy and pose changes remain. Does not certify other action rows or transitions."
+    }
   }
 }

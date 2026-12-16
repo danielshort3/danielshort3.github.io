@@ -25,7 +25,8 @@
   "visualReview": {
     "status": "approved-for-import",
     "scope": "Raw and packed contact sheets visually inspected; 48 coherent actors, transparent gutters, no clipped silhouette, consistent identity. In-game playback QA remains required.",
-    "animationReview": "pending-runtime-integration"
+    "animationReview": "pending-runtime-integration",
+    "motionReview": "Packed cells inspected against fixed guides. Stable landmarks tested on the idle and movement loops and settled recoveries. See ASSET_ALIGNMENT_FOLLOWUP.md for intentional motion and scope."
   },
   "import": {
     "frameWidth": 160,
@@ -111,27 +112,96 @@
         "x": 985.1521989077321,
         "y": 171
       }
+    },
+    "6": {
+      "anchor": {
+        "x": 93.0869503,
+        "y": 359
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 268.9130497,
+        "y": 359
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 447.3260995,
+        "y": 359
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 628.3260995,
+        "y": 359
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 806.7391492,
+        "y": 359
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 989.0326243,
+        "y": 359
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 986.445674,
+        "y": 711
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 985.1521989,
+        "y": 887
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 986.445674,
+        "y": 1066
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 987.7391492,
+        "y": 1244
+      }
     }
   },
   "registrationReview": {
-    "scope": "idle-horizontal only",
     "status": "reviewed-horizontal",
-    "landmark": "Body base and face group; vertical squash, droplet flex, and blink retained.",
-    "correction": {
-      "source": "Explicit source-space horizontal anchors for six idle poses; equal-column centers are not anatomical anchors.",
-      "sourceScale": 0.7731111111111111,
-      "runtimeHorizontalTranslation": [
-        0,
-        2,
-        3,
-        5,
-        7,
-        8
-      ],
-      "verticalChanges": false,
-      "otherRowsChanged": false
-    },
-    "evidencePath": "output/enemy-idle-alignment/dew-slime/verification.json",
-    "limits": "Horizontal registration review only. Original authored anatomy and pose changes remain. Does not certify other action rows or transitions."
+    "scope": "Idle and movement loops, settled attack, projectile, buff and hit recoveries. Other poses screened for discontinuities.",
+    "landmark": "eyes and face",
+    "fixedSharedScale": 0.7731111111111111,
+    "sourceUnchanged": true,
+    "verticalChanges": false,
+    "evidence": "docs/project-starfall/ASSET_ALIGNMENT_FOLLOWUP.md",
+    "previousIdleReview": {
+      "scope": "idle-horizontal only",
+      "status": "reviewed-horizontal",
+      "landmark": "Body base and face group; vertical squash, droplet flex, and blink retained.",
+      "correction": {
+        "source": "Explicit source-space horizontal anchors for six idle poses; equal-column centers are not anatomical anchors.",
+        "sourceScale": 0.7731111111111111,
+        "runtimeHorizontalTranslation": [
+          0,
+          2,
+          3,
+          5,
+          7,
+          8
+        ],
+        "verticalChanges": false,
+        "otherRowsChanged": false
+      },
+      "evidencePath": "output/enemy-idle-alignment/dew-slime/verification.json",
+      "limits": "Horizontal registration review only. Original authored anatomy and pose changes remain. Does not certify other action rows or transitions."
+    }
   }
 }
