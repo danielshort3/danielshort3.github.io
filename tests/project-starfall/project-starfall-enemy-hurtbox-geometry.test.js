@@ -8,7 +8,7 @@ const visuals = require('../../js/games/project-starfall/engine/visuals.js');
 const gameData = require('../../js/games/project-starfall/project-starfall-data.js');
 
 assert.strictEqual(data.alphaThreshold, 64);
-assert.strictEqual(Object.keys(data.sheets).length, 48, 'all 48 production enemy sheets need masks');
+assert.strictEqual(Object.keys(data.sheets).length, gameData.ENEMIES.length, 'every enemy needs its own registered sheet');
 let coveredFrames = 0;
 Object.values(data.sheets).forEach(sheet => {
   assert(/^[a-f0-9]{64}$/.test(sheet.sha256), 'each mask must identify its source pixels');
@@ -17,7 +17,7 @@ Object.values(data.sheets).forEach(sheet => {
   assert.strictEqual(data.masks[sheet.maskIndex].length, sheet.rows * sheet.columns);
   coveredFrames += sheet.rows * sheet.columns;
 });
-assert.strictEqual(coveredFrames, 2304, 'all eight rows and six frames of every sheet need masks');
+assert.strictEqual(coveredFrames, gameData.ENEMIES.length * 48, 'all eight rows and six frames of every sheet need masks');
 let mappedEnemyFrames = 0;
 for (const enemy of gameData.ENEMIES) {
   const animation = enemy.animation;

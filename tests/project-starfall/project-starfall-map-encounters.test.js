@@ -27,6 +27,70 @@ function actor(engine, x, policy) {
   return enemy;
 }
 
+// The guide and region checks use map.enemies. Play uses weighted territories,
+// fixed placements, dungeon rotations or summoned adds depending on the map.
+function checkEncounterRoster(map, engine) {
+  const catalog = new Set(map.enemies);
+  const groups = engine.getRuntimeSpawnGroups(map);
+  const weightedIds = new Set(groups.flatMap(group => group.enemyWeights.map(entry => entry.enemyId)));
+  if (map.safeZone) {
+    check(!catalog.size && !weightedIds.size && !engine.enemies.length, `${map.id}: safe areas stay empty`);
+    return;
+  }
+  if (map.trainingRoute) {
+    assert.deepStrictEqual(weightedIds, catalog, `${map.id}: field guide and playable territories agree`);
+  }
+  const placed = engine.getFixedEnemySpawns(map).map(spawn => spawn.enemyId || spawn.id);
+  const encounter = data.BOSS_ENCOUNTERS.find(entry => entry.mapId === map.id);
+  const summoned = encounter ? [encounter.bossId, ...encounter.adds] : [];
+  for (const id of new Set([...weightedIds, ...placed, ...summoned, ...engine.enemies.map(enemy => enemy.id)])) {
+    check(catalog.has(id), `${map.id}: ${id} belongs to this map's roster`);
+  }
+  for (const quest of data.QUESTS) {
+    for (const objective of quest.objectives) {
+      if (objective.mapId !== map.id || !objective.enemyId) continue;
+      check(catalog.has(objective.enemyId), `${map.id}: ${quest.id} has a local ${objective.enemyId} target`);
+    }
+  }
+}
+
+function checkTrialRosters() {
+  // Simulate one credited kill in an existing save for each changed objective.
+  const legacySlots = {
+    berserker_trial: ['clockbugs', 'ashCrawler', 1],
+    fire_mage_trial: ['clockbugs', 'ashCrawler', 1],
+    rune_mage_trial: ['thorn_sprouts', 'rustRatchet', 2],
+    storm_mage_trial: ['wisps', 'coilSentry', 4],
+    beast_archer_trial: ['beetles', 'briarStag', 3]
+  };
+  for (const trial of data.CLASS_TRIALS) {
+    const engine = createProjectStarfallEngine(null, data);
+    engine.chooseClass(trial.baseClass);
+    engine.state.player.level = 20;
+    check(engine.startClassTrial(trial.id), `${trial.id}: opens at level 20`);
+    const expected = trial.objectives.flatMap(goal => Array(goal.count).fill(goal.enemyId)).sort();
+    assert.deepStrictEqual(engine.enemies.map(enemy => enemy.id).sort(), expected, `${trial.id}: all marked enemies spawn`);
+    const save = engine.serialize();
+    const legacy = legacySlots[trial.id];
+    if (legacy) save.state.progress.trialProgress[trial.id].objectiveValues[legacy[0]] = 1;
+    const restored = createProjectStarfallEngine(null, data);
+    check(restored.restore(save) && restored.runtime.trialId === trial.id, `${trial.id}: reload returns to the same arena`);
+    const summary = restored.getTrialSummary(trial);
+    if (legacy) {
+      const [key, enemyId, count] = legacy;
+      const goal = summary.objectives.find(entry => entry.key === key);
+      check(goal && goal.enemyId === enemyId && goal.goal === count && goal.value === 1,
+        `${trial.id}: pre-existing ${key} credit carries over to ${enemyId}`);
+    }
+    for (const goal of summary.objectives) {
+      const targets = restored.enemies.filter(enemy => enemy.id === goal.enemyId);
+      for (const enemy of targets.slice(goal.value)) restored.defeatEnemy(enemy);
+    }
+    check(restored.state.progress.completedTrials[trial.advancedId] && restored.runtime.id === 'starfallCrossing',
+      `${trial.id}: defeating only the remaining targets completes the trial and returns the player to town`);
+  }
+}
+
 try {
   Date.now = () => clock;
   let seed = 0x51a7f411;
@@ -36,6 +100,7 @@ try {
   const engine = runtimeEngine();
   for (const map of data.MAPS) {
     engine.changeMap(map.id, { silent: true });
+    checkEncounterRoster(map, engine);
     const runtime = engine.runtime;
     const unreachable = runtime.platforms.filter(platform => platform.index > 0 &&
       !findPlatformRouteLink(runtime.platformGraph, 0, platform.index));
@@ -176,6 +241,16 @@ try {
   }
   check(data.MAPS.find(map => map.id === 'cinderHollow').spawnGroups.find(group => group.id === 'cinderHollow_flyer_turns').label === 'Ember Crossfire',
     'Cinder mixed projectile/skirmisher branch uses its descriptive label while preserving the original group identity');
+  const thicket = data.MAPS.find(map => map.id === 'thornpathThicket');
+  const rootfall = thicket.spawnGroups.find(group => group.id === 'thornpathThicket_meadow_return');
+  check(rootfall.enemyWeights.some(entry => entry.enemyId === 'slimelet') &&
+    rootfall.enemyWeights.some(entry => entry.enemyId === 'vineSnapper'),
+  'Slime Sweeper and the vine quest can both progress on the Thornpath ground route');
+  const ridge = data.MAPS.find(map => map.id === 'banditRidgeCamp');
+  const stash = ridge.spawnGroups.find(group => group.id === ridge.trainingRoute.optionalGroupId);
+  check(stash.enemyMaxAlive.crackedMimic === 1 && stash.enemyWeights.some(entry => entry.enemyId === 'crackedMimic') &&
+    ridge.spawnGroups.every(group => group === stash || group.enemyWeights.every(entry => entry.enemyId !== 'crackedMimic')),
+  'Bandits guard the main route and at most one mimic guards the optional bridge stash');
   const meadow = data.MAPS.find(map => map.id === 'greenrootMeadow');
   const meadowBasin = meadow.spawnGroups.find(group => group.id === 'greenrootMeadow_glass_basin');
   check(meadow.spawnGroups.reduce((sum, group) => sum + group.population, 0) === 11 &&
@@ -391,6 +466,7 @@ try {
     check(returnEngine.setEnemyAggro(enemy, returnEngine.getCombatCharacterByTarget('player', 'player'), 'combat', 60), 'settled enemy can be engaged again');
   }
 
+  checkTrialRosters();
   const quarry = runtimeEngine('orebackQuarry');
   const group = quarry.getRuntimeSpawnGroups().find(entry => entry.id.endsWith('mushroom_pocket'));
   quarry.enemies = [];

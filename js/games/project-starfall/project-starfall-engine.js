@@ -19035,7 +19035,7 @@
         return getEngineMonsterGuideHelper('getMonsterGuideMaps')(enemyId, { maps: Data.MAPS || [] });
       }
       return (Data.MAPS || [])
-        .filter((map) => (map.enemies || []).includes(enemyId))
+        .filter((map) => !map.adminOnly && (map.enemies || []).includes(enemyId))
         .map((map) => ({
           id: map.id,
           name: map.name,

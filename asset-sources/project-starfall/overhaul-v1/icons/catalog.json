@@ -160,6 +160,24 @@
       ]
     },
     {
+      "id": "items-verge",
+      "kind": "item icons",
+      "columns": 2,
+      "rows": 1,
+      "size": 64,
+      "generator": "build/illustrate-project-starfall-verge.js",
+      "entries": [
+        {
+          "id": "star_glass_chip",
+          "output": "img/project-starfall/items/icons/star-glass-chip.png"
+        },
+        {
+          "id": "lantern_core",
+          "output": "img/project-starfall/items/icons/lantern-core.png"
+        }
+      ]
+    },
+    {
       "id": "items-mob-materials-core",
       "kind": "item icons",
       "columns": 5,

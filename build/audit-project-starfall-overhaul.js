@@ -42,7 +42,9 @@ if (process.argv.includes('--snapshot')) {
   const currentPaths = new Set(activePaths());
   const inventoryPath = path.join(DIR, 'enemies/inventory.json');
   const inventory = fs.existsSync(inventoryPath) ? JSON.parse(fs.readFileSync(inventoryPath, 'utf8')) : { items: [] };
-  const replacements = new Map(inventory.items.filter((item) => item.replacement).map((item) => [item.replacement.oldSheet, item.replacement]));
+  // Former aliases retain the shared compact sheet for comparison. Only its original owner retired it.
+  const replacements = new Map(inventory.items.filter((item) => item.replacement && !item.previousFileId)
+    .map((item) => [item.replacement.oldSheet, item.replacement]));
   const missing = [], unchanged = [], changed = [], retired = [], protectedFailures = [], unaccounted = [];
   for (const item of baseline.assets) {
     const replacement = replacements.get(item.path);

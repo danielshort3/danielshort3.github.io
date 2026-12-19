@@ -13,6 +13,7 @@ const HOME = path.join(ROOT, 'asset-sources/project-starfall/overhaul-v1/icons')
 const CATALOG = path.join(HOME, 'catalog.json');
 const LEDGER = path.join(HOME, 'ledger.json');
 const Data = require('../js/games/project-starfall/data/index.js');
+const rasterCount = require('../asset-sources/project-starfall/asset-generation-manifest.json').productionOwnership.iconsAndUi.rasterOutputCount;
 const refs = [
   'output/starfall-animation-samples/glowcap-spring-study.png',
   'output/starfall-animation-samples/oracle-cast-study.png',
@@ -53,6 +54,11 @@ function prepare() {
     batches.push({ id: sheet.source.replace(/^ai-/, '').replace('.png', ''), kind: 'item icons', columns: sheet.cols, rows: Math.ceil(entries.length / sheet.cols), size: 64, entries });
   }
   for (const sheet of item.external) batches.push({ id: 'items-star-cards', kind: 'item icons', columns: 3, rows: 2, size: 64, entries: sheet.ids.map(id => ({ id, output: Data.ITEM_ASSETS[id], description: human(id) + ', a small ornate collectible card with one large inset star in its named color' })) });
+  batches.push({
+    id: 'items-verge', kind: 'item icons', columns: 2, rows: 1, size: 64,
+    generator: 'build/illustrate-project-starfall-verge.js',
+    entries: ['star_glass_chip', 'lantern_core'].map(id => ({ id, output: Data.ITEM_ASSETS[id] }))
+  });
   const mapped = new Set(batches.flatMap(b => b.entries.map(e => e.id)));
   const missing = Object.keys(Data.ITEM_ASSETS).filter(id => !mapped.has(id));
   // All 30 previously unmapped regional/specialization items are first-class source entries.
@@ -70,14 +76,18 @@ function prepare() {
   for (const [id, output] of Object.entries(Data.UI_ASSETS)) batches.push({ id: 'ui-' + id, kind: 'screen', width: 1672, height: 941, description: screenBriefs[id], entries: [{ id, output }] });
   batches.push({ id: 'ui-pedestal', kind: 'pedestal', width: 512, height: 160, entries: [{ id: 'pedestal', output: Data.CHARACTER_SLOT_PEDESTAL_ASSET }] });
   const outputs = batches.flatMap(b => b.entries.map(e => e.output));
-  if (outputs.length !== 337 || new Set(outputs).size !== 337) throw new Error('Expected 337 unique raster icon/UI outputs.');
+  if (outputs.length !== rasterCount || new Set(outputs).size !== rasterCount) throw new Error(`Expected ${rasterCount} unique raster icon/UI outputs.`);
   const baseline = Object.fromEntries(outputs.map(p => [p, hash(path.join(ROOT, p))]));
   const protect = {};
   function collect(dir) { for (const entry of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, entry.name); if (entry.isDirectory()) collect(p); else if (/\.png$/i.test(entry.name)) protect[rel(p)] = hash(p); } }
   collect(path.join(ROOT, 'output/starfall-animation-samples'));
-  for (const batch of batches) { batch.promptPath = `asset-sources/project-starfall/overhaul-v1/icons/prompts/${batch.id}.md`; save(path.join(ROOT, batch.promptPath), makePrompt(batch) + '\n'); }
+  for (const batch of batches) {
+    if (batch.generator) continue;
+    batch.promptPath = `asset-sources/project-starfall/overhaul-v1/icons/prompts/${batch.id}.md`;
+    save(path.join(ROOT, batch.promptPath), makePrompt(batch) + '\n');
+  }
   save(CATALOG, { version: 1, owner: 'build/project-starfall-overhaul-icons.js', references: refs, batches });
-  save(LEDGER, { version: 1, expectedRasterOutputs: 337, expectedEquipmentOutputs: 85, baseline, protectedSessionImages: protect, imports: {}, outputs: {} });
+  save(LEDGER, { version: 1, expectedRasterOutputs: rasterCount, expectedEquipmentOutputs: 85, baseline, protectedSessionImages: protect, imports: {}, outputs: {} });
   console.log(JSON.stringify({ batches: batches.length, rasterOutputs: outputs.length, protectedSessionImages: Object.keys(protect).length, catalog: rel(CATALOG) }));
 }
 
@@ -230,8 +240,24 @@ async function importBatch(id, sourcePath) {
     prepared.push({ entry, bytes });
   }
   // Every crop is validated before replacing any member of the batch.
-  for (const { entry, bytes } of prepared) { const target = path.join(ROOT, entry.output); fs.mkdirSync(path.dirname(target), { recursive: true }); fs.writeFileSync(target, bytes); ledger.outputs[entry.output] = { batch: id, sha256: hash(target), sourceHash }; }
-  ledger.imports[id] = { ...ledger.imports[id], raw: rel(raw), sha256: sourceHash, sourcePath: source, prompt: batch.promptPath, references: batch.references || catalog.references, promptSha256: hash(path.join(ROOT, batch.promptPath)), extraction: batch.extractionNotes || (batch.chromaKey ? 'Flood-connected chroma removal plus exact-key holes' : 'Native alpha component extraction'), tool: 'builtin image_gen', grid, importedAt: new Date().toISOString(), count: prepared.length };
+  for (const { entry, bytes } of prepared) {
+    const target = path.join(ROOT, entry.output);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, bytes);
+    ledger.outputs[entry.output] = { batch: id, sha256: hash(target), sourceHash };
+    // Native illustrations are also the source of their procedural fallbacks.
+    const backup = batch.generator && Data.ASSET_BACKUP_PATHS[entry.output];
+    if (backup) fs.copyFileSync(target, path.join(ROOT, backup));
+  }
+  const provenance = batch.generator
+    ? { sourcePath: batch.generator, tool: 'native SVG', references: [] }
+    : { sourcePath: source, prompt: batch.promptPath, references: batch.references || catalog.references,
+      promptSha256: hash(path.join(ROOT, batch.promptPath)), tool: 'builtin image_gen' };
+  ledger.imports[id] = {
+    ...ledger.imports[id], raw: rel(raw), sha256: sourceHash, ...provenance,
+    extraction: batch.extractionNotes || (batch.chromaKey ? 'Flood-connected chroma removal plus exact-key holes' : 'Native alpha component extraction'),
+    grid, importedAt: new Date().toISOString(), count: prepared.length
+  };
   save(LEDGER, ledger);
   console.log(JSON.stringify({ imported: id, count: prepared.length, completed: Object.keys(ledger.outputs).length, expected: ledger.expectedRasterOutputs, raw: rel(raw) }));
 }
@@ -241,16 +267,21 @@ async function verify() {
   const pending = [];
   for (const batch of catalog.batches) for (const e of batch.entries) { const record = ledger.outputs[e.output]; if (!record) { pending.push(e.output); continue; } if (hash(path.join(ROOT, e.output)) !== record.sha256) throw new Error('Output changed outside owner: ' + e.output); const m = await sharp(path.join(ROOT, e.output)).metadata(); if (m.width !== (e.size || batch.width || batch.size) || m.height !== (e.size || batch.height || batch.size)) throw new Error('Invalid output dimensions: ' + e.output); }
   for (const [p, h] of Object.entries(ledger.protectedSessionImages)) if (hash(path.join(ROOT, p)) !== h) throw new Error('Session reference changed: ' + p);
-  for (const entry of Object.values(ledger.imports)) {
+  for (const [id, entry] of Object.entries(ledger.imports)) {
     if (hash(path.join(ROOT, entry.raw)) !== entry.sha256) throw new Error('Raw generation changed: ' + entry.raw);
-    if (hash(path.join(ROOT, entry.prompt)) !== entry.promptSha256) throw new Error('Generation prompt changed: ' + entry.prompt);
+    const batch = catalog.batches.find(b => b.id === id);
+    if (batch.generator) {
+      if (entry.sourcePath !== batch.generator || !fs.existsSync(path.join(ROOT, batch.generator))) throw new Error('Missing native master: ' + id);
+    } else if (hash(path.join(ROOT, entry.prompt)) !== entry.promptSha256) throw new Error('Generation prompt changed: ' + entry.prompt);
   }
   for (const [p, e] of Object.entries(ledger.equipmentOutputs || {})) {
     if (hash(path.join(ROOT, p)) !== e.sha256 || hash(path.join(ROOT, e.source)) !== e.sourceHash) throw new Error('Equipment output or editable master changed outside owner: ' + p);
   }
   const outputPaths = catalog.batches.flatMap(b => b.entries.map(e => e.output));
-  if (outputPaths.length !== 337 || new Set(outputPaths).size !== 337) throw new Error('Catalog must own exactly337 unique raster outputs.');
-  console.log(JSON.stringify({ completed: Object.keys(ledger.outputs).length, expected: 337, pending: pending.length, pendingBatches: catalog.batches.filter(b => !ledger.imports[b.id]).map(b => b.id), referencesPreserved: Object.keys(ledger.protectedSessionImages).length, equipment: Object.keys(ledger.equipmentOutputs || {}).length }));
+  if (ledger.expectedRasterOutputs !== rasterCount || outputPaths.length !== rasterCount || new Set(outputPaths).size !== rasterCount) {
+    throw new Error(`Catalog and ledger must agree on ${rasterCount} unique raster outputs.`);
+  }
+  console.log(JSON.stringify({ completed: Object.keys(ledger.outputs).length, expected: rasterCount, pending: pending.length, pendingBatches: catalog.batches.filter(b => !ledger.imports[b.id]).map(b => b.id), referencesPreserved: Object.keys(ledger.protectedSessionImages).length, equipment: Object.keys(ledger.equipmentOutputs || {}).length }));
 }
 
 function owns() { return fs.existsSync(CATALOG); }

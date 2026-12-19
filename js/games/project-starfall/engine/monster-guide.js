@@ -376,7 +376,7 @@
     const settings = options || {};
     const maps = Array.isArray(settings.maps) ? settings.maps : [];
     return maps
-      .filter((map) => (map.enemies || []).includes(enemyId))
+      .filter((map) => !map.adminOnly && (map.enemies || []).includes(enemyId))
       .map((map) => ({
         id: map.id,
         name: map.name,

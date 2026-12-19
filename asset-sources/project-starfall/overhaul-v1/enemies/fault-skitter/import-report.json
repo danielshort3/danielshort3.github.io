@@ -1,0 +1,2021 @@
+{
+  "fileId": "fault-skitter",
+  "sourceSha256": "7d9356e913803fa6cdb5bee3430a43933d82a28e3c8b5da22212a2cb497b734f",
+  "sourceDimensions": {
+    "width": 2280,
+    "height": 3040
+  },
+  "substantialActorCount": 48,
+  "rowBoundaries": [
+    0,
+    416,
+    803,
+    1182,
+    1552,
+    1933,
+    2312,
+    2692,
+    3040
+  ],
+  "sharedScale": 0.46,
+  "floating": false,
+  "registration": {
+    "originX": 80,
+    "groundY": 150,
+    "authoredBodyHeight": 92,
+    "centered": false,
+    "frameWidth": 160,
+    "frameHeight": 160
+  },
+  "output": "img/project-starfall/animations/enemies/fault-skitter-sheet.png",
+  "dimensions": {
+    "width": 960,
+    "height": 1280
+  },
+  "transparentSourcePixels": 5161060,
+  "alphaCleanup": "Component-isolated actor plus adjacent sub32alpha fringe; alpha below8 discarded. No color/chroma keys. Disconnected minor pixels excluded.",
+  "noManufacturedMotion": true,
+  "noPerFrameScaling": true,
+  "warnings": [],
+  "frames": [
+    {
+      "index": 0,
+      "row": 0,
+      "column": 0,
+      "action": "idle",
+      "sourceRect": {
+        "left": 54,
+        "top": 132,
+        "width": 256,
+        "height": 199
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 255,
+        "bottom": 198,
+        "width": 256,
+        "height": 199,
+        "pixels": 37330
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 330
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 17,
+        "top": 59,
+        "right": 134,
+        "bottom": 150,
+        "width": 118,
+        "height": 92,
+        "pixels": 8106,
+        "edgePixels": 0
+      },
+      "sha256": "a067aa49469e7bfbb7980ab0d351637f9eca6d8d170c8e0c9dc9ca777ea83f35"
+    },
+    {
+      "index": 1,
+      "row": 0,
+      "column": 1,
+      "action": "idle",
+      "sourceRect": {
+        "left": 434,
+        "top": 126,
+        "width": 255,
+        "height": 205
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 254,
+        "bottom": 204,
+        "width": 255,
+        "height": 205,
+        "pixels": 37880
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 330
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 17,
+        "top": 56,
+        "right": 133,
+        "bottom": 149,
+        "width": 117,
+        "height": 94,
+        "pixels": 8101,
+        "edgePixels": 0
+      },
+      "sha256": "db7e6c8a167b1987542dfc2b889f5905a390ca9228017fdc22e5eaaf9ab2ad5a"
+    },
+    {
+      "index": 2,
+      "row": 0,
+      "column": 2,
+      "action": "idle",
+      "sourceRect": {
+        "left": 814,
+        "top": 123,
+        "width": 255,
+        "height": 208
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 254,
+        "bottom": 207,
+        "width": 255,
+        "height": 208,
+        "pixels": 38175
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 330
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 17,
+        "top": 55,
+        "right": 133,
+        "bottom": 150,
+        "width": 117,
+        "height": 96,
+        "pixels": 8268,
+        "edgePixels": 0
+      },
+      "sha256": "599a27f790176595b6f5fcbf66fd6cc5f87d9a183ffc02f6fca3d0b6c7b3a9c7"
+    },
+    {
+      "index": 3,
+      "row": 0,
+      "column": 3,
+      "action": "idle",
+      "sourceRect": {
+        "left": 1194,
+        "top": 128,
+        "width": 255,
+        "height": 203
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 254,
+        "bottom": 202,
+        "width": 255,
+        "height": 203,
+        "pixels": 37770
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 330
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 17,
+        "top": 57,
+        "right": 133,
+        "bottom": 149,
+        "width": 117,
+        "height": 93,
+        "pixels": 8077,
+        "edgePixels": 0
+      },
+      "sha256": "45fe163c03d986cc2d15c79a7083ee7e68a9b45782b7541103e0b5645f4906b3"
+    },
+    {
+      "index": 4,
+      "row": 0,
+      "column": 4,
+      "action": "idle",
+      "sourceRect": {
+        "left": 1574,
+        "top": 137,
+        "width": 255,
+        "height": 194
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 254,
+        "bottom": 193,
+        "width": 255,
+        "height": 194,
+        "pixels": 37157
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 330
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 17,
+        "top": 61,
+        "right": 133,
+        "bottom": 149,
+        "width": 117,
+        "height": 89,
+        "pixels": 7941,
+        "edgePixels": 0
+      },
+      "sha256": "7948d4e435ba1eb7d657a3f00e667d6c80ea685f8dcbe77e69e81b1f496213ce"
+    },
+    {
+      "index": 5,
+      "row": 0,
+      "column": 5,
+      "action": "idle",
+      "sourceRect": {
+        "left": 1954,
+        "top": 140,
+        "width": 257,
+        "height": 191
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 256,
+        "bottom": 190,
+        "width": 257,
+        "height": 191,
+        "pixels": 36756
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 330
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 17,
+        "top": 63,
+        "right": 134,
+        "bottom": 150,
+        "width": 118,
+        "height": 88,
+        "pixels": 7918,
+        "edgePixels": 0
+      },
+      "sha256": "103ca6ba80cf6cda137f4468cf12efaad90d7297ce1903ce85fdddf985dc01c8"
+    },
+    {
+      "index": 6,
+      "row": 1,
+      "column": 0,
+      "action": "move",
+      "sourceRect": {
+        "left": 36,
+        "top": 518,
+        "width": 281,
+        "height": 193
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 280,
+        "bottom": 192,
+        "width": 281,
+        "height": 193,
+        "pixels": 36837
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 710
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 9,
+        "top": 62,
+        "right": 137,
+        "bottom": 150,
+        "width": 129,
+        "height": 89,
+        "pixels": 7944,
+        "edgePixels": 0
+      },
+      "sha256": "5ac040c6450297a67256561516d4d308ce6c666cc10135b1a6ae7e413710090e"
+    },
+    {
+      "index": 7,
+      "row": 1,
+      "column": 1,
+      "action": "move",
+      "sourceRect": {
+        "left": 426,
+        "top": 501,
+        "width": 263,
+        "height": 210
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 262,
+        "bottom": 209,
+        "width": 263,
+        "height": 210,
+        "pixels": 37560
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 710
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 14,
+        "top": 54,
+        "right": 134,
+        "bottom": 150,
+        "width": 121,
+        "height": 97,
+        "pixels": 8153,
+        "edgePixels": 0
+      },
+      "sha256": "24ae1acff9d2c47d0971251f835aa8762c64c541a7bb0b6cc923b689fecda4e5"
+    },
+    {
+      "index": 8,
+      "row": 1,
+      "column": 2,
+      "action": "move",
+      "sourceRect": {
+        "left": 814,
+        "top": 506,
+        "width": 255,
+        "height": 205
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 254,
+        "bottom": 204,
+        "width": 255,
+        "height": 205,
+        "pixels": 36349
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 710
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 17,
+        "top": 56,
+        "right": 133,
+        "bottom": 149,
+        "width": 117,
+        "height": 94,
+        "pixels": 7773,
+        "edgePixels": 0
+      },
+      "sha256": "56dae39fb717b696ef7c974f069f027564c1643d7943fb9065592519901d9a51"
+    },
+    {
+      "index": 9,
+      "row": 1,
+      "column": 3,
+      "action": "move",
+      "sourceRect": {
+        "left": 1194,
+        "top": 518,
+        "width": 255,
+        "height": 193
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 254,
+        "bottom": 192,
+        "width": 255,
+        "height": 193,
+        "pixels": 36032
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 710
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 17,
+        "top": 62,
+        "right": 133,
+        "bottom": 150,
+        "width": 117,
+        "height": 89,
+        "pixels": 7757,
+        "edgePixels": 0
+      },
+      "sha256": "a065a29141a078f1d11914d5c743d79c1a60aade232af8246d4d5696cce07416"
+    },
+    {
+      "index": 10,
+      "row": 1,
+      "column": 4,
+      "action": "move",
+      "sourceRect": {
+        "left": 1574,
+        "top": 507,
+        "width": 255,
+        "height": 204
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 254,
+        "bottom": 203,
+        "width": 255,
+        "height": 204,
+        "pixels": 36609
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 710
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 17,
+        "top": 57,
+        "right": 133,
+        "bottom": 150,
+        "width": 117,
+        "height": 94,
+        "pixels": 7886,
+        "edgePixels": 0
+      },
+      "sha256": "8062104de7eb896f1f4266cfe601373a442f95b6296ed111296fccf2953ec868"
+    },
+    {
+      "index": 11,
+      "row": 1,
+      "column": 5,
+      "action": "move",
+      "sourceRect": {
+        "left": 1946,
+        "top": 515,
+        "width": 263,
+        "height": 196
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 262,
+        "bottom": 195,
+        "width": 263,
+        "height": 196,
+        "pixels": 36210
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 710
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 14,
+        "top": 60,
+        "right": 134,
+        "bottom": 149,
+        "width": 121,
+        "height": 90,
+        "pixels": 7777,
+        "edgePixels": 0
+      },
+      "sha256": "42f28b32ee2d598d59e800019302d7196f925e5456b1bbc074c02f86e6840d14"
+    },
+    {
+      "index": 12,
+      "row": 2,
+      "column": 0,
+      "action": "telegraph",
+      "sourceRect": {
+        "left": 54,
+        "top": 895,
+        "width": 262,
+        "height": 196
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 261,
+        "bottom": 195,
+        "width": 262,
+        "height": 196,
+        "pixels": 36980
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 1090
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 17,
+        "top": 60,
+        "right": 137,
+        "bottom": 149,
+        "width": 121,
+        "height": 90,
+        "pixels": 8005,
+        "edgePixels": 0
+      },
+      "sha256": "f4626b088d442840f421e79dcc81cca875a35e51658ec0d0e3f67e7cab7ae1fd"
+    },
+    {
+      "index": 13,
+      "row": 2,
+      "column": 1,
+      "action": "telegraph",
+      "sourceRect": {
+        "left": 430,
+        "top": 898,
+        "width": 267,
+        "height": 193
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 266,
+        "bottom": 192,
+        "width": 267,
+        "height": 193,
+        "pixels": 36603
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 1090
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 16,
+        "top": 62,
+        "right": 138,
+        "bottom": 150,
+        "width": 123,
+        "height": 89,
+        "pixels": 7898,
+        "edgePixels": 0
+      },
+      "sha256": "2612846941403adc0f72b517286604a8e60e038cc8d47316201c066d024732ee"
+    },
+    {
+      "index": 14,
+      "row": 2,
+      "column": 2,
+      "action": "telegraph",
+      "sourceRect": {
+        "left": 807,
+        "top": 908,
+        "width": 269,
+        "height": 183
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 268,
+        "bottom": 182,
+        "width": 269,
+        "height": 183,
+        "pixels": 35415
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 1090
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 14,
+        "top": 66,
+        "right": 137,
+        "bottom": 149,
+        "width": 124,
+        "height": 84,
+        "pixels": 7619,
+        "edgePixels": 0
+      },
+      "sha256": "3a96d43a59a36a851a6fc949937c1ee950afdca798852ee59040c5a985739652"
+    },
+    {
+      "index": 15,
+      "row": 2,
+      "column": 3,
+      "action": "telegraph",
+      "sourceRect": {
+        "left": 1183,
+        "top": 918,
+        "width": 275,
+        "height": 173
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 274,
+        "bottom": 172,
+        "width": 275,
+        "height": 173,
+        "pixels": 34660
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 1090
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 12,
+        "top": 71,
+        "right": 138,
+        "bottom": 150,
+        "width": 127,
+        "height": 80,
+        "pixels": 7501,
+        "edgePixels": 0
+      },
+      "sha256": "cf091d939e94894481465c7c6711fa49d879321aafcae1a74c77bcf0c612eab4"
+    },
+    {
+      "index": 16,
+      "row": 2,
+      "column": 4,
+      "action": "telegraph",
+      "sourceRect": {
+        "left": 1561,
+        "top": 923,
+        "width": 282,
+        "height": 168
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 281,
+        "bottom": 167,
+        "width": 282,
+        "height": 168,
+        "pixels": 34394
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 1090
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 11,
+        "top": 73,
+        "right": 140,
+        "bottom": 149,
+        "width": 130,
+        "height": 77,
+        "pixels": 7386,
+        "edgePixels": 0
+      },
+      "sha256": "fa60d00cb3eff82e4daccde315c7c6e081bfcdb7fc9dde2a22fb40e8ed6c68b3"
+    },
+    {
+      "index": 17,
+      "row": 2,
+      "column": 5,
+      "action": "telegraph",
+      "sourceRect": {
+        "left": 1939,
+        "top": 923,
+        "width": 287,
+        "height": 168
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 286,
+        "bottom": 167,
+        "width": 287,
+        "height": 168,
+        "pixels": 34367
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 1090
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 11,
+        "top": 73,
+        "right": 142,
+        "bottom": 149,
+        "width": 132,
+        "height": 77,
+        "pixels": 7346,
+        "edgePixels": 0
+      },
+      "sha256": "6ca1e5a2db01c11ead4ed6f72ffe8aac717e2a58ddb998faed215c813bab756f"
+    },
+    {
+      "index": 18,
+      "row": 3,
+      "column": 0,
+      "action": "attack",
+      "sourceRect": {
+        "left": 28,
+        "top": 1303,
+        "width": 299,
+        "height": 168
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 298,
+        "bottom": 167,
+        "width": 299,
+        "height": 168,
+        "pixels": 34415
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 1470
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 5,
+        "top": 73,
+        "right": 142,
+        "bottom": 149,
+        "width": 138,
+        "height": 77,
+        "pixels": 7428,
+        "edgePixels": 0
+      },
+      "sha256": "83513ce1dbcb2f0133bc414ed44420276f16dd737ee707061e3d8cc211fdb866"
+    },
+    {
+      "index": 19,
+      "row": 3,
+      "column": 1,
+      "action": "attack",
+      "sourceRect": {
+        "left": 423,
+        "top": 1292,
+        "width": 287,
+        "height": 179
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 286,
+        "bottom": 178,
+        "width": 287,
+        "height": 179,
+        "pixels": 34157
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 1470
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 12,
+        "top": 68,
+        "right": 143,
+        "bottom": 149,
+        "width": 132,
+        "height": 82,
+        "pixels": 7325,
+        "edgePixels": 0
+      },
+      "sha256": "9caa740c0751870c143731ad08b6600c5fcf7a910e8b27a1e1a71bbdd4fdadc7"
+    },
+    {
+      "index": 20,
+      "row": 3,
+      "column": 2,
+      "action": "attack",
+      "sourceRect": {
+        "left": 822,
+        "top": 1280,
+        "width": 270,
+        "height": 191
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 269,
+        "bottom": 190,
+        "width": 270,
+        "height": 191,
+        "pixels": 35369
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 1470
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 21,
+        "top": 63,
+        "right": 144,
+        "bottom": 150,
+        "width": 124,
+        "height": 88,
+        "pixels": 7620,
+        "edgePixels": 0
+      },
+      "sha256": "0301573459d64217a1c3f43648d3813cc056e08429e396e51d02586103e2aa88"
+    },
+    {
+      "index": 21,
+      "row": 3,
+      "column": 3,
+      "action": "attack",
+      "sourceRect": {
+        "left": 1208,
+        "top": 1272,
+        "width": 256,
+        "height": 199
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 255,
+        "bottom": 198,
+        "width": 256,
+        "height": 199,
+        "pixels": 35531
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 1470
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 24,
+        "top": 59,
+        "right": 141,
+        "bottom": 150,
+        "width": 118,
+        "height": 92,
+        "pixels": 7703,
+        "edgePixels": 0
+      },
+      "sha256": "cc141b9587f41f9e5f68d2c1fea017d435d5acca3c0c8d0cb4e4d7e138fd3f27"
+    },
+    {
+      "index": 22,
+      "row": 3,
+      "column": 4,
+      "action": "attack",
+      "sourceRect": {
+        "left": 1580,
+        "top": 1275,
+        "width": 255,
+        "height": 196
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 254,
+        "bottom": 195,
+        "width": 255,
+        "height": 196,
+        "pixels": 36121
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 1470
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 20,
+        "top": 60,
+        "right": 136,
+        "bottom": 149,
+        "width": 117,
+        "height": 90,
+        "pixels": 7722,
+        "edgePixels": 0
+      },
+      "sha256": "1aae750f2251d80e7216344d6427c05761f81df47af0a8f5427a6e80a392a2ae"
+    },
+    {
+      "index": 23,
+      "row": 3,
+      "column": 5,
+      "action": "attack",
+      "sourceRect": {
+        "left": 1949,
+        "top": 1274,
+        "width": 260,
+        "height": 197
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 259,
+        "bottom": 196,
+        "width": 260,
+        "height": 197,
+        "pixels": 36694
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 1470
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 15,
+        "top": 60,
+        "right": 134,
+        "bottom": 150,
+        "width": 120,
+        "height": 91,
+        "pixels": 7946,
+        "edgePixels": 0
+      },
+      "sha256": "6dcee38c2ddc5f4df09253d9d384a46712f3db931125fafa70fdc28bee023823"
+    },
+    {
+      "index": 24,
+      "row": 4,
+      "column": 0,
+      "action": "projectile",
+      "sourceRect": {
+        "left": 52,
+        "top": 1651,
+        "width": 255,
+        "height": 200
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 254,
+        "bottom": 199,
+        "width": 255,
+        "height": 200,
+        "pixels": 37463
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 1850
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 17,
+        "top": 58,
+        "right": 133,
+        "bottom": 149,
+        "width": 117,
+        "height": 92,
+        "pixels": 8049,
+        "edgePixels": 0
+      },
+      "sha256": "1b216390f9aa148ab1620500ff076c65d3331a73078ad1a60a375b6027e6a9f9"
+    },
+    {
+      "index": 25,
+      "row": 4,
+      "column": 1,
+      "action": "projectile",
+      "sourceRect": {
+        "left": 426,
+        "top": 1642,
+        "width": 256,
+        "height": 209
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 255,
+        "bottom": 208,
+        "width": 256,
+        "height": 209,
+        "pixels": 38245
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 1850
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 14,
+        "top": 54,
+        "right": 131,
+        "bottom": 149,
+        "width": 118,
+        "height": 96,
+        "pixels": 8253,
+        "edgePixels": 0
+      },
+      "sha256": "3ca881117136a7c3d69f461589557c8939fc649f3ab567f87fd6e99e7feca94f"
+    },
+    {
+      "index": 26,
+      "row": 4,
+      "column": 2,
+      "action": "projectile",
+      "sourceRect": {
+        "left": 803,
+        "top": 1633,
+        "width": 257,
+        "height": 218
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 256,
+        "bottom": 217,
+        "width": 257,
+        "height": 218,
+        "pixels": 39013
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 1850
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 12,
+        "top": 50,
+        "right": 129,
+        "bottom": 149,
+        "width": 118,
+        "height": 100,
+        "pixels": 8377,
+        "edgePixels": 0
+      },
+      "sha256": "b8ba8b310861e1cc68be92527d353ced54fa3e9b16513e4ee98b230bb2904678"
+    },
+    {
+      "index": 27,
+      "row": 4,
+      "column": 3,
+      "action": "projectile",
+      "sourceRect": {
+        "left": 1206,
+        "top": 1655,
+        "width": 260,
+        "height": 196
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 259,
+        "bottom": 195,
+        "width": 260,
+        "height": 196,
+        "pixels": 37222
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 1850
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 23,
+        "top": 60,
+        "right": 142,
+        "bottom": 149,
+        "width": 120,
+        "height": 90,
+        "pixels": 8039,
+        "edgePixels": 0
+      },
+      "sha256": "8067a35057193d37c11f5cf9bd0838f90ab2c78698c2cb50701f05a98e002a6a"
+    },
+    {
+      "index": 28,
+      "row": 4,
+      "column": 4,
+      "action": "projectile",
+      "sourceRect": {
+        "left": 1578,
+        "top": 1664,
+        "width": 259,
+        "height": 187
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 258,
+        "bottom": 186,
+        "width": 259,
+        "height": 187,
+        "pixels": 36184
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 1850
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 19,
+        "top": 64,
+        "right": 137,
+        "bottom": 149,
+        "width": 119,
+        "height": 86,
+        "pixels": 7762,
+        "edgePixels": 0
+      },
+      "sha256": "ea7e62db5dcb1168fdaa2a6f79f317bf8a16a1d68e691d8dd300dc11feff0d13"
+    },
+    {
+      "index": 29,
+      "row": 4,
+      "column": 5,
+      "action": "projectile",
+      "sourceRect": {
+        "left": 1954,
+        "top": 1657,
+        "width": 255,
+        "height": 194
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 254,
+        "bottom": 193,
+        "width": 255,
+        "height": 194,
+        "pixels": 37145
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 1850
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 17,
+        "top": 61,
+        "right": 133,
+        "bottom": 149,
+        "width": 117,
+        "height": 89,
+        "pixels": 7939,
+        "edgePixels": 0
+      },
+      "sha256": "14cf0158facc25cbd2374eb46063946182b0b4d1163a183fce6ec8a3b2572a4d"
+    },
+    {
+      "index": 30,
+      "row": 5,
+      "column": 0,
+      "action": "buff",
+      "sourceRect": {
+        "left": 54,
+        "top": 2040,
+        "width": 264,
+        "height": 191
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 263,
+        "bottom": 190,
+        "width": 264,
+        "height": 191,
+        "pixels": 36422
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 2230
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 17,
+        "top": 63,
+        "right": 137,
+        "bottom": 150,
+        "width": 121,
+        "height": 88,
+        "pixels": 7834,
+        "edgePixels": 0
+      },
+      "sha256": "d7929735592b9ae2bbcbd426dd1e26ca3ffe4368cfb67fc550e5c075304767ff"
+    },
+    {
+      "index": 31,
+      "row": 5,
+      "column": 1,
+      "action": "buff",
+      "sourceRect": {
+        "left": 434,
+        "top": 2046,
+        "width": 272,
+        "height": 185
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 271,
+        "bottom": 184,
+        "width": 272,
+        "height": 185,
+        "pixels": 35542
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 2230
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 17,
+        "top": 65,
+        "right": 141,
+        "bottom": 149,
+        "width": 125,
+        "height": 85,
+        "pixels": 7610,
+        "edgePixels": 0
+      },
+      "sha256": "d67ef1ba4102af7fc9f65413b4c827ea5af456d21bae9cfee24fb3feba37dd6f"
+    },
+    {
+      "index": 32,
+      "row": 5,
+      "column": 2,
+      "action": "buff",
+      "sourceRect": {
+        "left": 814,
+        "top": 2029,
+        "width": 255,
+        "height": 202
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 254,
+        "bottom": 201,
+        "width": 255,
+        "height": 202,
+        "pixels": 37562
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 2230
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 17,
+        "top": 58,
+        "right": 133,
+        "bottom": 150,
+        "width": 117,
+        "height": 93,
+        "pixels": 8091,
+        "edgePixels": 0
+      },
+      "sha256": "573a3b79dbbb7b8d022fe3ecdec8c225da167f52c721027e7ee86b18583279e6"
+    },
+    {
+      "index": 33,
+      "row": 5,
+      "column": 3,
+      "action": "buff",
+      "sourceRect": {
+        "left": 1194,
+        "top": 2014,
+        "width": 256,
+        "height": 217
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 255,
+        "bottom": 216,
+        "width": 256,
+        "height": 217,
+        "pixels": 39250
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 2230
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 17,
+        "top": 51,
+        "right": 134,
+        "bottom": 150,
+        "width": 118,
+        "height": 100,
+        "pixels": 8495,
+        "edgePixels": 0
+      },
+      "sha256": "e892b8e905b814b65a3b8f836dc4237e1a5a43ba68e3801f9b44276c804eb998"
+    },
+    {
+      "index": 34,
+      "row": 5,
+      "column": 4,
+      "action": "buff",
+      "sourceRect": {
+        "left": 1574,
+        "top": 2023,
+        "width": 256,
+        "height": 208
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 255,
+        "bottom": 207,
+        "width": 256,
+        "height": 208,
+        "pixels": 38319
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 2230
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 17,
+        "top": 55,
+        "right": 134,
+        "bottom": 150,
+        "width": 118,
+        "height": 96,
+        "pixels": 8306,
+        "edgePixels": 0
+      },
+      "sha256": "7f45af7906522984e939195d80f0366bec279ca982368a3f6894408726dc2c76"
+    },
+    {
+      "index": 35,
+      "row": 5,
+      "column": 5,
+      "action": "buff",
+      "sourceRect": {
+        "left": 1954,
+        "top": 2034,
+        "width": 255,
+        "height": 197
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 254,
+        "bottom": 196,
+        "width": 255,
+        "height": 197,
+        "pixels": 37340
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 2230
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 17,
+        "top": 60,
+        "right": 133,
+        "bottom": 150,
+        "width": 117,
+        "height": 91,
+        "pixels": 8063,
+        "edgePixels": 0
+      },
+      "sha256": "4d698c8da8620930ea81aa93079cbf75b6f208cd6e816badbf814e904f57be30"
+    },
+    {
+      "index": 36,
+      "row": 6,
+      "column": 0,
+      "action": "hit",
+      "sourceRect": {
+        "left": 46,
+        "top": 2406,
+        "width": 256,
+        "height": 205
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 255,
+        "bottom": 204,
+        "width": 256,
+        "height": 205,
+        "pixels": 38035
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 2610
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 14,
+        "top": 56,
+        "right": 131,
+        "bottom": 149,
+        "width": 118,
+        "height": 94,
+        "pixels": 8198,
+        "edgePixels": 0
+      },
+      "sha256": "08b52c82bde5192b8c1945097889f33733189d7a6fb36a055f04bfb7ef36046b"
+    },
+    {
+      "index": 37,
+      "row": 6,
+      "column": 1,
+      "action": "hit",
+      "sourceRect": {
+        "left": 415,
+        "top": 2392,
+        "width": 257,
+        "height": 219
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 256,
+        "bottom": 218,
+        "width": 257,
+        "height": 219,
+        "pixels": 39047
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 2610
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 9,
+        "top": 50,
+        "right": 126,
+        "bottom": 150,
+        "width": 118,
+        "height": 101,
+        "pixels": 8452,
+        "edgePixels": 0
+      },
+      "sha256": "0f731a0e5a3d7633415ebad57758b4689c71d81051d1d0eaef6c2f0faf0ed430"
+    },
+    {
+      "index": 38,
+      "row": 6,
+      "column": 2,
+      "action": "hit",
+      "sourceRect": {
+        "left": 800,
+        "top": 2404,
+        "width": 256,
+        "height": 207
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 255,
+        "bottom": 206,
+        "width": 256,
+        "height": 207,
+        "pixels": 37841
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 2610
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 11,
+        "top": 55,
+        "right": 128,
+        "bottom": 149,
+        "width": 118,
+        "height": 95,
+        "pixels": 8162,
+        "edgePixels": 0
+      },
+      "sha256": "47757ef8d928055545f1bd0e9dae2978c0f58e7f889915069df963d5c83235bf"
+    },
+    {
+      "index": 39,
+      "row": 6,
+      "column": 3,
+      "action": "hit",
+      "sourceRect": {
+        "left": 1186,
+        "top": 2428,
+        "width": 256,
+        "height": 183
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 255,
+        "bottom": 182,
+        "width": 256,
+        "height": 183,
+        "pixels": 35576
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 2610
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 14,
+        "top": 66,
+        "right": 131,
+        "bottom": 149,
+        "width": 118,
+        "height": 84,
+        "pixels": 7652,
+        "edgePixels": 0
+      },
+      "sha256": "97fe7b25c162cfd413cb3f76b4dbd0105fd0cf314a642276e1746a927483648d"
+    },
+    {
+      "index": 40,
+      "row": 6,
+      "column": 4,
+      "action": "hit",
+      "sourceRect": {
+        "left": 1572,
+        "top": 2424,
+        "width": 257,
+        "height": 187
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 256,
+        "bottom": 186,
+        "width": 257,
+        "height": 187,
+        "pixels": 36194
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 2610
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 17,
+        "top": 64,
+        "right": 134,
+        "bottom": 149,
+        "width": 118,
+        "height": 86,
+        "pixels": 7758,
+        "edgePixels": 0
+      },
+      "sha256": "918322ebe75773c355e63abbcef0e459b95ff37ec1dc841464970e6a059bf33e"
+    },
+    {
+      "index": 41,
+      "row": 6,
+      "column": 5,
+      "action": "hit",
+      "sourceRect": {
+        "left": 1954,
+        "top": 2416,
+        "width": 255,
+        "height": 195
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 254,
+        "bottom": 194,
+        "width": 255,
+        "height": 195,
+        "pixels": 37193
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 2610
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 17,
+        "top": 61,
+        "right": 133,
+        "bottom": 150,
+        "width": 117,
+        "height": 90,
+        "pixels": 8015,
+        "edgePixels": 0
+      },
+      "sha256": "c54d907b37582ec32bff307591d755257b30407647c681aa3d77d4d747fb1f4b"
+    },
+    {
+      "index": 42,
+      "row": 7,
+      "column": 0,
+      "action": "defeat",
+      "sourceRect": {
+        "left": 50,
+        "top": 2782,
+        "width": 256,
+        "height": 209
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 255,
+        "bottom": 208,
+        "width": 256,
+        "height": 209,
+        "pixels": 38389
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 2990
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 16,
+        "top": 54,
+        "right": 133,
+        "bottom": 149,
+        "width": 118,
+        "height": 96,
+        "pixels": 8289,
+        "edgePixels": 0
+      },
+      "sha256": "679e4bb8b0eb31e4c5dc82286cc47aa7d417d0dd3d1204e601aae53aa34a3479"
+    },
+    {
+      "index": 43,
+      "row": 7,
+      "column": 1,
+      "action": "defeat",
+      "sourceRect": {
+        "left": 423,
+        "top": 2772,
+        "width": 257,
+        "height": 217
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 256,
+        "bottom": 216,
+        "width": 257,
+        "height": 217,
+        "pixels": 39006
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 2990
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 12,
+        "top": 50,
+        "right": 129,
+        "bottom": 149,
+        "width": 118,
+        "height": 100,
+        "pixels": 8435,
+        "edgePixels": 0
+      },
+      "sha256": "631e8d0adac43a2014469906926994a29e24c16be9756c7d659d1748abaaceae"
+    },
+    {
+      "index": 44,
+      "row": 7,
+      "column": 2,
+      "action": "defeat",
+      "sourceRect": {
+        "left": 806,
+        "top": 2794,
+        "width": 256,
+        "height": 193
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 255,
+        "bottom": 192,
+        "width": 256,
+        "height": 193,
+        "pixels": 36532
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 2990
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 14,
+        "top": 60,
+        "right": 131,
+        "bottom": 148,
+        "width": 118,
+        "height": 89,
+        "pixels": 7889,
+        "edgePixels": 0
+      },
+      "sha256": "cf6bdfc1b656e4571ff180ec9b3462424e85574f1a9426e55c607bfb0f53d440"
+    },
+    {
+      "index": 45,
+      "row": 7,
+      "column": 3,
+      "action": "defeat",
+      "sourceRect": {
+        "left": 1191,
+        "top": 2812,
+        "width": 266,
+        "height": 173
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 265,
+        "bottom": 172,
+        "width": 266,
+        "height": 173,
+        "pixels": 34047
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 2990
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 16,
+        "top": 68,
+        "right": 137,
+        "bottom": 147,
+        "width": 122,
+        "height": 80,
+        "pixels": 7357,
+        "edgePixels": 0
+      },
+      "sha256": "47e206fada4f3b48cac23cd8ae02a78db16c17ebb7c74ee7fe153ddc37365d25"
+    },
+    {
+      "index": 46,
+      "row": 7,
+      "column": 4,
+      "action": "defeat",
+      "sourceRect": {
+        "left": 1577,
+        "top": 2823,
+        "width": 280,
+        "height": 162
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 279,
+        "bottom": 161,
+        "width": 280,
+        "height": 162,
+        "pixels": 33199
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 2990
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 19,
+        "top": 73,
+        "right": 147,
+        "bottom": 147,
+        "width": 129,
+        "height": 75,
+        "pixels": 7200,
+        "edgePixels": 0
+      },
+      "sha256": "2a570504c14a69ab2af1d5b83541eb57fa163e7f453fa4a5032b7f50f1286e04"
+    },
+    {
+      "index": 47,
+      "row": 7,
+      "column": 5,
+      "action": "defeat",
+      "sourceRect": {
+        "left": 1959,
+        "top": 2823,
+        "width": 288,
+        "height": 166
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 287,
+        "bottom": 165,
+        "width": 288,
+        "height": 166,
+        "pixels": 33656
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 2990
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 20,
+        "top": 73,
+        "right": 151,
+        "bottom": 148,
+        "width": 132,
+        "height": 76,
+        "pixels": 7163,
+        "edgePixels": 0
+      },
+      "sha256": "30a7004ab66cd53330c0e192c8ba2f6437708e86ebca1cd1cbb1659b40e9115d"
+    }
+  ],
+  "intentionalHolds": {},
+  "sourcePoseOverrides": {},
+  "rowPoseOrder": {},
+  "registrationReview": {
+    "status": "reviewed-horizontal",
+    "scope": "Idle, movement and settled returns from attack, projectile, buff and hit. Anchors follow the authored pivot for every pose.",
+    "landmark": "spotted shell",
+    "fixedSharedScale": 0.46,
+    "evidence": "tests/project-starfall/project-starfall-enemy-registration.test.js"
+  },
+  "nominalGridAnchorCount": 0
+}

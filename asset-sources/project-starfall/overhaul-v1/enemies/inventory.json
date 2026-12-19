@@ -1,7 +1,7 @@
 {
   "schema": "starfall-enemy-overhaul-v1",
   "createdAt": "2026-09-19",
-  "uniqueIdentityCount": 48,
+  "uniqueIdentityCount": 51,
   "enemyIdCount": 51,
   "productionFormat": {
     "columns": 6,
@@ -23,8 +23,8 @@
   },
   "items": [
     {
-      "fileId": "shardling",
-      "portrait": "img/project-starfall/enemies/shardling.png",
+      "fileId": "glassback",
+      "portrait": "img/project-starfall/enemies/glassback.png",
       "enemies": [
         {
           "id": "glassback",
@@ -32,8 +32,390 @@
           "behavior": "charger",
           "family": "Meteor Scavenger",
           "role": "Starter charge lesson",
-          "mechanic": "Its star-glass mantle flares before a short committed charge."
+          "mechanic": "The boar lowers its golden star-glass plates before a short charge."
+        }
+      ],
+      "previousFileId": "shardling",
+      "animations": [
+        {
+          "sheet": "img/project-starfall/animations/enemies/shardling-compact-sheet.png",
+          "frameWidth": 128,
+          "frameHeight": 128,
+          "states": {
+            "idle": {
+              "row": 0,
+              "frames": 3,
+              "fps": 5,
+              "loop": true,
+              "holds": [
+                4,
+                2,
+                4
+              ]
+            },
+            "move": {
+              "row": 1,
+              "frames": 3,
+              "fps": 9,
+              "loop": true,
+              "holds": [
+                1,
+                1,
+                2
+              ]
+            },
+            "telegraph": {
+              "row": 2,
+              "frames": 3,
+              "fps": 12,
+              "loop": false,
+              "holds": [
+                1,
+                1,
+                2
+              ]
+            },
+            "attack": {
+              "row": 3,
+              "frames": 3,
+              "fps": 16,
+              "loop": false,
+              "holds": [
+                1,
+                1,
+                2
+              ]
+            },
+            "projectile": {
+              "row": 4,
+              "frames": 3,
+              "fps": 14,
+              "loop": false,
+              "holds": [
+                1,
+                1,
+                2
+              ]
+            },
+            "buff": {
+              "row": 5,
+              "frames": 3,
+              "fps": 12,
+              "loop": false,
+              "holds": [
+                1,
+                1,
+                2
+              ]
+            },
+            "hit": {
+              "row": 6,
+              "frames": 3,
+              "fps": 16,
+              "loop": false,
+              "holds": [
+                1,
+                1,
+                2
+              ]
+            },
+            "defeat": {
+              "row": 7,
+              "frames": 3,
+              "fps": 7,
+              "loop": false,
+              "holds": [
+                1,
+                2,
+                5
+              ]
+            }
+          }
+        }
+      ],
+      "status": "imported-expanded-pending-runtime-integration",
+      "originals": [],
+      "replacement": {
+        "oldSheet": "img/project-starfall/animations/enemies/shardling-compact-sheet.png",
+        "sheet": "img/project-starfall/animations/enemies/glassback-sheet.png",
+        "portrait": "img/project-starfall/enemies/glassback.png",
+        "sheetSha256": "919b166f62d22c2bf1e589be092230706888c8764cf12f34ae646d556dde4871",
+        "sourceSha256": "deaf3f23076d691c5617cae915ba14043ffd21a24e5797252959082defed11a6",
+        "registration": {
+          "originX": 80,
+          "groundY": 150,
+          "authoredBodyHeight": 96,
+          "centered": false,
+          "frameWidth": 160,
+          "frameHeight": 160
         },
+        "report": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/import-report.json"
+      }
+    },
+    {
+      "fileId": "rift-lantern",
+      "portrait": "img/project-starfall/enemies/rift-lantern.png",
+      "enemies": [
+        {
+          "id": "riftLantern",
+          "name": "Rift Lantern",
+          "behavior": "flyer",
+          "family": "Rift Fauna",
+          "role": "Starter vertical pressure",
+          "mechanic": "This cream-winged moth dips low and gathers light before firing a slow projectile."
+        }
+      ],
+      "previousFileId": "void-mote",
+      "animations": [
+        {
+          "sheet": "img/project-starfall/animations/enemies/void-mote-compact-sheet.png",
+          "frameWidth": 128,
+          "frameHeight": 128,
+          "states": {
+            "idle": {
+              "row": 0,
+              "frames": 3,
+              "fps": 5,
+              "loop": true,
+              "holds": [
+                4,
+                2,
+                4
+              ]
+            },
+            "move": {
+              "row": 1,
+              "frames": 3,
+              "fps": 9,
+              "loop": true,
+              "holds": [
+                1,
+                1,
+                2
+              ]
+            },
+            "telegraph": {
+              "row": 2,
+              "frames": 3,
+              "fps": 12,
+              "loop": false,
+              "holds": [
+                1,
+                1,
+                2
+              ]
+            },
+            "attack": {
+              "row": 3,
+              "frames": 3,
+              "fps": 16,
+              "loop": false,
+              "holds": [
+                1,
+                1,
+                2
+              ]
+            },
+            "projectile": {
+              "row": 4,
+              "frames": 3,
+              "fps": 14,
+              "loop": false,
+              "holds": [
+                1,
+                1,
+                2
+              ]
+            },
+            "buff": {
+              "row": 5,
+              "frames": 3,
+              "fps": 12,
+              "loop": false,
+              "holds": [
+                1,
+                1,
+                2
+              ]
+            },
+            "hit": {
+              "row": 6,
+              "frames": 3,
+              "fps": 16,
+              "loop": false,
+              "holds": [
+                1,
+                1,
+                2
+              ]
+            },
+            "defeat": {
+              "row": 7,
+              "frames": 3,
+              "fps": 7,
+              "loop": false,
+              "holds": [
+                1,
+                2,
+                5
+              ]
+            }
+          }
+        }
+      ],
+      "status": "imported-expanded-pending-runtime-integration",
+      "originals": [],
+      "replacement": {
+        "oldSheet": "img/project-starfall/animations/enemies/void-mote-compact-sheet.png",
+        "sheet": "img/project-starfall/animations/enemies/rift-lantern-sheet.png",
+        "portrait": "img/project-starfall/enemies/rift-lantern.png",
+        "sheetSha256": "559c2e3bfcaf0c9b5d16078c6ce5e6629ad47a5367e16c2fd86c23940a249510",
+        "sourceSha256": "5cf032a9d00c26e64c0b529e0a26441c71ec02ebd3607a7b59e98911bb303687",
+        "registration": {
+          "originX": 80,
+          "groundY": 80,
+          "authoredBodyHeight": 103,
+          "centered": true,
+          "frameWidth": 160,
+          "frameHeight": 160
+        },
+        "report": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/import-report.json"
+      }
+    },
+    {
+      "fileId": "fault-skitter",
+      "portrait": "img/project-starfall/enemies/fault-skitter.png",
+      "enemies": [
+        {
+          "id": "faultSkitter",
+          "name": "Fault Skitter",
+          "behavior": "melee",
+          "family": "Faultborn Arthropod",
+          "role": "Starter ground cleanup",
+          "mechanic": "This coral-red ladybird darts through the grass and attacks at close range."
+        }
+      ],
+      "previousFileId": "clockbug",
+      "animations": [
+        {
+          "sheet": "img/project-starfall/animations/enemies/clockbug-compact-sheet.png",
+          "frameWidth": 128,
+          "frameHeight": 128,
+          "states": {
+            "idle": {
+              "row": 0,
+              "frames": 3,
+              "fps": 5,
+              "loop": true,
+              "holds": [
+                4,
+                2,
+                4
+              ]
+            },
+            "move": {
+              "row": 1,
+              "frames": 3,
+              "fps": 9,
+              "loop": true,
+              "holds": [
+                1,
+                1,
+                2
+              ]
+            },
+            "telegraph": {
+              "row": 2,
+              "frames": 3,
+              "fps": 12,
+              "loop": false,
+              "holds": [
+                1,
+                1,
+                2
+              ]
+            },
+            "attack": {
+              "row": 3,
+              "frames": 3,
+              "fps": 16,
+              "loop": false,
+              "holds": [
+                1,
+                1,
+                2
+              ]
+            },
+            "projectile": {
+              "row": 4,
+              "frames": 3,
+              "fps": 14,
+              "loop": false,
+              "holds": [
+                1,
+                1,
+                2
+              ]
+            },
+            "buff": {
+              "row": 5,
+              "frames": 3,
+              "fps": 12,
+              "loop": false,
+              "holds": [
+                1,
+                1,
+                2
+              ]
+            },
+            "hit": {
+              "row": 6,
+              "frames": 3,
+              "fps": 16,
+              "loop": false,
+              "holds": [
+                1,
+                1,
+                2
+              ]
+            },
+            "defeat": {
+              "row": 7,
+              "frames": 3,
+              "fps": 7,
+              "loop": false,
+              "holds": [
+                1,
+                2,
+                5
+              ]
+            }
+          }
+        }
+      ],
+      "status": "imported-expanded-pending-runtime-integration",
+      "originals": [],
+      "replacement": {
+        "oldSheet": "img/project-starfall/animations/enemies/clockbug-compact-sheet.png",
+        "sheet": "img/project-starfall/animations/enemies/fault-skitter-sheet.png",
+        "portrait": "img/project-starfall/enemies/fault-skitter.png",
+        "sheetSha256": "1aaae16adde0ebb60d03fdc71dcaeaba618f96646939dd103ee64b7a37e49503",
+        "sourceSha256": "7d9356e913803fa6cdb5bee3430a43933d82a28e3c8b5da22212a2cb497b734f",
+        "registration": {
+          "originX": 80,
+          "groundY": 150,
+          "authoredBodyHeight": 92,
+          "centered": false,
+          "frameWidth": 160,
+          "frameHeight": 160
+        },
+        "report": "asset-sources/project-starfall/overhaul-v1/enemies/fault-skitter/import-report.json"
+      }
+    },
+    {
+      "fileId": "shardling",
+      "portrait": "img/project-starfall/enemies/shardling.png",
+      "enemies": [
         {
           "id": "shardling",
           "name": "Shardling",
@@ -175,14 +557,6 @@
       "portrait": "img/project-starfall/enemies/void-mote.png",
       "enemies": [
         {
-          "id": "riftLantern",
-          "name": "Rift Lantern",
-          "behavior": "flyer",
-          "family": "Rift Fauna",
-          "role": "Starter vertical pressure",
-          "mechanic": "Its core focuses before releasing a slow, readable spark."
-        },
-        {
           "id": "voidMote",
           "name": "Void Mote",
           "behavior": "flyer",
@@ -322,14 +696,6 @@
       "fileId": "clockbug",
       "portrait": "img/project-starfall/enemies/clockbug.png",
       "enemies": [
-        {
-          "id": "faultSkitter",
-          "name": "Fault Skitter",
-          "behavior": "melee",
-          "family": "Faultborn Arthropod",
-          "role": "Starter ground cleanup",
-          "mechanic": "Jittering ground movement keeps the lower lane active while Rift Lanterns pressure above."
-        },
         {
           "id": "clockbug",
           "name": "Clockbug",

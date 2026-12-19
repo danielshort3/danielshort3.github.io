@@ -20,7 +20,7 @@
       "ledger": "asset-sources/project-starfall/overhaul-v1/icons/ledger.json",
       "processor": "build/project-starfall-overhaul-icons.js",
       "validator": "build/verify-project-starfall-overhaul-icons.js",
-      "rasterOutputCount": 337,
+      "rasterOutputCount": 339,
       "equipmentOutputCount": 85,
       "equipmentMasterFolder": "asset-sources/project-starfall/overhaul-v1/icons/equipment",
       "equipmentGenerator": "build/project-starfall-equipment-illustrations.js"
@@ -192,6 +192,7 @@
       "sheetWidth": 960,
       "sheetHeight": 1280,
       "processor": "build/process-project-starfall-overhaul-enemies.js --enemy <file-id> --import",
+      "vergeMasterGenerator": "build/illustrate-project-starfall-verge.js",
       "artVersion": "illustrated-v1",
       "inventory": "asset-sources/project-starfall/overhaul-v1/enemies/inventory.json"
     },
@@ -579,6 +580,8 @@
     "build/process-project-starfall-player-ai-assets.js",
     "build/generate-project-starfall-equipment-atlases.js",
     "build/process-project-starfall-compact-bandits.js",
+    "build/illustrate-project-starfall-verge.js",
+    "build/process-project-starfall-overhaul-enemies.js",
     "build/process-project-starfall-ai-item-icons.js",
     "build/process-project-starfall-card-icons.js",
     "build/process-project-starfall-skill-icons.js",

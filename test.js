@@ -23603,7 +23603,7 @@ try {
       name: 'Star-glass Chip',
       rarity: 'Common',
       quantity: 2,
-      asset: data.ITEM_ASSETS.rime_shard
+      asset: data.ITEM_ASSETS.star_glass_chip
     }, makeTestEnemy(materialQuestEngine, 'glassback'));
     settleDropForTest(starGlassDrop);
     assert(starGlassDrop && materialQuestEngine.lootItem(starGlassDrop.uid),
@@ -29207,14 +29207,15 @@ try {
     });
     [
       ['greenrootMeadow', ['faultSkitter', 'glassback', 'riftLantern']],
-      ['thornpathThicket', ['dewSlime', 'thornSprout', 'mossback', 'vineSnapper', 'briarStag']],
+      ['thornpathThicket', ['slimelet', 'dewSlime', 'thornSprout', 'mossback', 'vineSnapper', 'briarStag']],
       ['brambleDepths', ['thornSprout', 'vineSnapper', 'briarStag', 'brambleking', 'mossback', 'glowcapHealer']],
       ['rustcoilRuins', ['rustRatchet', 'clockbug', 'coilSentry', 'scrapWarden']],
       ['gearworksVault', ['rustRatchet', 'clockbug', 'clockworkTitan', 'coilSentry', 'orebackBeetle', 'quarryColossus', 'scrapWarden']],
+      ['banditRidgeCamp', ['banditCutter', 'banditThrower', 'crackedMimic']],
       ['orebackQuarry', ['orebackBeetle', 'glowcapHealer', 'scrapWarden', 'coilSentry', 'crackedMimic']],
       ['cinderHollow', ['emberWisp', 'ashCrawler', 'lavaTick', 'cinderSpitter']],
-      ['emberjawLair', ['emberWisp', 'lavaTick', 'orebackBeetle', 'cinderSpitter', 'emberjawGolem', 'ashCrawler']],
-      ['ashglassPass', ['emberWisp', 'ashCrawler', 'lavaTick', 'cinderSpitter', 'orebackBeetle', 'crackedMimic']],
+      ['emberjawLair', ['emberWisp', 'lavaTick', 'cinderSpitter', 'emberjawGolem', 'ashCrawler']],
+      ['ashglassPass', ['emberWisp', 'ashCrawler', 'lavaTick', 'cinderSpitter', 'crackedMimic']],
       ['frostfenOutskirts', ['shardling', 'frostlingScout', 'snowglareWisp', 'rimebackBrute', 'icebloomOracle']],
       ['glacierSpine', ['rimebackBrute', 'snowglareWisp', 'glacierSentinel', 'frostlingScout', 'crackedMimic', 'shardling', 'icebloomOracle']],
       ['rimewardenSanctum', ['frostlingScout', 'snowglareWisp', 'rimebackBrute', 'glacierSentinel', 'rimewarden', 'icebloomOracle', 'shardling']],
@@ -29228,12 +29229,12 @@ try {
       ['emberjawFurnace', ['emberjawGolem', 'emberWisp', 'lavaTick', 'cinderSpitter', 'ashCrawler']],
       ['rimewardenVault', ['rimewarden', 'frostlingScout', 'snowglareWisp', 'glacierSentinel', 'icebloomOracle']],
       ['stormbreakAerie', ['stormbreakRoc', 'galeHarrier', 'stormboundArcher', 'thunderRam', 'cloudcallAcolyte']],
-      ['astralStacks', ['astralArchivist', 'indexScribe', 'lumenSentinel', 'voidMote', 'cloudcallAcolyte']],
+      ['astralStacks', ['astralArchivist', 'indexScribe', 'lumenSentinel', 'voidMote']],
       ['eclipseThrone', ['eclipseSovereign', 'eclipseDuelist', 'voidMote', 'lumenSentinel', 'indexScribe']]
     ].forEach(([mapId, allowedEnemyIds]) => {
       const map = data.MAPS.find((candidate) => candidate.id === mapId);
       const allowed = new Set(allowedEnemyIds);
-      assert(map && map.enemies.every((enemyId) => allowed.has(enemyId)),
+      assert(map && new Set(map.enemies).size === allowed.size && map.enemies.every((enemyId) => allowed.has(enemyId)),
         `${mapId} should keep its enemy pool themed to its area`);
     });
     [
@@ -38157,12 +38158,16 @@ try {
     const enemyRecordsById = new Map(enemyInventory.items.map((entry) => [entry.fileId, entry]));
     const allowedEnemyCopies = ['bandit-cutter-direct', 'bandit-cutter-hybrid', 'bandit-cutter-puppet', 'bandit-cutter-reference'];
     const declaredEnemyCopies = enemyInventory.items.filter((entry) => entry.aliasOf);
-    assert(enemyInventory.items.length === 48 && enemyInventory.enemyIdCount === data.ENEMIES.length &&
+    const canonicalEnemyCount = data.ENEMIES.length - allowedEnemyCopies.length;
+    assert(enemyInventory.items.length === data.ENEMIES.length && enemyInventory.enemyIdCount === data.ENEMIES.length &&
+      enemyInventory.uniqueIdentityCount === enemyRecordsById.size && enemyRecordsById.size === data.ENEMIES.length &&
+      enemyInventory.items.every((entry) => entry.enemies.length === 1) &&
       declaredEnemyCopies.map((entry) => entry.fileId).sort().join(',') === allowedEnemyCopies.join(',') &&
       declaredEnemyCopies.every((entry) => entry.aliasOf === 'bandit-cutter' && entry.replacement.aliasOf === 'bandit-cutter'),
-      'Project Starfall should declare exactly four bandit compatibility copies across its 48 source records');
+      'Every enemy should have its own source record and only the four bandit compatibility variants may share art');
     const digest = (file) => require('crypto').createHash('sha256').update(fs.readFileSync(path.join(__dirname, file))).digest('hex');
     const canonicalEnemySheetHashes = new Set();
+    const canonicalEnemyPortraitHashes = new Set();
     const canonicalEnemySources = new Map();
     enemyInventory.items.forEach((entry) => {
       const replacement = entry.replacement;
@@ -38194,9 +38199,10 @@ try {
       assert(!canonicalEnemySheetHashes.has(replacement.sheetSha256),
         `${entry.fileId} should have a distinct canonical rendered atlas`);
       canonicalEnemySheetHashes.add(replacement.sheetSha256);
+      canonicalEnemyPortraitHashes.add(digest(replacement.portrait));
     });
-    assert(canonicalEnemySheetHashes.size === 44,
-      'Project Starfall should retain 44 distinct canonical enemy atlases in addition to its four declared copies');
+    assert(canonicalEnemySheetHashes.size === canonicalEnemyCount && canonicalEnemyPortraitHashes.size === canonicalEnemyCount,
+      'Project Starfall should retain a distinct atlas and portrait for each canonical enemy');
     data.ENEMIES.forEach((enemy) => {
       const entry = enemyRecordsById.get(path.basename(enemy.asset, '.png'));
       assert(entry && entry.enemies.some((source) => source.id === enemy.id) &&
@@ -38408,8 +38414,9 @@ try {
         `${enemy.id} should match its declared canonical attack pose`);
       enemyAttackFrameHashesByIdentity.set(identity, attackHash);
     });
-    assert(enemyAttackFrameHashesByIdentity.size === 44 && new Set(enemyAttackFrameHashesByIdentity.values()).size === 44,
-      'All 44 canonical enemy identities should retain distinct attack poses; only declared copies and existing ID aliases may share');
+    assert(enemyAttackFrameHashesByIdentity.size === canonicalEnemyCount &&
+      new Set(enemyAttackFrameHashesByIdentity.values()).size === canonicalEnemyCount,
+      'Only declared compatibility copies may share an enemy attack pose');
 
     const activeCombatSkills = data.SKILLS.filter((skill) => skill.category !== 'passive');
     const assertCombatFxSheet = (animation, rows, label) => {

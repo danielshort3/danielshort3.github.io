@@ -478,7 +478,7 @@ Rows must be exactly:
 | 6 | hit | 6 | Recoil and recovery |
 | 7 | defeat | 6 | Collapse, dissolve, shatter, burn out, non-gory |
 
-The 51 runtime IDs resolve to 48 sheet/portrait pairs: 44 canonical generated identities, four compatibility copies for admin bandit variants, and three enemy-ID aliases. Consult the enemy inventory before generating a duplicate identity. Raw review approval and successful import measurements are separate requirements; the migration report records remaining validation work.
+Each of the 51 runtime IDs has a dedicated sheet and portrait. The 47 canonical designs include three distinct Starfall Verge enemies. Only the four admin bandit variants use compatibility copies. In the [enemy inventory](../../asset-sources/project-starfall/overhaul-v1/enemies/inventory.json), `previousFileId` identifies a former shared sheet for historical comparisons. Runtime art and combat masks use the current identity. Review the source and the packed result separately before import.
 
 ### Master Enemy Sheet Prompt
 
@@ -514,10 +514,13 @@ text, labels, numbers, watermark, signature, logo, UI, background scenery, groun
 
 ### Enemy Generation Table
 
-Use this table as the source list. File IDs use kebab-case and should match or be mapped from `ASSET_REGISTRY.enemies`.
+Use this table as the source list. File IDs use kebab-case and should match or be mapped from `ASSET_REGISTRY.enemies`. The [Starfall Verge illustration script](../../build/illustrate-project-starfall-verge.js) supplies the first three masters and their pose anchors. Rebuild them before reviewing and importing any changes to those designs.
 
 | Enemy ID | File ID | Role | Visual Description | Attack Tell Requirement |
 | --- | --- | --- | --- | --- |
+| `glassback` | `glassback` | Meadow charger | Chestnut piglet with amber star-glass plates, a green sprig and a pink snout | Brace the hooves and tip the snout down before the rush |
+| `riftLantern` | `rift-lantern` | Flying spark caster | Luminous golden moth with cream wings and turquoise eyespots | Gather the wings and steady the glowing core before firing |
+| `faultSkitter` | `fault-skitter` | Ground skirmisher | Spotted coral ladybird with a leaf collar and gold antennae | Draw back on the legs before snapping forward |
 | `slimelet` | `slimelet` | Basic swarm-light ooze | Small translucent mint/pale-blue slime with shiny star core and simple eyes | Squash downward before hop contact |
 | `dewSlime` | `dew-slime` | Starter swarm ooze | Wet dew-colored slime with glossy droplet crown | Compress and lean forward before quick hop |
 | `mossback` | `mossback` | Durable beast bruiser | Squat boar-like forest beast with bark hide, moss back, small tusks | Brace shoulders and lower head before shove |
@@ -585,8 +588,8 @@ Admin-only IDs `bandit-cutter-direct`, `bandit-cutter-reference`, `bandit-cutter
 - Final icon path: `img/project-starfall/items/icons/<item-id>.png`
 - Size: `64x64`
 - Format: PNG with alpha
-- Source authority: `asset-sources/project-starfall/overhaul-v1/icons/catalog.json`, exact batch prompts and immutable `raw/` PNGs
-- Processor: `build/project-starfall-overhaul-icons.js`; 209 standalone item outputs, with six-pixel outer padding at 64px
+- The [icon catalog](../../asset-sources/project-starfall/overhaul-v1/icons/catalog.json) pairs each immutable raw PNG with a generation brief or native illustration source. The [Verge master](../../build/illustrate-project-starfall-verge.js) draws an amber Star-glass Chip and a gold Lantern Core with green leaves.
+- `build/project-starfall-overhaul-icons.js` exports 211 standalone item icons with six pixels of outer padding at 64px.
 - Historical processed sheets under `img/project-starfall/items/sheets/` are not active icon-generation masters.
 - Style: clean fantasy item icon, centered, readable, no UI frame unless the item is itself a coupon/card.
 

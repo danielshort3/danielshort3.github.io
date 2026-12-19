@@ -11,6 +11,7 @@ const os = require('os');
 const path = require('path');
 const sharp = require('sharp');
 const Data = require('../js/games/project-starfall/project-starfall-data.js');
+const inventory = require('../asset-sources/project-starfall/overhaul-v1/enemies/inventory.json');
 const Visuals = require('../js/games/project-starfall/engine/visuals.js');
 const Rig = require('../js/games/project-starfall/engine/equipment-attachments.js');
 
@@ -56,7 +57,7 @@ function enemyAction(enemy, id, state) {
   let note = 'Both sides use the same playback timing and scale.';
   if (id === 'telegraph') {
     const ranged = ['thrower', 'turret', 'ranged'].includes(enemy.behavior);
-    const total = boss ? 1000 : charger ? 750 : ranged ? 540 : 420;
+    const total = enemy.id === 'riftLantern' ? 520 : boss ? 1000 : charger ? 750 : ranged ? 540 : 420;
     const final = boss ? 300 : 200;
     holdsMs = sequence.map((_, i) => i === sequence.length - 1 ? final : (total - final) / (sequence.length - 1));
     note = `Sample ${total} ms windup. The final pose holds for ${final} ms before contact.`;
@@ -83,11 +84,11 @@ function enemyAction(enemy, id, state) {
 
 // A sheet can change while an individual action stays identical. Compare
 // decoded cells, excluding the extra idle preview at the end of a clip.
-async function markChanges(animation, actions) {
+async function markChanges(animation, actions, previousSheet) {
   const { sheet, frameWidth, frameHeight, states } = animation;
   const pixels = (file) => sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const [before, after] = await Promise.all([
-    pixels(path.join(OUT, 'before', path.basename(sheet))), pixels(path.join(ROOT, sheet))
+    pixels(path.join(OUT, 'before', path.basename(previousSheet))), pixels(path.join(ROOT, sheet))
   ]);
   const stride = after.info.width * after.info.channels;
   const span = frameWidth * after.info.channels;
@@ -107,19 +108,23 @@ async function markChanges(animation, actions) {
   }
 }
 
-async function enemyActor(fileId) {
-  const enemies = Data.ENEMIES.filter((e) => Data.ENEMY_ANIMATION_FILE_IDS[e.id] === fileId);
-  const enemy = enemies.find((e) => e.id.toLowerCase() === fileId.replaceAll('-', '')) || enemies[0];
+async function enemyActor({ fileId, previousFileId }) {
+  const enemy = Data.ENEMIES.find((e) => Data.ENEMY_ANIMATION_FILE_IDS[e.id] === fileId);
   const { sheet, frameWidth, frameHeight, states } = enemy.animation;
   const actions = Object.fromEntries(Object.entries(states).map(([id, state]) => [id, enemyAction(enemy, id, state)]));
   const clip = { frameWidth, frameHeight, actions, height: Visuals.getEnemySpriteRenderProfile(enemy).size };
-  const aliases = enemies.filter((e) => e !== enemy).map((e) => e.name);
-  const previous = sheetUrl(sheet, 6, 8, true);
+  // Older baselines have only the shared donor sheet. Use its original pivot and body height too.
+  const prior = previousFileId && !baseline[sheet] && !fs.existsSync(path.join(BEFORE, sheet))
+    ? inventory.items.find((item) => item.fileId === previousFileId).replacement
+    : enemy.animation;
+  const previous = sheetUrl(prior.sheet, 6, 8, true);
   const current = sheetUrl(sheet, 6, 8);
-  await markChanges(enemy.animation, actions);
+  await markChanges(enemy.animation, actions, prior.sheet);
+  const beforeActions = Object.fromEntries(Object.entries(actions).map(([id, action]) =>
+    [id, { ...action, registrations: action.sequence.map(() => prior.registration) }]));
   return {
-    id: fileId, group: 'Enemies', name: [enemy.name, ...aliases].join(' / '),
-    before: { ...clip, image: previous },
+    id: fileId, group: 'Enemies', name: enemy.name,
+    before: { ...clip, actions: beforeActions, image: previous },
     after: { ...clip, image: current }
   };
 }
@@ -163,13 +168,14 @@ function playerActors() {
 }
 
 async function build() {
-  // Only canonical enemies have an authored source contract. Exclude the four
-  // experimental Bandit sheets and show a single entry for each shared sheet.
-  const fileIds = [...new Set(Object.values(Data.ENEMY_ANIMATION_FILE_IDS))].filter((id) =>
-    fs.existsSync(path.join(ROOT, 'asset-sources/project-starfall/overhaul-v1/enemies', id, 'source.json')));
-  if (fileIds.length !== 44) throw new Error(`Expected 44 canonical enemies, found ${fileIds.length}`);
   const enemies = [];
-  for (const id of fileIds) enemies.push(await enemyActor(id));
+  for (const item of inventory.items) {
+    if (item.aliasOf) continue;
+    if (!fs.existsSync(path.join(ROOT, 'asset-sources/project-starfall/overhaul-v1/enemies', item.fileId, 'source.json'))) {
+      throw new Error(`Missing enemy source for ${item.fileId}`);
+    }
+    enemies.push(await enemyActor(item));
+  }
   enemies.sort((a, b) => a.name.localeCompare(b.name));
   const players = process.argv.includes('--enemies-only') ? [] : playerActors();
   const data = {

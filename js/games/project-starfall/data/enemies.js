@@ -48,17 +48,24 @@
         .filter(Boolean))));
     }
 
-    function enemyGuideText(enemy) {
-      return [
-        enemy && enemy.id,
-        enemy && enemy.name,
-        enemy && enemy.family,
-        enemy && enemy.role,
-        enemy && enemy.behavior,
-        enemy && enemy.mechanic,
-        enemy && enemy.counter,
-        (enemy && enemy.drops || []).join(' ')
-      ].join(' ').toLowerCase();
+    // Resolve this when the factory runs, after the browser has loaded the map catalog.
+    // The guide groups a few distinct habitats within the larger travel regions.
+    const catalog = (typeof require === 'function' ? require('./map-catalog.js') : null) ||
+      global.ProjectStarfallDataModules.mapCatalog;
+    const subregions = {
+      banditRidgeCamp: 'Bandit Ridge',
+      ashglassPass: 'Ashglass Pass',
+      eclipseFrontier: 'Eclipse',
+      eclipseThrone: 'Eclipse',
+      endlessRift: 'Endless Rift'
+    };
+    const habitats = new Map();
+    for (const map of catalog.MAPS) {
+      if (map.safeZone || map.adminOnly) continue;
+      for (const id of new Set(map.enemies)) {
+        if (!habitats.has(id)) habitats.set(id, []);
+        habitats.get(id).push(map);
+      }
     }
 
     function inferMonsterGuideCategory(enemy) {
@@ -80,50 +87,43 @@
     }
 
     function inferMonsterGuideRegionTags(enemy) {
-      const text = enemyGuideText(enemy);
-      const tags = [];
-      if (/slime|moss|thorn|vine|briar|bramble|boar/.test(text)) tags.push('Greenroot');
-      if (/clock|rust|coil|scrap|ore|quarry|titan/.test(text)) tags.push('Rustcoil');
-      if (/ember|ash|lava|cinder|volcanic/.test(text)) tags.push('Cinder');
-      if (/frost|rime|shard|glacier|snow|ice/.test(text)) tags.push('Frostfen');
-      if (/gale|storm|thunder|cloud|roc/.test(text)) tags.push('Stormbreak');
-      if (/astral|index|lumen|void|archivist/.test(text)) tags.push('Astral');
-      if (/eclipse|rift|sovereign|duelist/.test(text)) tags.push('Eclipse');
-      if (/bandit|dust/.test(text)) tags.push('Bandit Ridge');
-      return uniqueGuideValues(tags.length ? tags : ['Frontier']);
+      return uniqueGuideValues((habitats.get(enemy.id) || []).map((map) =>
+        subregions[map.id] || (map.areaName || map.name).split(' ')[0]));
     }
 
     function inferMonsterGuideWeaknesses(enemy) {
-      const text = enemyGuideText(enemy);
+      // Attack names, drops and scenery often mention the element an enemy uses.
+      // Only the authored counter describes what is effective against it.
+      const text = enemy.counter.toLowerCase();
       const values = [];
-      if (/fire/.test(text)) values.push('Fire');
-      if (/cold|ice|frost/.test(text)) values.push('Cold');
-      if (/lightning|storm/.test(text)) values.push('Lightning');
-      if (/armor break|armor crack|weak-point|weak point/.test(text)) values.push('Armor Break');
-      if (/stun|interrupt|seal/.test(text)) values.push('Control');
-      if (/range|ranged|marks/.test(text)) values.push('Ranged Uptime');
-      if (/aoe|area/.test(text)) values.push('Area Damage');
-      if (/back attacks|back attack/.test(text)) values.push('Back Attacks');
+      if (/\bfire\b/.test(text)) values.push('Fire');
+      if (/\b(cold|ice|frost)\b/.test(text)) values.push('Cold');
+      if (/\blightning\b(?! resistance)/.test(text)) values.push('Lightning');
+      if (/\b(armor break|armor crack|weak[- ]points?)\b/.test(text)) values.push('Armor Break');
+      if (/\b(stuns?|interrupts?|seal|control)\b/.test(text)) values.push('Control');
+      if (/\branged?\b/.test(text)) values.push('Ranged Uptime');
+      if (/\b(aoe|area damage)\b/.test(text)) values.push('Area Damage');
+      if (/\bback attacks?\b/.test(text)) values.push('Back Attacks');
       return uniqueGuideValues(values.length ? values : ['Clean positioning']);
     }
 
     function inferMonsterGuideResistances(enemy) {
-      const text = enemyGuideText(enemy);
+      const text = [enemy.family, enemy.role].join(' ').toLowerCase();
       const values = [];
-      if (/volcanic|ember|ash|lava|cinder/.test(text)) values.push('Fire');
-      if (/frost|rime|glacier|ice|snow/.test(text)) values.push('Cold');
-      if (/construct|armor|armored|plate|sentinel/.test(text)) values.push('Physical');
-      if (/astral|void|eclipse/.test(text)) values.push('Arcane');
+      if (/\bvolcanic\b/.test(text) || enemy.id === 'emberWisp') values.push('Fire');
+      if (/\bfrost(kin)?\b/.test(text)) values.push('Cold');
+      if (/\b(construct|armored)\b/.test(text) || enemy.id === 'orebackBeetle') values.push('Physical');
+      if (/\b(astral|void)\b/.test(text)) values.push('Arcane');
       return uniqueGuideValues(values);
     }
 
     function inferMonsterGuideStatusVulnerabilities(enemy) {
-      const text = enemyGuideText(enemy);
+      const text = [enemy.behavior, enemy.family, enemy.role, enemy.mechanic].join(' ').toLowerCase();
       const values = [];
-      if (/charger|skirmisher|flyer|thrower/.test(text)) values.push('Slow');
-      if (/healer|thrower|turret|boss/.test(text)) values.push('Interrupt');
-      if (/blocker|armored|construct/.test(text)) values.push('Armor Crack');
-      if (/ambush|flee|retreat/.test(text)) values.push('Stun');
+      if (/\b(charger|skirmisher|flyer|thrower)\b/.test(text)) values.push('Slow');
+      if (/\b(healer|thrower|turret|boss)\b/.test(text)) values.push('Interrupt');
+      if (/\b(blocker|armored|construct)\b/.test(text)) values.push('Armor Crack');
+      if (/\b(ambush|flee|retreats?)\b/.test(text)) values.push('Stun');
       return uniqueGuideValues(values.length ? values : ['Knockback']);
     }
 
@@ -148,22 +148,24 @@
     }
 
     function inferMonsterGuideBehaviorTags(enemy) {
-      const text = enemyGuideText(enemy);
-      const tags = [enemy && enemy.behavior, enemy && enemy.family, inferMonsterGuideCategory(enemy)];
-      if (/ranged|throw|turret|projectile|bolt|arrow/.test(text)) tags.push('Ranged');
-      if (/fly|wisp|harrier|roc/.test(text)) tags.push('Flying');
-      if (/heal|support|oracle|acolyte/.test(text)) tags.push('Support');
-      if (/armor|block|plate|shell|construct/.test(text)) tags.push('Armored');
-      if (/charge|dash|lunge/.test(text)) tags.push('Mobility');
-      if (/boss/.test(text)) tags.push('Boss');
+      const text = [enemy.behavior, enemy.family, enemy.role, enemy.mechanic].join(' ').toLowerCase();
+      const tags = [enemy.behavior, enemy.family, inferMonsterGuideCategory(enemy)];
+      if (/\b(ranged|thrower|turret|projectile|bolts?|arrows?)\b/.test(text)) tags.push('Ranged');
+      if (/\b(flyer|flying)\b/.test(text)) tags.push('Flying');
+      if (enemy.behavior === 'healer') tags.push('Support');
+      if (/\b(armor|armored|blocker|plates?|shell|construct)\b/.test(text)) tags.push('Armored');
+      if (/\b(charger|charge|skirmisher|dashes|lunges)\b/.test(text)) tags.push('Mobility');
+      if (enemy.behavior === 'boss') tags.push('Boss');
       return uniqueGuideValues(tags);
     }
 
     function inferMonsterGuideLore(enemy) {
-      const regions = inferMonsterGuideRegionTags(enemy);
-      const family = String(enemy && enemy.family || 'Monster');
-      const name = String(enemy && enemy.name || 'Unknown monster');
-      return `${name} is a ${family.toLowerCase()} threat documented by frontier scouts around ${regions[0] || 'the frontier'}.`;
+      const home = habitats.get(enemy.id)?.[0];
+      if (!home) return '';
+      if (enemy.id === 'glassback') return 'These meadow boars root through Starfall Verge for chips of golden star-glass.';
+      if (enemy.id === 'riftLantern') return 'These golden lantern moths gather near the beacon at Starfall Verge, folding their cream wings as they dip.';
+      if (enemy.id === 'faultSkitter') return 'A leafy collar hides this coral-red ladybird among the low plants of Starfall Verge.';
+      return `Frontier scouts have spotted ${enemy.name} in ${home.name}.`;
     }
 
     function inferMonsterGuideRespawnClass(enemy) {
@@ -178,6 +180,8 @@
       const id = String(enemy && enemy.id || '');
       const future = MONSTER_GUIDE_FUTURE_ENEMY_IDS.includes(id);
       const excluded = MONSTER_GUIDE_COLLECTION_EXCLUDED_ENEMY_IDS.includes(id);
+      const homes = habitats.get(id) || [];
+      const spawnConditions = homes.map(map => map.bossRoom ? 'Boss room' : map.isDungeon ? 'Dungeon' : 'Standard field spawn');
       return Object.freeze(Object.assign({}, enemy, {
         guide: Object.freeze({
           category: inferMonsterGuideCategory(enemy),
@@ -185,14 +189,14 @@
           visibility: future ? 'future' : excluded ? 'debug' : 'live',
           threatTier: inferMonsterGuideThreatTier(enemy),
           regionTags: inferMonsterGuideRegionTags(enemy),
-          biomeTags: inferMonsterGuideRegionTags(enemy),
+          biomeTags: uniqueGuideValues(homes.map(map => map.name)),
           behaviorTags: inferMonsterGuideBehaviorTags(enemy),
           weaknesses: inferMonsterGuideWeaknesses(enemy),
           resistances: inferMonsterGuideResistances(enemy),
           statusVulnerabilities: inferMonsterGuideStatusVulnerabilities(enemy),
           attackPatterns: inferMonsterGuideAttackPatterns(enemy),
           lore: inferMonsterGuideLore(enemy),
-          spawnConditions: Object.freeze(future ? ['Future content'] : ['Standard field spawn']),
+          spawnConditions: uniqueGuideValues(future ? ['Future content'] : spawnConditions),
           respawnClass: inferMonsterGuideRespawnClass(enemy),
           questTags: Object.freeze(inferMonsterGuideCategory(enemy) === 'boss' ? ['Dungeon clear'] : [])
         })
@@ -200,9 +204,9 @@
     }
 
     const ENEMIES = Object.freeze([
-      { id: 'glassback', name: 'Glassback', levelRange: [1, 8], role: 'Starter charge lesson', family: 'Meteor Scavenger', hpMult: 0.9, damageMult: 0.62, defenseMult: 0.82, expMult: 0.82, speed: 64, behavior: 'charger', mechanic: 'Its star-glass mantle flares before a short committed charge.', counter: 'Step or jump past the tell, then punish the recovery.', drops: ['Star-glass Chip', 'Training gear'] },
-      { id: 'riftLantern', name: 'Rift Lantern', levelRange: [2, 9], role: 'Starter vertical pressure', family: 'Rift Fauna', hpMult: 0.72, damageMult: 0.64, defenseMult: 0.58, expMult: 0.88, speed: 54, behavior: 'flyer', mechanic: 'Its core focuses before releasing a slow, readable spark.', counter: 'Close in on Starfall Verge. Strike as it dips, or jump to meet it.', drops: ['Lantern Core', 'Focus accessory'] },
-      { id: 'faultSkitter', name: 'Fault Skitter', levelRange: [1, 7], role: 'Starter ground cleanup', family: 'Faultborn Arthropod', hpMult: 0.58, damageMult: 0.48, defenseMult: 0.55, expMult: 0.62, speed: 84, behavior: 'melee', mechanic: 'Jittering ground movement keeps the lower lane active while Rift Lanterns pressure above.', counter: 'Sweep its low profile with a basic attack or briefly control the pack.', drops: ['Star-glass Chip', 'Training gear'] },
+      { id: 'glassback', name: 'Glassback', levelRange: [1, 8], role: 'Charging boar', family: 'Meteor Scavenger', hpMult: 0.9, damageMult: 0.62, defenseMult: 0.82, expMult: 0.82, speed: 64, behavior: 'charger', mechanic: 'The boar lowers its golden star-glass plates before a short charge.', counter: 'Step or jump aside, then strike as it recovers.', drops: ['Star-glass Chip', 'Training gear'] },
+      { id: 'riftLantern', name: 'Rift Lantern', levelRange: [2, 9], role: 'Ranged moth', family: 'Rift Fauna', hpMult: 0.72, damageMult: 0.64, defenseMult: 0.58, expMult: 0.88, speed: 54, behavior: 'flyer', mechanic: 'This cream-winged moth dips low and gathers light before firing a slow projectile.', counter: 'Close in on Starfall Verge. Strike as it dips, or jump to meet it.', drops: ['Lantern Core', 'Focus accessory'] },
+      { id: 'faultSkitter', name: 'Fault Skitter', levelRange: [1, 7], role: 'Melee ladybird', family: 'Faultborn Arthropod', hpMult: 0.58, damageMult: 0.48, defenseMult: 0.55, expMult: 0.62, speed: 84, behavior: 'melee', mechanic: 'This coral-red ladybird darts through the grass and attacks at close range.', counter: 'Sweep its low profile with a basic attack or briefly control the pack.', drops: ['Star-glass Chip', 'Training gear'] },
       { id: 'slimelet', name: 'Slimelet', levelRange: [1, 6], role: 'Basic/swarm-light', family: 'Ooze', hpMult: 0.75, damageMult: 0.6, defenseMult: 0.6, expMult: 0.7, speed: 52, behavior: 'hopper', mechanic: 'Slow hop contact.', counter: 'Any basic attack, AoE.', drops: ['Gel Drop', 'Training gear'] },
       { id: 'dewSlime', name: 'Dew Slime', levelRange: [1, 8], role: 'Starter swarm', family: 'Ooze', hpMult: 0.68, damageMult: 0.55, defenseMult: 0.55, expMult: 0.72, speed: 58, behavior: 'hopper', mechanic: 'Quick wet hops and low-contact pressure.', counter: 'Basic attacks, short AoE, and knockback.', drops: ['Gel Drop', 'Dew Bead', 'Training gear'] },
       { id: 'mossback', name: 'Mossback', levelRange: [4, 10], role: 'Durable melee', family: 'Beast', hpMult: 1.25, damageMult: 0.85, defenseMult: 1.2, expMult: 1.1, speed: 42, behavior: 'bruiser', mechanic: 'Braces against knockback.', counter: 'Fire, armor break.', drops: ['Moss Hide', 'Guard Ring'] },
@@ -231,7 +235,7 @@
       { id: 'brambleking', name: 'Brambleking', levelRange: [24, 34], role: 'Boss', family: 'Plant', hpMult: 6.8, damageMult: 1.45, defenseMult: 1.25, expMult: 5.8, speed: 24, behavior: 'boss', mechanic: 'Root waves, thorn volleys, and vine cages.', counter: 'Fire, mobility, and controlled burst windows.', drops: ['Bramble Crown', 'Boss gear', 'Upgrade Catalyst'] },
       { id: 'clockworkTitan', name: 'Clockwork Titan', levelRange: [30, 42], role: 'Boss', family: 'Construct', hpMult: 7.4, damageMult: 1.55, defenseMult: 1.9, expMult: 6.4, speed: 34, behavior: 'boss', mechanic: 'Gear slams, armor plates, and timed vulnerability phases.', counter: 'Armor break, bossing skills, and weak-point timing.', drops: ['Titan Core', 'Boss gear', 'Upgrade Catalyst'] },
       { id: 'quarryColossus', name: 'Quarry Colossus', levelRange: [34, 48], role: 'Boss', family: 'Mineral Construct', hpMult: 7.8, damageMult: 1.65, defenseMult: 2, expMult: 6.8, speed: 30, behavior: 'boss', mechanic: 'Ore armor, falling rocks, and healer add pressure.', counter: 'Sustained armor crack uptime and priority add control.', drops: ['Colossus Ore', 'Boss gear', 'Rare catalyst'] },
-      { id: 'emberjawGolem', name: 'Emberjaw Golem', levelRange: [30, 40], role: 'Boss', family: 'Volcanic Construct', hpMult: 8, damageMult: 1.8, defenseMult: 1.6, expMult: 8, speed: 52, behavior: 'boss', mechanic: 'Ground slams, fire cracks, arena charge, ore minions, Overheat vulnerability.', counter: 'Dodging, control during Overheat, weak-point marks.', drops: ['Emberjaw Badge', 'Boss gear', 'Rare catalyst'] },
+      { id: 'emberjawGolem', name: 'Emberjaw Golem', levelRange: [30, 40], role: 'Boss', family: 'Volcanic Construct', hpMult: 8, damageMult: 1.8, defenseMult: 1.6, expMult: 8, speed: 52, behavior: 'boss', mechanic: 'Ground slams, fire cracks, arena charge, cinder minions, Overheat vulnerability.', counter: 'Dodging, control during Overheat, weak-point marks.', drops: ['Emberjaw Badge', 'Boss gear', 'Rare catalyst'] },
       { id: 'frostlingScout', name: 'Frostling Scout', levelRange: [45, 58], role: 'Fast melee', family: 'Frostkin', hpMult: 0.95, damageMult: 1.12, defenseMult: 0.9, expMult: 1.24, speed: 112, behavior: 'skirmisher', mechanic: 'Dashes across slick ground after short feints.', counter: 'Area control, slows, and quick burst windows.', drops: ['Rime Shard', 'Frost gear'] },
       { id: 'shardling', name: 'Shardling', levelRange: [45, 60], role: 'Frost swarm', family: 'Frost Construct', hpMult: 0.78, damageMult: 0.9, defenseMult: 0.95, expMult: 1.08, speed: 66, behavior: 'hopper', mechanic: 'Skips across ice in short crystalline hops.', counter: 'AoE and knockback before it surrounds you.', drops: ['Rime Shard', 'Upgrade Dust', 'Frost gear'] },
       { id: 'rimebackBrute', name: 'Rimeback Brute', levelRange: [48, 64], role: 'Armored tank', family: 'Frost Beast', hpMult: 2.05, damageMult: 1.05, defenseMult: 1.85, expMult: 1.55, speed: 42, behavior: 'armored', mechanic: 'Ice shell cracks under sustained armor break.', counter: 'Armor break and persistent damage.', drops: ['Frozen Hide', 'Upgrade Catalyst'] },

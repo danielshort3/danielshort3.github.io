@@ -16,7 +16,7 @@ async function main() {
   const catalog = JSON.parse(fs.readFileSync(path.join(source, 'catalog.json'))), ledger = JSON.parse(fs.readFileSync(path.join(source, 'ledger.json')));
   const entries = catalog.batches.flatMap(b => b.entries.map(e => ({ ...e, kind: b.kind })));
   const groups = { items: entries.filter(e => e.output.includes('/items/')), skills: entries.filter(e => e.output.includes('/skills/')), cards: entries.filter(e => e.output.includes('/cards/')), menu: entries.filter(e => e.output.includes('/menu-icons/')) };
-  const expected = { items: 209, skills: 85, cards: 21, menu: 18 };
+  const expected = { items: 211, skills: 85, cards: 21, menu: 18 };
   fs.mkdirSync(output, { recursive: true });
   for (const [name, icons] of Object.entries(groups)) {
     if (icons.length !== expected[name]) throw new Error(name + ' count is ' + icons.length);

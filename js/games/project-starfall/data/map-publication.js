@@ -84,7 +84,7 @@
       { sectionSuffix: 'beacon_approach', label: 'Beacon Approach', enemyWeights: [{ enemyId: 'glassback', weight: 3 }, { enemyId: 'riftLantern', weight: 4 }], population: 2, respawnSeconds: 7, leash: 420 }
     ]),
     thornpathThicket: Object.freeze([
-      encounter('meadow_return', 'Rootfall Ground Packs', [['dewSlime', 5], ['vineSnapper', 3], ['mossback', 2]], 8),
+      encounter('meadow_return', 'Rootfall Ground Packs', [['slimelet', 3], ['dewSlime', 2], ['vineSnapper', 3], ['mossback', 2]], 8),
       encounter('fracture_canopy', 'Canopy Ambush', [['thornSprout', 4], ['vineSnapper', 5], ['dewSlime', 1]], 10),
       encounter('observatory_fork', 'Briar Guard Branch', [['briarStag', 5], ['mossback', 3], ['vineSnapper', 2]], 8, { respawnSeconds: 6 })
     ]),
@@ -103,7 +103,7 @@
         sectionSuffix: 'lower_cutter_lane',
         label: 'Lower Cutters',
         platformIds: ['bandit_ridge_camp_lower_barricade_lane', 'bandit_ridge_camp_lower_flank'],
-        enemyWeights: [{ enemyId: 'banditCutter', weight: 8 }, { enemyId: 'briarStag', weight: 2 }],
+        enemyWeights: [{ enemyId: 'banditCutter', weight: 10 }],
         population: 10,
         maxPopulation: 14,
         partyBonusPerMember: 2,
@@ -123,9 +123,10 @@
       },
       {
         sectionSuffix: 'high_rope_bridge',
-        label: 'Rope Bridge',
+        label: 'Rope Bridge Stash',
         platformIds: ['bandit_ridge_camp_bridge_approach', 'bandit_ridge_camp_rope_bridge', 'bandit_ridge_camp_bridge_return_lane'],
-        enemyWeights: [{ enemyId: 'banditThrower', weight: 5 }, { enemyId: 'banditCutter', weight: 2 }, { enemyId: 'briarStag', weight: 3 }],
+        enemyWeights: [{ enemyId: 'banditThrower', weight: 10 }, { enemyId: 'banditCutter', weight: 9 }, { enemyId: 'crackedMimic', weight: 1 }],
+        enemyMaxAlive: { crackedMimic: 1 },
         population: 10,
         maxPopulation: 14,
         partyBonusPerMember: 2,
@@ -142,8 +143,8 @@
     ashglassPass: Object.freeze([
       encounter('ashglass_bridge', 'Basalt Bridge Patrol', [['ashCrawler', 5], ['lavaTick', 5]], 9),
       encounter('vent_side_pocket', 'Vent Crossfire', [['cinderSpitter', 7], ['lavaTick', 3]], 8),
-      encounter('glass_shelf', 'Glass Shelf Airspace', [['emberWisp', 7], ['orebackBeetle', 3]], 8),
-      encounter('elite_storm_pocket', 'Obsidian Elite Pocket', [['orebackBeetle', 6], ['cinderSpitter', 3], ['crackedMimic', 1]], 5, { respawnSeconds: 7, leash: 420 })
+      encounter('glass_shelf', 'Glass Shelf Airspace', [['emberWisp', 7], ['ashCrawler', 3]], 8),
+      encounter('elite_storm_pocket', 'Obsidian Elite Pocket', [['ashCrawler', 6], ['cinderSpitter', 3], ['crackedMimic', 1]], 5, { respawnSeconds: 7, leash: 420 })
     ]),
     frostfenOutskirts: Object.freeze([
       encounter('frozen_marsh', 'Frozen Marsh Scouts', [['frostlingScout', 6], ['shardling', 4]], 11),

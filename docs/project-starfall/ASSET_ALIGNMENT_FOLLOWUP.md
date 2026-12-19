@@ -34,7 +34,7 @@ The test samples movement, preparation, commitment, contact and recovery in the 
 
 1. Adjust reviewed anchors or pose order in the identity's `source.json`. Run `node build/process-project-starfall-overhaul-enemies.js --enemy <file-id>` and inspect the candidate before approving it.
 2. Run the same command with `--import` for the original identity. Run `node build/integrate-project-starfall-overhaul-enemies.js` to refresh registration and sprite-derived combat masks, then `node build/refresh-project-starfall-enemy-validation.js`.
-3. Run `node tests/project-starfall/project-starfall-enemy-registration.test.js`, `npm run test:starfall:hitboxes` and `npm run validate:project-starfall-assets`. The [validation report](../../asset-sources/project-starfall/overhaul-v1/enemies/validation-report.json) covers all 48 sheets, including the compatibility copies.
+3. Run `node tests/project-starfall/project-starfall-enemy-registration.test.js`, `npm run test:starfall:hitboxes` and `npm run validate:project-starfall-assets`. The [validation report](../../asset-sources/project-starfall/overhaul-v1/enemies/validation-report.json) covers 51 sheets, including the three original Starfall Verge designs and the four bandit compatibility copies.
 
 ## Historical idle review
 

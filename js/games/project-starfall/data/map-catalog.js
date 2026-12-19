@@ -94,7 +94,7 @@
         waveDelay: 5,
         palette: ['#3f8f58', '#5b3d2d', '#c4475d'],
         purpose: 'A fractured starstone relay canopy with a drop-reset ascent and two readable route branches.',
-        enemies: ['dewSlime', 'thornSprout', 'mossback', 'vineSnapper', 'briarStag', 'thornSprout', 'mossback', 'vineSnapper', 'thornSprout', 'briarStag', 'mossback', 'vineSnapper', 'dewSlime'],
+        enemies: ['dewSlime', 'thornSprout', 'mossback', 'vineSnapper', 'briarStag', 'thornSprout', 'mossback', 'vineSnapper', 'thornSprout', 'briarStag', 'mossback', 'vineSnapper', 'slimelet'],
         platforms: [[0, 520, 7600, 80], [260, 446, 390, 22], [700, 374, 310, 22], [1070, 300, 300, 22], [1460, 454, 420, 22], [1920, 386, 360, 22], [2350, 314, 310, 22], [2800, 452, 400, 22], [3240, 382, 340, 22], [3660, 302, 300, 22], [4080, 452, 440, 22], [4570, 380, 360, 22], [5000, 306, 320, 22], [5440, 452, 410, 22], [5900, 386, 340, 22], [6280, 318, 300, 22], [6600, 248, 290, 22], [6960, 380, 320, 22], [7300, 452, 260, 22]],
         climbables: [{ id: 'thicket_vine_1', x: 1180, y: 300, w: 28, h: 220 }, { id: 'thicket_vine_2', x: 2480, y: 314, w: 28, h: 206 }, { id: 'thicket_vine_3', x: 5120, y: 306, w: 28, h: 214 }, { id: 'thicket_vine_4', x: 6710, y: 248, w: 28, h: 272 }],
         spawnPoints: [{ x: 430, platformIndex: 1, weight: 2 }, { x: 820, platformIndex: 2, weight: 2 }, { x: 1200, platformIndex: 3, weight: 2 }, { x: 1680, platformIndex: 4, weight: 2 }, { x: 2110, platformIndex: 5, weight: 2 }, { x: 2510, platformIndex: 6, weight: 2 }, { x: 3030, platformIndex: 7, weight: 3 }, { x: 3840, platformIndex: 9, weight: 2 }, { x: 4310, platformIndex: 10, weight: 3 }, { x: 5170, platformIndex: 12, weight: 2 }, { x: 6070, platformIndex: 15, weight: 2 }, { x: 6740, platformIndex: 16, weight: 1 }, { x: 7410, platformIndex: 18, weight: 2 }],
@@ -179,8 +179,8 @@
         waveMax: 8,
         waveDelay: 8,
         palette: ['#241f24', '#ff7842', '#d8a531'],
-        purpose: 'Vertical-slice dungeon arena with ember platforms, construct adds, and the Emberjaw Golem boss.',
-        enemies: ['emberWisp', 'lavaTick', 'orebackBeetle', 'cinderSpitter', 'emberjawGolem', 'emberWisp', 'ashCrawler', 'orebackBeetle'],
+        purpose: 'Ash Crawlers guard the ember platforms beneath the Emberjaw Golem.',
+        enemies: ['emberWisp', 'lavaTick', 'ashCrawler', 'cinderSpitter', 'emberjawGolem', 'ashCrawler', 'emberWisp', 'ashCrawler'],
         platforms: [[0, 520, 3600, 80], [320, 442, 420, 22], [820, 366, 360, 22], [1280, 292, 330, 22], [1680, 214, 300, 22], [2100, 442, 440, 22], [2600, 360, 390, 22], [3100, 286, 340, 22]],
         climbables: [{ id: 'lair_chain_1', x: 960, y: 366, w: 30, h: 154 }, { id: 'lair_chain_2', x: 1814, y: 214, w: 30, h: 306 }, { id: 'lair_chain_3', x: 2760, y: 360, w: 30, h: 160 }],
         spawnPoints: [{ x: 520, platformIndex: 1, weight: 2 }, { x: 1000, platformIndex: 2, weight: 2 }, { x: 1440, platformIndex: 3, weight: 1 }, { x: 1840, platformIndex: 4, weight: 1 }, { x: 2320, platformIndex: 5, weight: 2 }, { x: 2820, platformIndex: 6, weight: 2 }, { x: 3240, platformIndex: 7, weight: 1 }, { x: 1900, platformIndex: 0, weight: 2 }],
@@ -198,7 +198,7 @@
         waveDelay: 5,
         palette: ['#6f5132', '#4f7b63', '#c3995b'],
         purpose: 'Authored four-beat raid through a cutter barricade, staggered thrower camp, high rope bridge, and safe campfire regroup.',
-        enemies: ['banditCutter', 'banditCutter', 'banditThrower', 'briarStag', 'banditCutter', 'banditThrower', 'banditCutter', 'vineSnapper', 'banditThrower', 'banditCutter', 'banditCutter', 'banditThrower', 'briarStag', 'banditCutter', 'banditThrower'],
+        enemies: ['banditCutter', 'banditCutter', 'banditThrower', 'banditCutter', 'banditThrower', 'banditCutter', 'banditCutter', 'banditThrower', 'banditCutter', 'banditThrower', 'banditCutter', 'crackedMimic', 'banditThrower', 'banditCutter', 'banditThrower'],
         platforms: [[0, 520, 7700, 80], [300, 452, 400, 22], [760, 382, 350, 22], [1180, 312, 320, 22], [1580, 242, 300, 22], [2040, 452, 420, 22], [2520, 382, 360, 22], [2940, 312, 330, 22], [3340, 242, 300, 22], [3780, 452, 430, 22], [4280, 382, 350, 22], [4700, 312, 320, 22], [5100, 242, 300, 22], [5540, 452, 420, 22], [6020, 382, 360, 22], [6440, 312, 330, 22], [6840, 242, 300, 22], [7200, 382, 320, 22], [7480, 452, 220, 22]],
         climbables: [{ id: 'ridge_rope_1', x: 1308, y: 312, w: 28, h: 208 }, { id: 'ridge_rope_2', x: 1708, y: 242, w: 28, h: 278 }, { id: 'ridge_rope_3', x: 3470, y: 242, w: 28, h: 278 }, { id: 'ridge_rope_4', x: 5230, y: 242, w: 28, h: 278 }, { id: 'ridge_rope_5', x: 6968, y: 242, w: 28, h: 278 }],
         spawnPoints: [{ x: 500, platformIndex: 1, weight: 2 }, { x: 930, platformIndex: 2, weight: 2 }, { x: 1340, platformIndex: 3, weight: 2 }, { x: 1720, platformIndex: 4, weight: 2 }, { x: 2260, platformIndex: 5, weight: 3 }, { x: 2710, platformIndex: 6, weight: 2 }, { x: 3100, platformIndex: 7, weight: 2 }, { x: 3500, platformIndex: 8, weight: 2 }, { x: 3990, platformIndex: 9, weight: 3 }, { x: 4850, platformIndex: 11, weight: 2 }, { x: 5250, platformIndex: 12, weight: 2 }, { x: 5720, platformIndex: 13, weight: 3 }, { x: 6600, platformIndex: 15, weight: 2 }, { x: 6980, platformIndex: 16, weight: 2 }, { x: 7580, platformIndex: 18, weight: 2 }],
@@ -265,7 +265,7 @@
         levelRange: [40, 55],
         palette: ['#4d3d47', '#f06b37', '#d8a531'],
         purpose: 'High-level volcanic glass trails for post-dungeon training and elite material routes.',
-        enemies: ['emberWisp', 'ashCrawler', 'lavaTick', 'cinderSpitter', 'emberWisp', 'orebackBeetle', 'lavaTick', 'crackedMimic', 'cinderSpitter', 'emberWisp', 'ashCrawler', 'lavaTick', 'orebackBeetle', 'emberWisp'],
+        enemies: ['emberWisp', 'ashCrawler', 'lavaTick', 'cinderSpitter', 'emberWisp', 'ashCrawler', 'lavaTick', 'crackedMimic', 'cinderSpitter', 'emberWisp', 'ashCrawler', 'lavaTick', 'ashCrawler', 'emberWisp'],
         questNpcs: [{ id: 'ashglass_courier', name: 'Ashglass Courier', x: 520, platformIndex: 0, questIds: [], color: '#7a4d5b', accent: '#ffcf70' }]
       }),
       makeExpandedTrainingMap({
@@ -427,7 +427,7 @@
         levelRange: [88, 98],
         palette: ['#29365f', '#28c7b7', '#c794ff'],
         purpose: 'Custom boss echo with rune pages, mirrored attacks, and action-memory seals.',
-        enemies: ['astralArchivist', 'indexScribe', 'lumenSentinel', 'voidMote', 'cloudcallAcolyte'],
+        enemies: ['astralArchivist', 'indexScribe', 'lumenSentinel', 'voidMote'],
         questNpcs: [{ id: 'astral_witness', name: 'Astral Witness', x: 520, platformIndex: 0, questIds: ['astral_echo'], color: '#29365f', accent: '#c794ff' }]
       }),
       makeBossRoomMap({

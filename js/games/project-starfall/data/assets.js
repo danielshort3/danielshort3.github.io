@@ -83,9 +83,9 @@
   ]);
 
   const ENEMY_ASSETS = Object.freeze({
-    glassback: `${ASSET_ROOT}/enemies/shardling.png`,
-    riftLantern: `${ASSET_ROOT}/enemies/void-mote.png`,
-    faultSkitter: `${ASSET_ROOT}/enemies/clockbug.png`,
+    glassback: `${ASSET_ROOT}/enemies/glassback.png`,
+    riftLantern: `${ASSET_ROOT}/enemies/rift-lantern.png`,
+    faultSkitter: `${ASSET_ROOT}/enemies/fault-skitter.png`,
     slimelet: `${ASSET_ROOT}/enemies/slimelet.png`,
     dewSlime: `${ASSET_ROOT}/enemies/dew-slime.png`,
     mossback: `${ASSET_ROOT}/enemies/mossback.png`,

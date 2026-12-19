@@ -1,0 +1,324 @@
+{
+  "schema": "starfall-enemy-source-v1",
+  "fileId": "fault-skitter",
+  "source": "source.png",
+  "sourceSha256": "7d9356e913803fa6cdb5bee3430a43933d82a28e3c8b5da22212a2cb497b734f",
+  "generator": "build/illustrate-project-starfall-verge.js",
+  "requestedGrid": {
+    "columns": 6,
+    "rows": 8
+  },
+  "actualDimensions": {
+    "width": 2280,
+    "height": 3040,
+    "hasAlpha": true
+  },
+  "floating": false,
+  "sharedScale": 0.46,
+  "frames": {
+    "0": {
+      "anchor": {
+        "x": 190,
+        "y": 330
+      }
+    },
+    "1": {
+      "anchor": {
+        "x": 570,
+        "y": 330
+      }
+    },
+    "2": {
+      "anchor": {
+        "x": 950,
+        "y": 330
+      }
+    },
+    "3": {
+      "anchor": {
+        "x": 1330,
+        "y": 330
+      }
+    },
+    "4": {
+      "anchor": {
+        "x": 1710,
+        "y": 330
+      }
+    },
+    "5": {
+      "anchor": {
+        "x": 2090,
+        "y": 330
+      }
+    },
+    "6": {
+      "anchor": {
+        "x": 190,
+        "y": 710
+      }
+    },
+    "7": {
+      "anchor": {
+        "x": 570,
+        "y": 710
+      }
+    },
+    "8": {
+      "anchor": {
+        "x": 950,
+        "y": 710
+      }
+    },
+    "9": {
+      "anchor": {
+        "x": 1330,
+        "y": 710
+      }
+    },
+    "10": {
+      "anchor": {
+        "x": 1710,
+        "y": 710
+      }
+    },
+    "11": {
+      "anchor": {
+        "x": 2090,
+        "y": 710
+      }
+    },
+    "12": {
+      "anchor": {
+        "x": 190,
+        "y": 1090
+      }
+    },
+    "13": {
+      "anchor": {
+        "x": 570,
+        "y": 1090
+      }
+    },
+    "14": {
+      "anchor": {
+        "x": 950,
+        "y": 1090
+      }
+    },
+    "15": {
+      "anchor": {
+        "x": 1330,
+        "y": 1090
+      }
+    },
+    "16": {
+      "anchor": {
+        "x": 1710,
+        "y": 1090
+      }
+    },
+    "17": {
+      "anchor": {
+        "x": 2090,
+        "y": 1090
+      }
+    },
+    "18": {
+      "anchor": {
+        "x": 190,
+        "y": 1470
+      }
+    },
+    "19": {
+      "anchor": {
+        "x": 570,
+        "y": 1470
+      }
+    },
+    "20": {
+      "anchor": {
+        "x": 950,
+        "y": 1470
+      }
+    },
+    "21": {
+      "anchor": {
+        "x": 1330,
+        "y": 1470
+      }
+    },
+    "22": {
+      "anchor": {
+        "x": 1710,
+        "y": 1470
+      }
+    },
+    "23": {
+      "anchor": {
+        "x": 2090,
+        "y": 1470
+      }
+    },
+    "24": {
+      "anchor": {
+        "x": 190,
+        "y": 1850
+      }
+    },
+    "25": {
+      "anchor": {
+        "x": 570,
+        "y": 1850
+      }
+    },
+    "26": {
+      "anchor": {
+        "x": 950,
+        "y": 1850
+      }
+    },
+    "27": {
+      "anchor": {
+        "x": 1330,
+        "y": 1850
+      }
+    },
+    "28": {
+      "anchor": {
+        "x": 1710,
+        "y": 1850
+      }
+    },
+    "29": {
+      "anchor": {
+        "x": 2090,
+        "y": 1850
+      }
+    },
+    "30": {
+      "anchor": {
+        "x": 190,
+        "y": 2230
+      }
+    },
+    "31": {
+      "anchor": {
+        "x": 570,
+        "y": 2230
+      }
+    },
+    "32": {
+      "anchor": {
+        "x": 950,
+        "y": 2230
+      }
+    },
+    "33": {
+      "anchor": {
+        "x": 1330,
+        "y": 2230
+      }
+    },
+    "34": {
+      "anchor": {
+        "x": 1710,
+        "y": 2230
+      }
+    },
+    "35": {
+      "anchor": {
+        "x": 2090,
+        "y": 2230
+      }
+    },
+    "36": {
+      "anchor": {
+        "x": 190,
+        "y": 2610
+      }
+    },
+    "37": {
+      "anchor": {
+        "x": 570,
+        "y": 2610
+      }
+    },
+    "38": {
+      "anchor": {
+        "x": 950,
+        "y": 2610
+      }
+    },
+    "39": {
+      "anchor": {
+        "x": 1330,
+        "y": 2610
+      }
+    },
+    "40": {
+      "anchor": {
+        "x": 1710,
+        "y": 2610
+      }
+    },
+    "41": {
+      "anchor": {
+        "x": 2090,
+        "y": 2610
+      }
+    },
+    "42": {
+      "anchor": {
+        "x": 190,
+        "y": 2990
+      }
+    },
+    "43": {
+      "anchor": {
+        "x": 570,
+        "y": 2990
+      }
+    },
+    "44": {
+      "anchor": {
+        "x": 950,
+        "y": 2990
+      }
+    },
+    "45": {
+      "anchor": {
+        "x": 1330,
+        "y": 2990
+      }
+    },
+    "46": {
+      "anchor": {
+        "x": 1710,
+        "y": 2990
+      }
+    },
+    "47": {
+      "anchor": {
+        "x": 2090,
+        "y": 2990
+      }
+    }
+  },
+  "visualReview": {
+    "status": "approved-for-import",
+    "notes": "Reviewed eight rows of isolated, right-facing poses. A single scale and fixed ground or hover pivot are used throughout."
+  },
+  "import": {
+    "output": "img/project-starfall/animations/enemies/fault-skitter-sheet.png",
+    "portrait": "img/project-starfall/enemies/fault-skitter.png",
+    "portraitFrame": 0
+  },
+  "registrationReview": {
+    "status": "reviewed-horizontal",
+    "scope": "Idle, movement and settled returns from attack, projectile, buff and hit. Anchors follow the authored pivot for every pose.",
+    "landmark": "spotted shell",
+    "fixedSharedScale": 0.46,
+    "evidence": "tests/project-starfall/project-starfall-enemy-registration.test.js"
+  }
+}

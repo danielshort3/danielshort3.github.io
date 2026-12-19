@@ -1,0 +1,2021 @@
+{
+  "fileId": "rift-lantern",
+  "sourceSha256": "5cf032a9d00c26e64c0b529e0a26441c71ec02ebd3607a7b59e98911bb303687",
+  "sourceDimensions": {
+    "width": 2280,
+    "height": 3040
+  },
+  "substantialActorCount": 48,
+  "rowBoundaries": [
+    0,
+    377,
+    771,
+    1152,
+    1523,
+    1893,
+    2275,
+    2660,
+    3040
+  ],
+  "sharedScale": 0.46,
+  "floating": true,
+  "registration": {
+    "originX": 80,
+    "groundY": 80,
+    "authoredBodyHeight": 103,
+    "centered": true,
+    "frameWidth": 160,
+    "frameHeight": 160
+  },
+  "output": "img/project-starfall/animations/enemies/rift-lantern-sheet.png",
+  "dimensions": {
+    "width": 960,
+    "height": 1280
+  },
+  "transparentSourcePixels": 4974408,
+  "alphaCleanup": "Component-isolated actor plus adjacent sub32alpha fringe; alpha below8 discarded. No color/chroma keys. Disconnected minor pixels excluded.",
+  "noManufacturedMotion": true,
+  "noPerFrameScaling": true,
+  "warnings": [],
+  "frames": [
+    {
+      "index": 0,
+      "row": 0,
+      "column": 0,
+      "action": "idle",
+      "sourceRect": {
+        "left": 60,
+        "top": 78,
+        "width": 260,
+        "height": 223
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 259,
+        "bottom": 222,
+        "width": 260,
+        "height": 223,
+        "pixels": 41433
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 190
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 20,
+        "top": 28,
+        "right": 139,
+        "bottom": 130,
+        "width": 120,
+        "height": 103,
+        "pixels": 8946,
+        "edgePixels": 0
+      },
+      "sha256": "80c6a0fa50e8a1f26e5f6104524fe3f0f80007dbbcce8f44f9d8e3e88ceab399"
+    },
+    {
+      "index": 1,
+      "row": 0,
+      "column": 1,
+      "action": "idle",
+      "sourceRect": {
+        "left": 426,
+        "top": 72,
+        "width": 285,
+        "height": 233
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 284,
+        "bottom": 232,
+        "width": 285,
+        "height": 233,
+        "pixels": 41106
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 190
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 14,
+        "top": 26,
+        "right": 144,
+        "bottom": 132,
+        "width": 131,
+        "height": 107,
+        "pixels": 8824,
+        "edgePixels": 0
+      },
+      "sha256": "af2a6722fee384ab3a42d31157226665c93a298f88b71064f7b4442384667c4e"
+    },
+    {
+      "index": 2,
+      "row": 0,
+      "column": 2,
+      "action": "idle",
+      "sourceRect": {
+        "left": 796,
+        "top": 67,
+        "width": 302,
+        "height": 241
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 301,
+        "bottom": 240,
+        "width": 302,
+        "height": 241,
+        "pixels": 40394
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 190
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 9,
+        "top": 23,
+        "right": 147,
+        "bottom": 133,
+        "width": 139,
+        "height": 111,
+        "pixels": 8677,
+        "edgePixels": 0
+      },
+      "sha256": "5e04042d49795ed5aa3cc29271ebae1eea7929d6cb806d3c1dac15dfd3e62583"
+    },
+    {
+      "index": 3,
+      "row": 0,
+      "column": 3,
+      "action": "idle",
+      "sourceRect": {
+        "left": 1183,
+        "top": 69,
+        "width": 290,
+        "height": 238
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 289,
+        "bottom": 237,
+        "width": 290,
+        "height": 238,
+        "pixels": 40989
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 190
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 12,
+        "top": 24,
+        "right": 144,
+        "bottom": 132,
+        "width": 133,
+        "height": 109,
+        "pixels": 8741,
+        "edgePixels": 0
+      },
+      "sha256": "52f4dba380497ae0b221e53e3bd80914e7e2c0e22d3e662d11dcba8027386f46"
+    },
+    {
+      "index": 4,
+      "row": 0,
+      "column": 4,
+      "action": "idle",
+      "sourceRect": {
+        "left": 1583,
+        "top": 74,
+        "width": 255,
+        "height": 227
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 254,
+        "bottom": 226,
+        "width": 255,
+        "height": 227,
+        "pixels": 41503
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 190
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 22,
+        "top": 27,
+        "right": 138,
+        "bottom": 130,
+        "width": 117,
+        "height": 104,
+        "pixels": 8853,
+        "edgePixels": 0
+      },
+      "sha256": "04f5fe5f74a0193e20c4d24284fc21734073e04b040237a2f4e5ea0f75136368"
+    },
+    {
+      "index": 5,
+      "row": 0,
+      "column": 5,
+      "action": "idle",
+      "sourceRect": {
+        "left": 1968,
+        "top": 75,
+        "width": 242,
+        "height": 227
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 241,
+        "bottom": 226,
+        "width": 242,
+        "height": 227,
+        "pixels": 40933
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 190
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 24,
+        "top": 27,
+        "right": 134,
+        "bottom": 130,
+        "width": 111,
+        "height": 104,
+        "pixels": 8728,
+        "edgePixels": 0
+      },
+      "sha256": "7a7bbf1265d9a5e8e618ff608bd026032e24616831b8b356903ec6f9c07f17ae"
+    },
+    {
+      "index": 6,
+      "row": 1,
+      "column": 0,
+      "action": "move",
+      "sourceRect": {
+        "left": 67,
+        "top": 461,
+        "width": 248,
+        "height": 221
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 247,
+        "bottom": 220,
+        "width": 248,
+        "height": 221,
+        "pixels": 41171
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 570
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 23,
+        "top": 30,
+        "right": 136,
+        "bottom": 131,
+        "width": 114,
+        "height": 102,
+        "pixels": 8880,
+        "edgePixels": 0
+      },
+      "sha256": "4ed42c70c8ba6acf1293c8944d8dc07c361973c72f302efeafb566b17fe4bd05"
+    },
+    {
+      "index": 7,
+      "row": 1,
+      "column": 1,
+      "action": "move",
+      "sourceRect": {
+        "left": 419,
+        "top": 446,
+        "width": 297,
+        "height": 238
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 296,
+        "bottom": 237,
+        "width": 297,
+        "height": 238,
+        "pixels": 40654
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 570
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 11,
+        "top": 23,
+        "right": 147,
+        "bottom": 131,
+        "width": 137,
+        "height": 109,
+        "pixels": 8763,
+        "edgePixels": 0
+      },
+      "sha256": "421e70cb9f2b9aa021fdffaee48f650b61aa48085bdf775dbc6444f2f4095958"
+    },
+    {
+      "index": 8,
+      "row": 1,
+      "column": 2,
+      "action": "move",
+      "sourceRect": {
+        "left": 791,
+        "top": 449,
+        "width": 309,
+        "height": 249
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 308,
+        "bottom": 248,
+        "width": 309,
+        "height": 249,
+        "pixels": 38390
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 570
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 7,
+        "top": 24,
+        "right": 148,
+        "bottom": 138,
+        "width": 142,
+        "height": 115,
+        "pixels": 8304,
+        "edgePixels": 0
+      },
+      "sha256": "2f982e93c2a2eda6079eedd045567e0f05b68bed14c0d3bbfcd1fbdac75a50a7"
+    },
+    {
+      "index": 9,
+      "row": 1,
+      "column": 3,
+      "action": "move",
+      "sourceRect": {
+        "left": 1172,
+        "top": 458,
+        "width": 308,
+        "height": 242
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 307,
+        "bottom": 241,
+        "width": 308,
+        "height": 242,
+        "pixels": 39939
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 570
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 7,
+        "top": 28,
+        "right": 148,
+        "bottom": 138,
+        "width": 142,
+        "height": 111,
+        "pixels": 8594,
+        "edgePixels": 0
+      },
+      "sha256": "d1a3f2f8afb8495ae76781dc553bd2ac422d3e339a2c2658565d19b70295a875"
+    },
+    {
+      "index": 10,
+      "row": 1,
+      "column": 4,
+      "action": "move",
+      "sourceRect": {
+        "left": 1574,
+        "top": 447,
+        "width": 271,
+        "height": 231
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 270,
+        "bottom": 230,
+        "width": 271,
+        "height": 231,
+        "pixels": 41449
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 570
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 17,
+        "top": 23,
+        "right": 141,
+        "bottom": 128,
+        "width": 125,
+        "height": 106,
+        "pixels": 8935,
+        "edgePixels": 0
+      },
+      "sha256": "9648dfbe0d49bb2bb4e8a9bd4069b31d10c60dee9ac313f88c7bf5185696df8d"
+    },
+    {
+      "index": 11,
+      "row": 1,
+      "column": 5,
+      "action": "move",
+      "sourceRect": {
+        "left": 1968,
+        "top": 453,
+        "width": 242,
+        "height": 228
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 241,
+        "bottom": 227,
+        "width": 242,
+        "height": 228,
+        "pixels": 41138
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 570
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 24,
+        "top": 26,
+        "right": 134,
+        "bottom": 130,
+        "width": 111,
+        "height": 105,
+        "pixels": 8833,
+        "edgePixels": 0
+      },
+      "sha256": "8b746a846d4050e2b785b92eb3329493d7e3a62f050f618982d7ba50cedb4fa5"
+    },
+    {
+      "index": 12,
+      "row": 2,
+      "column": 0,
+      "action": "telegraph",
+      "sourceRect": {
+        "left": 56,
+        "top": 842,
+        "width": 270,
+        "height": 222
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 269,
+        "bottom": 221,
+        "width": 270,
+        "height": 222,
+        "pixels": 41374
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 950
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 18,
+        "top": 30,
+        "right": 141,
+        "bottom": 131,
+        "width": 124,
+        "height": 102,
+        "pixels": 8842,
+        "edgePixels": 0
+      },
+      "sha256": "ef3dea960006c836228b0c6421918af515d074a3fffddb9dba14ff02e4a6bd18"
+    },
+    {
+      "index": 13,
+      "row": 2,
+      "column": 1,
+      "action": "telegraph",
+      "sourceRect": {
+        "left": 425,
+        "top": 845,
+        "width": 286,
+        "height": 226
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 285,
+        "bottom": 225,
+        "width": 286,
+        "height": 226,
+        "pixels": 41051
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 950
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 13,
+        "top": 32,
+        "right": 144,
+        "bottom": 135,
+        "width": 132,
+        "height": 104,
+        "pixels": 8856,
+        "edgePixels": 0
+      },
+      "sha256": "61743008f04e3ac97efe7fa8568a6022bdc813fe853ecf7cba7cfdbafa1cc200"
+    },
+    {
+      "index": 14,
+      "row": 2,
+      "column": 2,
+      "action": "telegraph",
+      "sourceRect": {
+        "left": 792,
+        "top": 854,
+        "width": 303,
+        "height": 228
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 302,
+        "bottom": 227,
+        "width": 303,
+        "height": 228,
+        "pixels": 40143
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 950
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 7,
+        "top": 36,
+        "right": 145,
+        "bottom": 140,
+        "width": 139,
+        "height": 105,
+        "pixels": 8636,
+        "edgePixels": 0
+      },
+      "sha256": "36a1042f7e05a485d8837de651756617ab1bd9ecf28f7bd95597348dfe8dbb92"
+    },
+    {
+      "index": 15,
+      "row": 2,
+      "column": 3,
+      "action": "telegraph",
+      "sourceRect": {
+        "left": 1165,
+        "top": 861,
+        "width": 309,
+        "height": 228
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 308,
+        "bottom": 227,
+        "width": 309,
+        "height": 228,
+        "pixels": 39120
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 950
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 4,
+        "top": 39,
+        "right": 145,
+        "bottom": 143,
+        "width": 142,
+        "height": 105,
+        "pixels": 8407,
+        "edgePixels": 0
+      },
+      "sha256": "944c1034dc74da008ae9effe47dc86a6230aecff11b1dc96d29e05128e15dfed"
+    },
+    {
+      "index": 16,
+      "row": 2,
+      "column": 4,
+      "action": "telegraph",
+      "sourceRect": {
+        "left": 1542,
+        "top": 869,
+        "width": 310,
+        "height": 223
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 309,
+        "bottom": 222,
+        "width": 310,
+        "height": 223,
+        "pixels": 38379
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 950
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 3,
+        "top": 43,
+        "right": 145,
+        "bottom": 145,
+        "width": 143,
+        "height": 103,
+        "pixels": 8305,
+        "edgePixels": 0
+      },
+      "sha256": "7b4d741170a5ccc21c5b6018315c9ca8914af97333d3245fbb992db83bc7b498"
+    },
+    {
+      "index": 17,
+      "row": 2,
+      "column": 5,
+      "action": "telegraph",
+      "sourceRect": {
+        "left": 1920,
+        "top": 878,
+        "width": 309,
+        "height": 217
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 308,
+        "bottom": 216,
+        "width": 309,
+        "height": 217,
+        "pixels": 37933
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 950
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 2,
+        "top": 47,
+        "right": 143,
+        "bottom": 146,
+        "width": 142,
+        "height": 100,
+        "pixels": 8166,
+        "edgePixels": 0
+      },
+      "sha256": "775d893ca5620edf79ee11d2b9c7392b9c89a010fe404e20ad45248fa16e3693"
+    },
+    {
+      "index": 18,
+      "row": 3,
+      "column": 0,
+      "action": "attack",
+      "sourceRect": {
+        "left": 22,
+        "top": 1251,
+        "width": 310,
+        "height": 221
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 309,
+        "bottom": 220,
+        "width": 310,
+        "height": 221,
+        "pixels": 38390
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 1330
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 3,
+        "top": 44,
+        "right": 145,
+        "bottom": 145,
+        "width": 143,
+        "height": 102,
+        "pixels": 8299,
+        "edgePixels": 0
+      },
+      "sha256": "cf7fd1027bb9055a6ce21aca351d849851ec5ec94c36d13f74896c814e91e338"
+    },
+    {
+      "index": 19,
+      "row": 3,
+      "column": 1,
+      "action": "attack",
+      "sourceRect": {
+        "left": 410,
+        "top": 1237,
+        "width": 308,
+        "height": 226
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 307,
+        "bottom": 225,
+        "width": 308,
+        "height": 226,
+        "pixels": 39424
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 1330
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 6,
+        "top": 37,
+        "right": 147,
+        "bottom": 140,
+        "width": 142,
+        "height": 104,
+        "pixels": 8501,
+        "edgePixels": 0
+      },
+      "sha256": "6aaaee4896b1664846c1d5dc0b2169f513fecbf62264848b056d07d1c7098eaa"
+    },
+    {
+      "index": 20,
+      "row": 3,
+      "column": 2,
+      "action": "attack",
+      "sourceRect": {
+        "left": 832,
+        "top": 1220,
+        "width": 252,
+        "height": 218
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 251,
+        "bottom": 217,
+        "width": 252,
+        "height": 218,
+        "pixels": 41017
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 1330
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 26,
+        "top": 29,
+        "right": 141,
+        "bottom": 128,
+        "width": 116,
+        "height": 100,
+        "pixels": 8807,
+        "edgePixels": 0
+      },
+      "sha256": "eada25deebca7566700216b8b33ac5ac4ebbabbbcf79c5c857a26eb455cd957e"
+    },
+    {
+      "index": 21,
+      "row": 3,
+      "column": 3,
+      "action": "attack",
+      "sourceRect": {
+        "left": 1217,
+        "top": 1208,
+        "width": 240,
+        "height": 226
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 239,
+        "bottom": 225,
+        "width": 240,
+        "height": 226,
+        "pixels": 40897
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 1330
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 28,
+        "top": 24,
+        "right": 137,
+        "bottom": 127,
+        "width": 110,
+        "height": 104,
+        "pixels": 8766,
+        "edgePixels": 0
+      },
+      "sha256": "bef6426e37a8fc38306a9d7a6c8ba96d2f34562a4a60ae2e84a5fbfc0b3d6571"
+    },
+    {
+      "index": 22,
+      "row": 3,
+      "column": 4,
+      "action": "attack",
+      "sourceRect": {
+        "left": 1571,
+        "top": 1214,
+        "width": 279,
+        "height": 238
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 278,
+        "bottom": 237,
+        "width": 279,
+        "height": 238,
+        "pixels": 41241
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 1330
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 16,
+        "top": 27,
+        "right": 143,
+        "bottom": 135,
+        "width": 128,
+        "height": 109,
+        "pixels": 8799,
+        "edgePixels": 0
+      },
+      "sha256": "a27392057e2719609dbf7442aabbbcf9331778bc473beb95c37fe2deded84928"
+    },
+    {
+      "index": 23,
+      "row": 3,
+      "column": 5,
+      "action": "attack",
+      "sourceRect": {
+        "left": 1954,
+        "top": 1215,
+        "width": 271,
+        "height": 229
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 270,
+        "bottom": 228,
+        "width": 271,
+        "height": 229,
+        "pixels": 41441
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 1330
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 17,
+        "top": 27,
+        "right": 141,
+        "bottom": 131,
+        "width": 125,
+        "height": 105,
+        "pixels": 8937,
+        "edgePixels": 0
+      },
+      "sha256": "714ce225792bd6e783a8ec634e22652d90ef9462a44e217f748d69e05539ef75"
+    },
+    {
+      "index": 24,
+      "row": 4,
+      "column": 0,
+      "action": "projectile",
+      "sourceRect": {
+        "left": 46,
+        "top": 1595,
+        "width": 280,
+        "height": 234
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 279,
+        "bottom": 233,
+        "width": 280,
+        "height": 234,
+        "pixels": 41228
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 1710
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 14,
+        "top": 27,
+        "right": 142,
+        "bottom": 134,
+        "width": 129,
+        "height": 108,
+        "pixels": 8904,
+        "edgePixels": 0
+      },
+      "sha256": "f2c280ff72a23a093ec926fe3b428df2cfff24b1404266b41096101f8b99bdd6"
+    },
+    {
+      "index": 25,
+      "row": 4,
+      "column": 1,
+      "action": "projectile",
+      "sourceRect": {
+        "left": 408,
+        "top": 1584,
+        "width": 303,
+        "height": 249
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 302,
+        "bottom": 248,
+        "width": 303,
+        "height": 249,
+        "pixels": 40281
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 1710
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 5,
+        "top": 22,
+        "right": 143,
+        "bottom": 136,
+        "width": 139,
+        "height": 115,
+        "pixels": 8708,
+        "edgePixels": 0
+      },
+      "sha256": "221e361908c2ddab8e7e0ade1cc430f7aaded5abc4b83dccfbf055f71e514f7b"
+    },
+    {
+      "index": 26,
+      "row": 4,
+      "column": 2,
+      "action": "projectile",
+      "sourceRect": {
+        "left": 786,
+        "top": 1574,
+        "width": 309,
+        "height": 258
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 308,
+        "bottom": 257,
+        "width": 309,
+        "height": 258,
+        "pixels": 38689
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 1710
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 5,
+        "top": 17,
+        "right": 146,
+        "bottom": 135,
+        "width": 142,
+        "height": 119,
+        "pixels": 8344,
+        "edgePixels": 0
+      },
+      "sha256": "fb465c53b20beb785fb2b73a1e48087307315c5338db7f6bee392eb36c877e3e"
+    },
+    {
+      "index": 27,
+      "row": 4,
+      "column": 3,
+      "action": "projectile",
+      "sourceRect": {
+        "left": 1214,
+        "top": 1589,
+        "width": 247,
+        "height": 224
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 246,
+        "bottom": 223,
+        "width": 247,
+        "height": 224,
+        "pixels": 41020
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 1710
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 27,
+        "top": 24,
+        "right": 140,
+        "bottom": 126,
+        "width": 114,
+        "height": 103,
+        "pixels": 8861,
+        "edgePixels": 0
+      },
+      "sha256": "4775acc4aa6b2e5f0cefd2233caa2503cf63a9cf559431e9d761c5d01cbf7f0b"
+    },
+    {
+      "index": 28,
+      "row": 4,
+      "column": 4,
+      "action": "projectile",
+      "sourceRect": {
+        "left": 1566,
+        "top": 1604,
+        "width": 293,
+        "height": 229
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 292,
+        "bottom": 228,
+        "width": 293,
+        "height": 229,
+        "pixels": 40850
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 1710
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 14,
+        "top": 31,
+        "right": 148,
+        "bottom": 135,
+        "width": 135,
+        "height": 105,
+        "pixels": 8783,
+        "edgePixels": 0
+      },
+      "sha256": "133ad1b9f8451296ec36a62e0ceb07f127e453b3a4691038c95e1125cd779832"
+    },
+    {
+      "index": 29,
+      "row": 4,
+      "column": 5,
+      "action": "projectile",
+      "sourceRect": {
+        "left": 1963,
+        "top": 1597,
+        "width": 255,
+        "height": 224
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 254,
+        "bottom": 223,
+        "width": 255,
+        "height": 224,
+        "pixels": 41441
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 1710
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 22,
+        "top": 28,
+        "right": 138,
+        "bottom": 130,
+        "width": 117,
+        "height": 103,
+        "pixels": 8880,
+        "edgePixels": 0
+      },
+      "sha256": "ac2682db423a85e802cec1530eee671ffe50cb4804b6655a96a6c905f6113efe"
+    },
+    {
+      "index": 30,
+      "row": 5,
+      "column": 0,
+      "action": "buff",
+      "sourceRect": {
+        "left": 54,
+        "top": 1987,
+        "width": 273,
+        "height": 222
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 272,
+        "bottom": 221,
+        "width": 273,
+        "height": 222,
+        "pixels": 41330
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 2090
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 17,
+        "top": 33,
+        "right": 142,
+        "bottom": 134,
+        "width": 126,
+        "height": 102,
+        "pixels": 8924,
+        "edgePixels": 0
+      },
+      "sha256": "839762d3bdd1def67d17d719f4f64b5a52908fe5ca5945cca8f9ecb94e4a215f"
+    },
+    {
+      "index": 31,
+      "row": 5,
+      "column": 1,
+      "action": "buff",
+      "sourceRect": {
+        "left": 446,
+        "top": 1984,
+        "width": 248,
+        "height": 227
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 247,
+        "bottom": 226,
+        "width": 248,
+        "height": 227,
+        "pixels": 40883
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 2090
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 23,
+        "top": 31,
+        "right": 136,
+        "bottom": 134,
+        "width": 114,
+        "height": 104,
+        "pixels": 8749,
+        "edgePixels": 0
+      },
+      "sha256": "4446df5ee25063134e0cafcce4fa835e1f0d81d818a4f9e31b65acbee95cf40d"
+    },
+    {
+      "index": 32,
+      "row": 5,
+      "column": 2,
+      "action": "buff",
+      "sourceRect": {
+        "left": 795,
+        "top": 1971,
+        "width": 303,
+        "height": 244
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 302,
+        "bottom": 243,
+        "width": 303,
+        "height": 244,
+        "pixels": 40381
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 2090
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 9,
+        "top": 25,
+        "right": 147,
+        "bottom": 136,
+        "width": 139,
+        "height": 112,
+        "pixels": 8629,
+        "edgePixels": 0
+      },
+      "sha256": "7eaa3a2d5e247feeb7923e89bf3e047b3147c30e58975c19178efebcf1ea3fba"
+    },
+    {
+      "index": 33,
+      "row": 5,
+      "column": 3,
+      "action": "buff",
+      "sourceRect": {
+        "left": 1172,
+        "top": 1952,
+        "width": 309,
+        "height": 257
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 308,
+        "bottom": 256,
+        "width": 309,
+        "height": 257,
+        "pixels": 38549
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 2090
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 7,
+        "top": 17,
+        "right": 148,
+        "bottom": 134,
+        "width": 142,
+        "height": 118,
+        "pixels": 8261,
+        "edgePixels": 0
+      },
+      "sha256": "acf5c3ec9bcea4d4fe6247608d7655d436637a056d9ab3c49a85967d3fc73abb"
+    },
+    {
+      "index": 34,
+      "row": 5,
+      "column": 4,
+      "action": "buff",
+      "sourceRect": {
+        "left": 1557,
+        "top": 1963,
+        "width": 297,
+        "height": 246
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 296,
+        "bottom": 245,
+        "width": 297,
+        "height": 246,
+        "pixels": 40734
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 2090
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 10,
+        "top": 22,
+        "right": 146,
+        "bottom": 134,
+        "width": 137,
+        "height": 113,
+        "pixels": 8783,
+        "edgePixels": 0
+      },
+      "sha256": "7951f225886d58c428d094275db007635941da02b9564fac42dd326b3af60dfd"
+    },
+    {
+      "index": 35,
+      "row": 5,
+      "column": 5,
+      "action": "buff",
+      "sourceRect": {
+        "left": 1958,
+        "top": 1976,
+        "width": 263,
+        "height": 226
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 262,
+        "bottom": 225,
+        "width": 263,
+        "height": 226,
+        "pixels": 41471
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 2090
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 19,
+        "top": 28,
+        "right": 139,
+        "bottom": 131,
+        "width": 121,
+        "height": 104,
+        "pixels": 8890,
+        "edgePixels": 0
+      },
+      "sha256": "840b63420744814a4eb3f1b7144dbbc9a65a4cca74d1b1a90d7fcd5db6ed34fc"
+    },
+    {
+      "index": 36,
+      "row": 6,
+      "column": 0,
+      "action": "hit",
+      "sourceRect": {
+        "left": 41,
+        "top": 2348,
+        "width": 279,
+        "height": 239
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 278,
+        "bottom": 238,
+        "width": 279,
+        "height": 239,
+        "pixels": 41259
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 2470
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 11,
+        "top": 24,
+        "right": 138,
+        "bottom": 133,
+        "width": 128,
+        "height": 110,
+        "pixels": 8867,
+        "edgePixels": 0
+      },
+      "sha256": "0b4402b6d2376cb1a9c23f2bca56e1edc02fead0b4d5f9e244192c50a67b886c"
+    },
+    {
+      "index": 37,
+      "row": 6,
+      "column": 1,
+      "action": "hit",
+      "sourceRect": {
+        "left": 433,
+        "top": 2334,
+        "width": 247,
+        "height": 241
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 246,
+        "bottom": 240,
+        "width": 247,
+        "height": 241,
+        "pixels": 41374
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 2470
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 17,
+        "top": 17,
+        "right": 130,
+        "bottom": 127,
+        "width": 114,
+        "height": 111,
+        "pixels": 8934,
+        "edgePixels": 0
+      },
+      "sha256": "577a4203c5c8ed5c31b6a4ed870eaabdbb5c58e337dc37c0a359ddd619a29133"
+    },
+    {
+      "index": 38,
+      "row": 6,
+      "column": 2,
+      "action": "hit",
+      "sourceRect": {
+        "left": 800,
+        "top": 2345,
+        "width": 270,
+        "height": 242
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 269,
+        "bottom": 241,
+        "width": 270,
+        "height": 242,
+        "pixels": 41410
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 2470
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 11,
+        "top": 23,
+        "right": 134,
+        "bottom": 133,
+        "width": 124,
+        "height": 111,
+        "pixels": 8852,
+        "edgePixels": 0
+      },
+      "sha256": "bd0c2a405f8a67e80fe2cb9ae68033e4b4fe7e248b56b23a36ea764024bb58fa"
+    },
+    {
+      "index": 39,
+      "row": 6,
+      "column": 3,
+      "action": "hit",
+      "sourceRect": {
+        "left": 1168,
+        "top": 2367,
+        "width": 308,
+        "height": 238
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 307,
+        "bottom": 237,
+        "width": 308,
+        "height": 238,
+        "pixels": 39834
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 2470
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 5,
+        "top": 33,
+        "right": 146,
+        "bottom": 141,
+        "width": 142,
+        "height": 109,
+        "pixels": 8573,
+        "edgePixels": 0
+      },
+      "sha256": "e9280ad2e13e789bd2695a96eeff05e29dac3a7625be8622c672278463f78573"
+    },
+    {
+      "index": 40,
+      "row": 6,
+      "column": 4,
+      "action": "hit",
+      "sourceRect": {
+        "left": 1565,
+        "top": 2363,
+        "width": 288,
+        "height": 229
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 287,
+        "bottom": 228,
+        "width": 288,
+        "height": 229,
+        "pixels": 41006
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 2470
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 13,
+        "top": 31,
+        "right": 144,
+        "bottom": 135,
+        "width": 132,
+        "height": 105,
+        "pixels": 8751,
+        "edgePixels": 0
+      },
+      "sha256": "a787465f913a6b29102e07e5f85a3a17f79636d09efeae5067510e7513cc4b30"
+    },
+    {
+      "index": 41,
+      "row": 6,
+      "column": 5,
+      "action": "hit",
+      "sourceRect": {
+        "left": 1965,
+        "top": 2356,
+        "width": 251,
+        "height": 225
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 250,
+        "bottom": 224,
+        "width": 251,
+        "height": 225,
+        "pixels": 41392
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 2470
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 23,
+        "top": 28,
+        "right": 137,
+        "bottom": 131,
+        "width": 115,
+        "height": 104,
+        "pixels": 8950,
+        "edgePixels": 0
+      },
+      "sha256": "04242e48c6b7c3a2589748e993639acb5e038b25ded9c3a16ab1fd7314c2b383"
+    },
+    {
+      "index": 42,
+      "row": 7,
+      "column": 0,
+      "action": "defeat",
+      "sourceRect": {
+        "left": 33,
+        "top": 2726,
+        "width": 301,
+        "height": 241
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 300,
+        "bottom": 240,
+        "width": 301,
+        "height": 241,
+        "pixels": 40553
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 2850
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 8,
+        "top": 23,
+        "right": 145,
+        "bottom": 133,
+        "width": 138,
+        "height": 111,
+        "pixels": 8718,
+        "edgePixels": 0
+      },
+      "sha256": "16f611ecb917953f6572b673f1a9fb1310445a5d58da0281a9322ce1809f7e86"
+    },
+    {
+      "index": 43,
+      "row": 7,
+      "column": 1,
+      "action": "defeat",
+      "sourceRect": {
+        "left": 416,
+        "top": 2715,
+        "width": 280,
+        "height": 247
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 279,
+        "bottom": 246,
+        "width": 280,
+        "height": 247,
+        "pixels": 41112
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 2850
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 9,
+        "top": 18,
+        "right": 137,
+        "bottom": 131,
+        "width": 129,
+        "height": 114,
+        "pixels": 8873,
+        "edgePixels": 0
+      },
+      "sha256": "75eec3b03bf4edf215ad26a4a3bfac68ea30fe3d863419393adf7d104ac5e9cb"
+    },
+    {
+      "index": 44,
+      "row": 7,
+      "column": 2,
+      "action": "defeat",
+      "sourceRect": {
+        "left": 812,
+        "top": 2737,
+        "width": 260,
+        "height": 233
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 259,
+        "bottom": 232,
+        "width": 260,
+        "height": 233,
+        "pixels": 41438
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 2850
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 17,
+        "top": 28,
+        "right": 136,
+        "bottom": 134,
+        "width": 120,
+        "height": 107,
+        "pixels": 8942,
+        "edgePixels": 0
+      },
+      "sha256": "87ab681d84d3fdb7e4415806b49bda5c2411f6e1bb6e47b4a7e69eb88c0f987c"
+    },
+    {
+      "index": 45,
+      "row": 7,
+      "column": 3,
+      "action": "defeat",
+      "sourceRect": {
+        "left": 1203,
+        "top": 2742,
+        "width": 246,
+        "height": 231
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 245,
+        "bottom": 230,
+        "width": 246,
+        "height": 231,
+        "pixels": 40496
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 2850
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 22,
+        "top": 30,
+        "right": 134,
+        "bottom": 135,
+        "width": 113,
+        "height": 106,
+        "pixels": 8650,
+        "edgePixels": 0
+      },
+      "sha256": "464ef874b4378ce5c906cf65a500a9b6f739e6f2e493e4d2162bd81574c73223"
+    },
+    {
+      "index": 46,
+      "row": 7,
+      "column": 4,
+      "action": "defeat",
+      "sourceRect": {
+        "left": 1583,
+        "top": 2735,
+        "width": 247,
+        "height": 241
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 246,
+        "bottom": 240,
+        "width": 247,
+        "height": 241,
+        "pixels": 38968
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 2850
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 22,
+        "top": 27,
+        "right": 135,
+        "bottom": 137,
+        "width": 114,
+        "height": 111,
+        "pixels": 8401,
+        "edgePixels": 0
+      },
+      "sha256": "74c6b1812af93873e885f9de86028a8152c7b5fbee1379453c524d4e129efa2c"
+    },
+    {
+      "index": 47,
+      "row": 7,
+      "column": 5,
+      "action": "defeat",
+      "sourceRect": {
+        "left": 1962,
+        "top": 2736,
+        "width": 252,
+        "height": 244
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 251,
+        "bottom": 243,
+        "width": 252,
+        "height": 244,
+        "pixels": 38428
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/rift-lantern/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 2850
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 21,
+        "top": 28,
+        "right": 136,
+        "bottom": 139,
+        "width": 116,
+        "height": 112,
+        "pixels": 8234,
+        "edgePixels": 0
+      },
+      "sha256": "b8cb1bb1027a731a10a72dbf392a425a0f752312407df5aea4295a16ae727403"
+    }
+  ],
+  "intentionalHolds": {},
+  "sourcePoseOverrides": {},
+  "rowPoseOrder": {},
+  "registrationReview": {
+    "status": "reviewed-horizontal",
+    "scope": "Idle, movement and settled returns from attack, projectile, buff and hit. Anchors follow the authored pivot for every pose.",
+    "landmark": "face and eyes",
+    "fixedSharedScale": 0.46,
+    "evidence": "tests/project-starfall/project-starfall-enemy-registration.test.js"
+  },
+  "nominalGridAnchorCount": 0
+}

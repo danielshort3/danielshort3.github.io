@@ -149,6 +149,21 @@ async function repositoryTests() {
     assert.equal(assetPath, `img/project-starfall/items/icons/${id.replace(/_/g, '-').toLowerCase()}.png`);
   }
   assert.equal(Data.ITEM_ASSETS.admin_worldwright_console, ICON);
+  for (const [materialId, assetId, formerAlias] of [
+    ['starGlassChip', 'star_glass_chip', 'rime_shard'],
+    ['lanternCore', 'lantern_core', 'void_dust']
+  ]) {
+    const material = Data.MATERIAL_ITEMS.find(item => item.id === materialId);
+    const icon = Data.ITEM_ASSETS[assetId];
+    assert.equal(material.assetId, assetId);
+    assert(icon, `Missing Starfall Verge loot icon for ${materialId}`);
+    const savedDrop = { kind: 'material', materialId, assetId: formerAlias, asset: Data.ITEM_ASSETS[formerAlias] };
+    assert.equal(itemUi.getItemAsset(savedDrop, { data: Data }), icon, 'Old drops should use the current material art');
+    const pixels = file => sharp(path.join(ROOT, file)).ensureAlpha().raw().toBuffer();
+    const art = await pixels(icon);
+    assert(!art.equals(await pixels(Data.ITEM_ASSETS[formerAlias])), `${materialId} needs its own artwork`);
+    assert(art.equals(await pixels(Data.ASSET_BACKUP_PATHS[icon])), `${materialId} fallback should match the native illustration`);
+  }
   const assignments = [
     ...items.map(([id, assetPath]) => ({ id, assetPath, family: 'item' })),
     ...Object.entries(Data.CARD_ASSETS || {}).map(([id, assetPath]) => ({ id, assetPath, family: 'card' })),

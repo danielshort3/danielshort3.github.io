@@ -3532,142 +3532,57 @@
       });
     }
 
+    // Last resort while both the atlas and the portrait are unavailable.
+    // Match the silhouettes and ground/hover pivots of the three Verge sheets.
     renderFracturedFrontierEnemy(enemy, box, alpha, now) {
-      const id = String(enemy && enemy.id || '');
-      if (id !== 'glassback' && id !== 'riftLantern' && id !== 'faultSkitter') return false;
+      const id = enemy.id;
+      if (!['glassback', 'riftLantern', 'faultSkitter'].includes(id)) return false;
       const graphics = this.entityGraphics;
-      const facing = Number(enemy.facing || 1) < 0 ? -1 : 1;
-      const state = String(enemy.animationState || 'idle');
-      const hitKick = state === 'hit' ? -facing * 5 : 0;
-      const centerX = Number(box.x || 0) + Number(box.w || 0) / 2 + hitKick;
-      const baseY = Number(box.y || 0) + Number(box.h || 0);
-      const telegraph = clamp(Number(enemy.telegraph || 0), 0, 1);
-      const pulse = 0.5 + Math.sin(Number(now || 0) * 5.2 + centerX * 0.012) * 0.5;
-
-      if (id === 'glassback') {
-        const bodyW = Math.max(46, Number(box.w || 0) * 0.88);
-        const bodyH = Math.max(32, Number(box.h || 0) * 0.58);
-        const left = centerX - bodyW / 2;
-        const right = centerX + bodyW / 2;
-        const top = baseY - bodyH;
-        const chargeLean = telegraph * 6 * facing;
-        graphics.ellipse(centerX, baseY + 1, bodyW * 0.48, 5)
-          .fill({ color: 0x07101e, alpha: 0.42 * alpha });
-        graphics
-          .moveTo(left + 5, baseY - 7)
-          .lineTo(left + bodyW * 0.18, top + bodyH * 0.3)
-          .lineTo(centerX + chargeLean, top + bodyH * 0.18)
-          .lineTo(right - 3, baseY - 12)
-          .lineTo(right - 12, baseY)
-          .lineTo(left + 13, baseY)
-          .closePath()
-          .fill({ color: 0x283447, alpha })
-          .stroke({ width: 2, color: 0x0b1422, alpha: 0.94 * alpha });
-        const shardColor = telegraph > 0 ? 0xb9fbff : 0x67dce9;
-        [-0.31, -0.05, 0.23].forEach((offset, index) => {
-          const shardX = centerX + bodyW * offset + chargeLean * (0.3 + index * 0.16);
-          const shardTop = top - (index === 1 ? 10 : 2);
-          graphics
-            .moveTo(shardX - 10, top + 13)
-            .lineTo(shardX + (index - 1) * 4, shardTop)
-            .lineTo(shardX + 11, top + 14)
-            .lineTo(shardX + 4, top + 24)
-            .lineTo(shardX - 7, top + 22)
-            .closePath()
-            .fill({ color: index === 1 ? 0x9cebf2 : 0x4ca9bd, alpha: (0.84 + pulse * 0.14) * alpha })
-            .stroke({ width: 1.5, color: 0xe5ffff, alpha: (0.42 + telegraph * 0.5) * alpha });
-        });
-        const eyeX = centerX + facing * bodyW * 0.28;
-        graphics.circle(eyeX, top + bodyH * 0.6, 3.4)
-          .fill({ color: telegraph > 0 ? 0xffffff : 0xf0b468, alpha });
-        graphics
-          .moveTo(centerX - bodyW * 0.26, baseY - 4)
-          .lineTo(centerX - bodyW * 0.2, baseY + 3)
-          .moveTo(centerX + bodyW * 0.2, baseY - 4)
-          .lineTo(centerX + bodyW * 0.26, baseY + 3)
-          .stroke({ width: 4, color: 0x131b28, alpha });
-        if (telegraph > 0) {
-          graphics
-            .moveTo(centerX + facing * bodyW * 0.35, baseY - bodyH * 0.42)
-            .lineTo(centerX + facing * (bodyW * 0.72 + 16), baseY - bodyH * 0.42)
-            .stroke({ width: 3, color: shardColor, alpha: (0.35 + pulse * 0.5) * alpha });
+      const facing = enemy.facing < 0 ? -1 : 1;
+      const scale = box.h / 100;
+      const center = box.x + box.w / 2;
+      const base = box.y + box.h;
+      const ink = 0x291929;
+      const gold = 0xffb71c;
+      const cream = 0xffedac;
+      const leaf = 0x8ec631;
+      const oval = (x, y, w, h, color, outline = true) => {
+        const shape = graphics.ellipse(center + facing * x * scale, base - y * scale, w * scale, h * scale)
+          .fill({ color, alpha });
+        if (outline) shape.stroke({ color: ink, width: Math.max(1, 3 * scale), alpha });
+      };
+      if (id === 'riftLantern') {
+        const beat = Math.sin(now * 12) * 9;
+        for (const side of [-1, 1]) {
+          oval(40 * side, 67 + beat, 24, 21, cream);
+          oval(42 * side, 68 + beat, 8, 9, 0x43d3b7);
+          oval(32 * side, 31, 16, 17, gold);
         }
+        oval(0, 33, 23, 29, gold);
+        oval(0, 30, 10, 15, cream, false);
+        oval(8, 63, 30, 27, cream);
+        oval(11, 61, 21, 15, ink);
+        for (const x of [1, 20]) oval(x, 61, 4, 6, gold, false);
         return true;
       }
-
-      if (id === 'faultSkitter') {
-        const bodyW = Math.max(38, Number(box.w || 0) * 0.78);
-        const bodyH = Math.max(22, Number(box.h || 0) * 0.38);
-        const scuttle = Math.sin(Number(now || 0) * 8.6 + centerX * 0.018);
-        const bodyY = baseY - bodyH * 0.58 + scuttle * 1.5;
-        const lunge = state === 'attack' ? facing * 4 : 0;
-        graphics.ellipse(centerX, baseY + 1, bodyW * 0.5, 4)
-          .fill({ color: 0x07101e, alpha: 0.34 * alpha });
-        [-0.32, 0, 0.32].forEach((offset, index) => {
-          const legX = centerX + bodyW * offset + lunge;
-          const stride = (index % 2 ? -1 : 1) * scuttle * 3;
-          graphics
-            .moveTo(legX, bodyY + bodyH * 0.22)
-            .lineTo(legX + offset * 10 - facing * 2, baseY - 5 + stride)
-            .lineTo(legX + offset * 15, baseY + 1)
-            .stroke({ width: 3, color: 0x172537, alpha: 0.96 * alpha });
-        });
-        graphics
-          .moveTo(centerX - bodyW * 0.48 + lunge, bodyY)
-          .lineTo(centerX - bodyW * 0.18 + lunge, bodyY - bodyH * 0.54)
-          .lineTo(centerX + bodyW * 0.2 + lunge, bodyY - bodyH * 0.48)
-          .lineTo(centerX + bodyW * 0.5 + lunge, bodyY + bodyH * 0.04)
-          .lineTo(centerX + bodyW * 0.22 + lunge, bodyY + bodyH * 0.48)
-          .lineTo(centerX - bodyW * 0.28 + lunge, bodyY + bodyH * 0.46)
-          .closePath()
-          .fill({ color: 0x2b3949, alpha })
-          .stroke({ width: 2, color: 0x0b1422, alpha: 0.94 * alpha });
-        graphics
-          .moveTo(centerX - bodyW * 0.06 + lunge, bodyY - bodyH * 0.42)
-          .lineTo(centerX + bodyW * 0.12 + lunge, bodyY)
-          .lineTo(centerX - bodyW * 0.02 + lunge, bodyY + bodyH * 0.36)
-          .stroke({ width: 3, color: 0x78dfe8, alpha: (0.56 + pulse * 0.34) * alpha });
-        const eyeX = centerX + facing * bodyW * 0.31 + lunge;
-        graphics.circle(eyeX, bodyY - 1, 2.8)
-          .fill({ color: state === 'attack' ? 0xffffff : 0xe9a95c, alpha });
-        return true;
+      const lean = enemy.telegraph > 0 ? 7 : 0;
+      for (const x of [-39, -20, 10, 35]) oval(x, 10, 10, 9, ink);
+      if (id === 'glassback') {
+        oval(-9, 38, 48, 31, 0x9a4c29);
+        for (const x of [-37, -15, 4]) oval(x, x === -15 ? 75 : 62, 17, 21, gold);
+        oval(9, 78, 9, 15, leaf);
+        oval(32, 45 - lean, 27, 26, 0xd88035);
+        oval(16, 69 - lean, 10, 14, 0x914325);
+        oval(49, 35 - lean, 14, 10, 0xffa278);
+      } else {
+        oval(-18, 46, 45, 38, 0xf04428);
+        for (const x of [-38, -15]) oval(x, x === -38 ? 50 : 66, 9, 9, ink);
+        oval(5, 47, 11, 24, leaf);
+        for (const x of [16, 51]) oval(x, 78 - lean, 7, 10, gold);
+        oval(32, 43 - lean, 28, 25, ink);
+        oval(35, 39 - lean, 22, 17, cream, false);
       }
-
-      const hover = Math.sin(Number(now || 0) * 3.1 + centerX * 0.01) * 4;
-      const coreY = Number(box.y || 0) + Number(box.h || 0) * 0.46 + hover;
-      const radius = Math.max(20, Math.min(Number(box.w || 0), Number(box.h || 0)) * 0.36);
-      graphics.ellipse(centerX, baseY + 4, radius * 0.8, 4)
-        .fill({ color: 0x07101e, alpha: 0.26 * alpha });
-      graphics.circle(centerX, coreY, radius * 1.22)
-        .stroke({ width: 2, color: 0x355468, alpha: (0.44 + pulse * 0.18) * alpha });
-      [-1, 1].forEach((side) => {
-        graphics
-          .moveTo(centerX + side * radius * 0.62, coreY - radius * 0.48)
-          .lineTo(centerX + side * radius * 1.25, coreY - radius * 0.08)
-          .lineTo(centerX + side * radius * 0.7, coreY + radius * 0.28)
-          .closePath()
-          .fill({ color: 0x1b2d42, alpha: 0.94 * alpha })
-          .stroke({ width: 1.5, color: 0x6fc9d4, alpha: 0.62 * alpha });
-      });
-      graphics.circle(centerX, coreY, radius * 0.66)
-        .fill({ color: 0x16263a, alpha })
-        .stroke({ width: 2, color: 0x6fc9d4, alpha: 0.82 * alpha });
-      graphics
-        .moveTo(centerX, coreY - radius * 0.42)
-        .lineTo(centerX + radius * 0.32, coreY)
-        .lineTo(centerX, coreY + radius * 0.42)
-        .lineTo(centerX - radius * 0.32, coreY)
-        .closePath()
-        .fill({ color: telegraph > 0 ? 0xffffff : 0x8debf0, alpha: (0.76 + pulse * 0.22) * alpha });
-      if (telegraph > 0) {
-        const aimX = centerX + facing * (radius * 1.8 + 24);
-        graphics
-          .moveTo(centerX + facing * radius * 0.45, coreY)
-          .lineTo(aimX, coreY)
-          .stroke({ width: 2, color: 0xb9fbff, alpha: (0.3 + pulse * 0.55) * alpha });
-        graphics.circle(aimX, coreY, 4 + pulse * 2)
-          .fill({ color: 0xffffff, alpha: (0.54 + pulse * 0.4) * alpha });
-      }
+      for (const x of [24, 45]) oval(x, 46 - lean, 4, 6, ink, false);
       return true;
     }
 

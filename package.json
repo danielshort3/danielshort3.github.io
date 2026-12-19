@@ -79,7 +79,7 @@
     "test:performance": "node tests/site/performance-budgets.test.js",
     "test:catalog-icons": "node tests/site/catalog-icons.test.js",
     "test:starfall:hitboxes": "node build/generate-project-starfall-enemy-hurtboxes.js --check && node tests/project-starfall/project-starfall-enemy-hurtbox-geometry.test.js && node tests/project-starfall/project-starfall-enemy-hurtbox-pixels.test.js && node tests/project-starfall/project-starfall-enemy-hurtbox-combat.test.js && node tests/project-starfall/project-starfall-enemy-hurtbox-index.test.js",
-    "test:starfall:enemies": "node tests/project-starfall/project-starfall-enemy-spawning.test.js && node tests/project-starfall/project-starfall-enemy-locomotion.test.js && node tests/project-starfall/project-starfall-enemy-behavior.test.js && node tests/project-starfall/project-starfall-enemy-return-flight.test.js",
+    "test:starfall:enemies": "node tests/project-starfall/project-starfall-enemy-habitats.test.js && node tests/project-starfall/project-starfall-enemy-spawning.test.js && node tests/project-starfall/project-starfall-enemy-locomotion.test.js && node tests/project-starfall/project-starfall-enemy-behavior.test.js && node tests/project-starfall/project-starfall-enemy-return-flight.test.js",
     "test:recovery": "node tests/site/recovery-analytics.browser.cjs && node tests/site/contact-recovery.browser.cjs && node tests/site/consent-clarity.browser.cjs",
     "test:release": "playwright test -c tests/release/playwright.config.cjs",
     "test:visual": "playwright test -c tests/release/playwright.config.cjs --project=visual",

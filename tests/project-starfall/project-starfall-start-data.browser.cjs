@@ -7,6 +7,7 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 const { expect } = require('@playwright/test');
 const { createLocalServer } = require('../../build/dev');
+const { ENEMIES } = require('../../js/games/project-starfall/project-starfall-data.js');
 
 (async () => {
   const envDir = fs.mkdtempSync(path.join(os.tmpdir(), 'starfall-start-env-'));
@@ -91,7 +92,9 @@ const { createLocalServer } = require('../../build/dev');
     await expect.poll(() => page.evaluate(() => document.querySelector('[data-starfall-root]').ProjectStarfall.ui.isCharacterSelectOpen)).toBe(true);
     assert.equal(await page.evaluate(() => window.SiteRoutes.beforeLeave()), true,
       'The character selection screen has no active character to save');
-    assert.equal(await page.evaluate(() => Object.keys(window.ProjectStarfallEnemyHurtboxesData.sheets).length), 48);
+    const maskSheets = await page.evaluate(() => Object.keys(window.ProjectStarfallEnemyHurtboxesData.sheets));
+    assert.deepEqual(maskSheets.sort(), ENEMIES.map(enemy => enemy.animation.sheet).sort(),
+      'Downloaded collision data should cover every published enemy sheet');
     assert.equal(await page.evaluate(() => window.ProjectStarfallEngineModules.enemyHurtboxes.isReady()), true);
 
     await page.locator('[data-starfall-character-slot]').first().click();

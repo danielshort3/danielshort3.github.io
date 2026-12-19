@@ -19,13 +19,15 @@
     Object.freeze({ id: 'vaultbreaker', name: 'Vaultbreaker', sourceDungeonId: 'gearworks_vault', summary: 'Unlocked by clearing Gearworks Vault.', statBonuses: Object.freeze({ defense: 3, armorBreak: 4 }) })
   ]);
 
+  // Objective IDs are saved counters. Keep their original keys when changing
+  // the enemyId and label used for spawns, guidance and new defeat events.
   const CLASS_TRIALS = Object.freeze([
     Object.freeze({
       id: 'guardian_trial',
       advancedId: 'guardian',
       baseClass: 'fighter',
       title: 'Guardian Trial: Hold the Line',
-      summary: 'Break sturdy beasts in Thornpath to prove you can turn pressure into protection.',
+      summary: 'Hold the courtyard against Mossbacks and charging Bristle Boars.',
       levelRequirement: 20,
       mapId: 'thornpathThicket',
       objectives: Object.freeze([
@@ -39,12 +41,12 @@
       advancedId: 'berserker',
       baseClass: 'fighter',
       title: 'Berserker Trial: Blood Rush',
-      summary: 'Hunt fast Dust Imps and prove you can stay aggressive under pressure.',
+      summary: 'Chase down the Dust Imps and break through the Ash Crawler’s ember plates.',
       levelRequirement: 20,
-      mapId: 'rustcoilRuins',
+      mapId: 'cinderHollow',
       objectives: Object.freeze([
         Object.freeze({ id: 'dust_imps', type: 'defeat', enemyId: 'dustImp', count: 5, label: 'Defeat 5 Dust Imps' }),
-        Object.freeze({ id: 'clockbugs', type: 'defeat', enemyId: 'clockbug', count: 1, label: 'Defeat 1 Clockbug' })
+        Object.freeze({ id: 'clockbugs', type: 'defeat', enemyId: 'ashCrawler', count: 1, label: 'Defeat 1 Ash Crawler' })
       ]),
       rewards: Object.freeze({ currency: 120, materials: Object.freeze({ upgradeDust: 4 }) })
     }),
@@ -67,12 +69,12 @@
       advancedId: 'fireMage',
       baseClass: 'mage',
       title: 'Fire Mage Trial: Ember Control',
-      summary: 'Challenge Cinder Hollow spirits and prove you can manage explosive area pressure.',
+      summary: 'Clear the Ember Wisps above the braziers and the Ash Crawler on the ground.',
       levelRequirement: 20,
       mapId: 'cinderHollow',
       objectives: Object.freeze([
         Object.freeze({ id: 'wisps', type: 'defeat', enemyId: 'emberWisp', count: 5, label: 'Defeat 5 Ember Wisps' }),
-        Object.freeze({ id: 'clockbugs', type: 'defeat', enemyId: 'clockbug', count: 1, label: 'Defeat 1 Clockbug' })
+        Object.freeze({ id: 'clockbugs', type: 'defeat', enemyId: 'ashCrawler', count: 1, label: 'Defeat 1 Ash Crawler' })
       ]),
       rewards: Object.freeze({ currency: 120, materials: Object.freeze({ upgradeDust: 4 }) })
     }),
@@ -81,12 +83,12 @@
       advancedId: 'runeMage',
       baseClass: 'mage',
       title: 'Rune Mage Trial: Pattern Study',
-      summary: 'Study construct movement in Rustcoil and prove you can handle setup combat.',
+      summary: 'Time your spells to catch fast Rust Ratchets alongside slower Clockbugs.',
       levelRequirement: 20,
       mapId: 'rustcoilRuins',
       objectives: Object.freeze([
         Object.freeze({ id: 'clockbugs', type: 'defeat', enemyId: 'clockbug', count: 4, label: 'Defeat 4 Clockbugs' }),
-        Object.freeze({ id: 'thorn_sprouts', type: 'defeat', enemyId: 'thornSprout', count: 2, label: 'Defeat 2 Thorn Sprouts' })
+        Object.freeze({ id: 'thorn_sprouts', type: 'defeat', enemyId: 'rustRatchet', count: 2, label: 'Defeat 2 Rust Ratchets' })
       ]),
       rewards: Object.freeze({ currency: 120, materials: Object.freeze({ upgradeDust: 4 }) })
     }),
@@ -95,11 +97,11 @@
       advancedId: 'stormMage',
       baseClass: 'mage',
       title: 'Storm Mage Trial: Conductive Lines',
-      summary: 'Fight constructs and ember spirits while learning to chain damage through crowded lanes.',
+      summary: 'Dodge electric bolts from Coil Sentries and chain damage through the Clockbugs.',
       levelRequirement: 20,
-      mapId: 'cinderHollow',
+      mapId: 'rustcoilRuins',
       objectives: Object.freeze([
-        Object.freeze({ id: 'wisps', type: 'defeat', enemyId: 'emberWisp', count: 4, label: 'Defeat 4 Ember Wisps' }),
+        Object.freeze({ id: 'wisps', type: 'defeat', enemyId: 'coilSentry', count: 4, label: 'Defeat 4 Coil Sentries' }),
         Object.freeze({ id: 'clockbugs', type: 'defeat', enemyId: 'clockbug', count: 2, label: 'Defeat 2 Clockbugs' })
       ]),
       rewards: Object.freeze({ currency: 120, materials: Object.freeze({ upgradeDust: 4 }) })
@@ -137,11 +139,11 @@
       advancedId: 'beastArcher',
       baseClass: 'archer',
       title: 'Beast Archer Trial: Pack Routes',
-      summary: 'Clear Bramble lanes and quarry supports while proving you can coordinate companion pressure.',
+      summary: 'Hunt Briar Stags in the grove and stop the Glowcaps from healing the herd.',
       levelRequirement: 20,
-      mapId: 'orebackQuarry',
+      mapId: 'brambleDepths',
       objectives: Object.freeze([
-        Object.freeze({ id: 'beetles', type: 'defeat', enemyId: 'orebackBeetle', count: 3, label: 'Defeat 3 Oreback Beetles' }),
+        Object.freeze({ id: 'beetles', type: 'defeat', enemyId: 'briarStag', count: 3, label: 'Defeat 3 Briar Stags' }),
         Object.freeze({ id: 'healers', type: 'defeat', enemyId: 'glowcapHealer', count: 2, label: 'Defeat 2 Glowcap Healers' })
       ]),
       rewards: Object.freeze({ currency: 120, materials: Object.freeze({ upgradeDust: 4 }) })

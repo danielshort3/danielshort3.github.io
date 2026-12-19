@@ -1,14 +1,14 @@
 {
   "schema": "starfall-enemy-overhaul-qa-v1",
   "scope": "Source/packed-image verification; runtime motion and build validation are owned by integration review.",
-  "identities": 48,
+  "identities": 51,
   "runtimeEnemyIds": 51,
-  "canonicalSources": 44,
+  "canonicalSources": 47,
   "aliases": 4,
-  "frameSlots": 2304,
+  "frameSlots": 2448,
   "originalBackupsVerified": 96,
   "protectedSourceMappings": 3,
-  "registrationCount": 48,
+  "registrationCount": 51,
   "errors": [],
   "items": [
     {
@@ -970,6 +970,66 @@
         "frameHeight": 160
       },
       "registrationReviewScope": "Horizontal idle, movement and action registration excluding the separate defeat source"
+    },
+    {
+      "fileId": "glassback",
+      "aliasOf": null,
+      "sourceSha256": "deaf3f23076d691c5617cae915ba14043ffd21a24e5797252959082defed11a6",
+      "sheet": "img/project-starfall/animations/enemies/glassback-sheet.png",
+      "portrait": "img/project-starfall/enemies/glassback.png",
+      "sheetSha256": "919b166f62d22c2bf1e589be092230706888c8764cf12f34ae646d556dde4871",
+      "portraitSha256": "49ff40bc1ff4c577e202c796e93d0f3982b5973cbee35d8bddd2912f1e5179f2",
+      "transparentFraction": 0.68587890625,
+      "edgePixels": 0,
+      "registration": {
+        "originX": 80,
+        "groundY": 150,
+        "authoredBodyHeight": 96,
+        "centered": false,
+        "frameWidth": 160,
+        "frameHeight": 160
+      },
+      "registrationReviewScope": "Idle, movement and settled returns from attack, projectile, buff and hit. Anchors follow the authored pivot for every pose."
+    },
+    {
+      "fileId": "rift-lantern",
+      "aliasOf": null,
+      "sourceSha256": "5cf032a9d00c26e64c0b529e0a26441c71ec02ebd3607a7b59e98911bb303687",
+      "sheet": "img/project-starfall/animations/enemies/rift-lantern-sheet.png",
+      "portrait": "img/project-starfall/enemies/rift-lantern.png",
+      "sheetSha256": "559c2e3bfcaf0c9b5d16078c6ce5e6629ad47a5367e16c2fd86c23940a249510",
+      "portraitSha256": "25642c9c523ff320577109d9ac8997a1e5a1cfd40081ce7c9d7597cbe84812a3",
+      "transparentFraction": 0.6566569010416666,
+      "edgePixels": 0,
+      "registration": {
+        "originX": 80,
+        "groundY": 80,
+        "authoredBodyHeight": 103,
+        "centered": true,
+        "frameWidth": 160,
+        "frameHeight": 160
+      },
+      "registrationReviewScope": "Idle, movement and settled returns from attack, projectile, buff and hit. Anchors follow the authored pivot for every pose."
+    },
+    {
+      "fileId": "fault-skitter",
+      "aliasOf": null,
+      "sourceSha256": "7d9356e913803fa6cdb5bee3430a43933d82a28e3c8b5da22212a2cb497b734f",
+      "sheet": "img/project-starfall/animations/enemies/fault-skitter-sheet.png",
+      "portrait": "img/project-starfall/enemies/fault-skitter.png",
+      "sheetSha256": "1aaae16adde0ebb60d03fdc71dcaeaba618f96646939dd103ee64b7a37e49503",
+      "portraitSha256": "0788fa6245870a1a32587ee954121fad5e7402abbd293f40a757430e8170d751",
+      "transparentFraction": 0.6887687174479167,
+      "edgePixels": 0,
+      "registration": {
+        "originX": 80,
+        "groundY": 150,
+        "authoredBodyHeight": 92,
+        "centered": false,
+        "frameWidth": 160,
+        "frameHeight": 160
+      },
+      "registrationReviewScope": "Idle, movement and settled returns from attack, projectile, buff and hit. Anchors follow the authored pivot for every pose."
     }
   ],
   "protectedSourcesVerified": [
@@ -989,6 +1049,6 @@
       "sha256": "062807836c25b7ccdfcb9e65081285589a85a15dcc64473578fb4b88468a51e8"
     }
   ],
-  "outputIntegrityRefreshedAt": "2026-12-16T02:03:04.145Z",
+  "outputIntegrityRefreshedAt": "2026-12-16T08:24:41.710Z",
   "outputIntegrityMethod": "Actual production PNG SHA256 must equal inventory and reviewed candidate. Raw/supplemental/protected source hashes and original backup hashes must remain unchanged. Transparent fraction counts alpha=0; edgePixels counts alpha>32 on every 160px cell boundary. This refresh does not certify motion or anatomical alignment."
 }

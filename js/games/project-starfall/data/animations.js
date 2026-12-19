@@ -477,9 +477,9 @@
     });
 
     const ENEMY_ANIMATION_FILE_IDS = Object.freeze({
-      glassback: 'shardling',
-      riftLantern: 'void-mote',
-      faultSkitter: 'clockbug',
+      glassback: 'glassback',
+      riftLantern: 'rift-lantern',
+      faultSkitter: 'fault-skitter',
       slimelet: 'slimelet',
       dewSlime: 'dew-slime',
       mossback: 'mossback',
@@ -563,9 +563,11 @@
       'eclipse-sovereign': Object.freeze({"originX":80,"groundY":80,"authoredBodyHeight":91,"centered":true,"frameWidth":160,"frameHeight":160}),
       'ember-wisp': Object.freeze({"originX":80,"groundY":80,"authoredBodyHeight":105,"centered":true,"frameWidth":160,"frameHeight":160}),
       'emberjaw-golem': Object.freeze({"originX":80,"groundY":150,"authoredBodyHeight":98,"centered":false,"frameWidth":160,"frameHeight":160}),
+      'fault-skitter': Object.freeze({"originX":80,"groundY":150,"authoredBodyHeight":92,"centered":false,"frameWidth":160,"frameHeight":160}),
       'frostling-scout': Object.freeze({"originX":80,"groundY":150,"authoredBodyHeight":88,"centered":false,"frameWidth":160,"frameHeight":160}),
       'gale-harrier': Object.freeze({"originX":80,"groundY":80,"authoredBodyHeight":108,"centered":true,"frameWidth":160,"frameHeight":160}),
       'glacier-sentinel': Object.freeze({"originX":80,"groundY":150,"authoredBodyHeight":91,"centered":false,"frameWidth":160,"frameHeight":160}),
+      'glassback': Object.freeze({"originX":80,"groundY":150,"authoredBodyHeight":96,"centered":false,"frameWidth":160,"frameHeight":160}),
       'glowcap-healer': Object.freeze({"originX":80,"groundY":150,"authoredBodyHeight":114,"centered":false,"frameWidth":160,"frameHeight":160}),
       'icebloom-oracle': Object.freeze({"originX":80,"groundY":150,"authoredBodyHeight":101,"centered":false,"frameWidth":160,"frameHeight":160}),
       'index-scribe': Object.freeze({"originX":80,"groundY":150,"authoredBodyHeight":104,"centered":false,"frameWidth":160,"frameHeight":160}),
@@ -575,6 +577,7 @@
       'oreback-beetle': Object.freeze({"originX":80,"groundY":150,"authoredBodyHeight":82,"centered":false,"frameWidth":160,"frameHeight":160}),
       'quarry-colossus': Object.freeze({"originX":80,"groundY":150,"authoredBodyHeight":90,"centered":false,"frameWidth":160,"frameHeight":160}),
       'rift-aberration': Object.freeze({"originX":80,"groundY":80,"authoredBodyHeight":64,"centered":true,"frameWidth":160,"frameHeight":160}),
+      'rift-lantern': Object.freeze({"originX":80,"groundY":80,"authoredBodyHeight":103,"centered":true,"frameWidth":160,"frameHeight":160}),
       'rimeback-brute': Object.freeze({"originX":80,"groundY":150,"authoredBodyHeight":93,"centered":false,"frameWidth":160,"frameHeight":160}),
       'rimewarden': Object.freeze({"originX":80,"groundY":150,"authoredBodyHeight":102,"centered":false,"frameWidth":160,"frameHeight":160}),
       'rust-ratchet': Object.freeze({"originX":80,"groundY":150,"authoredBodyHeight":86,"centered":false,"frameWidth":160,"frameHeight":160}),

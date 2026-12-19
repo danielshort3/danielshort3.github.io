@@ -1,0 +1,2021 @@
+{
+  "fileId": "glassback",
+  "sourceSha256": "deaf3f23076d691c5617cae915ba14043ffd21a24e5797252959082defed11a6",
+  "sourceDimensions": {
+    "width": 2280,
+    "height": 3040
+  },
+  "substantialActorCount": 48,
+  "rowBoundaries": [
+    0,
+    413,
+    798,
+    1175,
+    1551,
+    1929,
+    2310,
+    2687,
+    3040
+  ],
+  "sharedScale": 0.46,
+  "floating": false,
+  "registration": {
+    "originX": 80,
+    "groundY": 150,
+    "authoredBodyHeight": 96,
+    "centered": false,
+    "frameWidth": 160,
+    "frameHeight": 160
+  },
+  "output": "img/project-starfall/animations/enemies/glassback-sheet.png",
+  "dimensions": {
+    "width": 960,
+    "height": 1280
+  },
+  "transparentSourcePixels": 5136427,
+  "alphaCleanup": "Component-isolated actor plus adjacent sub32alpha fringe; alpha below8 discarded. No color/chroma keys. Disconnected minor pixels excluded.",
+  "noManufacturedMotion": true,
+  "noPerFrameScaling": true,
+  "warnings": [],
+  "frames": [
+    {
+      "index": 0,
+      "row": 0,
+      "column": 0,
+      "action": "idle",
+      "sourceRect": {
+        "left": 55,
+        "top": 122,
+        "width": 260,
+        "height": 209
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 259,
+        "bottom": 208,
+        "width": 260,
+        "height": 209,
+        "pixels": 37653
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 330
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 18,
+        "top": 54,
+        "right": 137,
+        "bottom": 149,
+        "width": 120,
+        "height": 96,
+        "pixels": 8106,
+        "edgePixels": 0
+      },
+      "sha256": "0862252e31b871a081a30c82e4505b836a7f2e41080805e97db47f53483b5bb1"
+    },
+    {
+      "index": 1,
+      "row": 0,
+      "column": 1,
+      "action": "idle",
+      "sourceRect": {
+        "left": 437,
+        "top": 119,
+        "width": 258,
+        "height": 212
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 257,
+        "bottom": 211,
+        "width": 258,
+        "height": 212,
+        "pixels": 38057
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 330
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 19,
+        "top": 53,
+        "right": 137,
+        "bottom": 150,
+        "width": 119,
+        "height": 98,
+        "pixels": 8217,
+        "edgePixels": 0
+      },
+      "sha256": "0318c181f431b15a77cef669f58490e681b916ecc997c44810e1d800787a655e"
+    },
+    {
+      "index": 2,
+      "row": 0,
+      "column": 2,
+      "action": "idle",
+      "sourceRect": {
+        "left": 816,
+        "top": 117,
+        "width": 259,
+        "height": 214
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 258,
+        "bottom": 213,
+        "width": 259,
+        "height": 214,
+        "pixels": 38489
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 330
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 18,
+        "top": 52,
+        "right": 136,
+        "bottom": 149,
+        "width": 119,
+        "height": 98,
+        "pixels": 8210,
+        "edgePixels": 0
+      },
+      "sha256": "1511f6b8e2d5d8787c2bc664c02facde44d005c13580141a33ae2daca5f6b185"
+    },
+    {
+      "index": 3,
+      "row": 0,
+      "column": 3,
+      "action": "idle",
+      "sourceRect": {
+        "left": 1194,
+        "top": 119,
+        "width": 261,
+        "height": 212
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 260,
+        "bottom": 211,
+        "width": 261,
+        "height": 212,
+        "pixels": 38143
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 330
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 17,
+        "top": 53,
+        "right": 136,
+        "bottom": 150,
+        "width": 120,
+        "height": 98,
+        "pixels": 8235,
+        "edgePixels": 0
+      },
+      "sha256": "f4d345eb772bc504403ac62536fba7c204bcfe2858c332210860dd5ed263244a"
+    },
+    {
+      "index": 4,
+      "row": 0,
+      "column": 4,
+      "action": "idle",
+      "sourceRect": {
+        "left": 1573,
+        "top": 122,
+        "width": 262,
+        "height": 209
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 261,
+        "bottom": 208,
+        "width": 262,
+        "height": 209,
+        "pixels": 37698
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 330
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 17,
+        "top": 54,
+        "right": 137,
+        "bottom": 149,
+        "width": 121,
+        "height": 96,
+        "pixels": 8127,
+        "edgePixels": 0
+      },
+      "sha256": "d0f27981f84f3131bc493938a2e336f1de10156ec8e9c8c7c86819472e575654"
+    },
+    {
+      "index": 5,
+      "row": 0,
+      "column": 5,
+      "action": "idle",
+      "sourceRect": {
+        "left": 1954,
+        "top": 125,
+        "width": 261,
+        "height": 206
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 260,
+        "bottom": 205,
+        "width": 261,
+        "height": 206,
+        "pixels": 37335
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 330
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 17,
+        "top": 56,
+        "right": 136,
+        "bottom": 150,
+        "width": 120,
+        "height": 95,
+        "pixels": 8022,
+        "edgePixels": 0
+      },
+      "sha256": "7295b206801fb0bd82fc8e38c3772a99bd52bc769881c06d63df5611135af036"
+    },
+    {
+      "index": 6,
+      "row": 1,
+      "column": 0,
+      "action": "move",
+      "sourceRect": {
+        "left": 57,
+        "top": 505,
+        "width": 258,
+        "height": 206
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 257,
+        "bottom": 205,
+        "width": 258,
+        "height": 206,
+        "pixels": 37314
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 710
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 19,
+        "top": 56,
+        "right": 137,
+        "bottom": 150,
+        "width": 119,
+        "height": 95,
+        "pixels": 8030,
+        "edgePixels": 0
+      },
+      "sha256": "a2fff4c3d2d4a7f5aed54947e09084c0e426a6ffe8ca2574861be366810fb365"
+    },
+    {
+      "index": 7,
+      "row": 1,
+      "column": 1,
+      "action": "move",
+      "sourceRect": {
+        "left": 437,
+        "top": 494,
+        "width": 258,
+        "height": 217
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 257,
+        "bottom": 216,
+        "width": 258,
+        "height": 217,
+        "pixels": 37844
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 710
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 19,
+        "top": 51,
+        "right": 137,
+        "bottom": 150,
+        "width": 119,
+        "height": 100,
+        "pixels": 8145,
+        "edgePixels": 0
+      },
+      "sha256": "bc7fab2beda4a9a35c51cd246fdf86a80d4e40f825d5da2dee70f08a7de52f48"
+    },
+    {
+      "index": 8,
+      "row": 1,
+      "column": 2,
+      "action": "move",
+      "sourceRect": {
+        "left": 816,
+        "top": 500,
+        "width": 259,
+        "height": 211
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 258,
+        "bottom": 210,
+        "width": 259,
+        "height": 211,
+        "pixels": 36984
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 710
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 18,
+        "top": 53,
+        "right": 136,
+        "bottom": 149,
+        "width": 119,
+        "height": 97,
+        "pixels": 7915,
+        "edgePixels": 0
+      },
+      "sha256": "71d956bce51fe4260adaf289ce39b299e9e5d6c7b7672b89386eace4092f3b10"
+    },
+    {
+      "index": 9,
+      "row": 1,
+      "column": 3,
+      "action": "move",
+      "sourceRect": {
+        "left": 1197,
+        "top": 507,
+        "width": 258,
+        "height": 204
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 257,
+        "bottom": 203,
+        "width": 258,
+        "height": 204,
+        "pixels": 36718
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 710
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 19,
+        "top": 57,
+        "right": 137,
+        "bottom": 150,
+        "width": 119,
+        "height": 94,
+        "pixels": 7896,
+        "edgePixels": 0
+      },
+      "sha256": "f3890636511d5f7d717d5a8c8360ef6105030478ab888077bf3b8e5809c9f139"
+    },
+    {
+      "index": 10,
+      "row": 1,
+      "column": 4,
+      "action": "move",
+      "sourceRect": {
+        "left": 1571,
+        "top": 496,
+        "width": 264,
+        "height": 215
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 263,
+        "bottom": 214,
+        "width": 264,
+        "height": 215,
+        "pixels": 37407
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 710
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 16,
+        "top": 52,
+        "right": 136,
+        "bottom": 150,
+        "width": 121,
+        "height": 99,
+        "pixels": 8031,
+        "edgePixels": 0
+      },
+      "sha256": "3ded24bf935ba252860527e875e40574baf8dd7145bd55a1ed6f3e04e8a745e0"
+    },
+    {
+      "index": 11,
+      "row": 1,
+      "column": 5,
+      "action": "move",
+      "sourceRect": {
+        "left": 1952,
+        "top": 502,
+        "width": 263,
+        "height": 209
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 262,
+        "bottom": 208,
+        "width": 263,
+        "height": 209,
+        "pixels": 36850
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 710
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 17,
+        "top": 54,
+        "right": 137,
+        "bottom": 149,
+        "width": 121,
+        "height": 96,
+        "pixels": 7906,
+        "edgePixels": 0
+      },
+      "sha256": "def3d0f34767e71a683c2e634ae4ef33e92eee134f66edb331cac4f630e40914"
+    },
+    {
+      "index": 12,
+      "row": 2,
+      "column": 0,
+      "action": "telegraph",
+      "sourceRect": {
+        "left": 57,
+        "top": 885,
+        "width": 257,
+        "height": 206
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 256,
+        "bottom": 205,
+        "width": 257,
+        "height": 206,
+        "pixels": 37257
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 1090
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 19,
+        "top": 56,
+        "right": 136,
+        "bottom": 150,
+        "width": 118,
+        "height": 95,
+        "pixels": 8002,
+        "edgePixels": 0
+      },
+      "sha256": "2147213b814df72a8c47c9afbb120bfa1e0c454d412c285294fb15c88f795a47"
+    },
+    {
+      "index": 13,
+      "row": 2,
+      "column": 1,
+      "action": "telegraph",
+      "sourceRect": {
+        "left": 438,
+        "top": 889,
+        "width": 252,
+        "height": 202
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 251,
+        "bottom": 201,
+        "width": 252,
+        "height": 202,
+        "pixels": 36408
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 1090
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 19,
+        "top": 58,
+        "right": 134,
+        "bottom": 150,
+        "width": 116,
+        "height": 93,
+        "pixels": 7800,
+        "edgePixels": 0
+      },
+      "sha256": "8f93a48798ee16f38de35e63fa23e6465c8b59655b8abff22919e056121d6de7"
+    },
+    {
+      "index": 14,
+      "row": 2,
+      "column": 2,
+      "action": "telegraph",
+      "sourceRect": {
+        "left": 817,
+        "top": 895,
+        "width": 248,
+        "height": 196
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 247,
+        "bottom": 195,
+        "width": 248,
+        "height": 196,
+        "pixels": 35468
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 1090
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 19,
+        "top": 60,
+        "right": 132,
+        "bottom": 149,
+        "width": 114,
+        "height": 90,
+        "pixels": 7574,
+        "edgePixels": 0
+      },
+      "sha256": "503fd612b800438b5524efd845884c46bc58ca25a8fef6abb093b5b38fd81428"
+    },
+    {
+      "index": 15,
+      "row": 2,
+      "column": 3,
+      "action": "telegraph",
+      "sourceRect": {
+        "left": 1194,
+        "top": 897,
+        "width": 246,
+        "height": 194
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 245,
+        "bottom": 193,
+        "width": 246,
+        "height": 194,
+        "pixels": 35188
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 1090
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 17,
+        "top": 61,
+        "right": 129,
+        "bottom": 149,
+        "width": 113,
+        "height": 89,
+        "pixels": 7496,
+        "edgePixels": 0
+      },
+      "sha256": "2484d2a27b441581e05399e7ba7da1e461a45f52014ff0875b2a4ba06524b6f2"
+    },
+    {
+      "index": 16,
+      "row": 2,
+      "column": 4,
+      "action": "telegraph",
+      "sourceRect": {
+        "left": 1571,
+        "top": 899,
+        "width": 246,
+        "height": 193
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 245,
+        "bottom": 192,
+        "width": 246,
+        "height": 193,
+        "pixels": 35048
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 1090
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 16,
+        "top": 62,
+        "right": 128,
+        "bottom": 150,
+        "width": 113,
+        "height": 89,
+        "pixels": 7542,
+        "edgePixels": 0
+      },
+      "sha256": "0efcc233afb71cf677f739f12fb4bad0ad4dc4b3675d9796460ba8294ecb9629"
+    },
+    {
+      "index": 17,
+      "row": 2,
+      "column": 5,
+      "action": "telegraph",
+      "sourceRect": {
+        "left": 1950,
+        "top": 900,
+        "width": 245,
+        "height": 192
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 244,
+        "bottom": 191,
+        "width": 245,
+        "height": 192,
+        "pixels": 34862
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 1090
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 16,
+        "top": 63,
+        "right": 128,
+        "bottom": 150,
+        "width": 113,
+        "height": 88,
+        "pixels": 7508,
+        "edgePixels": 0
+      },
+      "sha256": "b478f9a1fcc76fb13739954e2bbaa38ea2e528299a314d9bc716788fa462e2c2"
+    },
+    {
+      "index": 18,
+      "row": 3,
+      "column": 0,
+      "action": "attack",
+      "sourceRect": {
+        "left": 54,
+        "top": 1279,
+        "width": 243,
+        "height": 193
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 242,
+        "bottom": 192,
+        "width": 243,
+        "height": 193,
+        "pixels": 35079
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 1470
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 17,
+        "top": 62,
+        "right": 128,
+        "bottom": 150,
+        "width": 112,
+        "height": 89,
+        "pixels": 7549,
+        "edgePixels": 0
+      },
+      "sha256": "99c6f95238fbd7efa86b603bf445b7a0e5a52768b74a927b45102dbac2342369"
+    },
+    {
+      "index": 19,
+      "row": 3,
+      "column": 1,
+      "action": "attack",
+      "sourceRect": {
+        "left": 442,
+        "top": 1276,
+        "width": 244,
+        "height": 195
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 243,
+        "bottom": 194,
+        "width": 244,
+        "height": 195,
+        "pixels": 35062
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 1470
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 21,
+        "top": 61,
+        "right": 132,
+        "bottom": 150,
+        "width": 112,
+        "height": 90,
+        "pixels": 7551,
+        "edgePixels": 0
+      },
+      "sha256": "a384f015f01258344a6635305e5cdad71298f4d1f7cc6a003a43c88c975c11dc"
+    },
+    {
+      "index": 20,
+      "row": 3,
+      "column": 2,
+      "action": "attack",
+      "sourceRect": {
+        "left": 834,
+        "top": 1267,
+        "width": 248,
+        "height": 204
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 247,
+        "bottom": 203,
+        "width": 248,
+        "height": 204,
+        "pixels": 35816
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 1470
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 27,
+        "top": 57,
+        "right": 140,
+        "bottom": 150,
+        "width": 114,
+        "height": 94,
+        "pixels": 7689,
+        "edgePixels": 0
+      },
+      "sha256": "6373e39885e39bab992ab723304baba342d7a5d8db1f6ee9fae55083869ba44a"
+    },
+    {
+      "index": 21,
+      "row": 3,
+      "column": 3,
+      "action": "attack",
+      "sourceRect": {
+        "left": 1212,
+        "top": 1258,
+        "width": 258,
+        "height": 213
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 257,
+        "bottom": 212,
+        "width": 258,
+        "height": 213,
+        "pixels": 37595
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 1470
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 26,
+        "top": 52,
+        "right": 144,
+        "bottom": 149,
+        "width": 119,
+        "height": 98,
+        "pixels": 8086,
+        "edgePixels": 0
+      },
+      "sha256": "11784ced7725d65a5d6a20b70102f43a2795c47b6e04bbeec20b8b65a810afd0"
+    },
+    {
+      "index": 22,
+      "row": 3,
+      "column": 4,
+      "action": "attack",
+      "sourceRect": {
+        "left": 1575,
+        "top": 1265,
+        "width": 267,
+        "height": 206
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 266,
+        "bottom": 205,
+        "width": 267,
+        "height": 206,
+        "pixels": 36562
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 1470
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 18,
+        "top": 56,
+        "right": 140,
+        "bottom": 150,
+        "width": 123,
+        "height": 95,
+        "pixels": 7866,
+        "edgePixels": 0
+      },
+      "sha256": "11f8c26847d01922a2b33a666d78951b942d63348a76ba665ec5947be681f4eb"
+    },
+    {
+      "index": 23,
+      "row": 3,
+      "column": 5,
+      "action": "attack",
+      "sourceRect": {
+        "left": 1951,
+        "top": 1262,
+        "width": 264,
+        "height": 209
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 263,
+        "bottom": 208,
+        "width": 264,
+        "height": 209,
+        "pixels": 37162
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 1470
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 16,
+        "top": 54,
+        "right": 136,
+        "bottom": 149,
+        "width": 121,
+        "height": 96,
+        "pixels": 7939,
+        "edgePixels": 0
+      },
+      "sha256": "8da5d483a902fc51ec2121f372eb1a65719bd46cdc8ce7e11882bb615d8a483a"
+    },
+    {
+      "index": 24,
+      "row": 4,
+      "column": 0,
+      "action": "projectile",
+      "sourceRect": {
+        "left": 51,
+        "top": 1642,
+        "width": 263,
+        "height": 209
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 262,
+        "bottom": 208,
+        "width": 263,
+        "height": 209,
+        "pixels": 37780
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 1850
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 16,
+        "top": 54,
+        "right": 136,
+        "bottom": 149,
+        "width": 121,
+        "height": 96,
+        "pixels": 8085,
+        "edgePixels": 0
+      },
+      "sha256": "c2341edc1713592dda1b1323d118420a92c1e5e1fe1cd0d51f58a690d01cf057"
+    },
+    {
+      "index": 25,
+      "row": 4,
+      "column": 1,
+      "action": "projectile",
+      "sourceRect": {
+        "left": 425,
+        "top": 1635,
+        "width": 263,
+        "height": 216
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 262,
+        "bottom": 215,
+        "width": 263,
+        "height": 216,
+        "pixels": 38713
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 1850
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 13,
+        "top": 51,
+        "right": 133,
+        "bottom": 149,
+        "width": 121,
+        "height": 99,
+        "pixels": 8279,
+        "edgePixels": 0
+      },
+      "sha256": "a17628197d8b76a36b64ebd6655a1908fbd0ea82b56284285f7ac7287c96736d"
+    },
+    {
+      "index": 26,
+      "row": 4,
+      "column": 2,
+      "action": "projectile",
+      "sourceRect": {
+        "left": 801,
+        "top": 1629,
+        "width": 265,
+        "height": 222
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 264,
+        "bottom": 221,
+        "width": 265,
+        "height": 222,
+        "pixels": 39742
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 1850
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 11,
+        "top": 48,
+        "right": 132,
+        "bottom": 149,
+        "width": 122,
+        "height": 102,
+        "pixels": 8509,
+        "edgePixels": 0
+      },
+      "sha256": "302a4c64dac5a4e1579ccd2d5d6bf3e8402bfe9af85634b8ec48193195913833"
+    },
+    {
+      "index": 27,
+      "row": 4,
+      "column": 3,
+      "action": "projectile",
+      "sourceRect": {
+        "left": 1212,
+        "top": 1640,
+        "width": 254,
+        "height": 211
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 253,
+        "bottom": 210,
+        "width": 254,
+        "height": 211,
+        "pixels": 37891
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 1850
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 26,
+        "top": 53,
+        "right": 142,
+        "bottom": 149,
+        "width": 117,
+        "height": 97,
+        "pixels": 8125,
+        "edgePixels": 0
+      },
+      "sha256": "95c66c192c8edfb6855ec08adddfad1c2ac1433d36a69c2c86dbe529f00192a2"
+    },
+    {
+      "index": 28,
+      "row": 4,
+      "column": 4,
+      "action": "projectile",
+      "sourceRect": {
+        "left": 1580,
+        "top": 1649,
+        "width": 257,
+        "height": 202
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 256,
+        "bottom": 201,
+        "width": 257,
+        "height": 202,
+        "pixels": 36658
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 1850
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 20,
+        "top": 58,
+        "right": 137,
+        "bottom": 150,
+        "width": 118,
+        "height": 93,
+        "pixels": 7863,
+        "edgePixels": 0
+      },
+      "sha256": "aa2be67d691b2f7872aced66f0ab910e1668e2b92e75d8791b5b008393242821"
+    },
+    {
+      "index": 29,
+      "row": 4,
+      "column": 5,
+      "action": "projectile",
+      "sourceRect": {
+        "left": 1953,
+        "top": 1642,
+        "width": 262,
+        "height": 209
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 261,
+        "bottom": 208,
+        "width": 262,
+        "height": 209,
+        "pixels": 37698
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 1850
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 17,
+        "top": 54,
+        "right": 137,
+        "bottom": 149,
+        "width": 121,
+        "height": 96,
+        "pixels": 8127,
+        "edgePixels": 0
+      },
+      "sha256": "34de38c465b9f5d6062d2c736c980b84864ff2da0ab1f34764fbd2c77c1d6a79"
+    },
+    {
+      "index": 30,
+      "row": 5,
+      "column": 0,
+      "action": "buff",
+      "sourceRect": {
+        "left": 57,
+        "top": 2029,
+        "width": 257,
+        "height": 202
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 256,
+        "bottom": 201,
+        "width": 257,
+        "height": 202,
+        "pixels": 36622
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 2230
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 19,
+        "top": 58,
+        "right": 136,
+        "bottom": 150,
+        "width": 118,
+        "height": 93,
+        "pixels": 7831,
+        "edgePixels": 0
+      },
+      "sha256": "fb2fc124613acb1683714c69ce2d62d652e6bfc264c69dda62792643ebc48eff"
+    },
+    {
+      "index": 31,
+      "row": 5,
+      "column": 1,
+      "action": "buff",
+      "sourceRect": {
+        "left": 444,
+        "top": 2035,
+        "width": 249,
+        "height": 196
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 248,
+        "bottom": 195,
+        "width": 249,
+        "height": 196,
+        "pixels": 35509
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 2230
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 22,
+        "top": 60,
+        "right": 136,
+        "bottom": 149,
+        "width": 115,
+        "height": 90,
+        "pixels": 7658,
+        "edgePixels": 0
+      },
+      "sha256": "65f446c2a46e612a1bfb4ea82f9bb9305723d69e68126b9e4d88cbeeebdc1657"
+    },
+    {
+      "index": 32,
+      "row": 5,
+      "column": 2,
+      "action": "buff",
+      "sourceRect": {
+        "left": 816,
+        "top": 2022,
+        "width": 260,
+        "height": 209
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 259,
+        "bottom": 208,
+        "width": 260,
+        "height": 209,
+        "pixels": 37704
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 2230
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 18,
+        "top": 54,
+        "right": 137,
+        "bottom": 149,
+        "width": 120,
+        "height": 96,
+        "pixels": 8121,
+        "edgePixels": 0
+      },
+      "sha256": "6263f65c43ebc5079b755ea1a0a3b3bccf7c208cb40d1df5aef2b373bcf84301"
+    },
+    {
+      "index": 33,
+      "row": 5,
+      "column": 3,
+      "action": "buff",
+      "sourceRect": {
+        "left": 1188,
+        "top": 2007,
+        "width": 268,
+        "height": 224
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 267,
+        "bottom": 223,
+        "width": 268,
+        "height": 224,
+        "pixels": 40204
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 2230
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 15,
+        "top": 47,
+        "right": 137,
+        "bottom": 149,
+        "width": 123,
+        "height": 103,
+        "pixels": 8590,
+        "edgePixels": 0
+      },
+      "sha256": "a23c111e279f9a2b6bf33255f52b7854267be6c613b6ed88fe43ee91094cbcb6"
+    },
+    {
+      "index": 34,
+      "row": 5,
+      "column": 4,
+      "action": "buff",
+      "sourceRect": {
+        "left": 1568,
+        "top": 2015,
+        "width": 268,
+        "height": 216
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 267,
+        "bottom": 215,
+        "width": 268,
+        "height": 216,
+        "pixels": 38938
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 2230
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 15,
+        "top": 51,
+        "right": 137,
+        "bottom": 149,
+        "width": 123,
+        "height": 99,
+        "pixels": 8297,
+        "edgePixels": 0
+      },
+      "sha256": "db9de3290afdbbc95d2ecaa05a2061617183d01fbb7fe94b466294be07096c81"
+    },
+    {
+      "index": 35,
+      "row": 5,
+      "column": 5,
+      "action": "buff",
+      "sourceRect": {
+        "left": 1952,
+        "top": 2022,
+        "width": 263,
+        "height": 209
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 262,
+        "bottom": 208,
+        "width": 263,
+        "height": 209,
+        "pixels": 37815
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 2230
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 17,
+        "top": 54,
+        "right": 137,
+        "bottom": 149,
+        "width": 121,
+        "height": 96,
+        "pixels": 8093,
+        "edgePixels": 0
+      },
+      "sha256": "e16deb78c27b9dcc9ba3049535fa3c6b5d9650978b210f181446b79583b3d945"
+    },
+    {
+      "index": 36,
+      "row": 6,
+      "column": 0,
+      "action": "hit",
+      "sourceRect": {
+        "left": 43,
+        "top": 2397,
+        "width": 265,
+        "height": 214
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 264,
+        "bottom": 213,
+        "width": 265,
+        "height": 214,
+        "pixels": 38492
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 2610
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 12,
+        "top": 52,
+        "right": 133,
+        "bottom": 149,
+        "width": 122,
+        "height": 98,
+        "pixels": 8263,
+        "edgePixels": 0
+      },
+      "sha256": "c27c913c019ba3312561524019edcc2e9c28cbac3a5f7768732e35b604479f9a"
+    },
+    {
+      "index": 37,
+      "row": 6,
+      "column": 1,
+      "action": "hit",
+      "sourceRect": {
+        "left": 412,
+        "top": 2389,
+        "width": 266,
+        "height": 222
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 265,
+        "bottom": 221,
+        "width": 266,
+        "height": 222,
+        "pixels": 39772
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 2610
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 7,
+        "top": 48,
+        "right": 128,
+        "bottom": 149,
+        "width": 122,
+        "height": 102,
+        "pixels": 8487,
+        "edgePixels": 0
+      },
+      "sha256": "343dbfc32ca35e675f39979b0f0c3a00a263a53f8d571eab3ae6d8addf84c1c3"
+    },
+    {
+      "index": 38,
+      "row": 6,
+      "column": 2,
+      "action": "hit",
+      "sourceRect": {
+        "left": 801,
+        "top": 2398,
+        "width": 261,
+        "height": 213
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 260,
+        "bottom": 212,
+        "width": 261,
+        "height": 213,
+        "pixels": 38187
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 2610
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 11,
+        "top": 52,
+        "right": 130,
+        "bottom": 149,
+        "width": 120,
+        "height": 98,
+        "pixels": 8179,
+        "edgePixels": 0
+      },
+      "sha256": "c577c58083e1c05311091493ed4427d6b74281c5c080e533049291a3c70eb3f0"
+    },
+    {
+      "index": 39,
+      "row": 6,
+      "column": 3,
+      "action": "hit",
+      "sourceRect": {
+        "left": 1191,
+        "top": 2413,
+        "width": 255,
+        "height": 198
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 254,
+        "bottom": 197,
+        "width": 255,
+        "height": 198,
+        "pixels": 35858
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 2610
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 16,
+        "top": 59,
+        "right": 132,
+        "bottom": 149,
+        "width": 117,
+        "height": 91,
+        "pixels": 7641,
+        "edgePixels": 0
+      },
+      "sha256": "2a703c81aeb7da119b3c775b11cf7f08a90f8f1420cf6b2d56acba31e161f928"
+    },
+    {
+      "index": 40,
+      "row": 6,
+      "column": 4,
+      "action": "hit",
+      "sourceRect": {
+        "left": 1573,
+        "top": 2409,
+        "width": 259,
+        "height": 202
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 258,
+        "bottom": 201,
+        "width": 259,
+        "height": 202,
+        "pixels": 36662
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 2610
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 17,
+        "top": 58,
+        "right": 135,
+        "bottom": 150,
+        "width": 119,
+        "height": 93,
+        "pixels": 7868,
+        "edgePixels": 0
+      },
+      "sha256": "b945ccfeee601611ba31e5de6ae82c79f336b424c9256a226caeaaaed3735beb"
+    },
+    {
+      "index": 41,
+      "row": 6,
+      "column": 5,
+      "action": "hit",
+      "sourceRect": {
+        "left": 1952,
+        "top": 2402,
+        "width": 263,
+        "height": 209
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 262,
+        "bottom": 208,
+        "width": 263,
+        "height": 209,
+        "pixels": 37726
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 2610
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 17,
+        "top": 54,
+        "right": 137,
+        "bottom": 149,
+        "width": 121,
+        "height": 96,
+        "pixels": 8084,
+        "edgePixels": 0
+      },
+      "sha256": "7a38d414e8ca219e35024f241001e713173ad0e602fc420befbf9d0aab86dfb5"
+    },
+    {
+      "index": 42,
+      "row": 7,
+      "column": 0,
+      "action": "defeat",
+      "sourceRect": {
+        "left": 49,
+        "top": 2774,
+        "width": 263,
+        "height": 217
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 262,
+        "bottom": 216,
+        "width": 263,
+        "height": 217,
+        "pixels": 39016
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 190,
+        "y": 2990
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 0,
+      "outputBounds": {
+        "left": 15,
+        "top": 51,
+        "right": 135,
+        "bottom": 150,
+        "width": 121,
+        "height": 100,
+        "pixels": 8380,
+        "edgePixels": 0
+      },
+      "sha256": "d993610bd7f61f795549d0b8670a1b3dd1186087f4b82048d711d20a277ee641"
+    },
+    {
+      "index": 43,
+      "row": 7,
+      "column": 1,
+      "action": "defeat",
+      "sourceRect": {
+        "left": 421,
+        "top": 2763,
+        "width": 265,
+        "height": 226
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 264,
+        "bottom": 225,
+        "width": 265,
+        "height": 226,
+        "pixels": 40291
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 570,
+        "y": 2990
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 1,
+      "outputBounds": {
+        "left": 11,
+        "top": 46,
+        "right": 132,
+        "bottom": 149,
+        "width": 122,
+        "height": 104,
+        "pixels": 8630,
+        "edgePixels": 0
+      },
+      "sha256": "011b5874765511b2af21a5d5ebe80a373fedce703167f01382cdbdc7fb937040"
+    },
+    {
+      "index": 44,
+      "row": 7,
+      "column": 2,
+      "action": "defeat",
+      "sourceRect": {
+        "left": 811,
+        "top": 2777,
+        "width": 257,
+        "height": 210
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 256,
+        "bottom": 209,
+        "width": 257,
+        "height": 210,
+        "pixels": 37645
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 950,
+        "y": 2990
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 2,
+      "outputBounds": {
+        "left": 16,
+        "top": 52,
+        "right": 133,
+        "bottom": 148,
+        "width": 118,
+        "height": 97,
+        "pixels": 8108,
+        "edgePixels": 0
+      },
+      "sha256": "10d43a370e4028c261aadd628ebc68c524ca5f9c3e50f9c74ca7678df14d3b94"
+    },
+    {
+      "index": 45,
+      "row": 7,
+      "column": 3,
+      "action": "defeat",
+      "sourceRect": {
+        "left": 1198,
+        "top": 2787,
+        "width": 251,
+        "height": 198
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 250,
+        "bottom": 197,
+        "width": 251,
+        "height": 198,
+        "pixels": 35850
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1330,
+        "y": 2990
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 3,
+      "outputBounds": {
+        "left": 19,
+        "top": 57,
+        "right": 133,
+        "bottom": 147,
+        "width": 115,
+        "height": 91,
+        "pixels": 7661,
+        "edgePixels": 0
+      },
+      "sha256": "f754b82f0b2e5859c6d12c2431f63b9921fa6fe88c686cd833ea5dfe522ef9a5"
+    },
+    {
+      "index": 46,
+      "row": 7,
+      "column": 4,
+      "action": "defeat",
+      "sourceRect": {
+        "left": 1586,
+        "top": 2793,
+        "width": 247,
+        "height": 194
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 246,
+        "bottom": 193,
+        "width": 247,
+        "height": 194,
+        "pixels": 34800
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 1710,
+        "y": 2990
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 4,
+      "outputBounds": {
+        "left": 23,
+        "top": 59,
+        "right": 136,
+        "bottom": 147,
+        "width": 114,
+        "height": 89,
+        "pixels": 7486,
+        "edgePixels": 0
+      },
+      "sha256": "26a0ed28cc40149a7160aab4cc32e8b0934f2686b2ca74a0d4f09da58f4bbb5c"
+    },
+    {
+      "index": 47,
+      "row": 7,
+      "column": 5,
+      "action": "defeat",
+      "sourceRect": {
+        "left": 1972,
+        "top": 2800,
+        "width": 242,
+        "height": 191
+      },
+      "content": {
+        "left": 0,
+        "top": 0,
+        "right": 241,
+        "bottom": 190,
+        "width": 242,
+        "height": 191,
+        "pixels": 34070
+      },
+      "sourcePath": "asset-sources/project-starfall/overhaul-v1/enemies/glassback/source.png",
+      "scaleFactor": 1,
+      "overrideAnchor": null,
+      "anchor": {
+        "x": 2090,
+        "y": 2990
+      },
+      "anchorSource": "explicit-pose-landmark",
+      "outputColumn": 5,
+      "outputBounds": {
+        "left": 26,
+        "top": 63,
+        "right": 136,
+        "bottom": 150,
+        "width": 111,
+        "height": 88,
+        "pixels": 7310,
+        "edgePixels": 0
+      },
+      "sha256": "1dbc630dd9f95f94bf77747cc71957c6e12273ef15164846c95bae9da8fc1723"
+    }
+  ],
+  "intentionalHolds": {},
+  "sourcePoseOverrides": {},
+  "rowPoseOrder": {},
+  "registrationReview": {
+    "status": "reviewed-horizontal",
+    "scope": "Idle, movement and settled returns from attack, projectile, buff and hit. Anchors follow the authored pivot for every pose.",
+    "landmark": "cheek and snout",
+    "fixedSharedScale": 0.46,
+    "evidence": "tests/project-starfall/project-starfall-enemy-registration.test.js"
+  },
+  "nominalGridAnchorCount": 0
+}

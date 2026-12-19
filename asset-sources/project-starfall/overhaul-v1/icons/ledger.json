@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedRasterOutputs": 337,
+  "expectedRasterOutputs": 339,
   "expectedEquipmentOutputs": 85,
   "baseline": {
     "img/project-starfall/items/icons/coins.png": "e157bd09266ece9a7a8880464f224eea776577c15874c3c5060dae5fe5e055e6",
@@ -1805,6 +1805,30 @@
       "importedAt": "2026-09-19T23:06:26.554Z",
       "count": 3,
       "originalGenerationPath": "C:\\Users\\clopt\\.codex\\generated_images\\01a0bb26-a642-7e73-b3e5-2773e181f7ca\\exec-e16b9e4e-427c-45f0-bcac-87d7d7a94a04.png"
+    },
+    "items-verge": {
+      "raw": "asset-sources/project-starfall/overhaul-v1/icons/raw/items-verge-1097b10cbce0.png",
+      "sha256": "1097b10cbce07681403edf1525af2cdd356a863b6c63d449eaaf833404ab2172",
+      "sourcePath": "build/illustrate-project-starfall-verge.js",
+      "tool": "native SVG",
+      "references": [],
+      "extraction": "Native alpha component extraction",
+      "grid": {
+        "xByRow": [
+          [
+            0,
+            320,
+            640
+          ]
+        ],
+        "y": [
+          0,
+          320
+        ],
+        "segmentation": "connected alpha components assigned to requested cell centers; small edge fragments follow nearest major component"
+      },
+      "importedAt": "2026-12-16T08:28:48.174Z",
+      "count": 2
     }
   },
   "outputs": {
@@ -3492,6 +3516,16 @@
       "batch": "icon-semantic-corrections",
       "sha256": "6a0855ac266f4476c596fcc0941ec97c0f9e61b90e3fba4aeca296dc15d0990b",
       "sourceHash": "bdd992dbcfe7920af869be2ae86879e7e848baa3125cdd38187460f143ea8dbc"
+    },
+    "img/project-starfall/items/icons/star-glass-chip.png": {
+      "batch": "items-verge",
+      "sha256": "5baeb380c67ab9af9b16e0316162b9874f084ae1fe9e9acb8e35c8e3f0d665de",
+      "sourceHash": "1097b10cbce07681403edf1525af2cdd356a863b6c63d449eaaf833404ab2172"
+    },
+    "img/project-starfall/items/icons/lantern-core.png": {
+      "batch": "items-verge",
+      "sha256": "5c68caf97cc77798e8e97f75f1531baa170a76df74e96edcf795f1a3861ad5ba",
+      "sourceHash": "1097b10cbce07681403edf1525af2cdd356a863b6c63d449eaaf833404ab2172"
     }
   },
   "equipmentBaseline": {
