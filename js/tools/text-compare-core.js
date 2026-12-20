@@ -164,6 +164,8 @@
     const insTrim = insText.trim();
     if (!delTrim || !insTrim) return false;
     if (delTrim === insTrim) return true;
+    // Adjacent whole words occupy the same edit position even when their spelling differs.
+    if (isWordToken(delText) && isWordToken(insText)) return true;
 
     const delWords = countWords(delTrim);
     const insWords = countWords(insTrim);
@@ -566,9 +568,16 @@
   const splitSentenceBlocksFallback = (text) => {
     const source = String(text || '');
     if (!source) return [];
-    const chunks = source.match(/[^.!?\n]+(?:[.!?]+)?(?:\s+|$)|\n+/g);
-    if (!chunks || !chunks.length) return [source];
-    return chunks.filter(Boolean);
+    // Split at boundaries so punctuation inside decimals or URLs cannot drop text.
+    const chunks = [];
+    let start = 0;
+    for (const boundary of source.matchAll(/[.!?]\s+|\n+/g)) {
+      const end = boundary.index + boundary[0].length;
+      chunks.push(source.slice(start, end));
+      start = end;
+    }
+    if (start < source.length) chunks.push(source.slice(start));
+    return chunks;
   };
 
   const splitSentenceBlocks = (text) => {
@@ -786,13 +795,13 @@
 
   const selectIncreasingPairs = (pairs, maxPairs) => {
     if (!pairs.length) return [];
+    // A repeated passage may have several candidates, but each side can be used only once.
+    const precedes = (left, right) => left.aIndex < right.aIndex && left.bIndex < right.bIndex;
     if (pairs.length > maxPairs) {
       const greedy = [];
-      let lastB = -1;
       pairs.forEach((pair) => {
-        if (pair.bIndex <= lastB) return;
-        greedy.push(pair);
-        lastB = pair.bIndex;
+        const last = greedy[greedy.length - 1];
+        if (!last || precedes(last, pair)) greedy.push(pair);
       });
       return greedy;
     }
@@ -804,7 +813,7 @@
     for (let i = 0; i < count; i += 1) {
       best[i] = pairs[i].score;
       for (let j = 0; j < i; j += 1) {
-        if (pairs[j].bIndex >= pairs[i].bIndex) continue;
+        if (!precedes(pairs[j], pairs[i])) continue;
         const candidate = best[j] + pairs[i].score;
         if (candidate > best[i]) {
           best[i] = candidate;
@@ -1152,11 +1161,14 @@
     const rightTexts = rightUnits.map((unit) => unit.text);
     let leftCursor = 0;
     let rightCursor = 0;
-    const mappedEdits = edits.map((edit) => {
+    const mappedEdits = edits.flatMap((edit) => {
       if (edit.type === 'equal') {
         const value = leftTexts[leftCursor];
+        const revised = rightTexts[rightCursor];
         leftCursor += 1;
         rightCursor += 1;
+        // Matching signatures can hide a spacing edit. Refine it using both original chunks.
+        if (value !== revised) return [{ type: 'delete', value }, { type: 'insert', value: revised }];
         return { type: 'equal', value };
       }
       if (edit.type === 'delete') {
@@ -1677,7 +1689,7 @@
       deletedWords,
       replacements,
       movedBlocks: movedBlocks || 0,
-      hasChanges: Boolean(insertedWords || deletedWords)
+      hasChanges: runs.some(run => run.type !== 'equal')
     };
   };
 
@@ -1696,9 +1708,38 @@
     return merged;
   };
 
+  // A line break can change sentence boundaries without changing any words.
+  // Walk the existing tokens once and fall back to document alignment on the first other edit.
+  const diffSpacingOnly = (a, b) => {
+    const runs = [];
+    let i = 0;
+    let j = 0;
+    while (i < a.length || j < b.length) {
+      if (a[i] === b[j]) {
+        const start = i;
+        while (i < a.length && a[i] === b[j]) {
+          i += 1;
+          j += 1;
+        }
+        runs.push({ type: 'equal', tokens: a.slice(start, i) });
+      } else if (a[i]?.trim() === '') {
+        runs.push({ type: 'delete', tokens: [a[i]] });
+        i += 1;
+      } else if (b[j]?.trim() === '') {
+        runs.push({ type: 'insert', tokens: [b[j]] });
+        j += 1;
+      } else {
+        return null;
+      }
+    }
+    return runs;
+  };
+
   const compareDocument = (leftText, rightText, warnings) => {
     const aTokens = tokenize(leftText);
     const bTokens = tokenize(rightText);
+    const spacing = diffSpacingOnly(aTokens, bTokens);
+    if (spacing) return { runs: spacing, counts: summarizeRuns(spacing, 0) };
     const settings = getAutoCompareSettings(aTokens, bTokens);
     const countsA = buildWordCounts(aTokens);
     const countsB = buildWordCounts(bTokens);

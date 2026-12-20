@@ -167,14 +167,23 @@
     return prefix + suffix;
   };
 
-  const splitWhitespace = (text) => {
-    const s = String(text || '');
-    if (!s) return { leading: '', core: '', trailing: '' };
-    if (/^\s+$/.test(s)) return { leading: s, core: '', trailing: '' };
-    const leading = (s.match(/^\s+/) || [''])[0];
-    const trailing = (s.match(/\s+$/) || [''])[0];
-    const core = s.slice(leading.length, s.length - trailing.length);
-    return { leading, core, trailing };
+  const splitReplacement = (removed, added) => {
+    // Only identical whitespace belongs outside the two highlights.
+    const limit = Math.min(removed.length, added.length);
+    let start = 0;
+    while (start < limit && removed[start] === added[start] && /\s/.test(removed[start])) start += 1;
+    let end = 0;
+    while (start + end < limit) {
+      const char = removed[removed.length - end - 1];
+      if (char !== added[added.length - end - 1] || !/\s/.test(char)) break;
+      end += 1;
+    }
+    return {
+      leading: removed.slice(0, start),
+      trailing: removed.slice(removed.length - end),
+      delCoreText: removed.slice(start, removed.length - end),
+      insCoreText: added.slice(start, added.length - end)
+    };
   };
 
   const renderCharDiff = (delCore, insCore, kind) => {
@@ -188,12 +197,7 @@
   };
 
   const renderReplace = (delText, insText) => {
-    const delParts = splitWhitespace(delText);
-    const insParts = splitWhitespace(insText);
-    const leading = insParts.leading;
-    const trailing = insParts.trailing;
-    const delCoreText = delParts.core;
-    const insCoreText = insParts.core;
+    const { leading, trailing, delCoreText, insCoreText } = splitReplacement(delText, insText);
     const delTrim = delCoreText.trim();
     const insTrim = insCoreText.trim();
     const singleToken = delTrim && insTrim && !/\s/.test(delTrim) && !/\s/.test(insTrim);
@@ -218,7 +222,7 @@
     };
   };
 
-  const renderOutput = (runs) => runs.map((run) => {
+  const renderRun = (run) => {
     if (run.type === 'equal') return escapeHtml(run.tokens.join(''));
     if (run.type === 'insert') {
       const move = buildMoveAttrs(run);
@@ -231,11 +235,29 @@
     if (run.type === 'replace') {
       const delText = run.delTokens.join('');
       const insText = run.insTokens.join('');
-      // A replacement is one review stop, even though it has two highlights.
-      return `<span class="diff-replacement">${renderReplace(delText, insText)}</span>`;
+      return renderReplace(delText, insText);
     }
     return '';
-  }).join('');
+  };
+
+  const renderOutput = (runs) => {
+    // Group adjacent highlights for review only. Moved blocks keep their own stops.
+    const canGroup = (run) => run && run.type !== 'equal' && !run.moveId;
+    const parts = [];
+    for (let i = 0; i < runs.length; i += 1) {
+      const run = runs[i];
+      let html = renderRun(run);
+      if (canGroup(run) && (run.type === 'replace' || canGroup(runs[i + 1]))) {
+        while (canGroup(runs[i + 1])) {
+          i += 1;
+          html += renderRun(runs[i]);
+        }
+        html = `<span class="diff-replacement">${html}</span>`;
+      }
+      parts.push(html);
+    }
+    return parts.join('');
+  };
 
   const setEmpty = (msg) => {
     if (copyHelp) copyHelp.hidden = true;
@@ -339,13 +361,8 @@
       if (run.type === 'insert') return `<span style="${insStyle}">${escapeHtmlWithBreaks(run.tokens.join(''))}</span>`;
       if (run.type === 'delete') return `<span style="${delWrapStyle}"><s style="${delInnerStyle}">${escapeHtmlWithBreaks(run.tokens.join(''))}</s></span>`;
       if (run.type === 'replace') {
-        const delText = run.delTokens.join('');
-        const insText = run.insTokens.join('');
-        const delParts = splitWhitespace(delText);
-        const insParts = splitWhitespace(insText);
-        const leading = insParts.leading;
-        const trailing = insParts.trailing;
-        return `${escapeHtmlWithBreaks(leading)}<span style="${delWrapStyle}"><s style="${delInnerStyle}">${escapeHtmlWithBreaks(delParts.core)}</s></span><span style="${insStyle}">${escapeHtmlWithBreaks(insParts.core)}</span>${escapeHtmlWithBreaks(trailing)}`;
+        const { leading, trailing, delCoreText, insCoreText } = splitReplacement(run.delTokens.join(''), run.insTokens.join(''));
+        return `${escapeHtmlWithBreaks(leading)}<span style="${delWrapStyle}"><s style="${delInnerStyle}">${escapeHtmlWithBreaks(delCoreText)}</s></span><span style="${insStyle}">${escapeHtmlWithBreaks(insCoreText)}</span>${escapeHtmlWithBreaks(trailing)}`;
       }
       return '';
     }).join('');
@@ -392,13 +409,8 @@
       if (run.type === 'insert') return `${insertPrefix}${escapeRtf(run.tokens.join(''))}${normalPrefix}`;
       if (run.type === 'delete') return `${deletePrefix}${escapeRtf(run.tokens.join(''))}${normalPrefix}`;
       if (run.type === 'replace') {
-        const delText = run.delTokens.join('');
-        const insText = run.insTokens.join('');
-        const delParts = splitWhitespace(delText);
-        const insParts = splitWhitespace(insText);
-        const leading = insParts.leading;
-        const trailing = insParts.trailing;
-        return `${escapeRtf(leading)}${deletePrefix}${escapeRtf(delParts.core)}${normalPrefix}${insertPrefix}${escapeRtf(insParts.core)}${normalPrefix}${escapeRtf(trailing)}`;
+        const { leading, trailing, delCoreText, insCoreText } = splitReplacement(run.delTokens.join(''), run.insTokens.join(''));
+        return `${escapeRtf(leading)}${deletePrefix}${escapeRtf(delCoreText)}${normalPrefix}${insertPrefix}${escapeRtf(insCoreText)}${normalPrefix}${escapeRtf(trailing)}`;
       }
       return '';
     }).join('');
@@ -499,6 +511,7 @@
 
   const formatCompareSummary = (counts) => {
     if (!counts?.hasChanges) return 'No differences found.';
+    if (!counts.insertedWords && !counts.deletedWords) return 'Punctuation, symbols or spacing changed.';
     const parts = [];
     if (counts.insertedWords) parts.push(formatSummaryCount(counts.insertedWords, 'inserted word'));
     if (counts.deletedWords) parts.push(formatSummaryCount(counts.deletedWords, 'deleted word'));

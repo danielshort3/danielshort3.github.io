@@ -172,6 +172,68 @@ async function runCase({ browser, base, artifactDir }, width) {
     assert.equal(await revised.inputValue(), 'Publish the CURRENTREVISION draft on Friday.', 'Returning preserves the revised draft.');
     assert((await output.innerText()).includes('CURRENTREVISION'), 'Returning preserves the current result.');
 
+    stage = 'single-word-replacement';
+    await original.fill('Publish the draft on Monday.');
+    await revised.fill('Publish the draft on Wednesday.');
+    await compare.click();
+    await waitResult();
+    assert.equal(await position.innerText(), '1 change', 'One substitution takes one stop regardless of word length.');
+    await next.click();
+    assert.equal(await position.innerText(), '1 of 1');
+    assert.equal(await output.locator('[aria-current="true"] del').innerText(), 'Monday');
+    assert.equal(await output.locator('[aria-current="true"] ins').innerText(), 'Wednesday');
+    await previous.click();
+    assert.equal(await position.innerText(), '1 of 1');
+    await copyAndCheck('Publish the draft on Wednesday.');
+
+    stage = 'punctuation-only';
+    await original.fill('Hello everyone.');
+    await revised.fill('Hello, everyone.');
+    await compare.click();
+    await waitResult();
+    assert.match(await page.locator('#textcompare-summary').innerText(), /Punctuation/);
+    await next.click();
+    assert.equal(await position.innerText(), '1 of 1');
+    assert.equal(await output.locator('ins[aria-current="true"]').textContent(), ',');
+    await copyAndCheck('Hello, everyone.');
+
+    stage = 'adjacent-edits';
+    for (const [prefix, before, after, suffix] of [
+      ['Ship on ', 'Monday.', 'Wednesday!', ''],
+      ['Hello', '!', '...', ''],
+      ['One', ' ', '  ', 'space'],
+      ['hello', ' ', '\n', 'world']
+    ]) {
+      await original.fill(prefix + before + suffix);
+      await revised.fill(prefix + after + suffix);
+      await compare.click();
+      await waitResult();
+      await previous.click();
+      assert.equal(await position.innerText(), '1 of 1', 'Adjacent deletion and insertion form one review stop');
+      const current = output.locator('[aria-current="true"]');
+      assert.equal(await current.locator('del').textContent(), before);
+      assert.equal(await current.locator('ins').textContent(), after);
+      await copyAndCheck(prefix + after + suffix);
+    }
+
+    stage = 'replacement-spacing';
+    await original.fill('A: The red door.');
+    await revised.fill('A: The\nred window.');
+    await compare.click();
+    await waitResult();
+    const drafts = await output.evaluate(element => {
+      const readWithout = selector => {
+        const clone = element.cloneNode(true);
+        clone.querySelectorAll(selector).forEach(node => node.remove());
+        return clone.textContent;
+      };
+      return [readWithout('ins'), readWithout('del')];
+    });
+    assert.deepEqual(drafts, ['A: The red door.', 'A: The\nred window.'], 'Both drafts keep their own spacing around changed words');
+    const spacedCopy = await copyAndCheck('A: The\nred window.');
+    assert.match(spacedCopy['text/html'], /<s [^>]+> red door\.<\/s>/, 'Formatted copy keeps the removed space');
+    assert.match(spacedCopy['text/rtf'], /\\line\nred window\./, 'RTF keeps the inserted line break');
+
     stage = 'structured-mode-swap-clear';
     await options.locator('summary').first().click();
     await page.locator('#textcompare-clear').click();

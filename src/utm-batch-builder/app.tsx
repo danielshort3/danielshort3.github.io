@@ -1103,6 +1103,10 @@ const App = () => {
   const activeRequestId = useRef<string | null>(null);
   const activeRunKind = useRef<RunKind | null>(null);
   const outputRef = useRef<HTMLElement | null>(null);
+  const outputHeaderRef = useRef<HTMLDivElement | null>(null);
+  const outputTitleRef = useRef<HTMLHeadingElement | null>(null);
+  const keyboardTrigger = useRef<HTMLButtonElement | null>(null);
+  const errorRef = useRef<HTMLDivElement | null>(null);
   const revealResults = useRef(false);
 
   const markSessionDirty = useCallback(() => {
@@ -1148,13 +1152,31 @@ const App = () => {
     return `Complete · ${count}`;
   })();
 
+  const showErrors = useCallback((messages: string[]) => {
+    revealResults.current = true;
+    setErrors(messages);
+    setStatus("error");
+  }, []);
+
   useLayoutEffect(() => {
-    if (!revealResults.current || status !== "done") return;
+    if (!revealResults.current || (status !== "done" && status !== "error")) return;
     revealResults.current = false;
-    if (window.matchMedia("(max-width: 1050px)").matches) {
-      outputRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    // A disabled trigger can lose focus. Leave any new focus chosen during generation alone.
+    const trigger = keyboardTrigger.current;
+    keyboardTrigger.current = null;
+    if (status === "done" && trigger) {
+      if (document.activeElement !== trigger && document.activeElement !== document.body) return;
+      outputTitleRef.current?.focus({ preventScroll: true });
     }
-  }, [status]);
+    if (status === "error") {
+      errorRef.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    } else if (window.matchMedia("(max-width: 1050px)").matches) {
+      outputRef.current?.scrollIntoView({ block: "start", behavior: "instant" });
+    } else {
+      // A tall preview can push the sticky heading above the scrollable frame.
+      outputHeaderRef.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    }
+  }, [status, errors]);
 
   // Generation is synchronous inside the worker. A queued cancel message would
   // only be handled after the entire run, delaying the next generation.
@@ -1471,8 +1493,7 @@ const App = () => {
 
       if (msg.type === "error") {
         setWarnings(msg.warnings || []);
-        setErrors(msg.errors || ["Generation failed."]);
-        setStatus("error");
+        showErrors(msg.errors?.length ? msg.errors : ["Generation failed."]);
         dispatchToolRunEvent("tools:run-error", { errorType: "processing" });
         activeRequestId.current = null;
         activeRunKind.current = null;
@@ -1484,13 +1505,12 @@ const App = () => {
       const running = Boolean(activeRequestId.current);
       stopWorker();
       if (!running) return;
-      setErrors(["Generation failed."]);
-      setStatus("error");
+      showErrors(["Generation failed."]);
       dispatchToolRunEvent("tools:run-error", { errorType: "runtime" });
       markSessionDirty();
     });
     return worker;
-  }, [markSessionDirty, stopWorker]);
+  }, [markSessionDirty, showErrors, stopWorker]);
 
   const cancelGeneration = useCallback(() => {
     if (!activeRequestId.current) return;
@@ -1500,7 +1520,8 @@ const App = () => {
     markSessionDirty();
   }, [markSessionDirty, stopWorker]);
 
-  const runGeneration = useCallback(async (kind: RunKind) => {
+  const runGeneration = useCallback(async (kind: RunKind, event: React.MouseEvent<HTMLButtonElement>) => {
+    keyboardTrigger.current = event.detail === 0 ? event.currentTarget : null;
     inputRevision.current += 1;
     const action = kind === "preview" ? "preview" : "generate";
     dispatchToolRunEvent("tools:run-start", { action });
@@ -1522,9 +1543,8 @@ const App = () => {
     setFilterQuery("");
 
     if (!check.ok) {
-      setErrors(check.errors || ["Invalid configuration."]);
       setWarnings(check.warnings || []);
-      setStatus("error");
+      showErrors(check.errors || ["Invalid configuration."]);
       dispatchToolRunEvent("tools:run-error", { action, errorType: "validation" });
       markSessionDirty();
       return;
@@ -1542,19 +1562,17 @@ const App = () => {
       worker.postMessage({ type: "generate", requestId, config: check.req, limit, chunkSize: 500 });
     } catch (_) {
       stopWorker();
-      setErrors(["Generation could not start in this browser."]);
-      setStatus("error");
+      showErrors(["Generation could not start in this browser."]);
       dispatchToolRunEvent("tools:run-error", { action, errorType: "runtime" });
       markSessionDirty();
     }
-  }, [config.maxRows, config.previewLimit, markSessionDirty, preflight, startWorker, stopWorker]);
+  }, [config.maxRows, config.previewLimit, markSessionDirty, preflight, showErrors, startWorker, stopWorker]);
 
   const handleCsvUpload = async (file: File | null) => {
     if (!file) return;
     setConfig((previous) => previous);
     if (file.size > UTM_MAX_CSV_BYTES) {
-      setErrors([`CSV files must be ${Math.floor(UTM_MAX_CSV_BYTES / (1024 * 1024))} MB or smaller.`]);
-      setStatus("error");
+      showErrors([`CSV files must be ${Math.floor(UTM_MAX_CSV_BYTES / (1024 * 1024))} MB or smaller.`]);
       return;
     }
     const revision = ++inputRevision.current;
@@ -1564,8 +1582,7 @@ const App = () => {
       setConfig((prev) => ({ ...prev, csvText: text }));
     } catch (_) {
       if (revision !== inputRevision.current) return;
-      setErrors(["The CSV file could not be read."]);
-      setStatus("error");
+      showErrors(["The CSV file could not be read."]);
     }
   };
 
@@ -2314,15 +2331,15 @@ const App = () => {
             <span>{COMBINATION_LABELS[config.mode]}</span>
           </div>
           <div className="tool-workspace-actions utmtool-run-actions">
-            <button type="button" className="btn-secondary" onClick={() => runGeneration("preview")} disabled={status === "generating"}>Preview ({previewRows(config.previewLimit)})</button>
-            <button type="button" className="btn-primary" onClick={() => runGeneration("full")} disabled={status === "generating"}>Generate links</button>
+            <button type="button" className="btn-secondary" onClick={(e) => runGeneration("preview", e)} disabled={status === "generating"}>Preview ({previewRows(config.previewLimit)})</button>
+            <button type="button" className="btn-primary" onClick={(e) => runGeneration("full", e)} disabled={status === "generating"}>Generate links</button>
             {status === "generating" ? <button type="button" className="btn-secondary" onClick={cancelGeneration}>Cancel</button> : null}
           </div>
         </section>
         <section ref={outputRef} className="utmtool-output tool-workspace-card" aria-labelledby="utmtool-output-title" aria-busy={status === "generating"}>
 
-            <div className="utmtool-card-head">
-              <h2 id="utmtool-output-title">{runKind === "preview" ? "Link preview" : "Generated links"}</h2>
+            <div ref={outputHeaderRef} className="utmtool-card-head">
+              <h2 ref={outputTitleRef} id="utmtool-output-title" tabIndex={-1}>{runKind === "preview" ? "Link preview" : "Generated links"}</h2>
               <div className="utmtool-actions-row utmtool-actions-row-tight">
                 <button type="button" className="btn-secondary" onClick={copyAll} disabled={!canExport}>
                   {canExport ? `Copy ${countLabel(matchingRows.length, "link")}` : "Copy links"}
@@ -2335,7 +2352,7 @@ const App = () => {
 
             <div className="utmtool-workspace-status" role="status">{resultSummary}</div>
             {status === "done" && (savedSample || runKind === "preview") ? (
-              <button type="button" className="utmtool-quiet-button" onClick={() => runGeneration("full")}>Generate batch to copy or export</button>
+              <button type="button" className="utmtool-quiet-button" onClick={(e) => runGeneration("full", e)}>Generate batch to copy or export</button>
             ) : null}
             {status === "done" && !savedSample && runKind === "full" && limited ? (
               <label className="utmtool-check">
@@ -2364,7 +2381,7 @@ const App = () => {
               />
             ) : status === "done" ? <p className="utmtool-help">No links matched. Check your exclusion rules.</p> : null}
             {errors.length ? (
-              <div className="utmtool-banner utmtool-banner-error" role="alert">
+              <div ref={errorRef} className="utmtool-banner utmtool-banner-error" role="alert">
                 <strong>Fix these issues:</strong>
                 <ul>
                   {errors.map((e, idx) => <li key={idx}>{e}</li>)}

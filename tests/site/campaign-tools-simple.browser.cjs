@@ -30,6 +30,25 @@ async function checkOxford(page) {
   assert.equal(await page.evaluate(() => window.campaignClipboard.at(-1)), corrected);
   await page.locator('#oxford-undo').click();
   assert(await page.locator('#oxford-accept').isVisible());
+  const passage = 'We packed apples, bananas and cherries. We bought juice, milk, and tea.';
+  const suggestion = page.locator('#oxford-suggestion');
+  await input.fill(passage);
+  await page.locator('[data-oxford-form] button[type="submit"]').click();
+  assert.match(await suggestion.textContent(), /bananas, and cherries\. We bought juice, milk, …$/);
+  assert.equal(await suggestion.locator('mark').textContent(), ',');
+  await page.locator('#oxford-accept').click();
+  await page.locator('#oxford-copy').click();
+  assert.equal(await page.evaluate(() => window.campaignClipboard.at(-1)), passage.replace('bananas', 'bananas,'));
+  await page.locator('#oxford-undo').click();
+  assert.equal(await output.textContent(), passage, 'Undo preserves the entire passage without excerpt markers');
+
+  await input.fill('🍎'.repeat(30) + ' We packed apples, bananas and cherries from the orchard near Springfield.');
+  await page.locator('[data-oxford-form] button[type="submit"]').click();
+  assert.match(await suggestion.textContent(), /… We packed apples, bananas, and cherries from the orchard near …$/);
+  await input.fill('Previous line.\nApples, pears and <grapes>.\nFollowing line.');
+  await page.locator('[data-oxford-form] button[type="submit"]').click();
+  assert.match(await suggestion.innerText(), /^Suggestion 1 of 1\s+Apples, pears, and <grapes>\.$/);
+  assert.equal(await suggestion.locator('grapes').count(), 0, 'Excerpt text is escaped');
   await input.fill('After lunch, Sam and Lee left.');
   await page.locator('[data-oxford-form] button[type="submit"]').click();
   assert(await page.locator('#oxford-review').isHidden(), 'An introductory clause is not a list');
@@ -83,12 +102,36 @@ async function checkUtm(page) {
   const restore = snapshot => page.evaluate(snapshot => {
     document.dispatchEvent(new CustomEvent('tools:session-applied', { detail: { toolId: 'utm-batch-builder', snapshot } }));
   }, snapshot);
+  const checkInFrame = async (locator, message) => {
+    const visible = await locator.evaluate(element => {
+      const frame = element.closest('[data-site-frame-viewport]')?.getBoundingClientRect();
+      const masthead = document.querySelector('[data-mobile-site-masthead]')?.getBoundingClientRect();
+      const top = Math.max(0, frame?.top || 0, masthead?.bottom || 0);
+      const bottom = Math.min(innerHeight, frame?.bottom || innerHeight);
+      const rect = element.getBoundingClientRect();
+      return rect.top >= top - 1 && rect.bottom <= bottom + 1;
+    });
+    assert(visible, message);
+  };
+  const checkResultHeader = () => checkInFrame(
+    page.locator('.utmtool-output .utmtool-card-head'),
+    'The result heading and bulk actions fit inside the visible frame after a run.'
+  );
   const landing = page.getByPlaceholder('https://example.com/landing');
   const source = page.getByPlaceholder('google', { exact: true });
   const medium = page.getByPlaceholder('cpc', { exact: true });
   const campaign = page.getByPlaceholder('spring_sale', { exact: true });
   assert.equal(await page.locator('#main [role="tab"]').count(), 0, 'Core inputs do not require tab switching');
   for (const field of [landing, source, medium, campaign]) assert(await field.isVisible(), 'All required campaign fields remain available');
+  const alert = page.locator('.utmtool-output [role="alert"]');
+  for (const name of ['Generate links', 'Preview (10)']) {
+    const submit = page.getByRole('button', { name, exact: true });
+    await submit.evaluate(button => button.scrollIntoView({ block: 'end', behavior: 'instant' }));
+    await submit.click();
+    await alert.waitFor();
+    await checkInFrame(alert, `${name} reveals missing fields, including on repeated attempts.`);
+    assert(await copyButton.isDisabled() && await exportButton.isDisabled());
+  }
   await landing.fill('https://example.com/landing');
   await source.fill('newsletter');
   await medium.fill('email');
@@ -150,11 +193,25 @@ async function checkUtm(page) {
   await page.waitForFunction(() => document.querySelector('.utmtool-workspace-status').textContent.includes('Complete'));
   await copyButton.click();
   assert.match(await page.evaluate(() => window.campaignClipboard.at(-1)), /utm_campaign=summer_sale/);
+  const resultTitle = page.locator('#utmtool-output-title');
+  const generateFromPreview = page.getByRole('button', { name: 'Generate batch to copy or export' });
+  await page.getByRole('button', { name: 'Preview (10)', exact: true }).press('Enter');
+  await generateFromPreview.waitFor();
+  assert(await resultTitle.evaluate(title => title === document.activeElement), 'Keyboard preview moves focus to the result heading');
+  await page.keyboard.press('Tab');
+  assert(await generateFromPreview.evaluate(button => button === document.activeElement), 'Tab reaches the full generation action');
+  await page.keyboard.press('Enter');
+  await page.locator('.utmtool-workspace-status', { hasText: /Complete/ }).waitFor();
+  assert(await resultTitle.evaluate(title => title === document.activeElement), 'Keyboard generation returns focus to the result heading');
+  await page.keyboard.press('Tab');
+  assert(await copyButton.evaluate(button => button === document.activeElement), 'Tab reaches Copy links after full generation');
+
   const batch = Array.from({ length: 12 }, (_, i) => 'source_' + i).join('\n');
   await source.fill(batch);
   await page.getByRole('button', { name: 'Preview (10)', exact: true }).click();
   const previewStatus = page.locator('.utmtool-workspace-status', { hasText: /Preview.*10 of 12/ });
   await previewStatus.waitFor();
+  await checkResultHeader();
   assert(await copyButton.isDisabled() && await exportButton.isDisabled(), 'Previews cannot be accidentally exported as complete batches');
   const preview = await capture();
   assert.match(preview.outputSummary, /Preview.*10 of 12/);
@@ -165,6 +222,7 @@ async function checkUtm(page) {
   assert(await copyButton.isDisabled() && await exportButton.isDisabled());
   await page.getByRole('button', { name: 'Generate batch to copy or export' }).click();
   await page.locator('.utmtool-workspace-status', { hasText: /Complete.*12 links/ }).waitFor();
+  await checkResultHeader();
   const complete = await capture();
   await source.fill('different');
   await restore(complete);
@@ -321,7 +379,8 @@ async function runCampaignToolsSimpleChecks(options) {
   fs.mkdirSync(options.artifactDir, { recursive: true });
   for (const slug of ['oxford-comma-checker', 'utm-batch-builder', 'qr-code-generator']) {
     for (const width of [1440, 390, 320]) {
-      const context = await options.browser.newContext({ viewport: { width, height: width < 600 ? 844 : 1000 }, reducedMotion: 'reduce', serviceWorkers: 'block', acceptDownloads: true });
+      const height = width < 600 ? 844 : slug === 'utm-batch-builder' ? 940 : 1000;
+      const context = await options.browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce', serviceWorkers: 'block', acceptDownloads: true });
       const page = await context.newPage();
       page.setDefaultTimeout(15000);
       const errors = [];

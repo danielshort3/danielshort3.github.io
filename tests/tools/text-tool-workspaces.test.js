@@ -215,12 +215,49 @@ async function run() {
   search.value = 'CHERRY';
   frequency.fire(search, 'input');
   assert.deepStrictEqual(terms(), ['Red cherry'], 'search includes terms beyond the visible ranking');
+  const frequencySummary = () => frequency.get('wordfreq-summary').textContent;
+  assert.strictEqual(frequencySummary(), 'Showing 1 of 1 matching term');
+  frequency.fire(frequency.get('wordfreq-results').querySelector('.wordfreq-term-btn'), 'click');
+  assert.match(frequency.get('wordfreq-occurrence-summary').textContent, /1 of 1 match for “Red cherry”/);
+  assert.match(frequency.get('wordfreq-fulltext-summary').textContent, /Highlighted 1 match for “Red cherry”/);
   const saved = {};
   frequency.fire(frequency.document, 'tools:session-capture', { detail: { toolId: 'word-frequency', payload: saved } });
   assert(saved.output.text.includes('Blue berry'), 'a temporary search leaves saved analysis unchanged');
   search.value = '';
   frequency.fire(search, 'input');
   assert.deepStrictEqual(terms(), ['Blue berry'], 'clearing search restores ranking');
+  assert.match(frequencySummary(), /1 of 2 unique 2-word phrases/, 'the total determines the plural even when only one row is shown');
+  frequency.fill('wordfreq-text', 'blue berry');
+  frequency.fire(frequency.get('wordfreq-form'), 'submit');
+  assert.strictEqual(frequency.get('wordfreq-summary').querySelector('strong').textContent, 'Showing 1 of 1 unique 2-word phrase');
+  frequency.get('wordfreq-ngram').value = '1';
+  frequency.fill('wordfreq-text', 'the cherry');
+  frequency.fire(frequency.get('wordfreq-form'), 'submit');
+  assert.match(frequencySummary(), /1 stopword removed/);
+
+  const inspectFirst = () => frequency.fire(frequency.get('wordfreq-results').querySelector('.wordfreq-term-btn'), 'click');
+  const fullText = frequency.get('wordfreq-fulltext');
+  frequency.get('wordfreq-ngram').value = '2';
+  frequency.fill('wordfreq-text', 'Rain cherry. '.repeat(601));
+  frequency.fire(frequency.get('wordfreq-form'), 'submit');
+  inspectFirst();
+  assert.match(frequency.get('wordfreq-fulltext-summary').textContent, /Highlighted 600 of 601 matches/);
+  assert.match(frequency.get('wordfreq-occurrence-summary').textContent, /Showing 12 of 601 matches/);
+
+  frequency.get('wordfreq-ngram').value = '1';
+  frequency.fill('wordfreq-text', 'Cherry. '.padEnd(179999, ' ') + '🍎 cherry pear. Next apple.');
+  frequency.fire(frequency.get('wordfreq-form'), 'submit');
+  inspectFirst();
+  assert.match(frequency.get('wordfreq-fulltext-summary').textContent, /Highlighted 1 of 2 matches/);
+  assert.strictEqual(fullText.querySelectorAll('button').length, 1, 'the truncation notice cannot become source tokens');
+  assert(!/[\ud800-\udfff]/u.test(fullText.textContent), 'preview clipping keeps surrogate pairs intact');
+
+  frequency.fill('wordfreq-text', '🍎'.repeat(40) + ' A cherry and ' + '🍎'.repeat(40));
+  frequency.fire(frequency.get('wordfreq-form'), 'submit');
+  inspectFirst();
+  const snippet = frequency.get('wordfreq-occurrence-list').querySelector('li');
+  assert.strictEqual(snippet.querySelector('mark').textContent, 'cherry');
+  assert(!/[\ud800-\udfff]/u.test(snippet.textContent), 'occurrence excerpts must not contain broken emoji');
 
   const pov = harness('point-of-view-checker');
   assert.strictEqual(pov.document.querySelectorAll('[role="tab"]').length, 0, 'POV keeps input and highlighted results together');

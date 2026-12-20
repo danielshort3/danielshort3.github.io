@@ -176,8 +176,12 @@
     suggestion.hidden = !current;
     if (current) {
       const { offset } = current;
-      const before = text.slice(Math.max(0, offset - 39), offset).split('\n').pop();
-      const after = text.slice(offset, offset + 40).split('\n')[0];
+      // Look one character past each edge so only incomplete words are removed.
+      const radius = 40;
+      let before = text.slice(Math.max(0, offset - radius - 1), offset).split('\n').pop();
+      let after = text.slice(offset, offset + radius + 1).split('\n')[0];
+      if (before.length > radius) before = ('… ' + before.replace(/^\S*/, '').trimStart()).trimEnd();
+      if (after.length > radius) after = after.replace(/\S*$/, '').trimEnd() + ' …';
       suggestion.innerHTML = `<strong>Suggestion ${decisions.length + 1} of ${missing.length}</strong>${escapeHtml(before)}<mark class="oxford-mark oxford-mark-missing" aria-label="Suggested comma">,</mark>${escapeHtml(after)}`;
     }
 

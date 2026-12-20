@@ -376,16 +376,19 @@
 
     const normalizedTokens = [];
     const sourceTokenViews = [];
+    let previewEnd = Math.min(sourceText.length, MAX_FULLTEXT_PREVIEW_CHARS);
     const fullTokenRecords = new Map();
     let removedStopwords = 0;
     let removedExcluded = 0;
 
     sourceTokens.forEach((token) => {
       const normalized = normalizeToken(token.raw, settings);
-      sourceTokenViews.push({
-        ...token,
-        normalized
-      });
+      // Only complete tokens in the visible excerpt can become interactive.
+      if (token.end <= previewEnd) {
+        sourceTokenViews.push({ ...token, normalized });
+      } else if (token.start > 0 && token.start < previewEnd) {
+        previewEnd = token.start;
+      }
 
       if (!normalized) return;
 
@@ -544,9 +547,7 @@
 
     return {
       text: sourceText,
-      textPreview: sourceText.length > MAX_FULLTEXT_PREVIEW_CHARS
-        ? `${sourceText.slice(0, MAX_FULLTEXT_PREVIEW_CHARS)}\n\n[Preview truncated for performance.]`
-        : sourceText,
+      textPreview: sourceText.slice(0, previewEnd).replace(/[\uD800-\uDBFF]$/, ''),
       settings,
       sourceTokenCount: sourceTokens.length,
       analyzedTokenCount: normalizedTokens.length,
@@ -594,18 +595,22 @@
     showResultControls(false);
   };
 
-  const buildSummaryText = (analysis) => {
+  const formatCount = (count, singular, plural = `${singular}s`) =>
+    `${formatNumber(count)} ${count === 1 ? singular : plural}`;
+
+  const buildSummaryParts = (analysis) => {
+    const showing = `Showing ${formatNumber(analysis.topEntries.length)} of`;
     if (analysis.searchCount !== undefined) {
-      return `Showing ${analysis.topEntries.length} of ${formatNumber(analysis.searchCount)} matching terms`;
+      return [`${showing} ${formatCount(analysis.searchCount, 'matching term')}`];
     }
     const label = analysis.settings.ngramSize === 1
-      ? 'words'
-      : `${analysis.settings.ngramSize}-word phrases`;
+      ? 'unique word'
+      : `unique ${analysis.settings.ngramSize}-word phrase`;
 
     const pieces = [
-      `Showing ${analysis.topEntries.length} of ${analysis.uniqueCount} unique ${label}`,
-      `${formatNumber(analysis.sourceTokenCount)} source tokens`,
-      `${formatNumber(analysis.removedStopwords)} stopwords removed`
+      `${showing} ${formatCount(analysis.uniqueCount, label)}`,
+      formatCount(analysis.sourceTokenCount, 'source token'),
+      `${formatCount(analysis.removedStopwords, 'stopword')} removed`
     ];
 
     if (analysis.removedExcluded) {
@@ -616,7 +621,15 @@
       pieces.push('PMI requires phrase mode (using raw frequency)');
     }
 
-    return pieces.join(' · ');
+    return pieces;
+  };
+
+  const buildSummaryText = (analysis) => buildSummaryParts(analysis).join(' · ');
+
+  const renderSummary = (analysis) => {
+    summaryEl.innerHTML = buildSummaryParts(analysis).map((part, index) =>
+      index < 2 ? `<strong>${escapeHtml(part)}</strong>` : escapeHtml(part)
+    ).join(' · ');
   };
 
   const createResultRow = (entry, index, scoreRange, selectedKey, showScore = false) => {
@@ -683,16 +696,12 @@
   const normalizeSnippetSegment = (segment) => escapeHtml(String(segment || '').replace(/\s+/g, ' '));
 
   const buildOccurrenceSnippet = (text, start, end, radius) => {
-    const left = Math.max(0, start - radius);
-    const right = Math.min(text.length, end + radius);
-    const prefix = left > 0 ? '…' : '';
-    const suffix = right < text.length ? '…' : '';
-
-    const before = normalizeSnippetSegment(text.slice(left, start));
+    let before = text.slice(Math.max(0, start - radius - 1), start);
+    let after = text.slice(end, end + radius + 1);
+    if (before.length > radius) before = '… ' + before.replace(/^\S*/, '').trimStart();
+    if (after.length > radius) after = after.replace(/\S*$/, '').trimEnd() + ' …';
     const hit = normalizeSnippetSegment(text.slice(start, end));
-    const after = normalizeSnippetSegment(text.slice(end, right));
-
-    return `${prefix}${before}<mark>${hit}</mark>${after}${suffix}`;
+    return `${normalizeSnippetSegment(before)}<mark>${hit}</mark>${normalizeSnippetSegment(after)}`;
   };
 
   const hideOccurrences = () => {
@@ -755,7 +764,7 @@
 
     occurrencePanel.hidden = false;
     const visibleHits = hits.slice(0, MAX_OCCURRENCE_SNIPPETS);
-    occurrenceSummaryEl.textContent = `Showing ${visibleHits.length} of ${formatNumber(total)} matches for “${selectedTerm.label}”.`;
+    occurrenceSummaryEl.textContent = `Showing ${visibleHits.length} of ${formatCount(total, 'match', 'matches')} for “${selectedTerm.label}”.`;
 
     occurrenceListEl.innerHTML = '';
     visibleHits.forEach((hit) => {
@@ -765,7 +774,7 @@
     });
   };
 
-  const buildFullTextHtml = (analysis, selectedTerm) => {
+  const buildFullTextHtml = (analysis, selectedTerm, ranges) => {
     const sourceText = String(analysis?.textPreview || '');
     const sourceTokens = Array.isArray(analysis?.sourceTokenViews) ? analysis.sourceTokenViews : [];
     if (!sourceText) return '';
@@ -773,7 +782,6 @@
 
     const hasSelection = Boolean(selectedTerm?.key);
     const selectedKey = String(selectedTerm?.key || '');
-    const ranges = (selectedTerm?.hits || []).slice().sort((a, b) => a.start - b.start || a.end - b.end);
 
     let html = '';
     let cursor = 0;
@@ -813,23 +821,40 @@
     return html;
   };
 
-  const renderFullText = (analysis, selectedTerm) => {
+  const renderFullText = (analysis, selectedTerm, { fromSource = false } = {}) => {
     if (!fullTextPanel || !fullTextEl || !fullTextSummaryEl || !analysis) return;
 
     fullTextPanel.hidden = false;
-    fullTextEl.innerHTML = buildFullTextHtml(analysis, selectedTerm);
-
-    if (analysis.textPreview !== analysis.text) {
-      fullTextSummaryEl.textContent = 'Showing an interactive preview of the source text. Click any word below to highlight it throughout the preview.';
-      return;
+    const truncated = analysis.textPreview !== analysis.text;
+    const ranges = (selectedTerm?.hits || []).filter(hit => hit.end <= analysis.textPreview.length);
+    if (fromSource) {
+      // A source button selects one word. Keep the buttons in place so focus stays on this occurrence.
+      fullTextEl.querySelectorAll('.wordfreq-fulltext-token').forEach(button => {
+        const selected = button.dataset.termKey === selectedTerm.key;
+        button.classList.toggle('is-hit', selected);
+        button.classList.toggle('is-selected', selected);
+      });
+    } else {
+      fullTextEl.innerHTML = buildFullTextHtml(analysis, selectedTerm, ranges)
+        + (truncated ? '\n\n[Preview truncated for performance.]' : '');
     }
 
     if (!selectedTerm) {
-      fullTextSummaryEl.textContent = 'Click a term in results or click any word below to highlight it throughout the source text.';
+      fullTextSummaryEl.textContent = truncated
+        ? 'Showing an interactive preview of the source text. Click any word below to highlight it throughout the preview.'
+        : 'Click a term in results or click any word below to highlight it throughout the source text.';
       return;
     }
 
-    fullTextSummaryEl.textContent = `Highlighted ${formatNumber(selectedTerm.total)} matches for “${selectedTerm.label}”. Click any other word below to switch focus.`;
+    if (truncated && !ranges.length) {
+      fullTextSummaryEl.textContent = `Matches for “${selectedTerm.label}” are outside this preview. See Occurrences in source.`;
+      return;
+    }
+
+    const total = formatCount(selectedTerm.total, 'match', 'matches');
+    const count = ranges.length < selectedTerm.total ? `${formatNumber(ranges.length)} of ${total}` : total;
+    const scope = truncated ? ' in this preview' : '';
+    fullTextSummaryEl.textContent = `Highlighted ${count} for “${selectedTerm.label}”${scope}. Click any other word below to switch focus.`;
   };
 
   const renderResults = (analysis, selectedKey) => {
@@ -1203,10 +1228,7 @@
     displayedAnalysis = analysis;
     searchInput.value = '';
 
-    const summaryText = buildSummaryText(analysis);
-    summaryEl.innerHTML = escapeHtml(summaryText)
-      .replace(/(Showing \d+ of \d+ unique [^.·]+)/, '<strong>$1</strong>')
-      .replace(/(\d[\d,]* source tokens)/, '<strong>$1</strong>');
+    renderSummary(analysis);
 
     emptyEl.hidden = true;
     const selectedTerm = resolveSelectedTerm(analysis, selectedTermKey, selectedTermLabel);
@@ -1247,7 +1269,7 @@
       renderFullText(lastAnalysis, null);
     }
     setCopyStatus('', '');
-    summaryEl.textContent = buildSummaryText(displayedAnalysis);
+    renderSummary(displayedAnalysis);
     renderResults(displayedAnalysis, '');
     resultsList.scrollTop = 0;
   });
@@ -1473,7 +1495,7 @@
 
     renderResults(displayedAnalysis, selectedTerm.key);
     renderOccurrences(lastAnalysis, selectedTerm);
-    renderFullText(lastAnalysis, selectedTerm);
+    renderFullText(lastAnalysis, selectedTerm, { fromSource: true });
   });
 
   const markDirtyFromControl = () => {
