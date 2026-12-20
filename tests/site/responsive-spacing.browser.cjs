@@ -20,11 +20,16 @@ async function measure(page) {
       stage: box('[data-site-frame-stage]'),
       contentWidth: parseFloat(getComputedStyle(SiteFrame.viewport()).width),
       libraryLists: [...document.querySelectorAll('.home-library__list')].filter((list) => list.getBoundingClientRect().width > 0).map((list) => {
-        const cards = [...list.querySelectorAll('.home-library__card')].map((card) => card.getBoundingClientRect()).filter((rect) => rect.width > 0);
+        const cards = [...list.querySelectorAll('.home-library__card')].map((card) => {
+          const { x, y, width, height, right } = card.getBoundingClientRect();
+          const summary = card.querySelector('.home-library__summary');
+          const summaryBottom = summary ? summary.getBoundingClientRect().bottom - y : 0;
+          return { x, y, width, height, right, summaryBottom };
+        }).filter((card) => card.width > 0);
         return {
           width: list.getBoundingClientRect().width,
           columns: getComputedStyle(list).gridTemplateColumns.split(' ').length,
-          cards: cards.map((rect) => ({ x: rect.x, y: rect.y, width: rect.width, height: rect.height, right: rect.right }))
+          cards
         };
       }),
       footer: box('[data-site-shell-footer]'),
@@ -76,13 +81,20 @@ function assertClosedDesktopFrame(metrics) {
 
 function assertLibraryColumns(metrics, route) {
   const viewportWidth = metrics.viewport.width;
+  const compactTools = route === '/tools' && viewportWidth <= 680;
   assert(metrics.libraryLists.length > 0, `${route} displays its library at ${metrics.viewport.width}px.`);
   for (const list of metrics.libraryLists) {
     const tileWidth = viewportWidth <= 680 ? Math.min(viewportWidth - 48, 432) : Math.min(330, Math.max(280, viewportWidth * .275));
     const expected = Math.max(1, Math.floor((list.width + 12 + .5) / (tileWidth + 12)));
     assert.equal(list.columns, expected, `${route} fits ${expected} tracks in ${list.width}px.`);
-    assert(list.cards.every(card => Math.abs(card.width - Math.min(list.width, tileWidth)) <= 1 && Math.abs(card.height - 168) <= 1),
-      `${route} gives every card the shared size, including incomplete rows.`);
+    assert(list.cards.every(card => Math.abs(card.width - Math.min(list.width, tileWidth)) <= 1),
+      `${route} gives every card the shared width, including incomplete rows.`);
+    // Compact tool cards keep their 112px minimum or fit the summary plus bottom padding and border.
+    assert(list.cards.every(card => {
+      const height = compactTools ? Math.max(112, card.summaryBottom + 13) : 168;
+      return Math.abs(card.height - height) <= 1;
+    }),
+      `${route} uses ${compactTools ? 'compact' : 'standard'} card heights at ${viewportWidth}px.`);
     assert(list.cards.every((card) => card.x >= -1 && card.right <= metrics.viewport.width + 1),
       `${route} keeps every card within the screen.`);
     const firstRow = list.cards.filter((card) => Math.abs(card.y - list.cards[0].y) <= 1);
@@ -209,7 +221,8 @@ async function runResponsiveSpacingChecks({ browser, base, settle, assertLayout,
       await page.screenshot({ path: path.join(artifactDir, `spacing-${activeCase}.png`), fullPage: false });
     }
 
-    for (const viewport of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+    for (const viewport of [{ width: 1920, height: 1080 }, { width: 1440, height: 900 },
+      { width: 681, height: 900 }, { width: 680, height: 900 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
       for (const route of ['/portfolio', '/tools', '/games']) {
         activeCase = `library-${route.slice(1)}-${viewport.width}`;
@@ -278,7 +291,7 @@ async function runResponsiveSpacingChecks({ browser, base, settle, assertLayout,
       `Crossing 1200px does not produce a large About height jump (${above.about.height} vs ${below.about.height}).`);
     assert.deepEqual(errors, [], 'Responsive layout checks produce no new browser or local request errors.');
     results.pass = true;
-    console.log('Responsive spacing passed: 9 wide routes, 9 responsive libraries, and 4 About breakpoints');
+    console.log(`Responsive spacing passed: ${results.wideRoutes.length} wide routes, ${results.librarySizes.length} responsive libraries, and ${results.aboutSizes.length} About breakpoints`);
   } catch (error) {
     results.pass = false;
     results.failure = { case: activeCase, url: page.url(), message: error.message };

@@ -46,16 +46,24 @@ test('Probability Engine exposes the reel lock group only after the skill unlock
 
 async function expectSharedTiles(cards, width, label) {
   await expect(cards.first()).toBeVisible();
-  const mismatches = await cards.evaluateAll((links, expectedWidth) => links.filter(link => {
+  const mismatches = await cards.evaluateAll((links, { expectedWidth, compactTools }) => links.filter(link => {
     const tile = link.getBoundingClientRect();
     const headline = link.querySelector('.home-library__headline').getBoundingClientRect();
     const summary = link.querySelector('.home-library__summary');
     const description = summary?.getBoundingClientRect();
-    return Math.abs(tile.width - expectedWidth) > 1 || Math.abs(tile.height - 168) > 1 ||
+    // Compact directory rows grow to fit the headline/icon and wrapped summary.
+    // Allow 12px padding and a 1px border on each side, plus a 6px row gap.
+    const expectedHeight = compactTools
+      ? Math.max(112, Math.max(44, headline.height) + (description?.height || 0) + 32)
+      : 168;
+    return Math.abs(tile.width - expectedWidth) > 1 || Math.abs(tile.height - expectedHeight) > 1 ||
       (description && (description.top < headline.bottom - 1 || description.left >= headline.left ||
         description.bottom > tile.bottom || summary.scrollHeight > summary.clientHeight + 1));
-  }).map(link => link.getAttribute('href')), width === 1440 ? 330 : width - 48);
-  expect(mismatches, `${label} uses equal tiles with full descriptions below the headline`).toEqual([]);
+  }).map(link => link.getAttribute('href')), {
+    expectedWidth: width === 1440 ? 330 : width - 48,
+    compactTools: label === '/tools' && width <= 680
+  });
+  expect(mismatches, `${label} uses correctly sized tiles with full descriptions below the headline`).toEqual([]);
 }
 
 async function expectUndecoratedCards(cards, label) {
@@ -72,7 +80,7 @@ async function expectUndecoratedCards(cards, label) {
 
 test.describe('server-rendered directories', () => {
   test.use({ javaScriptEnabled: false });
-  test('all three directories retain the shared tile size without JavaScript', async ({ page }) => {
+  test('all three directories retain their responsive tile sizes without JavaScript', async ({ page }) => {
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       for (const route of ['/portfolio', '/tools', '/games']) {
@@ -147,7 +155,7 @@ for (const width of [1440, 390, 320]) {
     }
   });
 
-  test(`overview and library entries share tile sizes at ${width}px`, async ({ page }) => {
+  test(`overview and library entries use responsive tile sizes at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     for (const category of ['projects', 'tools', 'games']) {
       await ready(page, `/#${category}`);
@@ -159,7 +167,7 @@ for (const width of [1440, 390, 320]) {
       await page.mouse.move(0, 0);
       await panel.getByRole('link', { name: `View all ${category}` }).press('Enter');
       await settle(page);
-      await expectSharedTiles(page.locator('.home-library__card:visible'), width, category);
+      await expectSharedTiles(page.locator('.home-library__card:visible'), width, new URL(page.url()).pathname);
     }
   });
 }
