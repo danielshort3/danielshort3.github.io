@@ -12,16 +12,44 @@
 
   .project-starfall-guide-card span {
     color: var(--starfall-ink);
-    font-size: 0.82rem;
+    font-size: 1rem;
     font-weight: 900;
     line-height: 1.15;
   }
 
   .project-starfall-guide-card small {
     color: var(--starfall-muted);
-    font-size: 0.7rem;
+    font-size: 0.94rem;
     font-weight: 750;
+    line-height: 1.4;
+  }
+
+  .project-starfall-touch-sheet.is-live .project-starfall-guide-card button {
+    min-height: 44px;
+    white-space: normal;
+    font-size: 0.94rem;
+  }
+
+  .project-starfall-touch-sheet[data-panel="guide"] .project-starfall-panel-block {
+    margin: 0;
+    padding: 8px;
+    gap: 6px;
+  }
+
+  .project-starfall-touch-sheet[data-panel="guide"] :is(h3, p) {
+    margin: 0;
     line-height: 1.3;
   }
 
+  .project-starfall-touch-sheet[data-panel="guide"] h3 {
+    font-size: 1.06rem;
+  }
+
+  .project-starfall-touch-sheet[data-panel="guide"] p {
+    font-size: 0.94rem;
+  }
+
+  .project-starfall-touch-sheet[data-panel="guide"] .project-starfall-card-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

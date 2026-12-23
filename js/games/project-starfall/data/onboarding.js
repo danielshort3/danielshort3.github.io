@@ -22,8 +22,8 @@
     }),
     gear: Object.freeze({
       id: 'first_gear_change',
-      title: 'Try new gear',
-      summary: 'Open Inventory, compare an item and equip it.',
+      title: 'Compare gear',
+      summary: 'In Bag, compare gear before you equip it.',
       panelId: 'inventory',
       actionId: 'inventory'
     })
@@ -34,6 +34,7 @@
     attack: Object.freeze({ label: 'Basic Attack', type: 'noise', frequency: 180, duration: 0.07, gain: 0.05 }),
     skill: Object.freeze({ label: 'Skill Cast', type: 'sweep', frequency: 360, endFrequency: 780, duration: 0.12, gain: 0.06 }),
     buff: Object.freeze({ label: 'Buff Cast', type: 'chime', frequency: 520, endFrequency: 1040, duration: 0.18, gain: 0.055 }),
+    enemyHeal: Object.freeze({ label: 'Enemy Heal', type: 'chime', frequency: 294, endFrequency: 440, duration: 0.14, gain: 0.024 }),
     loot: Object.freeze({ label: 'Loot Pickup', type: 'chime', frequency: 740, endFrequency: 1180, duration: 0.11, gain: 0.045 }),
     level: Object.freeze({ label: 'Level Up', type: 'chime', frequency: 660, endFrequency: 1320, duration: 0.26, gain: 0.07 }),
     upgradeSuccess: Object.freeze({ label: 'Upgrade Success', type: 'chime', frequency: 580, endFrequency: 980, duration: 0.22, gain: 0.065 }),

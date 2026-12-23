@@ -16,6 +16,7 @@ const { ENEMIES } = require('../../js/games/project-starfall/project-starfall-da
   fs.mkdirSync(artifactDir, { recursive: true });
   let browser;
   let releaseDownload = () => {};
+  let releaseArt = () => {};
   try {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const base = `http://127.0.0.1:${server.address().port}`;
@@ -24,10 +25,17 @@ const { ENEMIES } = require('../../js/games/project-starfall/project-starfall-da
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     let downloads = 0;
+    let stallArt = true;
+    let stalled = 0;
+    const pendingArt = new Promise(resolve => { releaseArt = resolve; });
     const downloadGate = new Promise(resolve => { releaseDownload = resolve; });
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin !== base) return route.abort();
+      if (stallArt && url.pathname.endsWith('/stations/shop.png')) {
+        stalled++;
+        return pendingArt.then(() => route.continue().catch(() => {}));
+      }
       if (url.pathname.startsWith('/api/')) return route.fulfill({ status: 503, json: {} });
       if (/\/dist\/project-starfall-hurtboxes\.[a-f0-9]{8}\.js$/.test(url.pathname)) {
         downloads += 1;
@@ -39,7 +47,10 @@ const { ENEMIES } = require('../../js/games/project-starfall/project-starfall-da
     await page.goto(`${base}/games/project-starfall`, { waitUntil: 'domcontentloaded' });
     if (await page.locator('#pcz-reject').isVisible()) await page.locator('#pcz-reject').evaluate(button => button.click());
     const start = page.locator('[data-starfall-start-screen] [data-starfall-action="load"]');
-    await expect(start).toBeVisible({ timeout: 60000 });
+    await expect(start).toBeVisible({ timeout: 5000 });
+    assert(stalled > 0, 'Exercise an unresolved image before the title screen');
+    stallArt = false;
+    releaseArt();
     assert.equal(downloads, 0, 'Direct entry should defer gameplay data until Start');
     // In-site navigation installs an unload guard for each mounted game.
     await page.goto(`${base}/games`, { waitUntil: 'domcontentloaded' });
@@ -79,10 +90,19 @@ const { ENEMIES } = require('../../js/games/project-starfall/project-starfall-da
       'the engine cannot run combat before the exact table is loaded');
 
     await start.click();
-    await expect(page.locator('[data-starfall-toast]')).toContainText('Select Start to retry');
+    const status = page.locator('[data-starfall-start-status]');
+    await expect(status).toContainText('Select Start to retry');
+    await expect(status).toBeVisible();
     await expect(start).toBeEnabled();
+    await expect(start).toBeFocused();
+    await expect(start).toHaveAccessibleDescription(/Select Start to retry/);
+    await assertStartReachable(320, 460);
+    await page.screenshot({ path: path.join(artifactDir, 'starfall-start-retry.png') });
+    await assertStartReachable(360, 640);
+    await assertStartReachable(568, 320);
     assert.equal(downloads, 1);
-    await start.click();
+    await page.keyboard.press('Enter');
+    await expect(status).not.toContainText('Select Start to retry');
     await expect(page.locator('[data-starfall-start-screen]')).toHaveAttribute('aria-busy', 'true');
     await expect(start).toBeDisabled();
     await page.evaluate(() => { void document.querySelector('[data-starfall-root]').ProjectStarfall.ui.openCharacterSelect(); });
@@ -97,7 +117,16 @@ const { ENEMIES } = require('../../js/games/project-starfall/project-starfall-da
       'Downloaded collision data should cover every published enemy sheet');
     assert.equal(await page.evaluate(() => window.ProjectStarfallEngineModules.enemyHurtboxes.isReady()), true);
 
-    await page.locator('[data-starfall-character-slot]').first().click();
+    const firstSlot = page.locator('[data-starfall-character-slot]').first();
+    await expect(firstSlot).toBeFocused();
+    // Measure the initial view before a click can scroll past a clipped name.
+    await expect.poll(() => firstSlot.evaluate(slot =>
+      ['name', 'meta'].every(part => {
+        const r = slot.querySelector('.project-starfall-character-slot-' + part).getBoundingClientRect();
+        return [r.top + 2, r.bottom - 2].every(y => slot.contains(document.elementFromPoint(r.x + r.width / 2, y)));
+      }))).toBe(true);
+    await page.setViewportSize({ width: 360, height: 640 });
+    await firstSlot.click();
     await page.locator('[data-starfall-character-create-open]').click();
     await page.locator('[data-starfall-character-name]').fill('Release Test');
     await page.locator('[data-starfall-character-create-confirm]').click();
@@ -133,10 +162,41 @@ const { ENEMIES } = require('../../js/games/project-starfall/project-starfall-da
     await expect(moveRight).toHaveAttribute('aria-pressed', 'false');
     assert.equal(await page.evaluate(() => document.querySelector('[data-starfall-root]').ProjectStarfall.engine.input.right), false);
     await page.screenshot({ path: path.join(artifactDir, 'starfall-started-mobile.png') });
+    await page.keyboard.press('F7');
+    const slot = page.getByRole('button', { name: /Slot 1, Release Test/ });
+    await expect(slot).toHaveAttribute('aria-pressed', 'true');
+    for (const width of [800, 844]) {
+      await page.setViewportSize({ width, height: width === 800 ? 360 : 390 });
+      const name = slot.locator('.project-starfall-character-slot-name');
+      await name.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+      assert(await name.evaluate(el => {
+        const r = el.getBoundingClientRect();
+        const button = el.closest('button');
+        const card = button.getBoundingClientRect();
+        return r.left >= card.left && r.right <= card.right && [r, card].every(box =>
+          button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)));
+      }), 'a landscape label and card must hit their own button');
+      await name.click();
+      await expect(page.locator('[data-starfall-character-start]')).toBeFocused();
+      await page.keyboard.press('Tab');
+      const remove = page.locator('[data-starfall-character-delete]');
+      await expect(remove).toBeFocused();
+      const before = await remove.boundingBox();
+      await page.keyboard.press('Enter');
+      const cancel = page.locator('[data-starfall-character-delete-cancel]');
+      await expect(cancel).toBeFocused();
+      assert.deepEqual(await cancel.boundingBox(), before, 'a repeated tap must cancel');
+      await page.keyboard.press('Escape');
+      await expect(remove).toBeFocused();
+    }
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#project-starfall-canvas')).toBeFocused();
     assert.deepEqual(errors, []);
     console.log('Starfall browser Start gate and phone-width controls passed: exact data, new-character gameplay, and held movement input.');
   } finally {
     releaseDownload();
+    releaseArt();
     await browser?.close();
     server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));

@@ -6,6 +6,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const root = path.resolve(__dirname, "../..");
 const html = fs.readFileSync(path.join(root, "pages/games/roulette.html"), "utf8");
 const source = fs.readFileSync(path.join(root, "js/games/roulette/app.js"), "utf8");
+const styles = fs.readFileSync(path.join(root, "css/games/roulette.css"), "utf8");
 const game = html.match(/<main id="main"[\s\S]*?<\/main>/);
 assert(game, "roulette game markup exists");
 const mobileBar = '<div class="roulette00-mobile-bar"><button id="roulette-mobile-spin" type="button">Spin</button></div>';
@@ -27,7 +28,8 @@ const mobileBar = '<div class="roulette00-mobile-bar"><button id="roulette-mobil
     await page.route("http://roulette.test/", (route) => route.fulfill({
       status: 200,
       contentType: "text/html",
-      body: `<!doctype html><html><body>${game[0]}${mobileBar}</body></html>`
+      body: `<!doctype html><html><head><style>* { box-sizing: border-box; } ${styles}</style></head>
+        <body class="roulette00-page">${game[0]}${mobileBar}</body></html>`
     }));
     await page.goto("http://roulette.test/");
     await page.addScriptTag({ content: source });
@@ -69,9 +71,27 @@ const mobileBar = '<div class="roulette00-mobile-bar"><button id="roulette-mobil
     await page.locator('[data-chip="25"]').click();
     await page.locator('[data-bet-id="split-0-00"]').click();
     assert.equal(await page.locator("#roulette-total-bet").innerText(), "$25");
+    await page.locator("#roulette-analysis-link").click();
+    assert.equal(await page.locator(".roulette00-lab").getAttribute("open"), "");
+    assert.equal(await page.locator("#roulette-pocket-nets span").count(), 38);
+    assert.match(await page.locator("#roulette-comparison").innerText(), /Remove bets covering 00/);
+    await page.locator("#roulette-simulate").click();
+    assert.equal(await page.locator("#roulette-graph").isVisible(), true);
+    const series = await page.locator("#roulette-simulation-result").innerText();
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.waitForFunction(() => {
+      const graph = document.getElementById("roulette-graph");
+      return graph.width === Math.max(420, Math.round(2 * graph.getBoundingClientRect().width));
+    });
+    assert.equal(await page.locator("#roulette-simulation-result").innerText(), series);
+    await page.setViewportSize({ width: 1200, height: 800 });
+    assert.equal(await page.locator("#roulette-spin-count").innerText(), "0");
+    assert.equal(await page.locator("#roulette-bankroll").innerText(), "$1,975");
     assert.match(await page.locator("#roulette-spin-status").innerText(), /Split 0, 00.*pays 17:1/);
     await page.locator("#roulette-double").click();
     assert.equal(await page.locator("#roulette-total-bet").innerText(), "$50");
+    assert.equal(await page.locator("#roulette-graph").isVisible(), false);
+    await page.locator(".roulette00-lab summary").click();
     assert.equal(await page.locator("#roulette-bankroll").innerText(), "$1,950");
     await page.locator("#roulette-undo").click();
     assert.equal(await page.locator("#roulette-total-bet").innerText(), "$25");
@@ -131,7 +151,7 @@ const mobileBar = '<div class="roulette00-mobile-bar"><button id="roulette-mobil
       /\$25 staked.*\$450 returned.*\+\$425 net/s);
     assert.match(await page.locator("#roulette-payout-breakdown").innerText(),
       /Split 0, 00: \$25 × 18 = \$450/);
-    assert.equal(await page.locator("#roulette-round-phase").innerText(), "Result");
+    assert.equal(await page.locator("#roulette-round-phase").textContent(), "Result");
     assert.equal(await page.locator(".roulette00-wheel-label.is-winning").innerText(), "0");
 
     await page.setViewportSize({ width: 1200, height: 800 });
@@ -157,6 +177,17 @@ const mobileBar = '<div class="roulette00-mobile-bar"><button id="roulette-mobil
     assert.equal(await page.locator("#roulette-bankroll").innerText(), "$2,425");
     assert.match(await page.locator("#roulette-payout-breakdown").innerText(),
       /Split 0, 00: \$25 × 18 = \$450/);
+
+    await page.locator('[data-wager-mode="add"]').click();
+    await page.locator('[data-chip="1"]').click();
+    await page.locator('[data-bet-id="straight-0"]').click();
+    await page.locator('[data-chip="100"]').click();
+    await page.locator('[data-bet-id="outside-red"]').click();
+    await page.locator("#roulette-spin").click();
+    await page.waitForFunction(() => document.getElementById("roulette-spin-count").textContent === "2");
+    assert.equal(await page.locator("#roulette-spin-status").getAttribute("data-tone"), "warn",
+      "a winning chip with a net loss must not celebrate the payout");
+    assert.equal(await page.locator("#roulette-bankroll").innerText(), "$2,360");
 
     const motionPage = await browser.newPage({ viewport: { width: 1200, height: 800 } });
     await motionPage.addInitScript(() => {

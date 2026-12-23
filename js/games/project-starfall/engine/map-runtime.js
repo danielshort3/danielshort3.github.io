@@ -765,7 +765,7 @@
           return Object.assign({}, npc || {}, { id: npc && npc.id || `${map.id}_quest_npc_${index}`, mapId: map.id });
         };
     const questNpcDefinitions = (map.questNpcs || []).slice();
-    if (!map.safeZone && !questNpcDefinitions.length) questNpcDefinitions.push(createMapHuntNpcDefinition(map));
+    if (!map.safeZone && !map.isTrialInstance && !questNpcDefinitions.length) questNpcDefinitions.push(createMapHuntNpcDefinition(map));
     const questNpcs = questNpcDefinitions.map((npc, index) => alignQuestNpc(npc, index, map.id, platforms));
     const platformGraph = createPlatformGraph(platforms, climbables, rampConnections, {
       maxGap: settings.maxGap || settings.platformLinkMaxGap || DEFAULT_PLATFORM_LINK_MAX_GAP,

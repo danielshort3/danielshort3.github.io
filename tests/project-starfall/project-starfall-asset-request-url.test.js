@@ -15,6 +15,86 @@ const classic = '?v=illustrated-v1-maps-20260919';
 const portrait = Data.GENERIC_PLAYER_ASSET;
 const sheet = Data.GENERIC_PLAYER_ANIMATION_ASSET.sheet;
 
+async function checkMissingTextures() {
+  const primary = Object.keys(Data.ASSET_BACKUP_PATHS).find(key => key.endsWith('/combat-fx/enemies/brambleking-sheet.png'));
+  assert(primary);
+  const backup = Data.ASSET_BACKUP_PATHS[primary];
+  const requests = [];
+  let time = 0;
+  let resolveBackup;
+  let online = false;
+  let released;
+  const texture = {};
+  const renderer = createRenderer({ data: Data, PIXI: {
+    Texture: { from: image => image },
+    Assets: {
+      load(url) {
+        requests.push(url);
+        if (online) return texture;
+        if (url.startsWith(backup)) return new Promise(resolve => { resolveBackup = resolve; });
+        throw Error('missing primary');
+      },
+      unload(url) { released = url; }
+    }
+  } });
+  const clock = Object.getOwnPropertyDescriptor(global, 'performance');
+  try {
+    Object.defineProperty(global, 'performance', { configurable: true, value: { now: () => time } });
+    const first = renderer.loadTexture(primary);
+    await new Promise(setImmediate);
+    assert.strictEqual(typeof resolveBackup, 'function');
+    assert.strictEqual(renderer.loadTexture(primary), first, 'hold a single request until the backup also settles');
+    resolveBackup(null);
+    assert.strictEqual(await first, null);
+    assert.strictEqual(renderer.loadingTextures.size, 0);
+    for (time = 0; time < 5000; time += 16) {
+      assert.strictEqual(renderer.getTexture(primary), null);
+      if (renderer.loadingTextures.size) {
+        await new Promise(setImmediate);
+        resolveBackup(null);
+        await renderer.loadTexture(primary);
+      }
+    }
+    assert.deepStrictEqual(requests, [primary, backup, primary, backup].map(url => assets.getAssetRequestUrl(url)));
+    online = true;
+    const engine = Object.create(ProjectStarfallEngine.prototype);
+    Object.assign(engine, { rendererBackend: renderer, getMapCriticalAssetSet: () => [] });
+    engine.retryMapArt('brambleDepths');
+    assert.strictEqual(await renderer.loadTexture(primary), texture);
+    assert.strictEqual(requests.length, 5);
+    assert(requests[4].startsWith(assets.getAssetRequestUrl(primary) + '&retry='));
+    assert.strictEqual(renderer.getTexture(primary), texture);
+    renderer.deleteBaseTexture(primary);
+    assert.strictEqual(released, requests[4], 'unload the exact retried URL');
+
+    online = false;
+    time += 40000;
+    const pending = renderer.loadTexture(primary);
+    await new Promise(setImmediate);
+    const image = {};
+    const fallback = renderer.loadTexture(backup);
+    renderer.acceptRecoveredImage(primary, image);
+    const other = {};
+    resolveBackup(other);
+    assert.strictEqual(await pending, image, 'a recovered critical image can satisfy a stalled backup');
+    assert.strictEqual(await fallback, other);
+    assert.strictEqual(renderer.getTexture(primary), image);
+    renderer.deleteBaseTexture(primary);
+    renderer.deleteBaseTexture(backup);
+
+    const late = renderer.loadTexture(primary);
+    await new Promise(setImmediate);
+    assert.strictEqual(renderer.loadingTextures.size, 2);
+    renderer.destroy();
+    resolveBackup({});
+    assert.strictEqual(await late, null);
+    assert.strictEqual(renderer.textures.size + renderer.loadingTextures.size, 0, 'no late cache writes after teardown');
+  } finally {
+    if (clock) Object.defineProperty(global, 'performance', clock);
+    else delete global.performance;
+  }
+}
+
 async function main() {
   const restored = [
     ...require('../../js/games/project-starfall/engine/assets.js').collectAssetPaths(Data),
@@ -131,6 +211,7 @@ async function main() {
     from: (url) => { assert.strictEqual(url, portrait + revision); return texture; }
   } } });
   assert.strictEqual(await fallbackRenderer.loadTexture(portrait), texture);
+  await checkMissingTextures();
 
   const css = fs.readFileSync(path.join(__dirname, '../../css/games/project-starfall/loading.css'), 'utf8');
   for (const extension of ['png', 'webp', 'avif']) {

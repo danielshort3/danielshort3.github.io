@@ -14,10 +14,34 @@ const cloudModel = { id: 'fixture-gpt', providerID: 'openai' };
 const directory = 'C:/Projects/website';
 const sessions = new Map();
 const replies = new Map();
+// These are canned Strata results for individual fixture turns, never inferred by the client.
+const projectTip = 'Which parts of the tools library require signing in?';
+const trimTip = 'What happens if the project name is only spaces?';
+const blankTip = 'Can you show a validation message for a blank name?';
+const sourceTip = 'How long should I allow for the train ride back to Kyoto?';
+const branchTip = 'Which sights would you visit on the shorter route?';
+const nestedTip = 'How would you spend a rainy day in Osaka?';
+const calculusTip = 'Can you find the distance traveled by a bike that speeds up?';
+const followUps = new Map();
+const sampleTurns = new Map([
+  ['Summarize this project.\nInclude a short example.\nKeep it brief.', { suggestion: projectTip }],
+  ['How do I trim a project name?', { suggestion: trimTip }],
+  [trimTip, { answer: 'A name containing only spaces becomes an empty string. Reject it before saving.', suggestion: blankTip }],
+  ['Can we visit Nara in half a day?', {
+    answer: 'Yes. Take the morning train to Nara, then walk through the park to Tōdai-ji.',
+    suggestion: branchTip
+  }],
+  ['Could we visit Osaka instead?', { answer: 'Osaka is a short train ride from Kyoto.', suggestion: nestedTip }]
+]);
 const requests = [];
+const followUpRequests = (id, replyID) => requests.filter(request =>
+  request.path === '/api/session/' + id + '/follow-up' && request.body?.replyID === replyID);
 const sockets = new Set();
 const events = new Set();
 let failPrompt = false;
+const branches = new Map();
+let failFork = false;
+let blockFork;
 let permissions = [];
 let forms = [];
 let modelStatus = { state: 'unloaded', stage: null, step: 0, steps: 4, elapsedSeconds: null };
@@ -110,7 +134,35 @@ const server = http.createServer(async (req, res) => {
       const [, , , id, action] = url.pathname.split('/');
       const session = sessions.get(id);
       assert.ok(session, 'Request must refer to a fixture session');
-      if (action === 'model') {
+      if (action === 'follow-up') {
+        assert.equal(req.method, 'POST');
+        const latest = replies.get(id).findLast(message => message.type === 'assistant');
+        assert.ok(latest, 'A suggestion needs an assistant reply in this chat');
+        assert.deepEqual(body, { replyID: latest.id }, 'Only the latest reply ID is requested');
+        result = { suggestion: (await followUps.get(latest.id)) || '' };
+      } else if (action === 'fork') {
+        assert.equal(req.method, 'POST');
+        assert.deepEqual(Object.keys(body).sort(), ['before', 'requestID']);
+        assert.match(body.requestID, /^ses_[a-f0-9]{32}$/);
+        const messages = replies.get(id);
+        const boundary = messages.findIndex(message => message.id === body.before && message.type === 'user');
+        assert.ok(boundary >= 0);
+        if (!branches.has(body.requestID)) {
+          const branch = makeSession('ses_branch_' + branches.size);
+          branch.title = session.title;
+          branch.fork = { sessionID: id, boundary: { type: 'before', messageID: body.before } };
+          replies.set(branch.id, messages.slice(0, boundary).map(message => ({ ...message, id: message.id + '_123' })));
+          branches.set(body.requestID, branch);
+          chatIDs.push(branch.id);
+        }
+        if (blockFork) await blockFork;
+        if (failFork) {
+          failFork = false;
+          res.writeHead(503, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ message: 'The fork response was lost.' }));
+        }
+        result = { data: branches.get(body.requestID) };
+      } else if (action === 'model') {
         session.model = body.model;
         result = { data: session };
       } else if (action === 'prompt') {
@@ -122,12 +174,14 @@ const server = http.createServer(async (req, res) => {
         const messages = replies.get(id);
         if (!messages.length) session.title = body.text.split('\n')[0];
         if (!messages.some(message => message.id === body.id)) {
+          const sample = sampleTurns.get(body.text);
+          followUps.set(body.id + '-reply', sample?.suggestion || '');
           messages.push({ id: body.id, type: 'user', text: body.text, files: body.files,
             time: { created: Date.now() } },
-          { id: body.id + '-reply', type: 'assistant', model: session.model, time: { created: Date.now() + 1 },
-            content: [{ type: 'text', text: body.text === 'How do I trim a project name?'
+          { id: body.id + '-reply', type: 'assistant', model: session.model, time: { created: Date.now() + 1, completed: Date.now() + 2 },
+            content: [{ type: 'text', text: sample?.answer || (body.text === 'How do I trim a project name?'
               ? 'Use `trim()` to remove spaces at both ends. Spaces between words stay intact.\n\n```javascript\nfunction projectName(name) {\n  return name.trim();\n}\n\nprojectName("  Home PC  "); // "Home PC"\n```'
-              : 'The website contains a tools library and a shared account system.\n\n### Starting point\nReview the navigation and page styles.\n\n```javascript\nconst page = "tools";\n```' }] });
+              : 'The website contains a tools library and a shared account system.\n\n### Starting point\nReview the navigation and page styles.\n\n```javascript\nconst page = "tools";\n```') }] });
         }
         result = { data: session };
         update(id);
@@ -171,10 +225,196 @@ async function screenshot(page, name) {
   await page.screenshot({ path: path.join(output, name + '.png'), animations: 'disabled' });
 }
 
+async function checkDelayedSuggestions(page) {
+  nextLaunch();
+  const travel = websiteSession.sessionID;
+  const garden = makeSession('ses_garden');
+  garden.title = 'Balcony garden';
+  chatIDs.push(garden.id);
+  const input = page.locator('#prompt-input');
+  const gardenTip = 'How often should I water basil in a small pot?';
+  function addTurn(id, replyID, question, answer) {
+    const messages = replies.get(id);
+    const now = messages.length + 1;
+    messages.push(
+      { id: replyID + '_question', type: 'user', text: question, time: { created: now } },
+      { id: replyID, type: 'assistant', model: localModel, time: { created: now + 1, completed: now + 1 },
+        content: [{ type: 'text', text: answer }] }
+    );
+  }
+  async function holdSuggestion(id, replyID, question, answer) {
+    let release;
+    followUps.set(replyID, new Promise(resolve => { release = resolve; }));
+    const started = page.waitForRequest(request =>
+      request.url().endsWith('/api/session/' + id + '/follow-up') && request.postDataJSON().replyID === replyID);
+    addTurn(id, replyID, question, answer);
+    update(id);
+    const request = await started;
+    return async suggestion => {
+      release(suggestion);
+      // A client may cancel the old request when changing chats.
+      const response = await request.response();
+      if (response) await response.finished();
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    };
+  }
+  addTurn(garden.id, 'msg_basil', 'What grows well on a sunny balcony?', 'Basil thrives in a sunny spot with good drainage.');
+  followUps.set('msg_basil', gardenTip);
+  await page.reload();
+  await page.waitForFunction(id => sessionStorage.getItem('opencode-mobile-session') === id, travel);
+  await page.locator('#connection-status[data-state="ready"]').waitFor();
+  const finishFirst = await holdSuggestion(travel, 'msg_trip', 'When do the cherry trees bloom in Kyoto?',
+    'Late March or early April is typical, but the exact dates vary.');
+  await input.fill('I already booked my flight.');
+  const travelTip = 'Where can I see the cherry blossoms in early April?';
+  await finishFirst(travelTip);
+  assert.equal(await input.inputValue(), 'I already booked my flight.', 'A late suggestion leaves typed text intact');
+  assert.equal(await input.getAttribute('aria-keyshortcuts'), null);
+  await input.fill('');
+  await page.getByPlaceholder(travelTip, { exact: true }).waitFor();
+
+  const finishLate = await holdSuggestion(travel, 'msg_evening', 'Are there evening walks?',
+    'Maruyama Park has illuminated trees during the spring festival.');
+  await page.locator('#chats-button').tap();
+  await page.locator('#chat-list .choice-row').filter({ hasText: garden.title }).tap();
+  await page.getByPlaceholder(gardenTip, { exact: true }).waitFor();
+  await finishLate('What time do the lanterns come on at Maruyama Park?');
+  assert.equal(await input.getAttribute('placeholder'), gardenTip, 'A late answer from another chat cannot replace the current suggestion');
+  assert.equal(await input.inputValue(), '');
+
+  const finishEmpty = await holdSuggestion(garden.id, 'msg_done', 'Thanks, that covers everything.', 'Happy gardening!');
+  await finishEmpty('');
+  assert.equal(await input.getAttribute('placeholder'), 'Message Strata…', 'An empty result has no template fallback');
+  assert.equal(await input.getAttribute('aria-keyshortcuts'), null);
+  await input.press('Space');
+  assert.equal(await input.inputValue(), ' ');
+  await input.fill('');
+  assert.equal(followUpRequests(garden.id, 'msg_done').length, 1, 'An empty response is also cached');
+}
+
+async function checkBranching(page) {
+  nextLaunch();
+  const source = websiteSession.sessionID;
+  const input = page.locator('#prompt-input');
+  const picker = page.locator('#chats-button');
+  const chats = page.locator('#chat-list .choice-row');
+  const current = () => page.evaluate(() => sessionStorage.getItem('opencode-mobile-session'));
+  const itinerary = [
+    ['Where can I go from Kyoto?', 'Nara is a good day trip by train.'],
+    ['What should I see in Nara?', 'Start with Nara Park, then walk to Tōdai-ji.'],
+    ['How late should I stay?', 'Leave by late afternoon to be back in Kyoto for dinner.']
+  ];
+  const revised = 'Can we visit Nara in half a day?';
+  const messages = itinerary.flatMap(([text, answer], index) => [
+    { id: 'msg_question_' + index, type: 'user', text, time: { created: index * 2 + 1 } },
+    { id: 'msg_reply_' + index, type: 'assistant', model: localModel, time: { created: index * 2 + 2, completed: index * 2 + 2 },
+      content: [{ type: 'text', text: answer }] }
+  ]);
+  replies.set(source, structuredClone(messages));
+  followUps.set(messages.at(-1).id, sourceTip);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  const edits = page.getByRole('button', { name: 'Edit prompt in a new branch' });
+  await edits.nth(2).waitFor();
+  await page.getByPlaceholder(sourceTip, { exact: true }).waitFor();
+  await input.fill('Keep this draft in the source.');
+  await page.locator('#attachment-input').setInputFiles({ name: 'source.md', mimeType: 'text/markdown', buffer: Buffer.from('Draft file') });
+  await page.locator('#attachments').getByText('source.md').waitFor();
+  const offset = requests.length;
+  const posts = () => requests.slice(offset).filter(request => request.method === 'POST');
+  await edits.nth(1).tap();
+  assert.equal(await input.inputValue(), itinerary[1][0]);
+  assert.equal(await page.locator('#attachments').isVisible(), false);
+  await input.fill(revised);
+  await screenshot(page, 'mobile-edit-branch');
+  await page.keyboard.press('Escape');
+  assert.equal(await input.inputValue(), 'Keep this draft in the source.');
+  await edits.nth(1).tap();
+  await input.fill(revised);
+  assert.equal(posts().length, 0, 'Editing and cancelling are local');
+
+  failFork = true;
+  failPrompt = true;
+  await input.press('Enter');
+  await page.getByText('The fork response was lost.').waitFor();
+  assert.equal(await current(), source);
+  assert.equal(await input.inputValue(), revised);
+  const fork = posts()[0];
+  assert.equal(fork.path, '/api/session/' + source + '/fork');
+  assert.equal(fork.body.before, messages[2].id);
+  const branch = branches.get(fork.body.requestID);
+  const failed = page.waitForResponse(response => response.url().endsWith('/prompt') && response.status() === 503);
+  await page.locator('#retry-button').tap();
+  await failed;
+  await page.locator('#error-banner').waitFor();
+  assert.equal(await current(), branch.id);
+  assert.equal(await input.inputValue(), revised);
+  await page.locator('#retry-button').tap();
+  await page.locator('.is-assistant').nth(1).waitFor();
+  assert.deepEqual(posts().filter(post => post.path.endsWith('/fork')), [fork, fork], 'Fork retries reuse one request ID');
+  const sends = posts().filter(post => post.path.endsWith('/prompt'));
+  assert.equal(sends.length, 2);
+  assert.deepEqual(sends[0], sends[1], 'A failed branch send retries without duplicating the turn or fork');
+  assert.equal(sends[0].path, '/api/session/' + branch.id + '/prompt');
+  assert.deepEqual(sends[0].body.files, []);
+  assert.deepEqual(await page.locator('.is-user p').allTextContents(), [itinerary[0][0], revised]);
+  assert.deepEqual(replies.get(source), messages, 'All original turns survive unchanged');
+  await page.getByPlaceholder(branchTip, { exact: true }).waitFor();
+  assert.equal(followUpRequests(branch.id, replies.get(branch.id).at(-1).id).length, 1);
+  await picker.tap();
+  const original = chats.filter({ hasText: 'Original' });
+  await original.waitFor();
+  const branchRow = chats.filter({ hasText: revised });
+  assert.match(await branchRow.textContent(), /Branch/);
+  assert.match(await original.textContent(), /Draft/);
+  await screenshot(page, 'mobile-branch-picker');
+  await original.tap();
+  await edits.nth(2).waitFor();
+  assert.equal(await input.inputValue(), 'Keep this draft in the source.');
+  await page.locator('#attachments').getByText('source.md').waitFor();
+  await picker.tap();
+  await branchRow.tap();
+  await edits.nth(1).waitFor();
+  await page.getByPlaceholder(branchTip, { exact: true }).waitFor();
+  assert.equal(followUpRequests(branch.id, replies.get(branch.id).at(-1).id).length, 1,
+    'Switching back reuses the suggestion for that branch and reply');
+  await edits.first().tap();
+  await input.fill('Could we visit Osaka instead?');
+  await input.press('Enter');
+  await page.getByText('Could we visit Osaka instead?', { exact: true }).waitFor();
+  const nested = sessions.get(await current());
+  assert.equal(nested.fork.sessionID, branch.id);
+  assert.equal(nested.fork.boundary.messageID, 'msg_question_0_123');
+  assert.equal(replies.get(branch.id).length, 4);
+  await page.getByPlaceholder(nestedTip, { exact: true }).waitFor();
+  assert.equal(followUpRequests(nested.id, replies.get(nested.id).at(-1).id).length, 1);
+
+  // A late response must not submit a revision into a newer launch.
+  let unblock;
+  blockFork = new Promise(resolve => { unblock = resolve; });
+  await edits.first().tap();
+  await input.fill('Never submit this');
+  const response = page.waitForResponse(result => result.url().endsWith('/fork'));
+  const sent = page.waitForRequest(request => request.url().endsWith('/fork'));
+  await input.press('Enter');
+  await sent;
+  assert(await page.locator('#cancel-edit').isDisabled());
+  nextLaunch();
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await page.waitForFunction(id => sessionStorage.getItem('opencode-mobile-session') === id, websiteSession.sessionID);
+  unblock();
+  blockFork = null;
+  await (await response).finished();
+  await page.waitForFunction(() => !document.getElementById('prompt-input').readOnly);
+  assert.equal(await input.inputValue(), '');
+  assert.equal(posts().at(-1).path, '/api/session/' + nested.id + '/fork');
+}
+
 async function checkStreaming(page) {
   nextLaunch();
   const sessionID = websiteSession.sessionID;
   const assistantMessageID = 'msg_calculus';
+  followUps.set(assistantMessageID, calculusTip);
   const messages = replies.get(sessionID);
   const question = { id: 'msg_question', type: 'user', text: 'Can you summarize derivatives and integrals?',
     time: { created: 1 } };
@@ -195,9 +435,19 @@ async function checkStreaming(page) {
   const start = 'A derivative measures a rate of change. An integral measures accumulation.';
   publish('session.text.started', {});
   publish('session.reasoning.delta', { delta: 'INTERNAL_CONTENT' });
+  publish('session.reasoning.delta', { delta: 'PRIVATE_STEP_TWO' });
+  publish('session.reasoning.delta', { delta: 'PRIVATE_STEP_THREE' });
   publish('session.text.delta', { delta: 'OTHER_CHAT', sessionID: 'ses_history' });
   publish('session.text.delta', { delta: start });
   await page.getByText(start, { exact: true }).waitFor();
+  assert.equal(await page.locator('#turn-status').innerText(), 'Generating response…');
+  assert.equal(await page.locator('#chat-status').evaluate(node => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return range.getClientRects().length;
+  }), 1, 'Reasoning events leave just one line of status');
+  assert.equal(await page.locator('.is-assistant').count(), 1);
+  assert.doesNotMatch(await page.locator('body').innerText(), /PRIVATE_STEP|INTERNAL_CONTENT/);
   const frames = await page.evaluate(() => window.replyFrames);
   assert(new Set(frames).size >= 3, 'one large delta is spread across intermediate frames');
   assert(frames.every(text => start.startsWith(text)), 'no private or unrelated deltas are rendered');
@@ -219,11 +469,13 @@ async function checkStreaming(page) {
   const answer = start + '\n\n' + table + conclusion;
   publish('session.text.ended', { text: answer });
   messages.push(question, { id: assistantMessageID, type: 'assistant', model: localModel, time: { created: 2, completed: 3 },
-    content: [{ type: 'reasoning', text: 'INTERNAL_CONTENT' }, { type: 'text', text: answer }] });
+    content: [{ type: 'reasoning', text: 'INTERNAL_CONTENT' }, { type: 'text', text: answer },
+      { type: 'reasoning', text: 'PRIVATE_STEP_TWO' }, { type: 'reasoning', text: 'PRIVATE_STEP_THREE' }] });
   sessions.get(sessionID).time.idle = 12;
   publish('session.idle', {});
   await page.locator('#prompt-input[aria-keyshortcuts]').waitFor();
-  assert.match(await page.locator('#prompt-input').getAttribute('placeholder'), /derivative and an integral/);
+  assert.equal(await page.locator('#prompt-input').getAttribute('placeholder'), calculusTip);
+  assert.equal(followUpRequests(sessionID, assistantMessageID).length, 1);
   assert.equal(await page.locator('.is-assistant').count(), 1);
   assert.deepEqual(await page.locator('.message').evaluateAll(nodes => nodes.map(node => node.dataset.messageId)),
     [question.id, assistantMessageID], 'a fast answer stays below its prompt after the snapshot arrives');
@@ -233,7 +485,7 @@ async function checkStreaming(page) {
   assert.equal(await page.locator('tbody tr').count(), 3);
   assert.equal(await page.locator('td em').count(), 2);
   assert.equal(await page.locator('.is-assistant hr').count(), 2);
-  assert.doesNotMatch(await page.locator('.is-assistant').innerText(), /INTERNAL_CONTENT|OTHER_CHAT|---|\|---/);
+  assert.doesNotMatch(await page.locator('.is-assistant').innerText(), /INTERNAL_CONTENT|PRIVATE_STEP|OTHER_CHAT|---|\|---/);
   if (await page.locator('#workspace-dialog').isVisible()) {
     await page.locator('#workspace-button').click();
     await page.locator('#workspace-dialog').waitFor({ state: 'hidden' });
@@ -339,7 +591,7 @@ async function check() {
         message.text().includes("recipient window's origin ('" + base + "')")) return;
       // This fixture intentionally exercises failed prompt and model-status requests.
       if (/Failed to load resource/.test(message.text()) &&
-        /\/(?:website-model-status|api\/session\/[^/]+\/prompt)$/.test(message.location().url)) return;
+        /\/(?:website-model-status|api\/session\/[^/]+\/(?:prompt|fork))$/.test(message.location().url)) return;
       errors.push(message.text());
     });
     const base = 'http://127.0.0.1:' + server.address().port;
@@ -479,6 +731,7 @@ async function check() {
     assert.equal(promptPosts().length, 1);
     assert.equal(promptPosts()[0].body.text, 'Summarize this project.\nInclude a short example.\nKeep it brief.');
     await followUp.waitFor();
+    assert.equal(await followUp.getAttribute('placeholder'), projectTip);
     assert.ok(await prompt.evaluate(input => input === document.activeElement), 'Enter keeps the composer focused');
     await page.locator('#dismiss-follow-up').tap();
     assert.equal(await prompt.getAttribute('placeholder'), 'Message Strata…');
@@ -492,6 +745,8 @@ async function check() {
       'new chat stays in the current workspace');
     assert.equal(requests.find(request => request.path.endsWith('/prompt')).body.files[0].name, 'notes.md');
     const firstChat = await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session'));
+    assert.equal(followUpRequests(firstChat, replies.get(firstChat).at(-1).id).length, 1,
+      'Dismissing the suggestion never triggers another request');
     await page.reload();
     await page.locator('.is-assistant').waitFor();
     assert.equal(await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session')), firstChat,
@@ -499,7 +754,7 @@ async function check() {
     assert.equal(await page.locator('#older-messages').count(), 0, 'No earlier page on a short chat with a cursor');
     await screenshot(page, 'mobile-conversation');
     await followUp.waitFor();
-    assert.doesNotMatch(await followUp.getAttribute('placeholder'), /trim\(\)/);
+    assert.equal(await followUp.getAttribute('placeholder'), projectTip);
     const copy = page.locator('.is-assistant .message__meta .copy-button');
     assert.equal(await copy.getAttribute('aria-label'), 'Copy reply');
     assert.equal(await copy.locator('svg use').getAttribute('href'), '#icon-copy');
@@ -546,9 +801,11 @@ async function check() {
     await page.keyboard.press('Escape');
     await page.locator('#prompt-input').fill('Keep this draft while browsing the project.');
     assert.equal(await followUp.isVisible(), false, 'A recommendation cannot replace a draft');
-    await page.getByRole('button', { name: 'Edit and resend' }).click();
+    await page.getByRole('button', { name: 'Edit prompt in a new branch' }).click();
     assert.match(await prompt.inputValue(), /Summarize this project/);
+    assert.match(await page.locator('#editing-prompt').textContent(), /Reattach files/);
     await page.locator('#cancel-edit').click();
+    assert.equal(branches.size, 0, 'Cancel never forks');
     assert.equal(await prompt.inputValue(), 'Keep this draft while browsing the project.');
     await page.locator('#workspace-button').click();
     await page.locator('#files-list button').first().waitFor();
@@ -594,7 +851,7 @@ async function check() {
     assert.notEqual(secondChat, firstChat);
     await followUp.waitFor();
     const suggested = await followUp.getAttribute('placeholder');
-    assert.match(suggested, /trim\(\)/, 'The next prompt uses the current reply');
+    assert.equal(suggested, trimTip, 'The placeholder comes from the PC response for the selected chat');
     assert.equal(await prompt.inputValue(), '', 'A suggestion is only a placeholder');
     assert.equal(await page.locator('#follow-up-button').count(), 0, 'No separate follow-up message or button');
     assert.equal(await prompt.evaluate(input => getComputedStyle(input, '::placeholder').color), 'rgb(97, 114, 133)');
@@ -629,6 +886,8 @@ async function check() {
     await page.locator('.is-assistant pre').waitFor();
     await followUp.waitFor();
     assert.equal(await followUp.getAttribute('placeholder'), suggested);
+    const replyID = replies.get(secondChat).at(-1).id;
+    const beforeSettings = followUpRequests(secondChat, replyID).length;
     assert.equal(promptPosts().length, 2, 'Switching and suggesting never send prompts');
     await page.locator('#more-button').tap();
     await page.locator('#settings-button').click();
@@ -648,7 +907,16 @@ async function check() {
     await checkSuggestionDraft(page, suggested, beforeFollowUp);
     await prompt.fill('');
     await followUp.tap();
+    assert.equal(await prompt.inputValue(), '', 'Tapping a suggestion only focuses the composer');
+    assert.equal(await prompt.getAttribute('placeholder'), suggested);
+    await page.keyboard.type('My own follow-up');
+    assert.equal(await prompt.inputValue(), 'My own follow-up', 'Typing after a tap starts an independent message');
+    await prompt.fill('');
+    await followUp.tap();
+    await page.keyboard.press('Space');
     await checkSuggestionDraft(page, suggested, beforeFollowUp);
+    assert.equal(followUpRequests(secondChat, replyID).length, beforeSettings,
+      'Changing settings, accepting and clearing reuse the same recommendation');
     assert.equal(await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session')), secondChat);
     assert.equal(await page.locator('.is-assistant').count(), 1, 'Drafting a follow-up retains the current thread');
     assert.equal(await followUp.isVisible(), false);
@@ -659,7 +927,8 @@ async function check() {
     assert.equal(promptPosts().at(-1).body.text, suggested);
     await followUp.waitFor();
     assert.notEqual(await followUp.getAttribute('placeholder'), suggested);
-    assert.match(await followUp.getAttribute('placeholder'), /trim\(\)/, 'The next suggestion retains context across turns');
+    assert.equal(await followUp.getAttribute('placeholder'), blankTip, 'Strata suggested a different next turn');
+    assert.equal(followUpRequests(secondChat, replies.get(secondChat).at(-1).id).length, 1);
     await chatPicker.click();
     await firstRow.click();
     await page.locator('.attachment-label').waitFor();
@@ -667,7 +936,7 @@ async function check() {
     assert.equal(await page.evaluate(() => JSON.stringify(sessionStorage).includes('Summarize this project')), false);
     assert.equal(promptPosts().length, 3, 'switching never resends prompts');
     await followUp.waitFor();
-    assert.doesNotMatch(await followUp.getAttribute('placeholder'), /trim\(\)/, 'Suggestions stay in their own chat');
+    assert.equal(await followUp.getAttribute('placeholder'), projectTip, 'Suggestions stay in their own chat');
 
     await page.locator('#new-chat-button').click();
     await prompt.fill('Private unsent draft');
@@ -682,6 +951,8 @@ async function check() {
     assert.equal(await page.locator('#attachments').isVisible(), false);
     await screenshot(page, 'mobile-starter-draft');
     const editedStarter = starterPrompt + 'A project name has extra spaces.';
+    const nameTip = 'Can you tell whether the spaces are in the saved value?';
+    sampleTurns.set(editedStarter, { answer: 'Do the spaces appear after saving or only in the text box?', suggestion: nameTip });
     await page.keyboard.insertText('A project name has extra spaces.');
     await chatPicker.click();
     const starterRow = chats.filter({ hasText: editedStarter });
@@ -705,16 +976,19 @@ async function check() {
     assert.equal(promptPosts().at(-1).body.text, editedStarter);
     assert.equal(await page.locator('.is-user').count(), 1);
     await followUp.waitFor();
-    assert.match(await followUp.getAttribute('placeholder'), /isolate the cause/);
+    assert.equal(await followUp.getAttribute('placeholder'), nameTip);
     // A later answer can resolve a starter after Strata asks for clarification.
-    replies.get(starterChat).push({ id: 'solution', type: 'assistant', model: localModel,
-      time: { created: Date.now() + 2 }, content: [
+    const solutionTip = 'Will spaces between the words in my project name stay intact?';
+    followUps.set('msg_solution', solutionTip);
+    replies.get(starterChat).push({ id: 'msg_solution', type: 'assistant', model: localModel,
+      time: { created: Date.now() + 2, completed: Date.now() + 3 }, content: [
         { type: 'text', text: 'Here is a solution.' },
         { type: 'text', text: 'Use `trim()` and compare the lengths before and after.' }
       ] });
     update(starterChat);
-    await page.getByPlaceholder('What edge cases should I test for trim()?', { exact: true }).waitFor();
-    assert.equal(promptPosts().length, 4, 'A new recommendation never runs in the background');
+    await page.getByPlaceholder(solutionTip, { exact: true }).waitFor();
+    assert.equal(followUpRequests(starterChat, 'msg_solution').length, 1);
+    assert.equal(promptPosts().length, 4, 'Getting a recommendation never submits a prompt');
     await chatPicker.click();
     await chats.filter({ hasText: 'Private unsent draft' }).click();
     await page.locator('#attachments').getByText('draft.txt').waitFor();
@@ -860,6 +1134,9 @@ async function check() {
     const desktopSuggestion = await followUp.getAttribute('placeholder');
     const beforeDesktopFollowUp = requests.length;
     await followUp.click();
+    assert.equal(await prompt.inputValue(), '', 'Clicking the composer never accepts its suggestion');
+    assert.equal(await prompt.getAttribute('placeholder'), desktopSuggestion);
+    await page.keyboard.press('Space');
     await checkSuggestionDraft(page, desktopSuggestion, beforeDesktopFollowUp);
     await prompt.fill('');
     await chatPicker.click();
@@ -899,13 +1176,17 @@ async function check() {
     assert.equal(await prompt.inputValue(), 'Unsent draft');
     await page.locator('#workspace-button').click();
     await page.locator('#workspace-dialog').waitFor({ state: 'hidden' });
-    await page.getByRole('button', { name: 'Edit and resend' }).click();
+    const source = await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session'));
+    await page.getByRole('button', { name: 'Edit prompt in a new branch' }).click();
     await prompt.fill('Show me another example.');
     await page.locator('#send-button').click();
     await page.getByText('Show me another example.', { exact: true }).waitFor();
     await page.locator('#editing-prompt').waitFor({ state: 'hidden' });
-    assert.equal(await page.locator('.is-user').count(), 2);
+    assert.equal(await page.locator('.is-user').count(), 1, 'Editing the first prompt starts a branch with no copied messages');
     const running = await page.evaluate(() => sessionStorage.getItem('opencode-mobile-session'));
+    assert.notEqual(running, source);
+    assert.equal(sessions.get(running).fork.sessionID, source);
+    assert.equal(replies.get(source).length, 2);
     sessions.get(running).time.busy = 10;
     replies.get(running).at(-1).content.push({ type: 'tool', name: 'read', state: { status: 'running', input: { filePath: 'src/app.js' } } });
     update(running);
@@ -919,6 +1200,8 @@ async function check() {
     sessions.get(running).time.idle = 12;
     update(running);
     await page.locator('#turn-status').waitFor({ state: 'hidden' });
+    await checkDelayedSuggestions(page);
+    await checkBranching(page);
     await checkStreaming(page);
     const expired = statusResponse(401);
     modelStatusCode = 401;

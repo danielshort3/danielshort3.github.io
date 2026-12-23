@@ -237,6 +237,14 @@ function runPersonalAccordionShellTests({ assert }) {
     !/Open the dedicated [^<]+ page/i.test(projectLibrary),
   'Project library should keep one heading without an item count or redundant dedicated-page control');
 
+  const focusExample = renderPersonalLibraryMain({
+    category: 'tools',
+    items: [{ id: 'same', href: '/tools/same', title: 'Same tool', group: 'Writing', shortcutOrder: 1 }]
+  });
+  const focusKeys = [...focusExample.matchAll(/data-site-route-focus-key="([^"]+)"/g)].map(match => match[1]);
+  assert(focusKeys.length === 2 && new Set(focusKeys).size === 2,
+    'a library shortcut and the full card for the same item need distinct return targets');
+
   const toolsLibrary = renderPersonalLibraryMain({
     category: 'tools',
     items: [{ id: 'sample-tool', title: 'Sample tool', summary: 'Sample summary.', href: '/tools/sample-tool' }]

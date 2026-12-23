@@ -228,6 +228,42 @@ assert.deepStrictEqual(preloadedPaths, [data.GENERIC_PLAYER_ANIMATION_ASSET.shee
 assert.strictEqual(preloadLabel, 'character-select:base-class-previews',
   'the asset-manager request should be identifiable in loading diagnostics');
 
+// Site navigation can release the route after the roster's asynchronous
+// lock request has started a preview outside the route's frame tracker.
+{
+  const actions = [];
+  const view = Object.create(ProjectStarfallUi.prototype);
+  const listener = () => {};
+  Object.assign(view, {
+    isCharacterSelectOpen: true,
+    previewMotionListener: listener,
+    reducedMotionQuery: { removeEventListener(type, fn) {
+      assert.strictEqual(type, 'change');
+      assert.strictEqual(fn, listener);
+      actions.push('listener');
+    } },
+    characterSelectPreviewFrame: 83,
+    rosterWriterRelease: () => actions.push('writer'),
+    mapTransition: { cancel: () => actions.push('travel') },
+    engine: {
+      stop: () => actions.push('engine'),
+      destroyAudio: () => actions.push('audio'),
+      rendererBackend: { destroy: () => actions.push('renderer') }
+    }
+  });
+  const previous = global.window;
+  try {
+    global.window = { cancelAnimationFrame: id => actions.push(id) };
+    view.leaveGameRoute();
+    assert.deepStrictEqual(actions.sort(), [83, 'audio', 'engine', 'listener', 'renderer', 'travel', 'writer']);
+    assert(!view.isCharacterSelectOpen && !view.previewMotionListener && !view.characterSelectPreviewFrame);
+    assert.strictEqual(view.syncCharacterSelectPreviewLoop(), false, 'late preview art cannot restart a closed route');
+  } finally {
+    if (previous === undefined) delete global.window;
+    else global.window = previous;
+  }
+}
+
 function createFocusableControl(attributes) {
   return {
     attributes: Object.assign({}, attributes || {}),
@@ -413,7 +449,7 @@ function testPath(branch) {
     refreshConfirmPromptUi() {}, requestCanvasDraw() {}, queueUiRefresh() {}, renderCommandPanel() {},
     drawRoundRect() {}, drawIconBadge() {}, addCanvasRegion() {},
     drawCanvasText(ctx, text, x, y) { labels.push(text); return y + 14; },
-    drawCanvasButton(ctx, label, x, y, w, h, region) { buttons.push({ label, region }); }
+    drawCanvasButton(ctx, label, x, y, w, h, region, disabled) { buttons.push({ label, region, disabled }); }
   });
   const refresh = () => {
     panel.snapshot = engine.snapshot();
@@ -430,6 +466,10 @@ function testPath(branch) {
   const locked = refresh();
   assert(locked.includes('Trial at level ' + trial.levelRequirement) && locked.includes(path.tip));
   assert(labels.some((line) => line.includes(path.starter.name) && line.includes(path.tip)));
+  assert(path.mobility && path.inherited);
+  const lesson = panel.classPathLesson(path);
+  assert(lesson.includes(path.mobility) && lesson.includes(path.inherited));
+  assert(labels.includes(lesson) && locked.includes(lesson));
   assert(!buttons.length && !panel.reviewAdvancedClass(branch.id));
   player.level = trial.levelRequirement;
   const available = refresh();
@@ -440,9 +480,15 @@ function testPath(branch) {
     assert.equal(engine.getProgressState().activeTrialId, trial.id);
     assert(!player.advancedClassId, 'trying a class cannot commit the character');
     refresh();
-    panel.executeCanvasRegion(buttons[0].region);
+    assert(buttons.some(button => button.label === 'Trial options' && button.region.trialId === trial.id));
+    panel.executeCanvasRegion(buttons.find(button => button.region.trialId !== trial.id).region);
     assert(panel.confirmPrompt && panel.cancelConfirmPrompt(), 'switching trials requires a decision');
     assert.equal(engine.getProgressState().activeTrialId, trial.id);
+    engine.defeatEnemy(engine.enemies[0]);
+    engine.returnFromClassTrialInstance({ silent: true });
+    assert(refresh().includes('Resume'));
+    panel.beginClassTrial(trial.id);
+    assert.equal(engine.getTrialSummary(trial).objectives[0].value, 1);
     engine.returnFromClassTrialInstance({ silent: true });
   }
   const progress = engine.getProgressState();
@@ -469,8 +515,220 @@ function testPath(branch) {
   assert.equal(player.advancedClassId, branch.id);
   assert.equal(engine.state.skills[base.starter.id], 1);
   assert.equal(engine.state.skills[path.starter.id], 1);
-  assert(refresh().includes('Chosen') && !buttons.length);
+  assert(refresh().includes('Chosen'));
+  const spec = data.SPECIALIZATIONS.find(entry => entry.advancedId === branch.id);
+  const onlySpecialization = (label, disabled) => {
+    assert.deepStrictEqual(buttons, [{
+      label, disabled, region: { type: 'specialization', specializationId: spec.id }
+    }], 'the chosen class cannot be replaced through any path button');
+    const html = panel.renderCharacterClassPanel(panel.getCharacterPanelContext());
+    assert(html.includes(label + ' ' + spec.name));
+    assert.strictEqual(html.includes('data-starfall-expedition="specialize:' + spec.id + '"'), true);
+  };
+  onlySpecialization('Unlock', true);
+  player.level = spec.levelRequirement - 1;
+  assert(!engine.chooseSpecialization(spec.id));
+  player.xp = engine.getLevelXp(player.level);
+  const messages = [];
+  engine.setToastHandler(message => messages.push(message));
+  engine.checkLevelUp();
+  const notice = messages.find(message => message.kind === 'specialization');
+  assert(notice.message.includes(spec.name) && notice.message.includes('Character → Class'));
+  refresh();
+  onlySpecialization('Unlock', false);
+  panel.executeCanvasRegion(buttons[0].region);
+  refresh();
+  onlySpecialization('Active', true);
+  const restored = createProjectStarfallEngine(null, data);
+  assert(restored.restore(engine.serialize()));
+  assert.strictEqual(restored.getSpecializationSnapshot().selectedId, spec.id);
+  assert.deepStrictEqual(restored.getSpecializationBonuses(), spec.statBonuses);
+}
+
+// A routine level needs a readable field message as well as a log entry.
+for (const id of ['fighter', 'archer', 'mage']) {
+  const engine = createProjectStarfallEngine(null, data);
+  assert(engine.chooseClass(id));
+  const messages = [];
+  engine.setToastHandler(message => messages.push(message));
+  engine.state.player.xp = engine.getLevelXp(1);
+  engine.checkLevelUp();
+  const notice = messages.find(value => value.kind === 'level');
+  assert(notice && notice.message === `Level 2. ${engine.snapshot().skillTraining.available} SP to spend`);
+  assert(engine.state.log.includes(notice.message));
 }
 
 for (const branch of Object.values(data.ADVANCED_CLASSES)) testPath(branch);
-console.log('Project Starfall starting classes, nine trial paths and permanent confirmations passed.');
+// Both jobs buy the same damage floor. Check both orders including older
+// characters that paid too much and modern manuals above the level budget.
+const skills = require(path.join(ROOT, 'js/games/project-starfall/engine/skills.js'));
+function masteryEngine(branch) {
+  const engine = createProjectStarfallEngine(null, data);
+  engine.chooseClass(branch.baseClass);
+  Object.assign(engine.state.player, { level: 105, advancedClassId: branch.id });
+  Object.assign(engine.state.skills, skills.createDefaultRanks(branch.id, { data }));
+  engine.runtimeStateShapeCache = null;
+  engine.ensureRuntimeState();
+  return engine;
+}
+const earned = engine => ['baseSkillPoints', 'advancedSkillPoints'].map(pool =>
+  skills.getSkillPointPoolEarned(engine.state, pool, { data }));
+const mastery = owner => data.SKILLS.find(skill => skill.owner === owner && skill.passiveStats?.damageFloor);
+for (const branch of Object.values(data.ADVANCED_CLASSES)) {
+  const base = mastery(branch.baseClass);
+  const advanced = mastery(branch.id);
+  for (const [first, last] of [[base, advanced], [advanced, base]]) {
+    const engine = masteryEngine(branch);
+    const { state } = engine;
+    const pool = skills.getSkillPoolId(state, last);
+    for (const prior of [0, 10, 19, 20]) {
+      state.skills[first.id] = prior;
+      state.skills[last.id] = Math.max(0, 19 - prior);
+      state.player.baseSkillPoints = 75 - state.skills[base.id];
+      state.player.advancedSkillPoints = skills.getSkillPointTargetForOwner(branch.id, { data }) - state.skills[advanced.id];
+      engine.invalidateStatsCache();
+      if (prior < 20) {
+        assert.strictEqual(engine.getStats().damageFloor, 88);
+        assert(engine.rankSkill(last.id));
+      }
+      assert.strictEqual(engine.getStats().damageFloor, 90);
+      const before = state.player[pool];
+      assert.strictEqual(engine.rankSkill(last.id), false);
+      assert.strictEqual(state.player[pool], before);
+    }
+    state.skills[first.id] = 16;
+    state.skills[last.id] = 9;
+    state.player.baseSkillPoints = 89 - state.skills[base.id];
+    state.player.advancedSkillPoints = skills.getSkillPointTargetForOwner(branch.id, { data }) - state.skills[advanced.id];
+    engine.invalidateStatsCache();
+    const before = earned(engine);
+    const offer = engine.getMasteryReturn(last.id);
+    assert.strictEqual(offer.refund, 5);
+    assert(offer.alternatives.length);
+    assert(!engine.returnMasteryRanks({ ...offer, refund: 10 }));
+    assert(engine.returnMasteryRanks(offer));
+    assert(!engine.returnMasteryRanks(offer));
+    assert.strictEqual(state.skills[first.id], 16);
+    assert.strictEqual(state.skills[last.id], 4);
+    assert.strictEqual(engine.getStats().damageFloor, 90);
+    let restored = engine;
+    for (let n = 0; n < 2; n += 1) {
+      const next = createProjectStarfallEngine(null, data);
+      assert(next.restore(restored.serialize()));
+      assert.deepStrictEqual(earned(next), before);
+      assert(!next.getMasteryReturn(last.id));
+      restored = next;
+    }
+    restored.state.consumables.skill_reset_scroll = 1;
+    assert(restored.useConsumable('skill_reset_scroll'));
+    assert.deepStrictEqual(earned(restored), before);
+    assert.strictEqual(restored.getStats().damageFloor, 50);
+    assert.strictEqual(restored.snapshot().skillTraining.byPool[pool].bank, 0);
+  }
+}
+{
+  const engine = masteryEngine(data.ADVANCED_CLASSES.guardian);
+  const { state } = engine;
+  state.skills.fighter_damage_mastery = 18;
+  state.equipment.weapon.stats.damageFloor = 3;
+  engine.invalidateStatsCache();
+  assert.strictEqual(engine.getStats().damageFloor, 89);
+  assert(engine.rankSkill('guardian_damage_mastery'));
+  assert.strictEqual(engine.getStats().damageFloor, 90);
+  assert(engine.rankSkill('guardian_damage_mastery'));
+  delete state.equipment.weapon.stats.damageFloor;
+  engine.invalidateStatsCache();
+  assert.strictEqual(engine.getStats().damageFloor, 90);
+  state.consumables.base_skill_manual = 5;
+  state.player.baseSkillPoints = 68;
+  assert(engine.useConsumable('base_skill_manual'));
+  assert(!engine.useConsumable('base_skill_manual'));
+  assert.strictEqual(state.consumables.base_skill_manual, 4);
+  for (const skill of data.SKILLS.filter(skill => ['fighter', 'guardian'].includes(skill.owner))) {
+    state.skills[skill.id] = skill.maxRank;
+  }
+  state.player.baseSkillPoints = state.player.advancedSkillPoints = 0;
+  const offer = engine.getMasteryReturn('guardian_damage_mastery');
+  assert.deepStrictEqual(offer.alternatives, []);
+  assert.strictEqual(offer.bank, 20);
+  assert(engine.returnMasteryRanks(offer));
+  assert.strictEqual(engine.snapshot().skillTraining.available, 0);
+  assert.strictEqual(state.player.advancedSkillPoints, 20);
+}
+// A legacy L45 Duelist can move 15 points into the Advanced bank. The
+// identical damage floor leaves more useful Base ranks in the other tree.
+{
+  const engine = masteryEngine(data.ADVANCED_CLASSES.duelist);
+  const { state } = engine;
+  Object.assign(state.player, { level: 45, baseSkillPoints: 0, advancedSkillPoints: 19, skillPoints: 19 });
+  Object.assign(state.skills, {
+    fighter_heavy_strike: 15, fighter_dash_slash: 5, fighter_guard: 5, fighter_ground_slam: 16,
+    fighter_power_break: 10, fighter_momentum_burst: 10, fighter_damage_mastery: 15,
+    duelist_quick_cut: 20, duelist_damage_mastery: 20, duelist_flash_step: 5, duelist_rallying_flourish: 5
+  });
+  engine.invalidateStatsCache();
+  const wisp = data.ENEMIES.find(enemy => enemy.id === 'snowglareWisp');
+  const drops = () => engine.getMonsterGuideDropInfo(wisp);
+  const hasBook = info => info.successfulDropEntries.some(row => row.consumableId === 'base_skill_manual');
+  state.consumables.base_skill_manual = 1;
+  const first = drops();
+  assert(!hasBook(first));
+  assert(!engine.useConsumable('base_skill_manual'));
+  assert.deepStrictEqual(earned(engine), [75, 68]);
+  const floor = engine.getStats().damageFloor;
+  const offer = engine.getMasteryReturn('duelist_damage_mastery');
+  assert.strictEqual(offer.refund, 15);
+  assert(engine.returnMasteryRanks(offer));
+  const next = drops();
+  assert(hasBook(next));
+  assert.strictEqual(next.globalRareExpectedDropsPerKill, first.globalRareExpectedDropsPerKill);
+  assert.strictEqual(engine.getStats().damageFloor, floor);
+  assert.deepStrictEqual(earned(engine), [75, 68]);
+  assert(engine.useConsumable('base_skill_manual'));
+  assert.deepStrictEqual(earned(engine), [76, 68]);
+}
+
+// Spending from one pool must consume the shared mastery room only once.
+for (const branch of Object.values(data.ADVANCED_CLASSES)) {
+  const engine = masteryEngine(branch);
+  const { player, skills: ranks, progress } = engine.state;
+  player.level = 30;
+  const target = owner => skills.getSkillPointTargetForOwner(owner, { data });
+  player.baseSkillPoints = target(branch.baseClass);
+  player.advancedSkillPoints = target(branch.id);
+  player.skillPoints = player.baseSkillPoints + player.advancedSkillPoints;
+  const training = engine.snapshot().skillTraining;
+  assert.strictEqual(training.overlap, 20);
+  assert.strictEqual(training.available, player.skillPoints - 20);
+  for (const skill of data.SKILLS.filter(item => item.owner === branch.baseClass)) ranks[skill.id] = skill.maxRank;
+  player.baseSkillPoints = 0;
+  player.advancedSkillPoints = 20;
+  player.skillPoints = 20;
+  const quest = data.QUESTS.find(item => item.id === 'bramble_crown_report');
+  const book = 'advanced_skill_manual';
+  progress.completedQuestIds.push(quest.id);
+  assert.strictEqual(engine.getQuestRewards(quest).consumables[book], 1);
+  assert(engine.claimQuestReward(quest.id));
+  assert(engine.useConsumable(book));
+  assert(!engine.claimQuestReward(quest.id));
+  assert.strictEqual(quest.rewards.consumables.base_skill_manual, 1);
+  // XP on this very hand-in could fill the last point. Keep the original
+  // reward for storage if the substitute would already be unusable.
+  player.advancedSkillPoints = target(branch.id) - 21;
+  player.xp = engine.getLevelXp(player.level) - 1;
+  assert.strictEqual(engine.getQuestRewards(quest).consumables.base_skill_manual, 1);
+  player.advancedSkillPoints++;
+  engine.state.consumables[book] = 6;
+  assert(!engine.useConsumable(book));
+  assert.strictEqual(engine.state.consumables[book], 6);
+  for (const skill of data.SKILLS.filter(item => item.owner === branch.id)) {
+    ranks[skill.id] = skill.passiveStats?.damageFloor ? 0 : skill.maxRank;
+  }
+  player.advancedSkillPoints = 0;
+  player.skillPoints = 0;
+  player.xp++;
+  engine.checkLevelUp();
+  assert.strictEqual(engine.snapshot().skillTraining.available, 0);
+  assert(engine.state.log.some(line => line.includes('Level ' + player.level + '. ') && line.includes('at level 60')));
+}
+console.log('Project Starfall classes, nine trial paths, specialization, shared mastery and capped manuals passed.');

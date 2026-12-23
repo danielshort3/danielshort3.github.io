@@ -95,8 +95,8 @@
     Object.freeze({ id: 'preservation_cube', name: 'Echo Prism', icon: 'ECHO', rarity: 'Epic', effect: 'Retunes active attunement lines once, then lets you keep the current attunement or apply the new one.', preservationCube: true }),
     Object.freeze({ id: 'line_catalyst', name: 'Line Catalyst', icon: 'LC', rarity: 'Epic', effect: 'Attempts to unlock another active attunement line on selected gear. Failure hides one active line when possible.', lineCatalyst: true }),
     Object.freeze({ id: 'admin_worldwright_console', name: 'Worldwright Console', icon: 'ADM', rarity: 'Relic', effect: 'Admin-only limit testing console for spawning mobs, granting items, and editing gear.', adminOnly: true, opensAdminConsole: true }),
-    Object.freeze({ id: 'base_skill_manual', name: 'Base SP Manual', icon: 'BSP', effect: 'Grants 1 Base SP until the base job can max every skill except one.', skillPointPool: 'baseSkillPoints', skillPointAmount: 1 }),
-    Object.freeze({ id: 'advanced_skill_manual', name: 'Advanced SP Manual', icon: 'ASP', effect: 'Grants 1 Advanced SP until the advanced job can max every skill except one.', skillPointPool: 'advancedSkillPoints', skillPointAmount: 1 }),
+    Object.freeze({ id: 'base_skill_manual', name: 'Base SP Manual', icon: 'BSP', effect: 'Adds 1 Base SP while the current skill tree has room.', skillPointPool: 'baseSkillPoints', skillPointAmount: 1 }),
+    Object.freeze({ id: 'advanced_skill_manual', name: 'Advanced SP Manual', icon: 'ASP', effect: 'Adds 1 Advanced SP while the current skill tree has room.', skillPointPool: 'advancedSkillPoints', skillPointAmount: 1 }),
     Object.freeze({ id: 'skill_reset_scroll', name: 'SP Reset Scroll', icon: 'RST', effect: 'Reset all skill ranks and refund spent SP to the matching job pools.', resetSkillPoints: true }),
     Object.freeze({ id: 'stat_reset_scroll', name: 'Stat Reset Scroll', icon: 'AP', effect: 'Reset all Stat Upgrade Point allocations.', resetStatUpgrades: true })
   ]);

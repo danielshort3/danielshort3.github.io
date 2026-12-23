@@ -1,5 +1,7 @@
   function pushRouteHistory(url, manifest, targetState = null) {
-    historySequence += 1;
+    // Back followed by a push discards Forward. A veto needs the distance
+    // between surviving entries, even after several branches.
+    const nextIndex = committedHistoryIndex + 1;
     const captured = targetState && typeof targetState === 'object' ? targetState : {};
     const capturedState = { ...captured };
     delete capturedState.siteRouteProvisional;
@@ -16,13 +18,13 @@
         ...(captured.siteRoute || {}),
         category: manifest.category,
         id: manifest.id,
-        index: historySequence,
+        index: nextIndex,
         scroll: { panelLeft: 0, panelTop: 0, windowX: 0, windowY: 0 },
         url: url.href,
         view: manifest.view
       }
     }, '', url.href);
-    committedHistoryIndex = historySequence;
+    committedHistoryIndex = nextIndex;
     committedHistoryState = window.history.state;
     committedUrl = url.href;
   }

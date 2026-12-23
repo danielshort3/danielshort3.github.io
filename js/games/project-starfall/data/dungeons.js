@@ -5,7 +5,7 @@
     Object.freeze({
       id: 'bramble_depths',
       name: 'Bramble Depths',
-      summary: 'Clear the canopy before challenging Brambleking.',
+      summary: 'Defeat Brambleking to finish. The canopy bonus is optional.',
       focus: Object.freeze({ id: 'clear_adds', name: 'Clear the canopy', goal: 5, summary: 'Defeat 5 adds before Brambleking falls.' }),
       mapId: 'brambleDepths',
       levelRequirement: 25,
@@ -29,7 +29,7 @@
     Object.freeze({
       id: 'gearworks_vault',
       name: 'Gearworks Vault',
-      summary: 'Break the vault guards before the Colossus falls.',
+      summary: 'Quarry Colossus clears the Vault. Clockwork Titan is optional until reset. For the bonus, break either boss twice or each once before the clear.',
       focus: Object.freeze({ id: 'break_boss', name: 'Crack the plating', goal: 2, summary: 'Trigger 2 boss breaks across the vault.' }),
       mapId: 'gearworksVault',
       levelRequirement: 35,

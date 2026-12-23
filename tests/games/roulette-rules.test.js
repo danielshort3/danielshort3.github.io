@@ -1,5 +1,5 @@
 const assert = require("node:assert/strict");
-const { WHEEL_ORDER, betDefinitions, calculateSettlement, drawUniformIndex,
+const { WHEEL_ORDER, betDefinitions, calculateSettlement, drawUniformIndex, analyzeWagers, simulateWagers,
   createSpinPlan, sampleSpinMotion, getWheelGeometry } =
   require("../../js/games/roulette/app.js");
 
@@ -7,6 +7,21 @@ assert.equal(WHEEL_ORDER.length, 38);
 assert.equal(new Set(WHEEL_ORDER).size, 38);
 assert(WHEEL_ORDER.includes("0") && WHEEL_ORDER.includes("00"));
 assert.equal(betDefinitions.size, 161);
+
+const hedge = new Map([["outside-red", 5], ["outside-black", 5]]);
+const analysis = analyzeWagers(hedge);
+assert.equal(analysis.outcomes.filter(o => o.net === 0).length, 36);
+assert.deepEqual(analysis.outcomes.filter(o => o.net < 0).map(o => o.pocket), ["0", "00"]);
+assert.equal(analysis.single.length, 37);
+assert.equal(analysis.single.filter(o => o.net < 0).length, 1);
+assert.equal(analyzeWagers(new Map([["split-0-00", 1]])).single, null);
+assert.equal(analyzeWagers(new Map([["basket-first-five", 1]])).single, null);
+const sample = [0.03, 0.4, 0.6];
+const replay = simulateWagers(analysis, 2, () => sample.shift());
+assert.deepEqual(replay.balances, [2000, 1990, 1990]);
+assert.deepEqual(replay.comparison, [2000, 2000, 2000]);
+assert.equal(simulateWagers(analysis, 10000).balances.length, 10001);
+assert.equal(hedge.size, 2);
 
 const insideCounts = { split: 62, street: 12, trio: 3, corner: 22, "six-line": 11 };
 const insideRules = { split: [2, 17], street: [3, 11], trio: [3, 11], corner: [4, 8], "six-line": [6, 5] };

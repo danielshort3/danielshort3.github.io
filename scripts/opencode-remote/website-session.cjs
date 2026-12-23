@@ -10,6 +10,7 @@ const MAX_SCOPE_SESSIONS = 256;
 const MAX_LIST_SESSIONS = 1000;
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const validID = (value) => typeof value === "string" && /^ses[A-Za-z0-9_-]{1,200}$/.test(value);
+const messageID = (value) => typeof value === "string" && /^msg_[A-Za-z0-9_-]{1,200}$/.test(value);
 const strataModel = (value) => record(value) && value.providerID === STRATA_MODEL.providerID && value.id === STRATA_MODEL.id;
 const failure = () => Object.assign(new Error("Unable to open the website chat."), { code: "WEBSITE_SESSION_UNAVAILABLE" });
 
@@ -81,6 +82,39 @@ async function createWebsiteSession({ password, upstreamPort = 4097, timeoutMs =
   });
 }
 
+// This endpoint has no client-selected destination. The native server copies
+// the prefix locally, including prior tool context, without rerunning any turn.
+async function forkWebsiteSession({ upstreamPort, password, source, before }) {
+  if (!validID(source) || !messageID(before) || !Number.isInteger(upstreamPort) ||
+      upstreamPort < 1 || upstreamPort > 65535 || typeof password !== "string" || password.length < 16)
+    throw failure();
+  const signal = AbortSignal.timeout(15000);
+  const authorization = "Basic " + Buffer.from("opencode:" + password).toString("base64");
+  async function read(suffix, limit, body) {
+    const reply = await fetch("http://127.0.0.1:" + upstreamPort + "/api/session/" + source + suffix, {
+      method: body ? "POST" : "GET", body, signal, redirect: "error",
+      headers: { authorization, "content-type": "application/json", accept: "application/json" },
+    });
+    if (reply.status !== 200) {
+      await reply.body?.cancel();
+      throw failure();
+    }
+    const chunks = [];
+    let bytes = 0;
+    for await (const chunk of reply.body) {
+      bytes += chunk.length;
+      if (bytes > limit) throw failure();
+      chunks.push(chunk);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString("utf8"))?.data;
+  }
+  // "before" must identify a submitted user turn in this exact chat. Allow
+  // for base64 expansion of the chat's 10 MiB attachment limit.
+  const prompt = await read("/message/" + before, 16 * 1024 * 1024);
+  if (prompt?.id !== before || prompt.type !== "user") throw failure();
+  return read("/fork", MAX_RESPONSE_BYTES, JSON.stringify({ before }));
+}
+
 function createWebsiteSessionScope(root) {
   const rootID = root?.id;
   const projectID = root?.projectID;
@@ -129,6 +163,23 @@ function createWebsiteSessionScope(root) {
     add(session.id);
     if (parent == null) chats.add(session.id);
     return session;
+  }
+
+  function trackFork(source, before, info) {
+    const fork = info?.fork;
+    const original = root.metadata?.websiteChat;
+    const saved = info?.metadata?.websiteChat;
+    if (!chats.has(source) || !messageID(before) || !validID(info?.id) ||
+        !/^ses_[0-9a-f]{12}[A-Za-z0-9]{14}$/.test(info.id) || has(info.id) ||
+        info.parentID != null || info.time?.archived || info.revert != null || !strataModel(info.model) ||
+        info.projectID !== projectID || directoryKey(info.location?.directory) !== directory ||
+        fork?.sessionID !== source || fork.boundary?.type !== "before" || fork.boundary.messageID !== before ||
+        original?.version !== 1 || saved?.version !== 1 || saved.launchID !== original.launchID ||
+        saved.administrator !== original.administrator || !Array.isArray(info.permissions) || info.permissions.length !== 1 ||
+        !info.permissions.some(rule => rule.action === "external_directory" && rule.resource === "*" && rule.effect === "deny"))
+      throw failure();
+    add(info.id);
+    chats.add(info.id);
   }
 
   const childOfOwned = (info) => record(info) && validID(info.id) && has(info.parentID) && info.fork == null &&
@@ -250,8 +301,8 @@ function createWebsiteSessionScope(root) {
     return global.has(value.type) ? value : null;
   }
 
-  return Object.freeze({ has, chatIDs: () => [...chats], trackCreated, adoptChild, filterList, filterActive, filterRelated,
+  return Object.freeze({ has, chatIDs: () => [...chats], trackCreated, trackFork, adoptChild, filterList, filterActive, filterRelated,
     projectID, filterProjects, filterDirectories, allowsPath, filterEvent });
 }
 
-module.exports = { STRATA_MODEL, newWebsiteSessionID, createWebsiteSession, createWebsiteSessionScope };
+module.exports = { STRATA_MODEL, newWebsiteSessionID, createWebsiteSession, forkWebsiteSession, createWebsiteSessionScope };

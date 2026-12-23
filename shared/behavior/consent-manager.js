@@ -452,6 +452,15 @@
     return TCString.encode(tcModel);
   }
 
+  function beginDismissal(surface) {
+    surface.dataset.state = 'closing';
+    // A second Enter can still activate the focused button before the browser
+    // processes inert. Release it now and keep focus out during the fade.
+    const focused = document.activeElement;
+    if (surface.contains(focused)) focused.blur();
+    surface.inert = true;
+  }
+
 /* @site-config:consent-controls */
 
   /**
@@ -498,7 +507,8 @@
     const dismissBanner = () => {
       if (!banner || banner.dataset.state === 'closing') return;
       dismissActiveBanner = null;
-      banner.dataset.state = 'closing';
+      beginDismissal(banner);
+      consentView.releaseBanner?.(banner);
       footerObserver?.disconnect();
       setBannerUiState(false);
       const cleanup = () => {
@@ -547,6 +557,7 @@
     if (existingModal) {
       if (existingModal.dataset.state === 'closing' && window.SiteMotion) {
         existingModal.dataset.state = 'open';
+        existingModal.inert = false;
         window.SiteMotion.presence(existingModal, true, { className: 'pcz-visible', enter: '--motion-slow', exit: '--motion-base', hidden: false });
         existingModal.querySelector('button')?.focus({ preventScroll: true });
       }
@@ -630,7 +641,7 @@
   function closePreferences(modal, reopenBanner) {
     if (!modal || modal.dataset.state === 'closing') return;
     const returnFocus = modal._pczReturnFocus;
-    modal.dataset.state = 'closing';
+    beginDismissal(modal);
     const cleanup = () => {
       if (typeof modal._pczRestoreBackground === 'function') {
         modal._pczRestoreBackground();

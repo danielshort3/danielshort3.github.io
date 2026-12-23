@@ -9,6 +9,16 @@
     return !!getLocalStorage();
   }
 
+  function listStorageKeys(prefix) {
+    const storage = getLocalStorage();
+    const keys = [];
+    for (let i = 0; i < (storage?.length || 0); i += 1) {
+      const key = storage.key(i);
+      if (key && key.startsWith(prefix)) keys.push(key);
+    }
+    return keys;
+  }
+
   function readStorageText(key) {
     const storage = getLocalStorage();
     return storage ? storage.getItem(key) : null;
@@ -39,6 +49,7 @@
 
   const api = {
     isStorageAvailable,
+    listStorageKeys,
     readStorageText,
     writeStorageText,
     removeStorageItem,

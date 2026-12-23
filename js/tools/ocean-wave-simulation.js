@@ -13,6 +13,10 @@
   const lightValue = $('#ocean-wave-light-value');
   const qualityInput = $('#ocean-wave-quality');
   const sceneInput = $('#ocean-wave-scene');
+  const skyInput = $('#ocean-wave-sky');
+  const viewInput = $('#ocean-wave-view');
+  const surfaceButton = $('#ocean-wave-surface');
+  const viewHelp = $('#ocean-wave-view-help');
   const swellInput = $('#ocean-wave-swell');
   const floatInput = $('#ocean-wave-float');
   const toggleBtn = $('#ocean-wave-toggle');
@@ -79,6 +83,7 @@
     'open-ocean-swell': { wind: 4.8, waveHeight: 0.95, sunElevationDeg: 42, yawDeg: -8, pitchDeg: -8, mood: 'daylight' },
     'golden-hour': { wind: 3.2, waveHeight: 0.8, sunElevationDeg: 7, yawDeg: 8, pitchDeg: -5, mood: 'golden' },
     dusk: { wind: 1.8, waveHeight: 0.55, sunElevationDeg: 5, yawDeg: -30, pitchDeg: -5, mood: 'dusk' },
+    moon: { wind: 2.4, waveHeight: 0.65, sunElevationDeg: 12, yawDeg: 0, pitchDeg: -6, mood: 'moon' },
   };
 
   const QUALITY_PROFILES = {
@@ -96,7 +101,11 @@
     const migrated = value === 'battery' ? 'low' : value === 'quality' ? 'high' : value;
     return QUALITY_MODES.has(migrated) ? migrated : null;
   };
-  const MOODS = ['dawn', 'daylight', 'golden', 'dusk'];
+  const MOODS = ['dawn', 'daylight', 'golden', 'dusk', 'moon'];
+  // Coverage, precipitation and sea mist vary independently during a front.
+  const SKIES = { fair: [.12, 0, 0], clouds: [.68, 0, .08], fog: [.46, 0, 1], storm: [1, 1, .42] };
+  const SKY_NAMES = new Set(Object.keys(SKIES));
+  const DEFAULT_HORIZON = [.56, .62, .72];
   const SCENES = new Set(['ocean', 'cove']);
   const SWELL_STYLES = new Set(['balanced', 'long', 'chop']);
   const SWELL_PERIODS = { balanced: 9, long: 13, chop: 6 };
@@ -118,7 +127,7 @@
   const BAYER4 = new Float32Array([0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]);
   const NOISE_SIZE = 128;
   const NOISE_MASK = NOISE_SIZE - 1;
-  const noiseTile = new Float32Array(NOISE_SIZE * NOISE_SIZE);
+  const noiseTile = gl ? null : new Float32Array(NOISE_SIZE * NOISE_SIZE);
 
   const buildNoise = () => {
     let i = 0;
@@ -174,6 +183,15 @@
     qualityMode: DEFAULTS.qualityMode,
     mood: DEFAULTS.mood,
     sceneKind: DEFAULTS.sceneKind,
+    sky: 'fair',
+    front: 0,
+    night: 0,
+    rain: 0,
+    view: 'surface',
+    submerged: false,
+    tidePhase: 25,
+    tidePeriod: 0,
+    tideLevel: 0,
     swell: DEFAULTS.swell,
     floating: false,
     brightness: 1,
@@ -181,8 +199,13 @@
   };
 
   const motionPreference = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-  const prefersReducedMotion = motionPreference?.matches;
-  if (prefersReducedMotion) state.paused = true;
+  let reducedMotion = Boolean(motionPreference?.matches);
+  const touchDevice = window.matchMedia?.('(pointer: coarse)');
+  if (reducedMotion) state.paused = true;
+  if (!gl) {
+    $('#ocean-wave-views').hidden = true;
+    for (const button of presetButtons) if (button.dataset.oceanPreset === 'moon') button.hidden = true;
+  }
 
   let imageData = null;
   let pixels = null;
@@ -233,8 +256,13 @@
 
   let waves = [];
   let rafId = 0;
+  let stillId = 0;
   let lastFrame = null;
-  let lastRenderedAt = null;
+  let lastRefresh = null;
+  let smoothSince = null;
+  let missedRefreshes = 0;
+  let fastPlayback = false;
+  let retryFastAt = 0;
   let simTimeSec = 0;
 
   const setToggleIcon = (paused) => {
@@ -285,7 +313,9 @@
       + `${getWaveDescription()} at ${fmt(state.waveHeight, 2)} meters, ${Math.round(state.brightness * 100)} percent brightness. `
       + `${state.swell === 'long' ? 'Long rollers' : state.swell === 'chop' ? 'Short chop' : 'Natural swell'}. `
       + `${state.floating ? 'Gentle floating enabled. ' : ''}`
-      + `Camera height ${fmt(camera.height, 1)} meters, heading ${yawDeg} degrees, pitch ${pitchDeg} degrees. `
+      + (state.sceneKind === 'cove' ? `Tide ${fmt(state.tideLevel, 2)} meters relative to mean water level. ` : '')
+      + (gl ? `Sky ${state.sky}. ${state.view === 'cinematic' ? 'Cinematic glide. ' : ''}` : '')
+      + `Camera ${state.submerged ? 'depth' : 'height'} ${fmt(Math.abs(camera.height), 1)} meters, heading ${yawDeg} degrees, pitch ${pitchDeg} degrees. `
       + `Animation ${state.paused ? 'paused' : 'running'} in ${getQualityLabel()} mode.`;
   };
 
@@ -299,12 +329,23 @@
     url.searchParams.set('quality', state.qualityMode);
     url.searchParams.set('mood', state.mood);
     url.searchParams.set('scene', state.sceneKind);
+    url.searchParams.set('sky', state.sky);
+    url.searchParams.set('view', state.view);
+    if (state.submerged) url.searchParams.set('depth', fmt(-camera.height, 2));
+    else url.searchParams.delete('depth');
+    if (state.sceneKind === 'cove') {
+      url.searchParams.set('tide', fmt(state.tidePhase, 2));
+      url.searchParams.set('tidePeriod', String(state.tidePeriod));
+    } else {
+      url.searchParams.delete('tide');
+      url.searchParams.delete('tidePeriod');
+    }
     url.searchParams.set('swell', state.swell);
     url.searchParams.set('float', state.floating ? '1' : '0');
     url.searchParams.set('brightness', fmt(state.brightness, 2));
     url.searchParams.set('cx', fmt(camera.x, 2));
     url.searchParams.set('cz', fmt(camera.z, 2));
-    url.searchParams.set('alt', fmt(camera.height, 2));
+    url.searchParams.set('alt', fmt(state.submerged ? surfaceHeight : camera.height, 2));
     return url;
   };
 
@@ -313,7 +354,8 @@
     const serialized = JSON.stringify({
       mood: state.mood, scene: state.sceneKind, wind: state.wind, waves: state.waveHeight,
       brightness: state.brightness, quality: state.qualityMode, sun: state.sunElevationDeg,
-      swell: state.swell, floating: state.floating,
+      swell: state.swell, floating: state.floating, sky: state.sky,
+      tide: state.tidePhase, tidePeriod: state.tidePeriod,
     });
     if (serialized === savedPreferences) return;
     try {
@@ -328,7 +370,7 @@
     if (!window.history || typeof window.history.replaceState !== 'function') return;
     const url = buildSceneUrl();
     try {
-      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
     } catch {}
   };
 
@@ -350,6 +392,17 @@
     if (sceneInput) sceneInput.value = state.sceneKind;
     if (swellInput) swellInput.value = state.swell;
     if (floatInput) floatInput.checked = state.floating;
+    if (skyInput) skyInput.value = state.sky;
+    if (viewInput) viewInput.value = state.view;
+    if (surfaceButton) surfaceButton.hidden = !state.submerged;
+    if (viewHelp) {
+      viewHelp.hidden = state.view === 'surface';
+      viewHelp.textContent = state.submerged
+        ? 'Explore to swim or change depth. Tap Surface to return.'
+        : 'The camera glides slowly while playing. Choose Explore for manual control.';
+    }
+    stage.dataset.oceanView = state.view;
+    stage.dataset.oceanSkyMode = state.sky;
     stage.dataset.oceanSwell = state.swell;
     stage.dataset.oceanFloating = String(state.floating);
     toggleBtn.setAttribute('aria-pressed', state.paused ? 'true' : 'false');
@@ -359,20 +412,28 @@
     setStatus(pendingGpuCompilation ? 'Preparing detailed waves…' : rendererAvailable ? `${state.paused ? 'Paused' : 'Running'} - ${getQualityLabel()}`
       : bufferUnavailable ? 'Graphics memory is unavailable. Choose a lower quality.' : 'Live waves are unavailable on this device.');
     stage.dataset.oceanPaused = String(state.paused);
+    scenes?.refreshTide?.();
     updateConditionSummary();
     publishConditions();
   };
 
   let lastAudioConditions = '';
-  const publishConditions = () => {
-    const shore = state.sceneKind === 'cove'
-      ? window.OceanWaveShaders.getShoreProximity?.(camera.x, camera.z) ?? 0.45 : 0;
-    stage.dataset.oceanShore = String(shore);
-    // Camera movement can render at 60 Hz; send audio only meaningful changes.
-    const signature = `${state.wind}:${state.waveHeight}:${Math.round(shore * 50)}`;
+  const publishConditions = (pose = camera) => {
+    const cove = state.sceneKind === 'cove';
+    const shore = cove ? window.OceanWaveShaders.getShoreProximity(pose.x, pose.z, state.tideLevel) : 0;
+    const pan = cove ? window.OceanWaveShaders.shorePan(pose) : 0;
+    const audible = cove && soundButton?.getAttribute('aria-pressed') === 'true';
+    const wash = audible ? window.OceanWaveShaders.washStrength(pose.z, simTimeSec) : 0;
+    const { wind, waveHeight, rain, submerged } = state;
+    const signature = `${wind}:${waveHeight}:${Math.round(shore * 50)}:${Math.round(pan * 20)}:${Math.round(wash * 16)}:${Math.round(rain * 30)}:${submerged}`;
     if (signature === lastAudioConditions) return;
     lastAudioConditions = signature;
-    stage.dispatchEvent(new CustomEvent('ocean:conditions', { detail: { wind: state.wind, waveHeight: state.waveHeight, shore } }));
+    const detail = { wind, waveHeight, shore, pan, rain, wash, submerged };
+    for (const key of ['shore', 'pan', 'rain', 'wash', 'submerged']) {
+      const name = 'ocean' + key[0].toUpperCase() + key.slice(1);
+      if (stage.dataset[name] !== String(detail[key])) stage.dataset[name] = String(detail[key]);
+    }
+    stage.dispatchEvent(new CustomEvent('ocean:conditions', { detail }));
   };
 
   const updateLight = (renderCamera = camera) => {
@@ -465,16 +526,10 @@
         distance[p] = t;
         waterMask[p] = 1;
 
-        let vx = renderCamera.x - wx;
-        let vy = camY;
-        let vz = renderCamera.z - wz;
-        const vLen = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1;
-        vx /= vLen;
-        vy /= vLen;
-        vz /= vLen;
-        viewX[p] = vx;
-        viewY[p] = vy;
-        viewZ[p] = vz;
+        // Rotating the normalized ray preserves its length.
+        viewX[p] = -dxW;
+        viewY[p] = -dyW;
+        viewZ[p] = -dzW;
       }
     }
 
@@ -482,6 +537,7 @@
   };
 
   const buildWaves = () => {
+    if (gl) return;
     const sea = clamp(state.wind / 20, 0, 1);
     const energy = lerp(0.2, 0.95, Math.pow(sea, 0.9));
     const speedScale = lerp(0.38, 0.85, sea);
@@ -559,12 +615,19 @@
   let gpuProgram = null;
   let gpuBuffer = null;
   let gpuUniforms = null;
+  // Retain at most one alternate program. Both share the vertex buffer, FFT
+  // fields and skies, so switching quality never restarts the sea clock.
+  let gpuStandard = false;
+  let alternateProgram = null;
+  let alternateFailed = false;
   let pendingGpuCompilation = null;
   let contextLost = false;
+  let canvasLimits = null;
   let adaptiveScale = 1;
   let adaptiveDetail = 0;
   let qualityProfileMode = state.qualityMode;
   let slowFrameCount = 0;
+  let stalledFrames = 0;
   let fastFrameCount = 0;
   let lastQualityAdjustment = 0;
   let disposed = false;
@@ -575,16 +638,23 @@
   let spectrum = null;
   let environment = null;
   let emptyTexture = null;
+  let detailTexture = null;
+  let cloudTravel = 0;
+  let lastAudioTime = -1;
+  const soundButton = $('#ocean-wave-sound');
   let previousSky = null;
   let currentSky = null;
   let pendingSky = null;
+  let skyTexturesChanged = false;
   let skyMix = 0;
   let skyReady = 0;
   let lastSpectrumTime = null;
+  let lastSpectrumTier = -1;
   let lastSpectrumWind = null;
   let lastSpectrumHeight = null;
   let lastSpectrumSwell = null;
   let lastSpectrumScene = null;
+  let lastSpectrumTide = null;
   let lastSpectrumX = null;
   let lastSpectrumZ = null;
 
@@ -592,9 +662,14 @@
     ? Math.PI / 2 - light.azimuth - Math.atan2(sky.sunDirection[0], sky.sunDirection[2]) : 0;
 
   const releaseOceanResources = () => {
+    if (alternateProgram && !contextLost) gl.deleteProgram(alternateProgram.program);
+    alternateProgram = null;
+    alternateFailed = false;
     environment?.dispose();
     spectrum?.dispose();
     if (emptyTexture) gl.deleteTexture(emptyTexture);
+    if (detailTexture) gl.deleteTexture(detailTexture);
+    detailTexture = null;
     spectrum = null;
     environment = null;
     emptyTexture = null;
@@ -604,6 +679,7 @@
     skyMix = 0;
     skyReady = 0;
     lastSpectrumTime = null;
+    lastSpectrumTier = -1;
   };
   const cancelGpuCompilation = () => {
     const compilation = pendingGpuCompilation;
@@ -622,12 +698,32 @@
     }
   `;
 
-  const fragmentSource = window.OceanWaveShaders.fragment;
+  const standardAvailable = Boolean(window.OceanWaveShaders.standardFragment);
+  const useStandard = () => standardAvailable && state.qualityMode !== 'ultra';
+  const uniformsFor = program => Object.fromEntries(
+    ['resolution', 'time', 'wind', 'waveHeight', 'elevation', 'cameraAngle', 'cameraPosition', 'mood', 'brightness', 'sceneKind', 'renderQuality',
+      'swellField', 'rippleField', 'spectralReady', 'spectralMipmaps', 'fieldLengths', 'environmentA', 'environmentB',
+      'environmentScale', 'environmentRotation', 'environmentMix', 'environmentReady', 'sunDirection', 'solarStrength',
+      'foamField', 'foamReady', 'foamMapping', 'swellStyle', 'fieldSizes', 'spectralLinear', 'foamSize',
+      'solarRadiance', 'horizonLight', 'environmentEncoding', 'tideLevel', 'tideCycle', 'weather', 'night', 'detailMap', 'cloudDrift']
+      .map(name => [name, gl.getUniformLocation(program, name)])
+  );
 
   const failGpuSetup = (compilation) => {
     const ownsReadyProgram = compilation.installedProgram && gpuProgram === compilation.installedProgram;
     if (pendingGpuCompilation !== compilation && !ownsReadyProgram) return false;
     if (pendingGpuCompilation === compilation) cancelGpuCompilation();
+    if (compilation.alternate && gpuProgram) {
+      alternateFailed = true;
+      if (gpuStandard && state.qualityMode === 'ultra') {
+        state.qualityMode = 'high';
+        environment?.select(state.mood, state.qualityMode);
+        resize();
+        syncUI();
+        setStatus('Ultra is unavailable. Using High quality.');
+      }
+      return false;
+    }
     releaseOceanResources();
     if (gpuBuffer) gl.deleteBuffer(gpuBuffer);
     if (gpuProgram) gl.deleteProgram(gpuProgram);
@@ -652,6 +748,17 @@
       // LINK_STATUS is queried only after the non-blocking completion signal,
       // or in the synchronous compatibility path when the extension is absent.
       if (!gl.getProgramParameter(compilation.program, gl.LINK_STATUS)) throw new Error('Renderer unavailable.');
+      if (compilation.alternate) {
+        alternateProgram = { program: compilation.program, uniforms: uniformsFor(compilation.program) };
+        compilation.program = null;
+        cancelGpuCompilation();
+        if (asynchronous) {
+          syncUI();
+          if (state.paused) renderGpu(simTimeSec);
+        }
+        return true;
+      }
+      gpuStandard = compilation.standard;
       gpuProgram = compilation.program;
       // Keep failure cleanup tied to this exact program through the first
       // draw and UI transition, after the pending indicator has been cleared.
@@ -665,14 +772,7 @@
       const position = gl.getAttribLocation(gpuProgram, 'position');
       gl.enableVertexAttribArray(position);
       gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0);
-      gpuUniforms = Object.fromEntries(
-        ['resolution', 'time', 'wind', 'waveHeight', 'elevation', 'cameraAngle', 'cameraPosition', 'mood', 'brightness', 'sceneKind', 'renderQuality',
-          'swellField', 'rippleField', 'spectralReady', 'spectralMipmaps', 'fieldLengths', 'environmentA', 'environmentB',
-          'environmentScale', 'environmentRotation', 'environmentMix', 'environmentReady', 'sunDirection', 'solarStrength',
-          'foamField', 'foamReady', 'foamMapping', 'swellStyle', 'fieldSizes', 'spectralLinear', 'foamSize',
-          'solarRadiance', 'environmentEncoding']
-          .map((name) => [name, gl.getUniformLocation(gpuProgram, name)])
-      );
+      gpuUniforms = uniformsFor(gpuProgram);
       gl.disable(gl.DEPTH_TEST);
       gl.disable(gl.BLEND);
       emptyTexture = gl.createTexture();
@@ -681,6 +781,14 @@
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 255]));
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      detailTexture = gl.createTexture();
+      if (detailTexture) {
+        gl.bindTexture(gl.TEXTURE_2D, detailTexture);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 128, 128, 0, gl.RGBA, gl.UNSIGNED_BYTE, window.OceanWaveShaders.makeDetailMap());
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.generateMipmap(gl.TEXTURE_2D);
+      }
       spectrum = window.OceanWaveSpectrum?.create(gl, { quality: state.qualityMode === 'auto' ? 'medium' : state.qualityMode });
       environment = window.OceanWaveEnvironment?.create(gl, { onChange: (sky) => {
         if (disposed || contextLost) return;
@@ -689,6 +797,7 @@
           environment?.releaseUnused?.([previousSky, currentSky]);
           return;
         }
+        skyTexturesChanged = true;
         if (state.qualityMode !== 'ultra' && sky.assetId && sky.assetId === currentSky?.assetId) {
           // A quality downgrade uses the same photograph. Replace it directly
           // so lowering quality can release the larger texture immediately.
@@ -699,7 +808,7 @@
           renderGpu(simTimeSec);
           return;
         }
-        if (currentSky && skyMix < 1 && !state.paused && !prefersReducedMotion) {
+        if (currentSky && skyMix < 1 && !state.paused && !motionPreference?.matches) {
           // Finish the visible fade before changing its destination. Rapid
           // choices therefore never replace half of the sky in one frame.
           pendingSky = sky;
@@ -708,8 +817,8 @@
         previousSky = currentSky || sky;
         currentSky = sky;
         pendingSky = null;
-        skyMix = state.paused || prefersReducedMotion ? 1 : 0;
-        if (state.paused || prefersReducedMotion) skyReady = 1;
+        skyMix = state.paused || motionPreference?.matches ? 1 : 0;
+        if (state.paused || motionPreference?.matches) skyReady = 1;
         stage.dataset.oceanSky = 'photographic';
         renderGpu(simTimeSec);
       } });
@@ -737,10 +846,11 @@
 
   const setupGpu = () => {
     if (!gl || contextLost || disposed || pendingGpuCompilation) return false;
-    const compilation = { program: null, shaders: [], frame: 0 };
+    const compilation = { program: null, shaders: [], frame: 0, standard: useStandard(), alternate: Boolean(gpuProgram) };
     pendingGpuCompilation = compilation;
     try {
       const precision = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
+      const fragmentSource = compilation.standard ? window.OceanWaveShaders.standardFragment : window.OceanWaveShaders.fragment;
       let shaderFragment = precision && precision.precision > 0
         ? fragmentSource : fragmentSource.replace('precision highp float;', 'precision mediump float;');
       if (gl.getExtension('OES_texture_float_linear')) shaderFragment = '#define OCEAN_FLOAT_LINEAR\n' + shaderFragment;
@@ -764,13 +874,15 @@
       gl.bindAttribLocation(compilation.program, 0, 'position');
       gl.linkProgram(compilation.program);
       if (!parallel) return finishGpuSetup(compilation);
-      rendererAvailable = false;
-      bufferUnavailable = false;
-      canvas.style.opacity = '0';
-      toggleBtn.disabled = false;
-      stage.classList.remove('has-render-error');
-      stage.classList.remove('has-buffer-error');
-      stage.dataset.oceanRenderer = 'loading';
+      if (!compilation.alternate) {
+        rendererAvailable = false;
+        bufferUnavailable = false;
+        canvas.style.opacity = '0';
+        toggleBtn.disabled = false;
+        stage.classList.remove('has-render-error');
+        stage.classList.remove('has-buffer-error');
+        stage.dataset.oceanRenderer = 'loading';
+      }
       stage.setAttribute('aria-busy', 'true');
       syncUI();
       const poll = () => {
@@ -793,18 +905,32 @@
 
   const renderGpu = (t) => {
     if (!gpuProgram || !gpuUniforms || contextLost || !rendererAvailable || !width || !height) return;
+    if (gpuStandard !== useStandard()) {
+      // The full program also covers lower tiers. If it was selected at boot,
+      // don't compile another one just to finish a pending startup or recovery.
+      if (!alternateProgram && !pendingGpuCompilation && !alternateFailed &&
+        (gpuStandard || state.qualityMode === 'auto')) setupGpu();
+      if (alternateProgram) {
+        const previous = { program: gpuProgram, uniforms: gpuUniforms };
+        gpuProgram = alternateProgram.program;
+        gpuUniforms = alternateProgram.uniforms;
+        gpuStandard = !gpuStandard;
+        alternateProgram = previous;
+      }
+    }
     if (!displayedScene) {
       displayedScene = {
         wind: state.wind,
         waveHeight: state.waveHeight,
         elevation: state.sunElevationDeg,
         brightness: state.brightness,
+        weather: [...SKIES[state.sky]],
         mood: MOODS.map((mood) => mood === state.mood ? 1 : 0),
       };
     }
     const elapsed = lastGpuTime === null ? 0 : Math.max(0, t - lastGpuTime);
     lastGpuTime = t;
-    const immediate = state.paused || prefersReducedMotion;
+    const immediate = state.paused || motionPreference?.matches;
     const blend = immediate ? 1 : 1 - Math.exp(-elapsed / 1.1);
     const lightBlend = immediate ? 1 : 1 - Math.exp(-elapsed / (LIGHT_TRANSITION_SECONDS / 3));
     displayedScene.wind = lerp(displayedScene.wind, state.wind, blend);
@@ -814,32 +940,51 @@
     for (let index = 0; index < MOODS.length; index++) {
       displayedScene.mood[index] = lerp(displayedScene.mood[index], MOODS[index] === state.mood ? 1 : 0, lightBlend);
     }
+    const weather = displayedScene.weather;
+    const sky = SKIES[state.sky];
+    const passingSky = sky === SKIES.storm ? SKIES.fair : SKIES.storm;
+    for (let i = 0; i < 3; i++) {
+      const target = lerp(sky[i], passingSky[i], state.front);
+      weather[i] = Math.abs(target - weather[i]) < .0001 ? target : lerp(weather[i], target, lightBlend);
+    }
+    state.night = displayedScene.mood[4];
+    state.rain = weather[1];
+    cloudTravel += elapsed * (.65 + displayedScene.wind * .49 + weather[1] * 2.0);
     waveTimeSec += elapsed;
     // Rebuild the seeded spectrum only at meaningful wind changes; its height
     // and time still evolve continuously on the GPU between these steps.
     const spectralWind = Math.round(displayedScene.wind * 20) / 20;
     const quality = getQualityProfile();
-    if (spectrum?.setQuality?.(['low', 'medium', 'high', 'ultra'][quality.tier])) lastSpectrumTime = null;
-    environment?.select(state.mood, state.qualityMode);
-    stage.dataset.oceanSpectrum = String(spectrum?.fields[0].size || 0);
-    stage.dataset.oceanFoamResolution = String(spectrum?.foam?.size || 0);
-    spectrum?.setView?.(state.sceneKind, camera.x, camera.z);
-    const spectrumInterval = state.qualityMode === 'auto' && adaptiveDetail > 0 ? 1 / 20 : 0;
-    if (spectrum && (lastSpectrumTime === null || (waveTimeSec - lastSpectrumTime >= spectrumInterval
-      && lastSpectrumTime !== waveTimeSec) || lastSpectrumWind !== spectralWind
+    if (lastSpectrumTier !== quality.tier) {
+      if (spectrum?.setQuality?.(['low', 'medium', 'high', 'ultra'][quality.tier])) lastSpectrumTime = null;
+      lastSpectrumTier = quality.tier;
+      stage.dataset.oceanSpectrum = String(spectrum?.fields[0].size || 0);
+      stage.dataset.oceanFoamResolution = String(spectrum?.foam?.size || 0);
+    }
+    const tideLevel = state.sceneKind === 'cove' ? state.tideLevel : 0;
+    // Every presented frame needs the matching wave phase. A separate 20 Hz
+    // gate on a 30 Hz display repeated alternate wave fields at only 15 Hz.
+    if (spectrum && (lastSpectrumTime !== waveTimeSec || lastSpectrumWind !== spectralWind
       || Math.abs(lastSpectrumHeight - displayedScene.waveHeight) > 0.005 || lastSpectrumSwell !== state.swell
-      || lastSpectrumScene !== state.sceneKind || lastSpectrumX !== camera.x || lastSpectrumZ !== camera.z)) {
+      || lastSpectrumScene !== state.sceneKind || lastSpectrumX !== camera.x || lastSpectrumZ !== camera.z
+      || (state.paused && tideLevel !== lastSpectrumTide))) {
+      if (lastSpectrumTime === null || lastSpectrumScene !== state.sceneKind || lastSpectrumX !== camera.x
+        || lastSpectrumZ !== camera.z || tideLevel !== lastSpectrumTide) {
+        spectrum.setView?.(state.sceneKind, camera.x, camera.z, tideLevel);
+      }
       spectrum.update(waveTimeSec, spectralWind, displayedScene.waveHeight, state.swell);
       lastSpectrumTime = waveTimeSec;
       lastSpectrumWind = spectralWind;
       lastSpectrumHeight = displayedScene.waveHeight;
       lastSpectrumSwell = state.swell;
       lastSpectrumScene = state.sceneKind;
+      lastSpectrumTide = tideLevel;
       lastSpectrumX = camera.x;
       lastSpectrumZ = camera.z;
     }
     if (currentSky) {
       if (pendingSky && (immediate || skyMix >= 1)) {
+        skyTexturesChanged = true;
         previousSky = currentSky;
         currentSky = pendingSky;
         pendingSky = null;
@@ -847,17 +992,25 @@
       }
       skyMix = immediate ? 1 : Math.min(1, skyMix + elapsed / LIGHT_TRANSITION_SECONDS);
       skyReady = immediate ? 1 : Math.min(1, skyReady + elapsed / LIGHT_TRANSITION_SECONDS);
-      if (skyMix >= 1) previousSky = currentSky;
+      if (skyMix >= 1 && previousSky !== currentSky) {
+        previousSky = currentSky;
+        skyTexturesChanged = true;
+      }
     }
-    environment?.releaseUnused?.([previousSky, currentSky, pendingSky]);
-    stage.dataset.oceanSkyResolution = currentSky?.resolution || 'analytic';
+    if (skyTexturesChanged) {
+      environment?.releaseUnused?.([previousSky, currentSky, pendingSky]);
+      skyTexturesChanged = false;
+    }
+    if (stage.dataset.oceanSkyResolution !== (currentSky?.resolution || 'analytic')) {
+      stage.dataset.oceanSkyResolution = currentSky?.resolution || 'analytic';
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
     gl.useProgram(gpuProgram);
     gl.bindBuffer(gl.ARRAY_BUFFER, gpuBuffer);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-    const textures = [spectrum?.fields[0].texture, spectrum?.fields[1].texture, previousSky?.texture, currentSky?.texture, spectrum?.foam?.texture];
+    const textures = [spectrum?.fields[0].texture, spectrum?.fields[1].texture, previousSky?.texture, currentSky?.texture, spectrum?.foam?.texture, detailTexture];
     textures.forEach((texture, unit) => {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, texture || emptyTexture);
@@ -867,6 +1020,11 @@
     gl.uniform1i(gpuUniforms.environmentA, 2);
     gl.uniform1i(gpuUniforms.environmentB, 3);
     gl.uniform1i(gpuUniforms.foamField, 4);
+    gl.uniform1i(gpuUniforms.detailMap, 5);
+    gl.uniform3f(gpuUniforms.weather, weather[0], weather[1], weather[2]);
+    gl.uniform1f(gpuUniforms.night, state.night);
+    gl.uniform2f(gpuUniforms.cloudDrift, cloudTravel * .92, cloudTravel * .39);
+    gl.uniform2f(gpuUniforms.tideCycle, state.tidePhase / 100, state.tidePeriod);
     gl.uniform1f(gpuUniforms.foamReady, spectrum?.foam?.texture ? 1 : 0);
     gl.uniform3f(gpuUniforms.foamMapping, spectrum?.foam?.originX || 0, spectrum?.foam?.originZ || 0, spectrum?.foam?.length || 180);
     gl.uniform1f(gpuUniforms.spectralReady, spectrum ? 1 : 0);
@@ -881,36 +1039,52 @@
     const skyBlend = smoothstep(0, 1, skyMix);
     gl.uniform1f(gpuUniforms.environmentMix, skyBlend);
     gl.uniform1f(gpuUniforms.environmentReady, skyReady);
+    const horizonA = previousSky?.horizonLight || DEFAULT_HORIZON;
+    const horizonB = currentSky?.horizonLight || DEFAULT_HORIZON;
+    gl.uniform3f(gpuUniforms.horizonLight, lerp(horizonA[0], horizonB[0], skyBlend),
+      lerp(horizonA[1], horizonB[1], skyBlend), lerp(horizonA[2], horizonB[2], skyBlend));
     const fallbackSolarHeight = Math.sin(displayedScene.elevation * DEG);
     const solarHeight = lerp(previousSky?.hasSun ? previousSky.sunDirection[1] : fallbackSolarHeight,
       currentSky?.hasSun ? currentSky.sunDirection[1] : fallbackSolarHeight, skyBlend);
     const solarHorizontal = Math.sqrt(1 - solarHeight * solarHeight);
     gl.uniform3f(gpuUniforms.sunDirection, Math.cos(light.azimuth) * solarHorizontal, solarHeight, Math.sin(light.azimuth) * solarHorizontal);
-    gl.uniform1f(gpuUniforms.solarStrength, lerp(previousSky ? Number(previousSky.hasSun) : 1,
-      currentSky ? Number(currentSky.hasSun) : 1, skyBlend));
+    const direct = 1 - .85 * weather[1] - .09 * weather[2];
+    const sun = lerp(previousSky ? Number(previousSky.hasSun) : 1,
+      currentSky ? Number(currentSky.hasSun) : 1, skyBlend);
+    gl.uniform1f(gpuUniforms.solarStrength, lerp(sun,.12,state.night) * direct);
     const fallbackSun = displayedScene.mood[1] > .5 ? [950, 900, 780] : [650, 420, 210];
     const fromSun = previousSky?.sunRadiance || (previousSky && !previousSky.hasSun ? [0, 0, 0] : fallbackSun);
     const toSun = currentSky?.sunRadiance || (currentSky && !currentSky.hasSun ? [0, 0, 0] : fallbackSun);
-    gl.uniform3f(gpuUniforms.solarRadiance, ...fromSun.map((value, index) => lerp(value, toSun[index], skyBlend)));
+    const moonlight = [19, 32, 51];
+    gl.uniform3f(gpuUniforms.solarRadiance, ...fromSun.map((value, index) =>
+      lerp(lerp(value, toSun[index], skyBlend),moonlight[index],state.night) * direct));
     gl.uniform1f(gpuUniforms.sceneKind, state.sceneKind === 'cove' ? 1 : 0);
     gl.uniform1f(gpuUniforms.renderQuality, quality.tier);
     gl.uniform1f(gpuUniforms.brightness, displayedScene.brightness);
     gl.uniform2f(gpuUniforms.resolution, width, height);
     gl.uniform1f(gpuUniforms.time, waveTimeSec);
+    gl.uniform1f(gpuUniforms.tideLevel, tideLevel);
     gl.uniform1f(gpuUniforms.wind, displayedScene.wind);
     gl.uniform1f(gpuUniforms.waveHeight, displayedScene.waveHeight);
     gl.uniform1f(gpuUniforms.swellStyle, state.swell === 'long' ? 1 : state.swell === 'chop' ? 2 : 0);
     gl.uniform1f(gpuUniforms.elevation, displayedScene.elevation);
     const renderCamera = getRenderCamera(t);
+    if (immediate || (t - lastAudioTime >= .12 && (Math.round(state.rain * 30) !== Math.round(Number(stage.dataset.oceanRain) * 30)
+      || (state.sceneKind === 'cove' && soundButton?.getAttribute('aria-pressed') === 'true')))) {
+      publishConditions(renderCamera);
+      lastAudioTime = t;
+    }
+    scenes?.draw(renderCamera, t, width, height);
     gl.uniform2f(gpuUniforms.cameraAngle, renderCamera.yaw, renderCamera.pitch);
     gl.uniform3f(gpuUniforms.cameraPosition, renderCamera.x, renderCamera.height, renderCamera.z);
-    gl.uniform4f(gpuUniforms.mood, displayedScene.mood[0], displayedScene.mood[1], displayedScene.mood[2], displayedScene.mood[3]);
+    gl.uniform4f(gpuUniforms.mood, displayedScene.mood[0], displayedScene.mood[1], displayedScene.mood[2], displayedScene.mood[3] + state.night);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
 
   canvas.addEventListener('webglcontextlost', (event) => {
     event.preventDefault();
     contextLost = true;
+    cancelStill();
     cancelGpuCompilation();
     stage.dataset.oceanRenderer = 'unavailable';
     releaseOceanResources();
@@ -926,6 +1100,7 @@
   canvas.addEventListener('webglcontextrestored', () => {
     if (disposed) return;
     contextLost = false;
+    canvasLimits = null;
     gpuProgram = null;
     gpuBuffer = null;
     gpuUniforms = null;
@@ -942,6 +1117,7 @@
       adaptiveScale = 1;
       adaptiveDetail = 0;
       slowFrameCount = 0;
+      stalledFrames = 0;
       fastFrameCount = 0;
       lastQualityAdjustment = performance.now();
     }
@@ -955,6 +1131,20 @@
     return { tier: 0, fps: 30, dprMax: 1, maxPixels: ['high', 'ultra'].includes(state.qualityMode) ? 75000 : 48000, scale: 0.5, maxW: 500, maxH: 500 };
   };
 
+  // The limits are fixed for the life of the context. A mobile toolbar
+  // changing height shouldn't force another round trip to the GPU.
+  const getCanvasLimits = () => {
+    if (canvasLimits) return canvasLimits;
+    const viewport = gl?.getParameter(gl.MAX_VIEWPORT_DIMS);
+    const buffer = gl?.getParameter(gl.MAX_RENDERBUFFER_SIZE);
+    const limit = Number.isFinite(buffer) && buffer > 0 ? buffer : Infinity;
+    canvasLimits = {
+      width: viewport?.[0] > 0 ? Math.min(limit, viewport[0]) : limit,
+      height: viewport?.[1] > 0 ? Math.min(limit, viewport[1]) : limit,
+    };
+    return canvasLimits;
+  };
+
   const resize = () => {
     const rect = stage.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
@@ -966,11 +1156,9 @@
     const targetH = rect.height * dpr;
 
     const renderScale = quality.scale;
-    const viewportLimit = gl?.getParameter(gl.MAX_VIEWPORT_DIMS);
-    const bufferLimit = gl?.getParameter(gl.MAX_RENDERBUFFER_SIZE);
-    const maxBuffer = Number.isFinite(bufferLimit) && bufferLimit > 0 ? bufferLimit : Infinity;
-    const maxW = Math.min(maxBuffer, viewportLimit?.[0] > 0 ? Math.min(quality.maxW, viewportLimit[0]) : quality.maxW);
-    const maxH = Math.min(maxBuffer, viewportLimit?.[1] > 0 ? Math.min(quality.maxH, viewportLimit[1]) : quality.maxH);
+    const limits = getCanvasLimits();
+    const maxW = Math.min(limits.width, quality.maxW);
+    const maxH = Math.min(limits.height, quality.maxH);
     const aspectScale = Math.min(
       1,
       maxW / (targetW * renderScale),
@@ -980,17 +1168,16 @@
     const resolutionScale = state.qualityMode === 'auto' || state.qualityMode === 'ultra' ? adaptiveScale : 1;
     const nextW = Math.max(1, Math.round(targetW * renderScale * aspectScale * resolutionScale));
     const nextH = Math.max(1, Math.round(targetH * renderScale * aspectScale * resolutionScale));
-    stage.dataset.oceanQuality = state.qualityMode;
-    stage.dataset.oceanDetail = String(quality.tier);
-    stage.dataset.oceanRenderScale = String(resolutionScale);
-    stage.dataset.oceanResolution = `${nextW}x${nextH}`;
-
-    if (nextW === width && nextH === height) return;
+    if (stage.dataset.oceanQuality !== state.qualityMode) stage.dataset.oceanQuality = state.qualityMode;
+    if (stage.dataset.oceanDetail !== String(quality.tier)) stage.dataset.oceanDetail = String(quality.tier);
+    if (stage.dataset.oceanRenderScale !== String(resolutionScale)) stage.dataset.oceanRenderScale = String(resolutionScale);
+    if (width && height && nextW === canvas.width && nextH === canvas.height) return;
 
     width = nextW;
     height = nextH;
-    canvas.width = width;
-    canvas.height = height;
+    if (canvas.width !== width || bufferUnavailable) canvas.width = width;
+    if (canvas.height !== height || bufferUnavailable) canvas.height = height;
+    if (!gl) stage.dataset.oceanResolution = `${width}x${height}`;
 
     if (gl) {
       // Drivers may allocate a smaller buffer than requested under memory
@@ -1018,7 +1205,7 @@
       rebuildCameraRays();
       renderGpu(simTimeSec);
       if (wasUnavailable) start();
-      return;
+      return true;
     }
     stage.dataset.oceanRenderer = 'canvas';
 
@@ -1060,16 +1247,35 @@
     skyRowB = new Float32Array(height);
     rebuildCameraRays();
     renderFrame(simTimeSec);
+    return true;
   };
 
   let cameraDirty = false;
   let cameraController = null;
+  let scenes = null;
+  let surfaceHeight = 2.2;
+  let surfacePitch = DEFAULTS.cameraPitchDeg * DEG;
+  let glideStart = 0;
   const floatConditions = { waveHeight: state.waveHeight, period: 9, direction: WIND_DIR };
   let compatibilityFloatApplied = false;
   const getRenderCamera = (time) => {
     floatConditions.waveHeight = state.waveHeight;
     floatConditions.period = SWELL_PERIODS[state.swell];
-    return cameraController?.getRenderPose?.(time, floatConditions) || camera;
+    const pose = cameraController?.getRenderPose?.(time, floatConditions) || camera;
+    if (state.submerged) return camera;
+    if (state.view !== 'cinematic' || pose === camera || motionPreference?.matches) return pose;
+    const t = time - glideStart;
+    // Slowly truck along the shore and look into the bend. All offsets
+    // originate at zero. Sharing a view never accumulates camera drift.
+    const side = 6 * Math.sin(t * .031) + 1.8 * Math.sin(t * .063);
+    const forward = 4.6 * (1 - Math.cos(t * .039));
+    pose.x += side * Math.cos(camera.yaw) + forward * Math.sin(camera.yaw);
+    pose.z += forward * Math.cos(camera.yaw) - side * Math.sin(camera.yaw);
+    pose.height += (1 - Math.cos(t * .074)) * .9;
+    pose.yaw += .37 * Math.sin(t * .038) - .12 * Math.sin(t * .021);
+    pose.pitch = clamp(pose.pitch - .052 * Math.sin(t * .055),camera.minPitch,camera.maxPitch);
+    constrainCameraPose(pose);
+    return pose;
   };
   const markCameraDirty = () => {
     cameraDirty = true;
@@ -1087,6 +1293,7 @@
     }
     if (!imageData || !pixels) return;
     const renderCamera = getRenderCamera(t);
+    scenes?.draw(renderCamera, t, width, height);
     // The compatibility canvas uses the same temporary pose without altering
     // the navigation camera or the position stored in a shared scene link.
     const floatApplied = renderCamera.height !== camera.height || renderCamera.pitch !== camera.pitch;
@@ -1162,6 +1369,12 @@
 
     const ampScale = heightScale;
     const chopBoost = lerp(0.78, 1.35, heightNorm);
+    for (const wave of waves) {
+      wave.amplitude = wave.amp * ampScale * Math.max(0.3, 1 - wave.shortness * heightNorm * 0.45);
+      wave.steepness = wave.chop * chopBoost;
+      wave.offset = t * wave.omega + wave.phase;
+    }
+    const stepScale = (2 * renderCamera.tanHalfFovX / width) * renderCamera.height;
     const rippleScale = lerp(0.55, 1.05, sea);
     const rippleAmp = lerp(0.015, 0.07, sea) * (0.35 + 0.65 * heightNorm);
     const rippleDrift = t * lerp(0.06, 0.18, sea);
@@ -1182,6 +1395,7 @@
       const v2 = rowSq[y];
       const yv = rowNorm[y];
       const cloudFade = smoothstep(0.05, 0.75, 1 - yv);
+      let firstWater = true;
       for (let x = 0; x < width; x++, p++, o += 4) {
         const u = colNorm[x];
         const u2 = colSq[x];
@@ -1225,6 +1439,23 @@
 
         const wx = worldX[p];
         const wz = worldZ[p];
+        if (firstWater) {
+          // The water plane cuts each row in one continuous segment. Projected
+          // X and Z advance linearly along it, so each wave has one phase step.
+          const ry = (1 - 2 * (y + 0.5) / height) * renderCamera.tanHalfFovY;
+          const step = stepScale / -(ry * renderCamera.cosPitch + renderCamera.sinPitch);
+          const stepX = step * renderCamera.cosYaw;
+          const stepZ = -step * renderCamera.sinYaw;
+          for (const wave of waves) {
+            const phase = wx * wave.kx + wz * wave.kz + wave.offset;
+            const delta = stepX * wave.kx + stepZ * wave.kz;
+            wave.sine = Math.sin(phase);
+            wave.cosine = Math.cos(phase);
+            wave.stepSin = Math.sin(delta);
+            wave.stepCos = Math.cos(delta);
+          }
+          firstWater = false;
+        }
         let dhdx = 0;
         let dhdz = 0;
         let h = 0;
@@ -1232,12 +1463,12 @@
 
         for (let i = 0; i < waves.length; i++) {
           const wave = waves[i];
-          const shortTaper = 1 - wave.shortness * heightNorm * 0.45;
-          const amp = wave.amp * ampScale * Math.max(0.3, shortTaper);
-          const phase = wx * wave.kx + wz * wave.kz + t * wave.omega + wave.phase;
-          const s1 = Math.sin(phase);
-          const c1 = Math.cos(phase);
-          const chop = wave.chop * chopBoost;
+          const amp = wave.amplitude;
+          const s1 = wave.sine;
+          const c1 = wave.cosine;
+          wave.sine = s1 * wave.stepCos + c1 * wave.stepSin;
+          wave.cosine = c1 * wave.stepCos - s1 * wave.stepSin;
+          const chop = wave.steepness;
           const s2 = 2 * s1 * c1;
           const c2 = c1 * c1 - s1 * s1;
           const s3 = s2 * c1 + c2 * s1;
@@ -1380,21 +1611,23 @@
         g = lerp(g, skyG, haze * 0.78);
         b = lerp(b, skyB, haze * 0.82);
 
-        const foamNoiseA = sampleNoise(flowX * foamScale + foamDrift, flowZ * foamScale * 0.7 - foamDrift * 0.5);
-        const foamNoiseB = sampleNoise(flowX * foamScale * 2.3 + foamDrift * 1.3, flowZ * foamScale * 1.8 - foamDrift * 1.1);
-        const foamField = foamNoiseA * 0.6 + foamNoiseB * 0.4;
-        const crestBoost = smoothstep(0.1, 0.9, crest) * smoothstep(0.0, 0.85, h / (ampScale + 0.6));
         const foamBase = smoothstep(0.18, lerp(1.0, 0.7, elevNorm), slope2 * (0.7 + 1.4 * sea));
-        const foam = clamp(
-          foamBase * smoothstep(0.35, 0.82, foamField) * (0.25 + 0.75 * crestBoost)
-            * lerp(0.2, 0.75, sea) * lerp(0.75, 1.05, rippleMix),
-          0,
-          1
-        );
-        if (foam > 0.001) {
-          r = lerp(r, foamR, foam);
-          g = lerp(g, foamG, foam);
-          b = lerp(b, foamB, foam);
+        if (foamBase > 0) {
+          const foamNoiseA = sampleNoise(flowX * foamScale + foamDrift, flowZ * foamScale * 0.7 - foamDrift * 0.5);
+          const foamNoiseB = sampleNoise(flowX * foamScale * 2.3 + foamDrift * 1.3, flowZ * foamScale * 1.8 - foamDrift * 1.1);
+          const foamField = foamNoiseA * 0.6 + foamNoiseB * 0.4;
+          const crestBoost = smoothstep(0.1, 0.9, crest) * smoothstep(0.0, 0.85, h / (ampScale + 0.6));
+          const foam = clamp(
+            foamBase * smoothstep(0.35, 0.82, foamField) * (0.25 + 0.75 * crestBoost)
+              * lerp(0.2, 0.75, sea) * lerp(0.75, 1.05, rippleMix),
+            0,
+            1
+          );
+          if (foam > 0.001) {
+            r = lerp(r, foamR, foam);
+            g = lerp(g, foamG, foam);
+            b = lerp(b, foamB, foam);
+          }
         }
 
         pixels[o] = clamp(r * vignette * state.brightness + dither, 0, 255);
@@ -1410,11 +1643,46 @@
   const canAnimate = () => !disposed && !pageSuspended && rendererAvailable && !state.paused && !document.hidden
     && stage.dataset.oceanVisible !== 'false' && !contextLost && (!gl || !!gpuProgram);
 
+  const resetPacing = () => {
+    lastFrame = lastRefresh = smoothSince = null;
+    fastPlayback = false;
+    missedRefreshes = 0;
+  };
+
+  // Sample every display callback, including ones skipped by the 30 fps cap.
+  // Let touch devices use spare capacity at full detail. If callbacks start
+  // missing refreshes, shed the extra frames before touching image quality.
+  const playbackInterval = (ts, normalInterval) => {
+    if (!gl || !touchDevice?.matches || state.qualityMode !== 'auto' || motionPreference?.matches
+      || adaptiveDetail || adaptiveScale < 1 || ts < retryFastAt) {
+      fastPlayback = false;
+      lastRefresh = smoothSince = null;
+      return normalInterval;
+    }
+    const gap = lastRefresh === null ? 0 : ts - lastRefresh;
+    lastRefresh = ts;
+    if (fastPlayback) {
+      missedRefreshes = gap > 24 ? missedRefreshes + 2 : Math.max(0, missedRefreshes - 1);
+      if (missedRefreshes >= 6) {
+        fastPlayback = false;
+        retryFastAt = ts + 10000;
+        smoothSince = null;
+      }
+    } else {
+      if (smoothSince === null || gap > 20) smoothSince = ts;
+      if (ts - smoothSince >= 1000) {
+        fastPlayback = true;
+        missedRefreshes = 0;
+      }
+    }
+    return fastPlayback ? 1000 / 60 : normalInterval;
+  };
+
   const start = () => {
     if (rafId || !canAnimate()) return;
-    lastFrame = null;
-    lastRenderedAt = null;
+    resetPacing();
     slowFrameCount = 0;
+    stalledFrames = 0;
     fastFrameCount = 0;
     lastQualityAdjustment = performance.now();
     rafId = window.requestAnimationFrame(tick);
@@ -1424,8 +1692,7 @@
     if (!rafId) return;
     window.cancelAnimationFrame(rafId);
     rafId = 0;
-    lastFrame = null;
-    lastRenderedAt = null;
+    resetPacing();
   };
 
   const tick = (ts) => {
@@ -1433,8 +1700,12 @@
       stop();
       return;
     }
+    // A live media query can change before the browser delivers its event.
+    // Stop automatic motion before advancing even one more tide or glide.
+    if (Boolean(motionPreference?.matches) !== reducedMotion) syncMotionPreference();
     const minimumFrameInterval = 1000 / getQualityProfile().fps;
-    if (lastRenderedAt !== null && ts - lastRenderedAt < minimumFrameInterval - 1) {
+    const interval = playbackInterval(ts, minimumFrameInterval);
+    if (lastFrame !== null && ts - lastFrame < interval - 1) {
       rafId = window.requestAnimationFrame(tick);
       return;
     }
@@ -1444,28 +1715,44 @@
     // tabs and pauses reset lastFrame, so resuming never catches up a long gap.
     const dt = Math.max(0, elapsed / 1000);
     lastFrame = ts;
-    lastRenderedAt = ts;
     simTimeSec += dt;
+    if (dt && state.sceneKind === 'cove' && state.tidePeriod) {
+      setTide((state.tidePhase + dt * 100 / state.tidePeriod) % 100, state.tidePeriod, false);
+      scenes?.refreshTide?.(simTimeSec);
+    }
+    scenes?.tick(simTimeSec);
     if (cameraDirty) {
       cameraDirty = false;
       rebuildCameraRays();
       publishConditions();
     }
+    let drewOnResize = false;
     if (gl && (state.qualityMode === 'auto' || state.qualityMode === 'ultra')) {
       const minimumScale = state.qualityMode === 'ultra' ? 0.5 : 0.7;
       const canReduceDetail = state.qualityMode === 'auto' && adaptiveDetail < AUTO_DETAIL_PROFILES.length - 1;
       const slow = elapsed > minimumFrameInterval * 1.35;
+      // Waiting 24 frames to react on a stalled GPU can lock up controls for seconds.
+      // Only lower Auto below its usual floor after repeated very long frames.
+      stalledFrames = elapsed > 160 ? stalledFrames + 1 : 0;
       slowFrameCount = slow ? slowFrameCount + 1 : Math.max(0, slowFrameCount - 1);
       // A 30 FPS cap lands on 40 ms frames at 75/100 Hz. Allow that normal
       // display cadence to recover resolution, below the overload threshold.
       fastFrameCount = elapsed > 0 && elapsed <= minimumFrameInterval * 1.28 ? fastFrameCount + 1 : 0;
-      if (slowFrameCount >= 24 && (adaptiveScale > minimumScale || canReduceDetail) && ts - lastQualityAdjustment > 4000) {
+      if (stalledFrames >= 3 && ts - lastQualityAdjustment > 600 && (canReduceDetail ||
+        adaptiveScale > (state.qualityMode === 'auto' ? 0.32 : minimumScale))) {
+        if (canReduceDetail) adaptiveDetail++;
+        const floor = state.qualityMode === 'auto' ? 0.32 : minimumScale;
+        adaptiveScale = Math.max(floor, adaptiveScale * Math.max(0.5, Math.sqrt(75 / elapsed)));
+        stalledFrames = slowFrameCount = fastFrameCount = 0;
+        lastQualityAdjustment = ts;
+        drewOnResize = resize();
+      } else if (slowFrameCount >= 24 && (adaptiveScale > minimumScale || canReduceDetail) && ts - lastQualityAdjustment > 4000) {
         if (canReduceDetail) adaptiveDetail++;
         else adaptiveScale = Math.max(minimumScale, adaptiveScale * 0.85);
         slowFrameCount = 0;
         fastFrameCount = 0;
         lastQualityAdjustment = ts;
-        resize();
+        drewOnResize = resize();
       } else if (fastFrameCount >= 180 && (adaptiveScale < 1 || adaptiveDetail > 0) && ts - lastQualityAdjustment > 8000) {
         if (adaptiveScale < 1) adaptiveScale = Math.min(1, adaptiveScale / 0.85);
         else {
@@ -1476,10 +1763,10 @@
         }
         fastFrameCount = 0;
         lastQualityAdjustment = ts;
-        resize();
+        drewOnResize = resize();
       }
     }
-    renderFrame(simTimeSec);
+    if (!drewOnResize) renderFrame(simTimeSec);
     if (!canAnimate()) {
       stop();
       return;
@@ -1488,10 +1775,13 @@
   };
 
   const setPaused = (paused) => {
+    cancelStill();
     state.paused = !!paused;
     syncUI();
-    if (state.paused) stop();
-    else start();
+    if (state.paused) {
+      stop();
+      if (state.sceneKind === 'cove' && state.tidePeriod) scheduleSceneUrlUpdate();
+    } else start();
     renderFrame(simTimeSec);
   };
 
@@ -1530,13 +1820,67 @@
     if (floatInput) floatInput.checked = state.floating;
   };
 
-  const homePose = () => ({
+  const homePose = () => state.submerged ? {
+    x: 0, z: 0, height: -1.3, yaw: 0, pitch: 3 * DEG,
+  } : ({
     x: 0, z: 0, height: Math.max(2.2, state.waveHeight * 1.3),
     yaw: DEFAULTS.cameraYawDeg * DEG, pitch: DEFAULTS.cameraPitchDeg * DEG,
   });
 
   const constrainCameraPose = (pose) => {
-    if (state.sceneKind === 'cove') window.OceanWaveShaders.constrainCoveCamera?.(pose);
+    const cove = state.sceneKind === 'cove';
+    if (cove) window.OceanWaveShaders.constrainCoveCamera?.(pose, state.tideLevel);
+    if (state.submerged) {
+      const floor = cove ? window.OceanWaveShaders.getWaterDepth(pose.x,pose.z,state.tideLevel) : 18;
+      pose.height = clamp(pose.height, -Math.max(.35,Math.min(7,floor - .35)), -.35);
+    }
+  };
+
+  const chooseView = value => {
+    if (!gl) return;
+    const view = value === 'dive' || (value === 'cinematic' && !motionPreference?.matches) ? value : 'surface';
+    if (state.view === view) return;
+    if (state.view === 'cinematic') {
+      const { x, z, yaw, pitch, height } = getRenderCamera(simTimeSec);
+      Object.assign(camera, { x, z, yaw, pitch, height });
+    }
+    if (state.submerged) {
+      camera.height = Math.max(surfaceHeight, state.waveHeight * 1.3);
+      camera.pitch = surfacePitch;
+    }
+    state.view = view;
+    state.submerged = view === 'dive';
+    if (state.submerged) {
+      surfaceHeight = camera.height;
+      surfacePitch = camera.pitch;
+      camera.height = -1.3;
+      camera.pitch = 3 * DEG;
+    }
+    glideStart = simTimeSec;
+    if (view === 'cinematic') cameraController.setEnabled(false);
+    cameraController.sync();
+    cameraController.setHomePose(homePose());
+    if (state.submerged) cameraController.setFloatEnabled(false);
+    updateFloatAvailability();
+    rebuildCameraRays();
+    syncUI();
+    renderFrame(simTimeSec);
+    scheduleSceneUrlUpdate();
+  };
+
+  // A full cycle runs from low water through high water and back to low.
+  // Reuse the visible simulation clock so pauses and background tabs freeze the shore.
+  const setTide = (phase, period, manual = true) => {
+    state.tidePhase = clamp(phase, 0, 100);
+    state.tidePeriod = !motionPreference?.matches && [60, 240, 720].includes(period) ? period : 0;
+    const level = -0.9 * Math.cos(TAU * state.tidePhase / 100);
+    state.tideLevel = Math.abs(level) < 1e-8 ? 0 : level;
+    if (state.sceneKind !== 'cove') return;
+    constrainCameraPose(camera);
+    if (manual || simTimeSec - lastAudioTime >= .12) {
+      publishConditions(getRenderCamera(simTimeSec));
+      lastAudioTime = simTimeSec;
+    }
   };
 
   const applyLighting = (preset, presetName) => {
@@ -1571,7 +1915,7 @@
     state.brightness = 1;
     if (MOODS.includes(conditions.mood)) state.mood = conditions.mood;
     environment?.select(state.mood, state.qualityMode);
-    camera.height = Math.max(camera.height, state.waveHeight * 1.3);
+    if (!state.submerged) camera.height = Math.max(camera.height, state.waveHeight * 1.3);
     cameraController?.sync();
     cameraController?.setHomePose(homePose());
     syncInputsFromState();
@@ -1583,8 +1927,7 @@
     scheduleSceneUrlUpdate();
   };
 
-  const restoreSceneFromUrl = () => {
-    const params = new URLSearchParams(window.location.search);
+  const restoreSceneFromUrl = (params = new URLSearchParams(window.location.search)) => {
     let preferences = {};
     try {
       const saved = JSON.parse(window.localStorage.getItem(PREFERENCES_KEY));
@@ -1609,16 +1952,28 @@
     state.brightness = clamp(readNumber('brightness', 1), 0.5, 1.5);
     camera.x = clamp(readCamera('cx', 0), -100000, 100000);
     camera.z = clamp(readCamera('cz', 0), -100000, 100000);
-    camera.height = clamp(readCamera('alt', 2.2), Math.max(1.4, state.waveHeight * 1.3), 24);
+    const view = params.get('view');
+    state.view = gl && (view === 'dive' || (view === 'cinematic' && !motionPreference?.matches)) ? view : 'surface';
+    state.submerged = state.view === 'dive';
+    glideStart = simTimeSec;
+    state.sky = gl ? readChoice('sky', SKY_NAMES, 'fair') : 'fair';
+    surfaceHeight = clamp(readCamera('alt', 2.2), Math.max(1.4, state.waveHeight * 1.3), 24);
+    surfacePitch = DEFAULTS.cameraPitchDeg * DEG;
+    camera.height = state.submerged ? -clamp(readCamera('depth',1.3),.35,7) : surfaceHeight;
     state.mood = readChoice('mood', new Set(MOODS), DEFAULTS.mood);
+    if (!gl && state.mood === 'moon') state.mood = 'dusk';
     state.sceneKind = gl ? readChoice('scene', SCENES, DEFAULTS.sceneKind) : DEFAULTS.sceneKind;
+    // Older shared views and favorites predate tides and used mean sea level.
+    const legacyCove = params.has('scene') && !params.has('tide');
+    setTide(legacyCove ? 25 : readNumber('tide', 25),
+      legacyCove || (params.has('tide') && !params.has('tidePeriod')) ? 0 : readNumber('tidePeriod', 0));
     state.qualityMode = normalizeQuality(params.get('quality')) || normalizeQuality(preferences.quality) || DEFAULTS.qualityMode;
     state.swell = readChoice('swell', SWELL_STYLES, DEFAULTS.swell);
-    state.floating = !prefersReducedMotion && (params.has('float')
+    state.floating = !state.submerged && !motionPreference?.matches && (params.has('float')
       ? params.get('float') === '1' : preferences.floating === true);
     camera.yaw = wrapAngle(readCamera('yaw', DEFAULTS.cameraYawDeg) * DEG);
     camera.pitch = clamp(
-      readCamera('pitch', DEFAULTS.cameraPitchDeg) * DEG,
+      readCamera('pitch', state.submerged ? 3 : DEFAULTS.cameraPitchDeg) * DEG,
       camera.minPitch,
       camera.maxPitch
     );
@@ -1643,24 +1998,40 @@
     if (!copied) throw new Error('Copy command was unavailable.');
   };
 
+  const cancelStill = () => {
+    if (stillId) window.cancelAnimationFrame(stillId);
+    stillId = 0;
+  };
+  // Touch sliders can deliver several values before the next paint. Keep
+  // controls and saved state live, and render only the latest paused view.
+  const redrawStill = () => {
+    if (!state.paused || stillId) return;
+    if (!touchDevice?.matches) return renderFrame(simTimeSec);
+    stillId = window.requestAnimationFrame(() => {
+      stillId = 0;
+      if (!disposed && state.paused) renderFrame(simTimeSec);
+    });
+  };
   windInput.addEventListener('input', () => {
+    scenes?.manualWeather();
     state.wind = clamp(parseFloat(windInput.value), 0, 20);
     buildWaves();
     syncUI();
     setActivePreset();
-    renderFrame(simTimeSec);
+    redrawStill();
     scheduleSceneUrlUpdate();
   });
 
   heightInput.addEventListener('input', () => {
+    scenes?.manualWeather();
     state.waveHeight = clamp(parseFloat(heightInput.value), 0, MAX_WAVE_HEIGHT);
-    camera.height = Math.max(camera.height, state.waveHeight * 1.3);
+    if (!state.submerged) camera.height = Math.max(camera.height, state.waveHeight * 1.3);
     cameraController?.sync();
     cameraController?.setHomePose(homePose());
     rebuildCameraRays();
     syncUI();
     setActivePreset();
-    renderFrame(simTimeSec);
+    redrawStill();
     scheduleSceneUrlUpdate();
   });
 
@@ -1668,16 +2039,16 @@
     state.brightness = clamp(parseFloat(lightInput.value) / 100, 0.5, 1.5);
     syncUI();
     setActivePreset();
-    renderFrame(simTimeSec);
+    redrawStill();
     scheduleSceneUrlUpdate();
   });
 
   qualityInput.addEventListener('change', () => {
     state.qualityMode = normalizeQuality(qualityInput.value) || DEFAULTS.qualityMode;
-    lastFrame = null;
-    lastRenderedAt = null;
-    resize();
-    renderFrame(simTimeSec);
+    alternateFailed = false;
+    resetPacing();
+    environment?.select(state.mood, state.qualityMode);
+    if (!resize()) renderFrame(simTimeSec);
     syncUI();
     scheduleSceneUrlUpdate();
   });
@@ -1693,11 +2064,38 @@
     cameraController?.setFloatEnabled?.(floatInput.checked);
   });
   const updateFloatAvailability = () => {
+    const glide = viewInput?.querySelector('option[value="cinematic"]');
+    if (glide) glide.disabled = Boolean(motionPreference?.matches);
+    if (motionPreference?.matches && state.view === 'cinematic') chooseView('surface');
     if (!floatInput) return;
-    floatInput.disabled = Boolean(motionPreference?.matches);
-    floatInput.title = floatInput.disabled ? 'Gentle floating is disabled while reduced motion is enabled.' : '';
+    floatInput.disabled = Boolean(motionPreference?.matches) || state.submerged;
+    floatInput.title = state.submerged ? 'Return to the surface to float.'
+      : floatInput.disabled ? 'Gentle floating is disabled while reduced motion is enabled.' : '';
   };
-  motionPreference?.addEventListener?.('change', updateFloatAvailability);
+  const syncMotionPreference = () => {
+    const next = Boolean(motionPreference?.matches);
+    if (reducedMotion === next) return;
+    reducedMotion = next;
+    if (next) cameraController?.setFloatEnabled(false);
+    updateFloatAvailability();
+    scenes?.motionChanged();
+  };
+  motionPreference?.addEventListener?.('change', syncMotionPreference);
+  skyInput?.addEventListener('change', () => {
+    scenes?.manualWeather();
+    state.sky = SKY_NAMES.has(skyInput.value) ? skyInput.value : 'fair';
+    syncUI();
+    redrawStill();
+    scheduleSceneUrlUpdate();
+  });
+  viewInput?.addEventListener('change', () => chooseView(viewInput.value));
+  surfaceButton?.addEventListener('click', () => {
+    chooseView('surface');
+    stage.focus({ preventScroll: true });
+  });
+  $('#ocean-wave-camera-toggle')?.addEventListener('click', () => {
+    if (state.view === 'cinematic') chooseView('surface');
+  });
 
   sceneInput?.addEventListener('change', () => {
     if (sceneInput.value === state.sceneKind) return;
@@ -1719,6 +2117,10 @@
   });
 
   resetBtn.addEventListener('click', () => {
+    scenes?.stop();
+    state.sky = 'fair';
+    chooseView('surface');
+    setTide(25, 0);
     state.swell = DEFAULTS.swell;
     cameraController?.setFloatEnabled?.(false);
     applyConditions(PRESETS['calm-dawn'], 'calm-dawn');
@@ -1730,13 +2132,14 @@
   });
 
   randomizeBtn.addEventListener('click', () => {
+    scenes?.stop();
     applyConditions({
       wind: 1 + Math.random() * 6,
       waveHeight: 0.25 + Math.random() * 1.15,
       sunElevationDeg: 6 + Math.random() * 49,
       yawDeg: -20 + Math.random() * 40,
       pitchDeg: -5 - Math.random() * 4,
-      mood: MOODS[Math.floor(Math.random() * MOODS.length)],
+      mood: MOODS[Math.floor(Math.random() * (gl ? MOODS.length : 4))],
     });
   });
 
@@ -1744,6 +2147,7 @@
     button.setAttribute('aria-pressed', 'false');
     button.addEventListener('click', () => {
       const presetName = button.dataset.oceanPreset;
+      scenes?.manualLight();
       const preset = PRESETS[presetName];
       if (preset) applyLighting(preset, presetName);
     });
@@ -1799,6 +2203,7 @@
     savePreferences();
     disposed = true;
     stop();
+    cancelStill();
     window.clearTimeout(resizeTimeout);
     window.clearTimeout(sceneUrlTimeout);
     window.clearTimeout(copyLinkTimeout);
@@ -1808,10 +2213,11 @@
     document.removeEventListener('visibilitychange', onVisibilityChange);
     window.removeEventListener('pagehide', onPageHide);
     window.removeEventListener('pageshow', onPageShow);
-    motionPreference?.removeEventListener?.('change', updateFloatAvailability);
+    motionPreference?.removeEventListener?.('change', syncMotionPreference);
     stage.removeEventListener('ocean:rest', onRest);
     stage.removeEventListener('ocean:resume', onResume);
     cameraController?.dispose();
+    scenes?.dispose();
     cancelGpuCompilation();
     if (gl) releaseOceanResources();
     if (gl && !contextLost) {
@@ -1849,7 +2255,7 @@
     pad: $('#ocean-wave-camera-pad'),
     hint: $('#ocean-wave-camera-hint'),
     constrainPose: constrainCameraPose,
-    minHeight: () => Math.max(1.4, state.waveHeight * 1.3),
+    minHeight: () => state.submerged ? -7 : Math.max(1.4, state.waveHeight * 1.3),
     maxHeight: 24,
     speed: 2.4,
     onFloatChange: (enabled) => {
@@ -1865,12 +2271,81 @@
   cameraController.setFloatEnabled?.(state.floating);
   updateFloatAvailability();
   cameraController.setHomePose(homePose());
-  buildNoise();
+  scenes = window.OceanWaveScenes?.create({
+    state, presets: PRESETS, motion: motionPreference,
+    redraw: () => renderFrame(simTimeSec),
+    onTide: gl ? (phase, period) => {
+      setTide(phase, period);
+      scenes?.refreshTide?.();
+      updateConditionSummary();
+      redrawStill();
+      scheduleSceneUrlUpdate();
+    } : null,
+    visitShore() {
+      chooseView('surface');
+      Object.assign(camera, { x: -2, z: 0, height: Math.max(4, state.waveHeight * 1.3), yaw: -45 * DEG, pitch: -13 * DEG });
+      applyScene('cove', false);
+      cameraController.sync();
+      rebuildCameraRays();
+      redrawStill();
+      scheduleSceneUrlUpdate();
+    },
+    snapshot() {
+      const params = buildSceneUrl().searchParams;
+      const view = new URLSearchParams();
+      for (const key of ['wind', 'waves', 'sun', 'yaw', 'pitch', 'quality', 'mood', 'scene', 'swell', 'float', 'brightness', 'cx', 'cz', 'alt', 'sky', 'view']) {
+        view.set(key, params.get(key));
+      }
+      if (params.has('depth')) view.set('depth', params.get('depth'));
+      if (params.has('tide')) {
+        view.set('tide', params.get('tide'));
+        view.set('tidePeriod', params.get('tidePeriod'));
+      }
+      return view.toString();
+    },
+    restore(params) {
+      restoreSceneFromUrl(params);
+      if (state.view === 'cinematic') cameraController.setEnabled(false);
+      updateFloatAvailability();
+      cameraController.sync();
+      cameraController.setHomePose(homePose());
+      cameraController.setFloatEnabled?.(state.floating);
+      syncFromInputs();
+      applyScene(state.sceneKind, false);
+      environment?.select(state.mood, state.qualityMode);
+      if (!resize()) {
+        rebuildCameraRays();
+        renderFrame(simTimeSec);
+      }
+      scheduleSceneUrlUpdate();
+    },
+    onLighting(mood, elevation) {
+      state.sunElevationDeg = elevation;
+      if (state.mood !== mood) {
+        state.mood = mood;
+        environment?.select(mood, state.qualityMode);
+        setActivePreset();
+        updateConditionSummary();
+      }
+      updateLight();
+    },
+    onWeather(wind, height) {
+      state.wind = wind;
+      state.waveHeight = height;
+      if (!state.submerged) camera.height = Math.max(camera.height, height * 1.3);
+      cameraController.setHomePose(homePose());
+      syncInputsFromState();
+      buildWaves();
+      rebuildCameraRays();
+      syncUI();
+    }
+  });
+  if (!gl) buildNoise();
   syncFromInputs();
   applyScene(state.sceneKind, false);
   resize();
 
-  if (prefersReducedMotion) {
+  if (motionPreference?.matches) {
     if (!pendingGpuCompilation) setStatus('Paused (reduce motion)');
     setToggleIcon(true);
     toggleBtn.setAttribute('aria-pressed', 'true');

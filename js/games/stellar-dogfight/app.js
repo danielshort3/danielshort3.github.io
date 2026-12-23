@@ -51,6 +51,8 @@
         blueprint: 5
       };
       const UI_ICON_PATHS = {
+        fullscreen: '<path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"></path>',
+        contract: '<path d="M10 4v6H4m16 0h-6V4M4 14h6v6m4 0v-6h6"></path>',
         play: '<path d="M8 5v14l11-7z"></path>',
         menu: '<path d="M4 7h16"></path><path d="M4 12h16"></path><path d="M4 17h16"></path>',
         back: '<path d="M15 18l-6-6 6-6"></path><path d="M9 12h11"></path>',
@@ -239,6 +241,21 @@
           guarantees: ["brawler"],
           minWave: 4
         }
+      ];
+      const ROUTES = {
+        aggression: { name: "Solar Strait", roles: ["interceptor", "brawler"], hazards: 2, boss: 0 },
+        fortify: { name: "Shelter Belt", roles: ["line", "screen"], hazards: 0, boss: 1 },
+        prospector: { name: "Crystal Rift", roles: ["support", "artillery"], hazards: 1, boss: 2 }
+      };
+      const DRILLS = {
+        tracking: { title: "Tracking", goal: "Hit three moving scouts" },
+        escape: { title: "Escape", goal: "Boost out of three rings" },
+        priority: { title: "Target selection", goal: "Hit three marked ships" }
+      };
+      const CAPITAL_SHIPS = [
+        { name: "Helios", color: "#ffad60", art: "enemyCommand", attack: "fan", range: 330, escorts: ["interceptor", "rusher"] },
+        { name: "Bastion", color: "#70e3ff", art: "enemySiege", attack: "pulse", range: 180, escorts: ["fighter", "bulwark"] },
+        { name: "Vesper", color: "#dc99ff", art: "enemyArtillery", attack: "ring", range: 400, escorts: ["sniper", "disruptor"] }
       ];
       const BOSS_PHASES = [
         {
@@ -676,6 +693,8 @@
         }
       ];
       const dom = {
+        shell: document.querySelector(".mission-shell"),
+        fullscreen: document.querySelector("[data-action='fullscreen']"),
         canvas: document.querySelector("[data-role='battlefield']"),
         overlay: document.querySelector("[data-role='overlay']"),
         overlayContent: document.querySelector("[data-role='overlay-content']"),
@@ -699,6 +718,7 @@
         contracts: document.querySelector("[data-role='contracts']"),
         factions: document.querySelector("[data-role='factions']"),
         history: document.querySelector("[data-role='history']"),
+        dailyBests: document.querySelector("[data-role='daily-bests']"),
         keybinds: document.querySelector("[data-role='keybinds']"),
         tierPill: document.querySelector("[data-role='tier-pill']"),
         minimap: document.querySelector("[data-role='minimap']"),
@@ -863,6 +883,7 @@
         sectorMod: null,
         contracts: [],
         training: false,
+        drill: null,
         resumeMode: "flight",
         runActive: false,
         runBanked: false,
@@ -1097,6 +1118,8 @@
       } = GAME_DB;
 
       const perfQueryOverrides = parsePerfQueryOverrides();
+      let random = Math.random;
+      let combatRandom = Math.random;
       let progress = loadProgress();
       ensurePremiumState();
       setPerfMode(normalizePerfMode(progress.settings));
@@ -1253,6 +1276,29 @@
         return hash >>> 0;
       }
 
+      // Separate daily rolls by purpose. Extra particles, rerolls or safe spawn
+      // retries must never change a later wave's objective or roster.
+      function dailyRollStream(scope) {
+        let seed = hashString(state.dailyChallenge.seed + "/" + scope);
+        return () => {
+          seed = (seed + 0x6d2b79f5) >>> 0;
+          let value = Math.imul(seed ^ (seed >>> 15), seed | 1);
+          value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+          return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function withDailyRolls(scope, generate) {
+        if (!state.dailyChallenge) return generate();
+        const previous = random;
+        random = dailyRollStream(scope);
+        try {
+          return generate();
+        } finally {
+          random = previous;
+        }
+      }
+
       function getIsoWeekStamp(date) {
         const now = date ? new Date(date.getTime()) : new Date();
         const utc = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
@@ -1302,6 +1348,7 @@
 
       function formatRouteBonusLabel(routeId) {
         if (!routeId) return "";
+        if (ROUTES[routeId]?.name) return ROUTES[routeId].name;
         return routeId.split("-").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ");
       }
 
@@ -1389,7 +1436,7 @@
             complete: false
           };
         }
-        const roll = Math.random();
+        const roll = random();
         if (globalWave >= 6 && roll > 0.74) {
           const target = globalWave >= 14 ? 3 : 2;
           return {
@@ -1422,6 +1469,16 @@
       function updateObjectiveProgressLabel() {
         if (!state.waveObjective) return;
         const objective = state.waveObjective;
+        if (objective.id === "boss") {
+          const boss = enemies.find((enemy) => enemy.capital);
+          if (!boss) return;
+          const phase = boss.phaseIndex + 1;
+          const status = boss.exposedTimer > 0 ? "Exposed" : boss.specialAttack
+            ? (boss.specialAttack.type === "shockwave" ? "Leave the circle" : "Dodge the rays")
+            : Math.ceil(boss.health / boss.maxHealth * 100) + "% hull";
+          objective.progressLabel = "Phase " + phase + " · " + status;
+          return;
+        }
         if (objective.id === "survive") {
           objective.progressLabel = `${Math.max(0, Math.ceil(objective.timer || 0))}s remaining`;
           return;
@@ -1646,6 +1703,7 @@
       }
 
       function maybeShowAdaptiveCoaching(delta) {
+        if (state.drill) return;
         if ((state.mode !== "flight" && state.mode !== "training") || !player || !state.telemetryRun) return;
         state.coachingTimer += delta;
         if (state.coachingTimer < 6.5) return;
@@ -2026,8 +2084,8 @@
       function syncTouchActionButtons() {
         if (!dom.touchControls) return;
         const rules = {
-          ability: isFeatureUnlocked("ability"),
-          secondary: isFeatureUnlocked("secondary"),
+          ability: !state.drill && isFeatureUnlocked("ability"),
+          secondary: !state.drill && isFeatureUnlocked("secondary"),
           dock: isFrontierMode() && (state.mode === "flight" || state.mode === "training")
         };
         dom.touchControls.querySelectorAll("[data-touch-action]").forEach((button) => {
@@ -2513,12 +2571,39 @@
         setCommandMenuOpen(false, options);
       }
 
+      function syncFullscreen() {
+        const active = document.fullscreenElement === dom.shell || dom.shell.classList.contains("is-expanded");
+        dom.fullscreen.setAttribute("aria-pressed", String(active));
+        setIconButtonContent(dom.fullscreen, active ? "contract" : "fullscreen", active ? "Exit fullscreen" : "Enter fullscreen");
+        updateLayout();
+      }
+
+      async function toggleFullscreen() {
+        if (document.fullscreenElement === dom.shell) {
+          await document.exitFullscreen().catch(() => {});
+        } else if (dom.shell.classList.contains("is-expanded")) {
+          dom.shell.classList.remove("is-expanded");
+        } else {
+          try {
+            await dom.shell.requestFullscreen();
+          } catch {
+            if (!routeDisposed) dom.shell.classList.add("is-expanded");
+          }
+        }
+        if (!routeDisposed) syncFullscreen();
+      }
+
       function attachEvents() {
+        document.addEventListener("fullscreenchange", syncFullscreen);
         document.addEventListener("click", (event) => {
           resumeAudio();
           const action = event.target.closest("[data-action]");
           if (!action) return;
           const actionName = action.dataset.action;
+          if (actionName === "fullscreen") {
+            toggleFullscreen();
+            return;
+          }
           if (actionName === "command-menu") {
             openCommandMenu();
             return;
@@ -2578,6 +2663,13 @@
           if (overlayAction) {
             const actionName = overlayAction.dataset.overlayAction;
             if (actionName === "launch") startMission();
+            if (actionName === "drill") {
+              const id = overlayAction.dataset.drill;
+              if (!Object.hasOwn(DRILLS, id)) return;
+              state.drill = { id, remaining: 30, count: 0, cooldown: 0 };
+              state.tutorialFlight = false;
+              startTraining();
+            }
             if (actionName === "resume") togglePause();
             if (actionName === "restart") {
               if (state.training) {
@@ -2885,6 +2977,10 @@
         window.addEventListener("keydown", (event) => {
           const key = normalizeKey(event);
           if (!key) return;
+          if (key === "escape" && dom.shell.classList.contains("is-expanded") && !settingsOpen && !commandMenuOpen) {
+            toggleFullscreen();
+            return;
+          }
           if (key === "escape" && settingsOpen) {
             event.preventDefault();
             closeSettings();
@@ -2976,13 +3072,13 @@
         });
 
         window.addEventListener("blur", () => {
-          if (state.mode === "flight") {
+          if (state.mode === "flight" || state.mode === "training") {
             setPaused(true);
           }
         });
 
         document.addEventListener("visibilitychange", () => {
-          if (document.hidden && state.mode === "flight") {
+          if (document.hidden && (state.mode === "flight" || state.mode === "training")) {
             setPaused(true);
           }
         });
@@ -4074,6 +4170,7 @@
       }
 
       function unlockAchievement(id) {
+        if (state.drill) return false;
         const achievement = getAchievementDef(id);
         if (!achievement) return false;
         progress.achievements = progress.achievements || {};
@@ -4577,13 +4674,21 @@
 
       function showTip(id, title, message, options = {}) {
         if (!dom.tips || !title || !message) return;
+        if (state.drill) return;
         progress.tipsSeen = progress.tipsSeen || {};
         const repeatable = options.repeatable === true;
         const kind = options.kind || "info";
+        if (state.mode === "gameover" || state.mode === "victory") return;
         const icon = options.icon || getTipIcon(kind);
-        const duration = Number.isFinite(options.duration) ? options.duration : 9000;
+        const inFlight = state.mode === "flight" || state.mode === "training";
+        const duration = Math.min(options.duration || 6500, inFlight ? 4200 : 6500);
+        if (id && !repeatable && progress.tipsSeen[id]) return;
+        if (inFlight && (kind === "reward" || kind === "unlock" || dom.tips.childElementCount ||
+            (input.touch.supported && !state.tutorialFlight && kind === "info"))) {
+          logEvent(title + " · " + message);
+          return;
+        }
         if (id && !repeatable) {
-          if (progress.tipsSeen[id]) return;
           progress.tipsSeen[id] = true;
           saveProgress();
         }
@@ -4599,10 +4704,7 @@
             <span>${message}</span>
           </div>
         `;
-        dom.tips.prepend(card);
-        while (dom.tips.children.length > 3) {
-          dom.tips.removeChild(dom.tips.lastChild);
-        }
+        dom.tips.replaceChildren(card);
         setTimeout(() => {
           if (card.parentElement) {
             card.remove();
@@ -5091,7 +5193,7 @@
         state.worldWidth = WORLD_WIDTH;
         state.worldHeight = WORLD_HEIGHT;
         state.cameraReady = false;
-        obstacles = generateObstacles();
+        obstacles = withDailyRolls("map", generateObstacles);
         markObstacleSpatialDirty();
         updateStarfield();
         updateCamera();
@@ -5335,7 +5437,7 @@
       }
 
       function rollSectorModifier() {
-        return pick(SECTOR_MODIFIERS);
+        return withDailyRolls("sector/" + state.sector, () => pick(SECTOR_MODIFIERS));
       }
 
       function updateSector() {
@@ -5353,7 +5455,7 @@
       function rollContracts() {
         if (state.training || !isFeatureUnlocked("contracts")) return [];
         const pool = shuffle([...CONTRACT_DEFS]);
-        const count = 2 + Math.round(Math.random());
+        const count = 2 + Math.round(random());
         return pool.slice(0, count).map((contract) => ({
           ...contract,
           progress: 0,
@@ -5411,6 +5513,9 @@
 
       function startMission() {
         if (state.mode !== "hangar" && state.mode !== "gameover" && state.mode !== "victory") return;
+        state.drill = null;
+        state.runTipsSeen = {};
+        state.weekly = getWeeklyChallengeInfo();
         closeCommandMenu();
         applySettingsFromProgress();
         state.level = isCampaignRunMode() ? Math.max(1, progress.campaignLevel || 1) : 1;
@@ -5441,6 +5546,8 @@
         state.quickDuration = getRunTimeLimit();
         state.quickTimer = state.quickDuration;
         state.dailyChallenge = isDailyMode() ? getDailyChallengeInfo() : null;
+        state.dailyImprovement = 0;
+        state.fieldDropIndex = 0;
         state.challengeSeed = state.dailyChallenge ? state.dailyChallenge.seed : state.weekly.seed;
         state.blackHoles = [];
         state.hazards = [];
@@ -5479,7 +5586,7 @@
         state.killChainAt = 0;
         state.waveProfile = "";
         state.lastContractRender = 0;
-        state.contracts = rollContracts();
+        state.contracts = withDailyRolls("tasks", rollContracts);
         state.runStart = performance.now();
         state.waveStart = performance.now();
         state.lastAccessibleHudUpdate = 0;
@@ -5490,7 +5597,7 @@
           initFrontierRun();
         } else {
           state.frontier = null;
-          player = createPlayer();
+          player = withDailyRolls("player", createPlayer);
         }
         updateCamera();
         updatePointerWorld();
@@ -5523,8 +5630,76 @@
         renderContracts();
       }
 
+      function recommendDrill() {
+        const run = state.lastRunTelemetry;
+        if (!run || state.training || state.runEndedByAbort) return null;
+        if (run.hazardTicks >= 6 || (run.boostSeconds < 1.5 && run.damageTaken >= 80)) return "escape";
+        if (run.shotsFired >= 12 && run.accuracy < 0.34) return "tracking";
+        if (run.globalWave >= 4 && !run.priorityKills) return "priority";
+        return run.accuracy < 0.6 ? "tracking" : "priority";
+      }
+
+      function spawnDrillTarget() {
+        const drill = state.drill;
+        if (drill.id === "escape") {
+          state.hazards = [{ x: player.x, y: player.y, radius: 100, damagePerSec: 0, life: 31 }];
+          return;
+        }
+        const count = drill.id === "priority" ? 3 : 1;
+        for (let i = 0; i < count; i += 1) {
+          const target = createEnemy(ENEMY_TYPES[0], 1, getDifficultySettings());
+          target.drillTarget = i === drill.count % count;
+          target.drillAngle = Math.PI * 2 * i / count + drill.count;
+          target.fireCooldown = Infinity;
+          if (count > 1 && target.drillTarget) applyEliteMod(target);
+          enemies.push(target);
+        }
+        positionDrillTargets(0);
+      }
+
+      function positionDrillTargets(delta) {
+        const orbit = clamp(Math.min(state.width, state.height) * 0.28, 85, 180);
+        for (const target of enemies) {
+          target.drillAngle += delta * (state.drill.id === "tracking" ? 1.3 : 0.55);
+          target.x = player.x + Math.cos(target.drillAngle) * orbit;
+          target.y = player.y + Math.sin(target.drillAngle) * orbit;
+          target.angle = target.drillAngle + Math.PI * 0.5;
+        }
+      }
+
+      function updateDrill(delta) {
+        const drill = state.drill;
+        drill.remaining = Math.max(0, drill.remaining - delta);
+        const ring = state.hazards[0];
+        if (ring && distanceBetween(player, ring) > ring.radius + player.radius) {
+          if (player.boosting) drill.hit = true;
+          else spawnDrillTarget();
+        }
+        if (drill.hit) {
+          drill.hit = false;
+          drill.count += 1;
+          enemies = [];
+          bullets = [];
+          state.hazards = [];
+          drill.cooldown = 1;
+          spawnPulse(player.x, player.y, "#44d2c2", 110);
+        }
+        if (drill.count >= 3 || !drill.remaining) {
+          endRun("practice");
+          setMode("gameover");
+          setOverlay("gameover");
+          return;
+        }
+        if (drill.cooldown > 0) {
+          drill.cooldown = Math.max(0, drill.cooldown - delta);
+          if (!drill.cooldown) spawnDrillTarget();
+        }
+        state.waveObjective.progressLabel = drill.count + "/3 · " + Math.ceil(drill.remaining) + "s";
+      }
+
       function startTraining() {
         if (state.mode !== "hangar" && state.mode !== "gameover" && state.mode !== "victory") return;
+        combatRandom = Math.random;
         closeCommandMenu();
         applySettingsFromProgress();
         const tutorialFlight = state.tutorialFlight === true;
@@ -5602,15 +5777,23 @@
         setupWorld();
         player = createPlayer();
         state.runLoadout = { ship: player.ship?.name || "Unknown", weapon: player.weapon?.name || "Unknown" };
-        captureCurrentLoadoutAsLastRun();
+        if (!state.drill) captureCurrentLoadoutAsLastRun();
         initRunTelemetry();
         updateCamera();
         updatePointerWorld();
-        spawnWave(state.wave);
+        if (state.drill) {
+          state.sectorMod = null;
+          state.waveObjective = { id: "practice", label: DRILLS[state.drill.id].goal, progressLabel: "0/3 · 30s" };
+          obstacles = [];
+          markObstacleSpatialDirty();
+          spawnDrillTarget();
+        } else {
+          spawnWave(state.wave);
+        }
         hideOverlay();
         setMode("training");
         playAudioCue("launch");
-        maybeShowRunQuickTip();
+        if (!state.drill) maybeShowRunQuickTip();
         if (state.sectorMod) {
           logEvent(`Training sector: ${state.sectorMod.name}.`);
         }
@@ -5629,6 +5812,8 @@
         if (state.mode !== "hangar") {
           endRun("abort");
         }
+        state.drill = null;
+        state.gameMode = getAvailableGameMode(progress.settings.gameMode);
         setMode("hangar");
         enemies = [];
         bullets = [];
@@ -5704,6 +5889,7 @@
       }
 
       function setMode(mode) {
+        dom.tips?.replaceChildren();
         state.mode = mode;
         if (mode === "hangar" && settingsOpen) {
           closeSettings(false);
@@ -5731,6 +5917,7 @@
       }
 
       function togglePause() {
+        if (state.choiceEvent) return;
         if (state.mode === "dock" || state.mode === "tier-select") {
           closeFrontierDock();
         } else if (state.mode === "flight" || state.mode === "training") {
@@ -5741,6 +5928,7 @@
       }
 
       function toggleHelpOverlay() {
+        if (state.choiceEvent) return;
         if (state.mode === "flight" || state.mode === "training") {
           setPaused(true);
           setOverlay("help");
@@ -6018,7 +6206,14 @@
       }
 
       function spawnWave(wave) {
+        combatRandom = state.dailyChallenge ? dailyRollStream("combat/" + wave) : Math.random;
+        return withDailyRolls("wave/" + wave, () => buildEncounter(wave));
+      }
+
+      function buildEncounter(wave) {
         const globalWave = getGlobalWave(wave);
+        const route = ROUTES[state.routeBonus?.id];
+        if (route) state.routeBonus.wavesRemaining = state.routeBonus.endsAt - wave + 1;
         const isHardWave = wave % 5 === 0;
         const isBossWave = isBossRushMode() ? true : (isCampaignMode() ? wave === LEVEL_WAVES : wave % 10 === 0);
         const baseCount = isBossRushMode()
@@ -6033,7 +6228,9 @@
             ? -0.04
             : 0;
         state.enemyAccuracyMod = clamp(0.82 + globalWave * 0.009 + difficultyAimBonus, 0.78, 0.94);
-        state.waveObjective = createWaveObjective(globalWave);
+        state.waveObjective = isBossWave && !state.training && !isFrontierMode()
+          ? { id: "boss", label: "Defeat the flagship", progressLabel: "", complete: false }
+          : createWaveObjective(globalWave);
         state.objectiveClearPending = false;
         const frontierTier = isFrontierMode() && state.frontier ? state.frontier.tier : 1;
         const mutatorWave = getMutatorWaveConfig(globalWave);
@@ -6066,7 +6263,12 @@
           return true;
         });
         const selectionPool = availableTypes.length ? availableTypes : ENEMY_TYPES;
-        const waveProfile = getWaveRoleProfile(globalWave, state.waveObjective?.id, isHardWave, isBossWave);
+        const baseProfile = getWaveRoleProfile(globalWave, state.waveObjective?.id, isHardWave, isBossWave);
+        const waveProfile = route ? {
+          label: route.name,
+          guarantees: route.roles,
+          roles: { ...baseProfile.roles, [route.roles[0]]: 3, [route.roles[1]]: 2.5 }
+        } : baseProfile;
         state.waveProfile = waveProfile?.label || "";
         const spawnRoster = buildWaveSpawnRoster(selectionPool, spawnCount, waveProfile);
         const forceEliteRate = Math.max(0, threatTier.eliteBonus || 0);
@@ -6089,22 +6291,25 @@
           const boss = createEnemy(BOSS_TYPE, enemyScale + (isBossRushMode() ? 0.18 : 0.5), difficulty, true);
           applyWaveEnemyModifiers(boss, BOSS_TYPE, mutatorWave, threatTier);
           enemies.push(boss);
-          logEvent(isBossRushMode() ? `Boss Rush ${wave}/${BOSS_RUSH_WAVES}: dreadnought detected.` : "Boss wave: capital dreadnought detected.");
+          if (state.waveObjective.id === "boss") state.waveObjective.label = "Defeat " + boss.name;
+          logEvent("Flagship detected · " + boss.name);
         }
-        if (!isBossWave && globalWave >= 6 && (isHardWave || Math.random() < 0.22)) {
+        if (!isBossWave && globalWave >= 6 && (isHardWave || random() < 0.22)) {
           const miniboss = createMiniBoss(enemyScale, difficulty, threatTier);
           applyWaveEnemyModifiers(miniboss, { id: miniboss.id }, mutatorWave, threatTier);
           enemies.push(miniboss);
           logEvent("Miniboss contact: command-class hostile entering combat.");
         }
-        spawnWaveHazards(globalWave, threatTier, mutatorWave);
-        if (state.routeBonus && state.routeBonus.wavesRemaining > 0) {
-          state.routeBonus.wavesRemaining -= 1;
-          if (state.routeBonus.wavesRemaining <= 0) {
-            state.routeBonus = null;
-            logEvent("Route bonus expired.");
+        if (state.waveObjective.id === "elite-hunt") {
+          let needed = state.waveObjective.target - enemies.filter(isPriorityEnemy).length;
+          for (const enemy of enemies) {
+            if (needed <= 0) break;
+            if (isPriorityEnemy(enemy)) continue;
+            applyEliteMod(enemy);
+            needed -= 1;
           }
         }
+        spawnWaveHazards(globalWave, threatTier, mutatorWave);
         updateObjectiveProgressLabel();
         rebuildEnemySpatialGrid();
         queueMinimapRefresh();
@@ -6149,7 +6354,8 @@
         const baseCount = globalWave >= 8 ? 1 : 0;
         const tierBonus = threatTier.id === "elite" ? 1 : threatTier.id === "mythic" ? 2 : 0;
         const mutatorBonus = Math.floor((waveConfig?.hazardBoost || 0) * 2);
-        const count = clamp(baseCount + tierBonus + mutatorBonus, 0, 4);
+        const route = ROUTES[state.routeBonus?.id];
+        const count = route ? route.hazards : clamp(baseCount + tierBonus + mutatorBonus, 0, 4);
         for (let i = 0; i < count; i += 1) {
           const point = randomWorldPosition();
           state.hazards.push({
@@ -6188,7 +6394,7 @@
           : rand(180, 260);
         const strafeBias = Number.isFinite(type.strafeBias)
           ? type.strafeBias
-          : (Math.random() > 0.5 ? 1 : -1);
+          : (random() > 0.5 ? 1 : -1);
         const burstCount = type.burstCount || 0;
         const burstInterval = type.burstInterval || 0.12;
         const burstCooldown = type.burstCooldown || 1.2;
@@ -6256,7 +6462,7 @@
           lastTargetDist: null,
           specialAttack: null
         };
-        const eliteChance = forceElite ? 1 : (scale > 1.1 && Math.random() < 0.18);
+        const eliteChance = forceElite ? 1 : (scale > 1.1 && random() < 0.18);
         if (eliteChance && type.id !== "dreadnought") {
           applyEliteMod(enemy);
         }
@@ -6273,7 +6479,7 @@
         enemy.maxHealth *= mutatorWave.enemyHealthScale;
         enemy.health = enemy.maxHealth;
         enemy.baseFireRate *= (mutatorWave.enemyFireRate * (threatTier.fireRate || 1));
-        if (options.allowForceElite && !enemy.elite && enemyId !== "dreadnought" && Math.random() < (options.forceEliteRate || 0)) {
+        if (options.allowForceElite && !enemy.elite && enemyId !== "dreadnought" && random() < (options.forceEliteRate || 0)) {
           applyEliteMod(enemy);
         }
         if (threatTier.id === "mythic") {
@@ -6289,11 +6495,18 @@
 
       function initializeBossEnemy(enemy) {
         if (!enemy || enemy.phaseThresholds) return enemy;
+        const index = ROUTES[state.routeBonus?.id]?.boss ?? (isBossRushMode()
+          ? state.wave - 1
+          : Math.floor((getGlobalWave() - 1) / LEVEL_WAVES));
+        enemy.capital = CAPITAL_SHIPS[index % CAPITAL_SHIPS.length];
+        enemy.name = enemy.capital.name;
+        enemy.color = enemy.capital.color;
+        enemy.bulletTint = enemy.color;
         enemy.baseFireRateBase = enemy.baseFireRate;
         enemy.baseDamageBase = enemy.baseDamage;
         enemy.baseSpeedBase = enemy.baseSpeed;
         enemy.baseBulletSpeedBase = enemy.baseBulletSpeed;
-        enemy.preferredRange = Math.max(enemy.preferredRange || 0, 320);
+        enemy.preferredRange = enemy.capital.range;
         enemy.phaseThresholds = [0.72, 0.38];
         enemy.phaseIndex = 0;
         enemy.phaseName = BOSS_PHASES[0].name;
@@ -6327,7 +6540,7 @@
         enemy.baseSpeed = enemy.baseSpeedBase * phase.speedMult;
         enemy.baseBulletSpeed = enemy.baseBulletSpeedBase;
         enemy.commandSummonCooldown = phase.escortCooldown;
-        enemy.phaseEscortIds = phase.escortIds.slice();
+        enemy.phaseEscortIds = [...enemy.capital.escorts, ...phase.escortIds.slice(0, safeIndex)];
         enemy.phaseEscortCount = phase.escortCount;
         enemy.broadsideCooldown = phase.broadsideCooldown;
         enemy.phaseBroadsideCount = phase.broadsideCount;
@@ -6337,6 +6550,19 @@
         enemy.shockwaveRadius = phase.shockwaveRadius;
         enemy.shockwaveDamage = phase.shockwaveDamage;
         enemy.shockwaveSlow = phase.shockwaveSlow;
+        if (enemy.capital.attack === "pulse") {
+          enemy.shockwaveCooldown = 7 - safeIndex;
+          enemy.shockwaveRadius = 180 + safeIndex * 32;
+          enemy.shockwaveDamage = 14 + safeIndex * 5;
+          enemy.phaseBroadsideCount = 3 + safeIndex * 2;
+          enemy.broadsideCooldown += 2;
+        } else if (enemy.capital.attack === "ring") {
+          enemy.shockwaveCooldown = 0;
+          enemy.phaseBroadsideCount = 12 + safeIndex * 4;
+          enemy.phaseBroadsideAngle = Math.PI * 2 / enemy.phaseBroadsideCount;
+          enemy.phaseBroadsideDamageMult = 1.05;
+          enemy.phaseEscortCount = 1 + safeIndex;
+        }
         if (options.initial) return;
         enemy.phaseLockTimer = 1.35;
         enemy.invulnerable = Math.max(enemy.invulnerable || 0, 0.9);
@@ -6344,13 +6570,18 @@
         enemy.commandSummonTimer = enemy.commandSummonCooldown;
         enemy.broadsideTimer = Math.min(enemy.broadsideCooldown, 2.6);
         enemy.shockwaveTimer = enemy.shockwaveCooldown > 0 ? Math.min(enemy.shockwaveCooldown, 3.2) : 0;
-        spawnPulse(enemy.x, enemy.y, "#f6c65f", 240);
-        summonBossEscorts(enemy, phase.escortCount, phase.escortIds);
-        logEvent(`Dreadnought phase shift: ${phase.name}.`);
+        spawnPulse(enemy.x, enemy.y, enemy.color, 240);
+        summonBossEscorts(enemy, enemy.phaseEscortCount, enemy.phaseEscortIds);
+        logEvent(enemy.name + " · " + phase.name);
       }
 
       function summonBossEscorts(enemy, count, escortIds = []) {
         if (!enemy || !count || enemies.length >= 36) return;
+        enemy.escortWave = (enemy.escortWave || 0) + 1;
+        withDailyRolls("escorts/" + state.wave + "/" + enemy.escortWave, () => deployEscorts(enemy, count, escortIds));
+      }
+
+      function deployEscorts(enemy, count, escortIds) {
         const difficulty = getDifficultySettings();
         const threatTier = getThreatTierMeta(state.threatTier);
         const mutatorWave = getMutatorWaveConfig(getGlobalWave(state.wave || 1));
@@ -6441,7 +6672,7 @@
             bulletRadius: attack.bulletRadius,
             bulletLife: attack.bulletLife,
             bulletTint: attack.color,
-            jitter: 0.03
+            jitter: 0
           });
           spawnPulse(enemy.x, enemy.y, attack.color || "#f6c65f", 180);
           enemy.fireCooldown = Math.max(enemy.fireCooldown, 0.75);
@@ -6486,7 +6717,7 @@
             radius: enemy.shockwaveRadius,
             damage: enemy.shockwaveDamage,
             slow: enemy.shockwaveSlow,
-            color: "#ff9f6b"
+            color: enemy.color
           });
           enemy.shockwaveTimer = enemy.shockwaveCooldown;
           return;
@@ -6501,7 +6732,7 @@
             bulletSpeedMultiplier: 1.1 + enemy.phaseIndex * 0.05,
             bulletRadius: 5,
             bulletLife: 2.2,
-            color: "#f6c65f"
+            color: enemy.color
           });
           enemy.broadsideTimer = enemy.broadsideCooldown;
         }
@@ -6530,6 +6761,10 @@
       }
 
       function randomWorldPosition() {
+        return state.dailyChallenge ? withDailyRolls("position/" + random(), findSafePosition) : findSafePosition();
+      }
+
+      function findSafePosition() {
         const padding = 60;
         const minDistance = player ? 240 : 0;
         for (let i = 0; i < 12; i += 1) {
@@ -6602,12 +6837,25 @@
         updatePointerWorld();
         pollGamepadInput(delta);
         updatePlayer(delta);
+        if (state.drill) {
+          positionDrillTargets(delta);
+          rebuildEnemySpatialGrid();
+          updateBullets(delta);
+          handleCollisions();
+          updateTargetAssist();
+          updateDrill(delta);
+          return;
+        }
         updateDecoy(delta);
         updateFieldDrops(delta);
         perfStart = markPerfBucket("update", "player", perfStart);
         rebuildEnemySpatialGrid();
         updateHazards(delta);
         updateEnemies(delta);
+        if (player.health <= 0) {
+          triggerGameOver();
+          return;
+        }
         rebuildEnemySpatialGrid();
         perfStart = markPerfBucket("update", "enemies", perfStart);
         updateBlackHoles(delta);
@@ -6644,6 +6892,7 @@
       }
 
       function trackOnboarding(delta) {
+        if (state.drill) return;
         if (state.mode !== "flight" && state.mode !== "training") return;
         state.onboardingTimer += delta;
         if (state.onboardingTimer < 1) return;
@@ -6751,7 +7000,10 @@
         if (!state.waveObjective || state.mode !== "flight") return;
         const objective = state.waveObjective;
         if (objective.complete) return;
-        if (objective.id === "survive") {
+        if (objective.id === "boss") {
+          objective.complete = !enemies.some((enemy) => enemy.capital);
+          if (objective.complete && state.telemetryRun) state.telemetryRun.objectiveCompletions += 1;
+        } else if (objective.id === "survive") {
           objective.timer = Math.max(0, (objective.timer || 0) - delta);
           if (objective.timer <= 0) {
             objective.complete = true;
@@ -6760,7 +7012,7 @@
             if (state.telemetryRun) state.telemetryRun.objectiveCompletions += 1;
           }
         } else if (objective.id === "elite-hunt") {
-          if ((objective.progress || 0) >= (objective.target || 0)) {
+          if (enemies.length === 0 || (objective.progress || 0) >= (objective.target || 0)) {
             objective.complete = true;
             enemies = [];
             logEvent("Objective complete: priority targets neutralized.");
@@ -7110,10 +7362,10 @@
         player.mineTimer = (player.mineTimer || 0) - delta;
         if (player.mineTimer > 0) return;
         player.mineTimer = player.mineInterval || 1.2;
-        if (Math.random() < player.mineDropChance) {
+        if (combatRandom() < player.mineDropChance) {
           state.mines.push({
-            x: player.x + rand(-10, 10),
-            y: player.y + rand(-10, 10),
+            x: player.x + rand(-10, 10, combatRandom),
+            y: player.y + rand(-10, 10, combatRandom),
             radius: player.mineRadius,
             damage: player.mineDamage,
             timer: player.mineDuration || 5
@@ -7153,7 +7405,7 @@
         player.missileTimer = player.missileInterval;
         const count = Math.max(1, player.missileCount);
         for (let i = 0; i < count; i += 1) {
-          const angle = Math.atan2(target.y - player.y, target.x - player.x) + rand(-0.2, 0.2);
+          const angle = Math.atan2(target.y - player.y, target.x - player.x) + rand(-0.2, 0.2, combatRandom);
           const speed = player.missileSpeed || 520;
           bullets.push({
             owner: "player",
@@ -7182,8 +7434,8 @@
         const orbitSpeed = player.helperOrbitSpeed || 1.4;
         while (helpers.length < count) {
           helpers.push({
-            angle: Math.random() * Math.PI * 2,
-            fireCooldown: rand(0.1, 0.6)
+            angle: combatRandom() * Math.PI * 2,
+            fireCooldown: rand(0.1, 0.6, combatRandom)
           });
         }
         if (helpers.length > count) {
@@ -7211,7 +7463,7 @@
 
       function fireHelper(helper, target) {
         if (!helper || !target) return;
-        const angle = Math.atan2(target.y - helper.y, target.x - helper.x) + rand(-0.1, 0.1);
+        const angle = Math.atan2(target.y - helper.y, target.x - helper.x) + rand(-0.1, 0.1, combatRandom);
         const speed = player.bulletSpeed * 0.9;
         const helperPenalty = 1 / (1 + Math.max(0, helpers.length - 2) * BALANCE_TUNING.helperDamagePenaltyPerExtra);
         const damage = player.damage * (player.helperDamageRatio || 0.3) * helperPenalty;
@@ -7397,6 +7649,7 @@
       }
 
       function activateAbility() {
+        if (state.drill) return;
         if (!player || !player.ability) return;
         if (state.mode !== "flight" && state.mode !== "training") return;
         if (!isFeatureUnlocked("ability")) {
@@ -7416,6 +7669,7 @@
       }
 
       function activateSecondary() {
+        if (state.drill) return;
         if (!player || !player.secondary) return;
         if (state.mode !== "flight" && state.mode !== "training") return;
         if (!isFeatureUnlocked("secondary")) {
@@ -7462,8 +7716,13 @@
           if (enemy.dashCooldown > 0) {
             enemy.dashTimer = Math.max(0, (enemy.dashTimer || 0) - delta);
           }
+          if (enemy.capital) {
+            updateBossBehavior(enemy, delta);
+            if (enemy.phaseLockTimer > 0 || enemy.specialAttack) return;
+          }
           if (enemy.miniboss) {
-            if (!enemy.phaseActive && enemy.health <= (enemy.phaseThreshold || 0)) {
+            if (!enemy.phaseTriggered && enemy.health <= (enemy.phaseThreshold || 0)) {
+              enemy.phaseTriggered = true;
               enemy.phaseActive = true;
               enemy.phaseTimer = 2.6;
               enemy.invulnerable = 2.2;
@@ -7481,9 +7740,10 @@
               const interceptor = ENEMY_TYPES.find((item) => item.id === "interceptor") || ENEMY_TYPES[0];
               const addCount = 2;
               for (let s = 0; s < addCount; s += 1) {
-                const summoned = createEnemy(interceptor, 1.1 + (state.wave || 1) * 0.04, difficulty, true);
-                summoned.x = clamp(enemy.x + rand(-70, 70), 30, state.worldWidth - 30);
-                summoned.y = clamp(enemy.y + rand(-70, 70), 30, state.worldHeight - 30);
+                const summoned = withDailyRolls("reinforcements/" + combatRandom(), () =>
+                  createEnemy(interceptor, 1.1 + (state.wave || 1) * 0.04, difficulty, true));
+                summoned.x = clamp(enemy.x + rand(-70, 70, combatRandom), 30, state.worldWidth - 30);
+                summoned.y = clamp(enemy.y + rand(-70, 70, combatRandom), 30, state.worldHeight - 30);
                 enemies.push(summoned);
               }
               enemy.summonTimer = enemy.summonCooldown || 9;
@@ -7773,7 +8033,8 @@
         const interval = getFieldDropInterval();
         if (state.fieldDropTimer >= interval) {
           state.fieldDropTimer = state.fieldDropTimer % interval;
-          spawnFieldDrop();
+          if (state.dailyChallenge) withDailyRolls("field/" + state.fieldDropIndex++, spawnFieldDrop);
+          else spawnFieldDrop();
         }
         for (let i = fieldDrops.length - 1; i >= 0; i -= 1) {
           const drop = fieldDrops[i];
@@ -7795,6 +8056,11 @@
           if (bullet.owner === "player") {
             forEachEnemyNear(bullet, bullet.radius + MAX_COLLISION_RADIUS, (enemy) => {
               if (!circlesOverlap(bullet, enemy)) return false;
+              if (state.drill) {
+                if (enemy.drillTarget) state.drill.hit = true;
+                removeArrayIndex(bullets, i);
+                return true;
+              }
               if (state.telemetryRun) {
                 state.telemetryRun.shotsHit += 1;
               }
@@ -7822,6 +8088,7 @@
               removeArrayIndex(bullets, i);
               if (player.health <= 0) {
                 triggerGameOver();
+                return;
               }
             }
           }
@@ -8150,35 +8417,32 @@
       }
 
       function buildChoiceEvent(wave) {
+        const endsAt = Math.min(LEVEL_WAVES, wave + 3);
         const options = [
           {
             id: "aggression",
-            title: "Aggression Route",
-            desc: "Harder waves for three sectors, larger payouts.",
+            title: ROUTES.aggression.name,
+            desc: "Fast flankers, two hazard rings. Gain " + (120 + wave * 30) + " credits.",
             apply: () => {
-              state.routeBonus = { id: "aggression", wavesRemaining: 3 };
               state.credits += 120 + wave * 30;
             }
           },
           {
             id: "fortify",
-            title: "Fortify Route",
-            desc: "Safer waves for three sectors, stronger defenses now.",
+            title: ROUTES.fortify.name,
+            desc: "Scout patrols, no hazards. Restore 35% extra hull and gain 8% damage reduction.",
             apply: () => {
-              state.routeBonus = { id: "fortify", wavesRemaining: 3 };
               if (player) {
                 applyHullHeal(player, player.maxHealth * 0.35);
-                applyShieldHeal(player, player.maxShield * 0.45);
                 player.damageReduction = Math.min(0.82, (player.damageReduction || 0) + 0.08);
               }
             }
           },
           {
             id: "prospector",
-            title: "Prospector Route",
-            desc: "Higher resource focus and Astralite pity acceleration.",
+            title: ROUTES.prospector.name,
+            desc: "Escorted snipers, one hazard ring. Gain a salvage key and better Astralite odds.",
             apply: () => {
-              state.routeBonus = { id: "prospector", wavesRemaining: 3 };
               progress.salvageKeys += 1;
               progress.premiumDropPity = Math.min(PREMIUM_DROP_PITY_THRESHOLD - 1, (progress.premiumDropPity || 0) + 2);
             }
@@ -8186,6 +8450,7 @@
         ];
         return {
           wave,
+          endsAt,
           options
         };
       }
@@ -8195,6 +8460,7 @@
         if (!event || !Array.isArray(event.options)) return;
         const option = event.options.find((item) => item.id === choiceId);
         if (!option) return;
+        state.routeBonus = { id: choiceId, endsAt: event.endsAt, wavesRemaining: event.endsAt - event.wave };
         option.apply();
         state.choiceEvent = null;
         saveProgress();
@@ -8283,6 +8549,10 @@
       }
 
       function rollUpgrades() {
+        return withDailyRolls("upgrades/" + state.wave + "/" + state.upgradeRerolls, chooseUpgrades);
+      }
+
+      function chooseUpgrades() {
         const available = FIELD_UPGRADES.filter((upgrade) => {
           const stack = state.upgradeStacks[upgrade.id] || 0;
           if (stack >= (upgrade.maxStacks || 99)) return false;
@@ -8398,7 +8668,7 @@
         const arcChains = Math.max(0, Math.min(4, player.arcChains || 0));
         for (let i = 0; i < count; i += 1) {
           const angle = baseAngle + spread * i;
-          const crit = Math.random() < player.critChance;
+          const crit = combatRandom() < player.critChance;
           const damage = player.damage * barrageMultiplier * damageMultiplier * (crit ? player.critMultiplier : 1);
           const speed = player.bulletSpeed;
           bullets.push({
@@ -8411,7 +8681,7 @@
             life: 1.4,
             damage,
             crit,
-            slow: player.slowChance > 0 && Math.random() < player.slowChance,
+            slow: player.slowChance > 0 && combatRandom() < player.slowChance,
             splashRadius,
             splashDamage,
             pierce,
@@ -8424,7 +8694,7 @@
             tint
           });
         }
-        if (player.echoChance > 0 && Math.random() < player.echoChance) {
+        if (player.echoChance > 0 && combatRandom() < player.echoChance) {
           const echoTint = "#9aa7ff";
           const echoDamage = player.echoDamage || 0.55;
           for (let i = 0; i < count; i += 1) {
@@ -8455,7 +8725,7 @@
             });
           }
         }
-        if (player.blackHoleChance > 0 && Math.random() < player.blackHoleChance) {
+        if (player.blackHoleChance > 0 && combatRandom() < player.blackHoleChance) {
           const distance = 120 + (player.blackHoleRadius || 0) * 0.35;
           const holeX = clamp(player.x + Math.cos(shotAngle) * distance, 0, state.worldWidth);
           const holeY = clamp(player.y + Math.sin(shotAngle) * distance, 0, state.worldHeight);
@@ -8469,23 +8739,21 @@
         playAudioCue("shot");
       }
 
-      function fireEnemy(enemy, angle) {
+      function fireEnemy(enemy, angle, special = {}) {
         const accuracy = state.enemyAccuracyMod || 1;
-        const jitter = (1 - accuracy) * 0.6;
-        const bulletSpeed = enemy.baseBulletSpeed * (state.sectorMod?.enemy?.bulletSpeed || 1);
-        const damage = enemy.baseDamage * (state.sectorMod?.enemy?.damage || 1);
+        const jitter = special.jitter ?? (1 - accuracy) * 0.6;
+        const bulletSpeed = special.bulletSpeed || enemy.baseBulletSpeed * (state.sectorMod?.enemy?.bulletSpeed || 1);
+        const damage = enemy.baseDamage * (state.sectorMod?.enemy?.damage || 1) * (special.damageMultiplier || 1);
         const pattern = enemy.pattern || "single";
-        const spreadCount = enemy.spreadCount || (pattern === "spread" ? 5 : 1);
-        const spreadAngle = Number.isFinite(enemy.spreadAngle)
-          ? enemy.spreadAngle
-          : (pattern === "spread" ? 0.18 : 0);
+        const spreadCount = special.spreadCount || enemy.spreadCount || (pattern === "spread" ? 5 : 1);
+        const spreadAngle = special.spreadAngle ?? enemy.spreadAngle ?? (pattern === "spread" ? 0.18 : 0);
         const spread = spreadCount > 1 ? spreadAngle : 0;
-        const bulletRadius = enemy.bulletRadius || 3;
-        const bulletLife = enemy.bulletLife || 1.6;
-        const bulletTint = enemy.bulletTint || null;
+        const bulletRadius = special.bulletRadius || enemy.bulletRadius || 3;
+        const bulletLife = special.bulletLife || enemy.bulletLife || 1.6;
+        const bulletTint = special.bulletTint || enemy.bulletTint || null;
         const baseAngle = angle - spread * (spreadCount - 1) * 0.5;
         for (let i = 0; i < spreadCount; i += 1) {
-          const shotAngle = baseAngle + spread * i + rand(-jitter, jitter);
+          const shotAngle = baseAngle + spread * i + rand(-jitter, jitter, combatRandom);
           bullets.push({
             owner: "enemy",
             x: enemy.x + Math.cos(shotAngle) * (enemy.radius + 4),
@@ -8511,7 +8779,7 @@
         }
         const hadShield = target.shield > 0;
         const mitigation = target.damageReduction || 0;
-        let finalDamage = amount * (1 - mitigation);
+        let finalDamage = amount * (1 - mitigation) * (target.damageTakenMult || 1);
         let shieldDamage = 0;
         let hullDamage = 0;
         if (target.shield > 0) {
@@ -8644,7 +8912,7 @@
         state.score += enemy.score;
         state.kills += 1;
         awardKillScoreBonuses(enemy, performance.now());
-        if (state.waveObjective && state.waveObjective.id === "elite-hunt" && (enemy.elite || enemy.miniboss || enemy.id === "dreadnought" || enemy.id === "ace")) {
+        if (state.waveObjective?.id === "elite-hunt" && isPriorityEnemy(enemy)) {
           state.waveObjective.progress = Math.min(
             state.waveObjective.target || 0,
             (state.waveObjective.progress || 0) + 1
@@ -8652,7 +8920,7 @@
         }
         if (state.telemetryRun) {
           state.telemetryRun.kills += 1;
-          if (enemy.elite || enemy.id === "dreadnought" || enemy.id === "ace" || enemy.miniboss) {
+          if (isPriorityEnemy(enemy)) {
             state.telemetryRun.eliteKills += 1;
           }
         }
@@ -8762,6 +9030,10 @@
         };
       }
 
+      function dailyBest(date) {
+        return (progress.dailyRuns || []).find((entry) => entry?.date === date && Number.isFinite(entry.score));
+      }
+
       function updateRunRecords(summary) {
         if (!summary) return [];
         progress.records = progress.records || {
@@ -8798,16 +9070,14 @@
             highlights.push("Daily Sector record");
           }
           const daily = state.dailyChallenge || getDailyChallengeInfo();
-          progress.dailyRuns = [
-            {
-              date: daily.date,
-              seed: daily.seed,
-              score,
-              kills,
-              wave: summary.wave
-            },
-            ...(progress.dailyRuns || []).filter((run) => run.date !== daily.date)
-          ].slice(0, 12);
+          const previous = dailyBest(daily.date);
+          if (!previous || score > previous.score) {
+            state.dailyImprovement = previous ? score - previous.score : 0;
+            progress.dailyRuns = [
+              { date: daily.date, seed: daily.seed, score, kills, wave: summary.wave },
+              ...(progress.dailyRuns || []).filter((run) => run?.date !== daily.date)
+            ].slice(0, 12);
+          }
         }
         if (isBossRushMode() && score > (progress.records.bestBossRushScore || 0)) {
           progress.records.bestBossRushScore = score;
@@ -9922,6 +10192,7 @@
 
       function getPriorityEnemyColor(enemy) {
         if (!enemy) return "#f6c65f";
+        if (enemy.capital) return enemy.exposedTimer > 0 ? "#44d2c2" : enemy.color;
         if (enemy.id === "dreadnought") return "#f6c65f";
         if (enemy.miniboss) return "#ff9f6b";
         if (enemy.id === "ace") return "#ff9f6b";
@@ -9930,6 +10201,15 @@
 
       function getEnemyAttackTelegraph(enemy) {
         if (!enemy || !player) return null;
+        if (enemy.phaseLockTimer > 0) return null;
+        if (enemy.specialAttack) {
+          const special = enemy.specialAttack;
+          const progress = 1 - special.timer / special.duration;
+          if (special.type === "shockwave") return { ...special, progress };
+          const start = special.aimAngle - special.spreadAngle * (special.spreadCount - 1) * 0.5;
+          const rays = Array.from({ length: special.spreadCount }, (_, index) => start + index * special.spreadAngle);
+          return { ...special, progress, rays };
+        }
         if (enemy.burstRemaining > 0) return null;
         const dangerous = isPriorityEnemy(enemy)
           || enemy.bulletSlowPlayer
@@ -9966,6 +10246,27 @@
       function drawEnemyAttackTelegraph(enemy) {
         const telegraph = getEnemyAttackTelegraph(enemy);
         if (!telegraph) return;
+        if (enemy.specialAttack) {
+          ctx.save();
+          ctx.strokeStyle = telegraph.color;
+          ctx.lineWidth = 2.5;
+          ctx.globalAlpha = 0.35 + telegraph.progress * 0.6;
+          ctx.setLineDash([9, 5]);
+          ctx.beginPath();
+          if (telegraph.radius) {
+            ctx.arc(enemy.x, enemy.y, telegraph.radius, 0, Math.PI * 2);
+            ctx.moveTo(enemy.x + telegraph.radius * telegraph.progress, enemy.y);
+            ctx.arc(enemy.x, enemy.y, telegraph.radius * telegraph.progress, 0, Math.PI * 2);
+          } else {
+            for (const angle of telegraph.rays) {
+              ctx.moveTo(enemy.x, enemy.y);
+              ctx.lineTo(enemy.x + 840 * Math.cos(angle), enemy.y + 840 * Math.sin(angle));
+            }
+          }
+          ctx.stroke();
+          ctx.restore();
+          return;
+        }
         const lineLength = Math.min(telegraph.distance, 250 + telegraph.progress * 80);
         const color = telegraph.color;
         ctx.save();
@@ -10346,7 +10647,7 @@
         if (!shouldDrawEnemyRoleLabel(enemy)) return;
         const role = getEnemyRole(enemy);
         const label = enemy.id === "dreadnought"
-          ? "BOSS"
+          ? (enemy.name || "Boss").toUpperCase()
           : (ENEMY_ROLE_MARKS[role] || (ENEMY_ROLE_LABELS[role] || role).toUpperCase());
         const width = Math.max(34, label.length * 7 + 12);
         const x = enemy.x - width * 0.5;
@@ -10598,6 +10899,11 @@
 
       function renderStatusIcons() {
         if (!dom.statusIcons || !player) return;
+        if (state.drill) {
+          if (dom.statusIcons.childElementCount) dom.statusIcons.replaceChildren();
+          hudTextCache.delete(dom.statusIcons);
+          return;
+        }
         const chips = [];
         const focused = isHudCombatFocusActive(performance.now());
         if (player.abilityTimer > 0) {
@@ -12388,6 +12694,14 @@
       }
 
       function renderHistory() {
+        if (dom.dailyBests) {
+          const bests = (progress.dailyRuns || []).filter((run) =>
+            /^\d{4}-\d{2}-\d{2}$/.test(run?.date) && Number.isFinite(run?.score)
+          );
+          dom.dailyBests.innerHTML = bests.map((run) =>
+            `<div class="history-entry"><strong>${escapeHtml(run.date)} UTC</strong><span>${run.score.toLocaleString()} points</span></div>`
+          ).join("") || '<span class="select-meta">Play Daily Sector to record a score.</span>';
+        }
         if (!dom.history) return;
         if (!progress.runHistory.length) {
           dom.history.innerHTML = "<span class=\"select-meta\">No runs logged yet.</span>";
@@ -13032,6 +13346,21 @@
 
       function renderRunResultOverlay(mode) {
         const model = getRunResultModel(mode);
+        const drill = state.drill;
+        if (drill) {
+          return `
+            <div class="overlay-header result-header">
+              <p class="eyebrow">${DRILLS[drill.id].title} · ${drill.count}/3</p>
+              <h3>${drill.count === 3 ? "Drill complete" : state.runEndedByAbort ? "Drill ended" : "Time’s up"}</h3>
+              <p>${DRILLS[drill.id].goal} in 30 seconds.</p>
+            </div>
+            <div class="overlay-actions result-actions">
+              <button class="btn primary" data-overlay-action="drill" data-drill="${drill.id}">Try again</button>
+              <button class="btn ghost" data-overlay-action="reset">Return to hangar</button>
+            </div>`;
+        }
+        const practice = recommendDrill();
+        const daily = state.dailyChallenge && dailyBest(state.dailyChallenge.date);
         return `
           <div class="overlay-header result-header">
             <p class="eyebrow">${escapeHtml(model.eyebrow)}</p>
@@ -13043,6 +13372,10 @@
             ${renderSimpleRewardTiles(model.rewards, model.emptyCopy)}
           </div>
           ${renderRunResultStats(model.stats)}
+          ${daily ? `<p class="daily-best">Best for ${state.dailyChallenge.date} · ${daily.score.toLocaleString()}${state.dailyImprovement ? " (+" + state.dailyImprovement.toLocaleString() + ")" : ""}</p>` : ""}
+          ${practice ? `<button class="drill-link" data-overlay-action="drill" data-drill="${practice}">
+            <span>Practice · 30s</span> ${DRILLS[practice].goal}
+          </button>` : ""}
           ${renderRunResultDetails(model)}
           <div class="overlay-actions result-actions">
             ${renderRunResultAction(model.primaryAction, true)}
@@ -13231,6 +13564,7 @@
       }
 
       function setOverlay(mode) {
+        dom.tips?.replaceChildren();
         state.overlayMode = mode;
         dom.overlayContent.classList.toggle("is-result-card", mode === "gameover" || mode === "victory");
         if (mode === "start") {
@@ -13253,7 +13587,8 @@
           } else if (isDailyMode()) {
             const daily = getDailyChallengeInfo();
             modeLabel = "Daily Sector";
-            modeCopy = `Shared daily seed ${daily.seed}. Timer: ${formatDuration(DAILY_SECTOR_DURATION_SEC)}.`;
+            const best = dailyBest(daily.date);
+            modeCopy = `${daily.seed} · ${formatDuration(DAILY_SECTOR_DURATION_SEC)} · ${best ? "Best today " + best.score.toLocaleString() : "New challenge at midnight UTC"}`;
           } else if (isBossRushMode()) {
             modeLabel = "Boss Rush";
             modeCopy = `Clear ${BOSS_RUSH_WAVES} capital waves with shorter build-up.`;
@@ -13447,6 +13782,7 @@
           const cards = options.map((option) => `
             <button class="select-card" data-choice-id="${option.id}">
               <span class="select-title">${option.title}</span>
+              ${choiceEvent.endsAt === LEVEL_WAVES ? `<strong class="route-boss">${CAPITAL_SHIPS[ROUTES[option.id].boss].name} · ${CAPITAL_SHIPS[ROUTES[option.id].boss].attack}</strong>` : ""}
               <span class="select-meta">${option.desc}</span>
             </button>
           `).join("");
@@ -13454,7 +13790,7 @@
             <div class="overlay-header">
               <p class="eyebrow">Milestone wave ${choiceEvent ? choiceEvent.wave : state.wave}</p>
               <h3>Route decision</h3>
-              <p>Select one strategic route for the next three waves.</p>
+              <p>${choiceEvent?.endsAt === LEVEL_WAVES ? "Choose the flagship to face in the final wave." : "Choose a route for waves " + (state.wave + 1) + "–" + choiceEvent?.endsAt + "."}</p>
             </div>
             <div class="card-grid">
               ${cards || "<div class=\"select-meta\">No route options available.</div>"}
@@ -14515,6 +14851,7 @@
       }
 
       function getEnemyArtId(enemy) {
+        if (enemy.capital) return enemy.capital.art;
         const role = getEnemyRole(enemy);
         return ENEMY_ROLE_ART_IDS[role] || "enemyLine";
       }
@@ -14534,8 +14871,8 @@
         return normalizeAngle(current + Math.sign(diff) * maxDelta);
       }
 
-      function rand(min, max) {
-        return Math.random() * (max - min) + min;
+      function rand(min, max, roll = random) {
+        return roll() * (max - min) + min;
       }
 
       function randInt(min, max) {
@@ -14548,7 +14885,7 @@
 
       function shuffle(array) {
         for (let i = array.length - 1; i > 0; i -= 1) {
-          const j = Math.floor(Math.random() * (i + 1));
+          const j = Math.floor(random() * (i + 1));
           [array[i], array[j]] = [array[j], array[i]];
         }
         return array;
@@ -14556,7 +14893,7 @@
 
       function pickWeighted(items, weights) {
         const total = weights.reduce((sum, weight) => sum + weight, 0);
-        let roll = Math.random() * total;
+        let roll = random() * total;
         for (let i = 0; i < items.length; i += 1) {
           roll -= weights[i];
           if (roll <= 0) {
@@ -14567,11 +14904,14 @@
       }
 
       function pick(array) {
-        return array[Math.floor(Math.random() * array.length)];
+        return array[Math.floor(random() * array.length)];
       }
 
       window.SiteRoutes?.addCleanup?.(() => {
         routeDisposed = true;
+        document.removeEventListener("fullscreenchange", syncFullscreen);
+        dom.shell.classList.remove("is-expanded");
+        if (document.fullscreenElement === dom.shell) document.exitFullscreen().catch(() => {});
         pixiRendererInitStarted = false;
         pixiRenderer?.destroy?.();
         pixiRenderer = null;

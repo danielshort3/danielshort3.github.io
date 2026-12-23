@@ -16,6 +16,9 @@
   const GAME_ANALYTICS_ID = 'stormbreak_idle_olympus';
   const scriptSource = document.currentScript ? document.currentScript.src : '';
   const GENERATED_ASSETS = Object.freeze({
+    'cyclops': ['img/games/stormbreak/cyclops-cliffs.webp'],
+    'elysium': ['img/games/stormbreak/elysian-fields.webp'],
+    'guardians': ['img/games/stormbreak/guardians.webp'],
     'temple-of-ash': Object.freeze([
       'img/games/stormbreak/temple-of-ash.webp',
       'img/games/stormbreak/temple-of-ash.png'
@@ -78,6 +81,16 @@
     cyclops: Object.freeze(['Brontes, Mountain Breaker', 'Steropes the Relentless']),
     elysium: Object.freeze(['Talos, Warden of Elysium', 'The Gilded Colossus'])
   });
+
+  const GUARDIANS = {
+    cyclops: ['Amethyst Troll', 'Cave Cyclops', 'Obsidian Gargoyle'],
+    elysium: ['Sunsteel Lion', 'Jade Stag', 'Marble Sphinx']
+  };
+  const BLESSINGS = {
+    thunderstorm: 'Thunderstorm',
+    divine: 'Divine Aegis',
+    immortality: 'Immortality'
+  };
 
   const ABILITIES = Object.freeze({
     bolt: Object.freeze({ cooldown: 5, damage: 3.25 }),
@@ -150,6 +163,9 @@
       savedAt: Date.now(),
       gold: 0,
       ambrosia: 0,
+      blessings: [],
+      blessing: '',
+      nextBlessing: '',
       level: 1,
       xp: 0,
       hp: 100,
@@ -212,6 +228,9 @@
     Object.keys(milestones).slice(0, 64).forEach((key) => {
       if (/^[a-z0-9_-]{1,64}$/i.test(key) && milestones[key] === true) state.milestones[key] = true;
     });
+    state.blessings = Object.keys(BLESSINGS).filter(id => Array.isArray(value.blessings) && value.blessings.includes(id));
+    state.blessing = state.blessings.includes(value.blessing) ? value.blessing : state.blessings[0] || '';
+    state.nextBlessing = state.blessings.includes(value.nextBlessing) ? value.nextBlessing : '';
     state.hp = finiteNumber(value.hp, maxHpForState(state), 0, maxHpForState(state));
 
     if (state.level < ZONES[state.activeZone].unlockLevel) state.activeZone = 'temple';
@@ -258,6 +277,7 @@
     let hiddenStartedAt = document.hidden ? Date.now() : 0;
     let hiddenRewardEligible = state.autoAttack;
     let autosaveTimer = 0;
+    let disposed = false;
 
     const images = {
       background: null,
@@ -435,9 +455,14 @@
       const bossScale = boss ? 5.4 : 1;
       const maxHp = Math.max(1, Math.floor(archetype.hp * zone.difficulty * waveScale * veteranScale * bossScale));
       const bossNames = BOSS_NAMES[zone.id];
+      const guardian = (wave + runtime.defeatedThisWave - 1) % 3;
+      const guardianName = GUARDIANS[zone.id]?.[guardian];
+      if (guardianName) loadRegionArt(zone.id);
 
       runtime.enemy = {
-        name: boss ? bossNames[Math.floor(wave / 5) % bossNames.length] : archetype.name,
+        name: boss ? bossNames[Math.floor(wave / 5) % bossNames.length] : guardianName || archetype.name,
+        guardianIndex: guardianName ? (zone.id === 'elysium' ? 4 : 0) + (boss ? 3 : guardian) : null,
+        attacks: 0,
         spriteIndex,
         boss,
         maxHp,
@@ -533,7 +558,16 @@
       playSound(critical ? 'critical' : 'hit');
       runtime.uiDirty = true;
 
-      if (enemy.hp <= 0) defeatEnemy(enemy);
+      if (enemy.hp <= 0) {
+        const spill = amount - applied;
+        const carry = state.blessing === 'thunderstorm' && !options.secondary && spill >= 1;
+        defeatEnemy(enemy);
+        // One hop only. Secondary hits cannot crit or chain into later waves.
+        if (carry) {
+          addDamageSplat(710, 155, 'THUNDERSTORM', '#98daff');
+          dealEnemyDamage(spill, { secondary: true, criticalChance: 0, color: '#98daff' });
+        }
+      }
       return applied;
     }
 
@@ -588,7 +622,13 @@
         const clearedWave = currentWave();
         state.zoneWaves[state.activeZone] = Math.min(10000, clearedWave + 1);
         runtime.defeatedThisWave = 0;
-        state.hp = Math.min(maxHpForState(state), state.hp + maxHpForState(state) * 0.08);
+        const recovery = state.blessing === 'immortality' ? 0.2 : 0.08;
+        state.hp = Math.min(maxHpForState(state), state.hp + maxHpForState(state) * recovery);
+        if (state.nextBlessing) {
+          state.blessing = state.nextBlessing;
+          state.nextBlessing = '';
+          saveGame();
+        }
         if (clearedWave % 10 === 0) {
           trackMilestone(`zone_clear_${state.activeZone}`, 'zone_clear', {
             zone: state.activeZone,
@@ -609,7 +649,20 @@
       const enemy = runtime.enemy;
       if (!enemy) return;
       const shieldMultiplier = runtime.shieldRemaining > 0 ? 0.28 : 1;
-      const damage = Math.max(1, enemy.attackDamage * (1 - aegisMitigation()) * shieldMultiplier);
+      enemy.attacks += 1;
+      const special = enemy.boss && enemy.attacks % 3 === 0;
+      const strength = special && state.activeZone === 'cyclops' ? 1.75
+        : special && state.activeZone === 'temple' ? 1.4 : 1;
+      if (special && state.activeZone === 'elysium' && runtime.shieldRemaining <= 0) {
+        const restored = Math.min(enemy.maxHp - enemy.hp, enemy.maxHp * 0.04);
+        enemy.hp += restored;
+        addDamageSplat(710, 195, '+' + formatNumber(restored), '#96ffb4');
+      }
+      const unshielded = enemy.attackDamage * strength * (1 - aegisMitigation());
+      const damage = Math.max(1, unshielded * shieldMultiplier);
+      const reflected = state.blessing === 'divine' && runtime.shieldRemaining > 0
+        && runtime.cooldowns.aegis > ABILITIES.aegis.cooldown - ABILITIES.aegis.duration
+        ? unshielded - damage : 0;
       state.hp = Math.max(0, state.hp - damage);
       runtime.enemyAttackFlash = reducedMotion ? 0.04 : 0.16;
       addDamageSplat(245 + Math.random() * 55, 225, `-${formatNumber(Math.ceil(damage))}`, '#ff7d70');
@@ -626,6 +679,10 @@
         announce(lostGold
           ? `Zeus rallied, but the retreat cost ${formatNumber(lostGold)} gold.`
           : 'Zeus rallied beneath the Aegis and returned to battle.');
+      }
+      if (reflected >= 1) {
+        addDamageSplat(710, 155, 'REFLECT', '#8cdeff');
+        dealEnemyDamage(reflected, { secondary: true, criticalChance: 0, color: '#8cdeff' });
       }
       runtime.uiDirty = true;
     }
@@ -695,6 +752,21 @@
 
       runtime.uiDirty = true;
       return true;
+    }
+
+    function chooseBlessing(id) {
+      if (!Object.hasOwn(BLESSINGS, id) || runtime.dialogPaused) return;
+      if (!state.blessings.includes(id)) {
+        if (state.ambrosia < 1) return;
+        state.ambrosia -= 1;
+        state.blessings.push(id);
+      }
+      if (!state.blessing) state.blessing = id;
+      state.nextBlessing = id === state.blessing || id === state.nextBlessing ? '' : id;
+      announce(state.nextBlessing ? BLESSINGS[id] + ' will activate next wave.' : BLESSINGS[state.blessing] + ' is active.');
+      runtime.uiDirty = true;
+      updateUI(true);
+      saveGame();
     }
 
     function buyUpgrade(name) {
@@ -772,8 +844,8 @@
       if (runtime.enemy) {
         runtime.enemy.attackTimer -= step;
         if (runtime.enemy.attackTimer <= 0) {
-          enemyAttack();
           runtime.enemy.attackTimer += runtime.enemy.attackInterval;
+          enemyAttack();
         }
       }
 
@@ -823,6 +895,18 @@
       setBindText('gold-rate', formatRate(liveGoldRate));
       setBindText('ambrosia', formatNumber(state.ambrosia));
       setBindText('ambrosia-rate', formatRate(liveAmbrosiaRate));
+      setBindText('blessing-name', state.nextBlessing ? BLESSINGS[state.nextBlessing] + ' next wave'
+        : BLESSINGS[state.blessing] || (state.ambrosia >= 1 ? 'Choose a blessing' : 'Defeat a boss on wave 5'));
+      root.querySelectorAll('[data-blessing]').forEach(button => {
+        const id = button.dataset.blessing;
+        const active = id === state.blessing;
+        const owned = state.blessings.includes(id);
+        const label = active ? 'Active' : state.nextBlessing === id ? 'Cancel switch' : owned ? 'Equip' : '1 Ambrosia';
+        const node = button.querySelector('b');
+        if (node.textContent !== label) node.textContent = label;
+        button.disabled = active || (!owned && state.ambrosia < 1);
+        button.setAttribute('aria-pressed', String(active));
+      });
       setBindText('hp', formatNumber(Math.ceil(state.hp)));
       setBindText('hp-max', formatNumber(hpMax));
       setBindText('xp', formatNumber(Math.floor(state.xp)));
@@ -928,6 +1012,15 @@
       });
     }
 
+    function loadRegionArt(zone) {
+      for (const key of [zone, 'guardians']) {
+        if (key in images) continue;
+        images[key] = null;
+        loadGeneratedImage(key).then(image => { images[key] = image; })
+          .catch(() => { delete images[key]; });
+      }
+    }
+
     function drawCover(image) {
       const sourceRatio = image.naturalWidth / image.naturalHeight;
       const targetRatio = LOGICAL_WIDTH / LOGICAL_HEIGHT;
@@ -974,8 +1067,7 @@
       );
     }
 
-    function drawAtlasCell(cellIndex, x, y, width, height) {
-      const image = images.atlas;
+    function drawAtlasCell(cellIndex, x, y, width, height, image = images.atlas) {
       if (!image) return;
       const cellWidth = image.naturalWidth / 4;
       const cellHeight = image.naturalHeight / 2;
@@ -1158,6 +1250,13 @@
       context.strokeText(enemy.name, x + width / 2, y - 8);
       context.fillStyle = enemy.boss ? '#ffd37a' : '#eef8ff';
       context.fillText(enemy.name, x + width / 2, y - 8);
+      if (enemy.boss && enemy.attacks % 3 === 2) {
+        const warning = { temple: 'Flame surge', cyclops: 'Quake', elysium: 'Renewal' }[state.activeZone]
+          + ' · ' + Math.ceil(enemy.attackTimer) + 's';
+        context.font = 'bold 22px sans-serif';
+        context.strokeText(warning, x + width / 2, y - 36);
+        context.fillText(warning, x + width / 2, y - 36);
+      }
       context.restore();
     }
 
@@ -1175,7 +1274,7 @@
       const shakeX = reducedMotion ? 0 : Math.sin(runtime.elapsed * 71) * runtime.screenShake;
       const shakeY = reducedMotion ? 0 : Math.cos(runtime.elapsed * 83) * runtime.screenShake * 0.45;
       context.translate(shakeX, shakeY);
-      drawCover(images.background);
+      drawCover(images[state.activeZone] || images.background);
       context.fillStyle = currentZone().tint;
       context.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
@@ -1184,6 +1283,25 @@
       groundShade.addColorStop(1, 'rgba(3, 10, 19, 0.38)');
       context.fillStyle = groundShade;
       context.fillRect(0, 250, LOGICAL_WIDTH, LOGICAL_HEIGHT - 250);
+
+      if (!reducedMotion) {
+        const cliffs = state.activeZone === 'cyclops';
+        const fields = state.activeZone === 'elysium';
+        context.save();
+        context.fillStyle = cliffs ? '#c3c9ff' : fields ? '#ffe08e' : '#ff9459';
+        for (let i = 0; i < 32; i += 1) {
+          const t = runtime.elapsed * (0.65 + (i % 7) / 10);
+          const x = (i * 317 + t * (cliffs ? 92 : 26)) % LOGICAL_WIDTH;
+          const y = (i * 197 + t * (cliffs ? 360 : fields ? 38 : 22)) % LOGICAL_HEIGHT;
+          context.globalAlpha = 0.4 + 0.3 * Math.sin(i + t);
+          if (cliffs) {
+            context.fillRect(x, y, 1, 10);
+          } else {
+            context.fillRect(x + Math.sin(t + i) * 15, fields ? y : LOGICAL_HEIGHT - y, fields ? 5 : 2, 3);
+          }
+        }
+        context.restore();
+      }
 
       const heroBob = reducedMotion ? 0 : Math.sin(runtime.elapsed * 2.2) * 2;
       drawZeusCell(heroFrame(), 82, 32 + heroBob, 290, 580);
@@ -1200,7 +1318,12 @@
           context.shadowColor = '#fff6a1';
           context.shadowBlur = 22;
         }
-        drawAtlasCell(enemy.spriteIndex, enemyX, enemyY, enemySize, enemySize);
+        if (enemy.guardianIndex !== null && images.guardians) {
+          const size = enemy.boss ? 320 : 232;
+          drawAtlasCell(enemy.guardianIndex, enemyX + (enemySize - size) / 2, 482 + enemyBob - size, size, size, images.guardians);
+        } else {
+          drawAtlasCell(enemy.spriteIndex, enemyX, enemyY, enemySize, enemySize);
+        }
         context.restore();
         drawEnemyHealth(enemy, enemyX + 30, enemyY - 4, enemySize - 60);
       }
@@ -1223,6 +1346,7 @@
     }
 
     function frame(timestamp) {
+      if (disposed) return;
       const frameSeconds = Math.min(MAX_FRAME_SECONDS, Math.max(0, (timestamp - lastFrameTime) / 1000));
       lastFrameTime = timestamp;
       if (!isPaused()) {
@@ -1453,7 +1577,53 @@
       return true;
     }
 
+    const expand = root.querySelector('[data-action="fullscreen"]');
+    let theater = null;
+    function syncFullscreen() {
+      const active = !!theater || document.fullscreenElement === root;
+      const label = active ? 'Exit full screen' : 'Full screen';
+      expand.setAttribute('aria-pressed', String(active));
+      expand.setAttribute('aria-label', label);
+      expand.title = label + ' (F)';
+    }
+
+    async function toggleFullscreen() {
+      if (theater) {
+        theater.close();
+        return;
+      }
+      if (document.fullscreenElement === root) {
+        await document.exitFullscreen().catch(() => announce('Unable to exit full screen.'));
+        return;
+      }
+      try {
+        await root.requestFullscreen();
+      } catch {
+        if (disposed || theater) return;
+        // A modal places the game above the site's clipped viewport on phones.
+        theater = document.createElement('dialog');
+        theater.className = 'sb-theater';
+        theater.setAttribute('aria-label', 'Stormbreak');
+        root.before(theater);
+        theater.append(root);
+        theater.addEventListener('close', () => {
+          theater.replaceWith(root);
+          theater = null;
+          syncFullscreen();
+          if (!disposed) expand.focus();
+        }, { once: true });
+        theater.showModal();
+        syncFullscreen();
+      }
+      expand.focus();
+    }
+
     function handleControlClick(event) {
+      const blessing = event.target.closest('[data-blessing]');
+      if (blessing) {
+        chooseBlessing(blessing.dataset.blessing);
+        return;
+      }
       const upgradeButton = event.target.closest('[data-upgrade]');
       if (upgradeButton && root.contains(upgradeButton)) {
         buyUpgrade(upgradeButton.dataset.upgrade);
@@ -1473,6 +1643,7 @@
       if (!actionButton) return;
       const action = actionButton.dataset.action;
       if (action === 'toggle-auto') toggleAutoAttack();
+      else if (action === 'fullscreen') toggleFullscreen();
       else if (action === 'pause') setPaused(!runtime.userPaused);
       else if (action === 'sound') toggleSound();
       else if (action === 'reset') openDialog(resetDialog);
@@ -1490,13 +1661,14 @@
     function handleKeydown(event) {
       if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || isTypingTarget(event.target)) return;
       const key = event.key.toLowerCase();
-      if ((key === ' ' || key === 'spacebar') && event.target instanceof Element && event.target.closest('button, a')) return;
+      if ((key === ' ' || key === 'spacebar') && event.target instanceof Element && event.target.closest('button, a, summary')) return;
       if (key === 'enter' && event.target === canvas) tryManualAttack();
       else if (key === 'q' || key === '1') activateAbility('bolt');
       else if (key === 'w' || key === '2') activateAbility('storm');
       else if (key === 'e' || key === '3') activateAbility('aegis');
       else if (key === ' ' || key === 'spacebar') toggleAutoAttack();
       else if (key === 'p') setPaused(!runtime.userPaused);
+      else if (key === 'f' && !runtime.dialogPaused) toggleFullscreen();
       else if (key === 'm') toggleSound();
       else if (key === 'r') openDialog(resetDialog);
       else return;
@@ -1531,6 +1703,9 @@
         hpMax: maxHpForState(state),
         gold: state.gold,
         ambrosia: state.ambrosia,
+        blessings: state.blessings.slice(),
+        blessing: state.blessing,
+        nextBlessing: state.nextBlessing,
         autoAttack: state.autoAttack,
         activeZone: state.activeZone,
         wave: currentWave(),
@@ -1557,6 +1732,7 @@
     canvas.addEventListener('pointerdown', handleCanvasAttack);
     window.addEventListener('keydown', handleKeydown);
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    document.addEventListener('fullscreenchange', syncFullscreen);
     window.addEventListener('beforeunload', saveGame);
     if (offlineDialog) {
       offlineDialog.addEventListener('cancel', (event) => {
@@ -1602,6 +1778,7 @@
       loadGeneratedImage('zeus-sprite-strip'),
       loadGeneratedImage('mythic-atlas')
     ]).then(([background, zeus, atlas]) => {
+      if (disposed) return;
       images.background = background;
       images.zeus = zeus;
       images.atlas = atlas;
@@ -1626,6 +1803,20 @@
     autosaveTimer = window.setInterval(saveGame, AUTOSAVE_INTERVAL_MS);
     if (!autosaveTimer) saveGame();
     window.requestAnimationFrame(frame);
+    window.SiteRoutes?.addCleanup(() => {
+      disposed = true;
+      if (assetsReady) saveGame();
+      window.clearInterval(autosaveTimer);
+      theater?.close();
+      window.removeEventListener('keydown', handleKeydown);
+      window.removeEventListener('beforeunload', saveGame);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      document.removeEventListener('fullscreenchange', syncFullscreen);
+      if (reducedMotionQuery.removeEventListener) reducedMotionQuery.removeEventListener('change', handleReducedMotionChange);
+      else reducedMotionQuery.removeListener?.(handleReducedMotionChange);
+      audioContext?.close().catch(() => {});
+      if (window.StormbreakGame?.getState === getState) delete window.StormbreakGame;
+    });
   }
 
   if (document.readyState === 'loading') {

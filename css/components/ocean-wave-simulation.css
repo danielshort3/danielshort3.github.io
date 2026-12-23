@@ -21,6 +21,13 @@
   .ocean-wave-stage.is-exploring { cursor: grab; }
   .ocean-wave-stage canvas { display: block; width: 100%; height: 100%; touch-action: pan-y; }
   .ocean-wave-stage.is-exploring canvas { touch-action: none; }
+  #ocean-wave-life { position: absolute; inset: 0; pointer-events: none; }
+  #ocean-wave-life[hidden] { display: none; }
+  .ocean-wave-caption { margin: 4px 0; font-size: .79rem; line-height: 1.45; }
+  .ocean-wave-more .ocean-wave-actions { margin: 6px 0 12px; }
+  .ocean-wave-more .ocean-wave-select { min-width: 0; margin-top: 5px; }
+  .ocean-wave-more button:disabled { opacity: .58; }
+  #ocean-wave-save { grid-column: 1 / -1; background: #c7e2ee; color: #13384a; }
   .ocean-wave-camera-pad { position: absolute; z-index: 2; left: 24px; bottom: 108px; display: grid; grid-template-columns: repeat(3, 44px); gap: 2px; padding: 6px; border: 1px solid rgba(216, 236, 242, .25); border-radius: 16px; background: var(--ocean-glass); backdrop-filter: blur(18px); cursor: default; transition: opacity .8s ease; }
   .ocean-wave-camera-pad[hidden], .ocean-wave-camera-hint[hidden] { display: none; }
   .ocean-wave-camera-hint { position: absolute; top: 76px; left: 24px; margin: 0; padding: 5px 8px; border-radius: 7px; background: rgba(13, 46, 62, .7); color: #f4f8fa; font-size: .72rem; pointer-events: none; transition: opacity .8s ease; }
@@ -60,7 +67,58 @@
   .ocean-wave-mode[aria-pressed="true"] { background: #376b83; }
   .ocean-wave-recenter { color: #c4dce7; }
   .ocean-wave-recenter[hidden] { display: none; }
-  .ocean-wave-place { position: absolute; z-index: 2; left: 24px; top: 24px; transition: opacity .8s ease; }
+  .ocean-wave-place { position: absolute; z-index: 2; left: 24px; top: 24px; transition: opacity .8s ease; display: flex; gap: 8px; align-items: center; }
+  /* Anchor the open panel to the stage even as browser chrome changes its height.
+     The empty space between controls stays available for touching the ocean. */
+  .ocean-wave-stage.is-tide-open .ocean-wave-place {
+    z-index: 4;
+    bottom: 10px;
+    align-items: flex-start;
+    pointer-events: none;
+  }
+  .ocean-wave-stage.is-tide-open .ocean-wave-place > :is(select, button, section) { pointer-events: auto; }
+  .ocean-wave-stage.is-tide-open .ocean-wave-camera-hint { visibility: hidden; }
+  #ocean-wave-tides, #ocean-wave-tide-panel {
+    border: 1px solid rgba(216, 236, 242, .32);
+    border-radius: 13px;
+    color: var(--ocean-ink);
+    background: var(--ocean-glass);
+    font-size: .8rem;
+    font-variant-numeric: tabular-nums;
+  }
+  #ocean-wave-tides:not([hidden]) { display: flex; align-items: center; gap: 6px; padding: 0 12px; height: 44px; }
+  #ocean-wave-tides svg, #ocean-wave-tide-badge { color: #a9efea; }
+  #ocean-wave-tide-badge:empty { display: none; }
+  #ocean-wave-tides[aria-expanded="true"], #ocean-wave-tides:hover { background: #18495a; border-color: #8edfd6; }
+  #ocean-wave-tide-panel {
+    position: absolute;
+    left: 0;
+    top: 52px;
+    width: min(316px, calc(100vw - 54px));
+    max-height: calc(100% - 52px);
+    padding: 6px 16px 12px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: rgba(12, 38, 52, .96);
+    box-shadow: 0 12px 32px rgba(0, 24, 33, .18);
+    cursor: default;
+  }
+  .ocean-tide-row, .ocean-tide-stops { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  #ocean-wave-tide-title { font-size: .94rem; line-height: 1.3; color: inherit; margin: 0; }
+  #ocean-wave-tide-level { margin-left: auto; color: #a9efea; }
+  #ocean-wave-tide-panel button { border: none; color: inherit; min-height: 42px; padding: 0; border-radius: 8px; background: transparent; }
+  #ocean-wave-tide-close { width: 38px; margin-right: -10px; font-size: 1.36rem; }
+  #ocean-wave-tide-panel #ocean-wave-shore { padding: 0 9px; border: 1px solid #759ca8; }
+  #ocean-wave-tide-panel button:hover { background: rgba(160, 229, 239, .15); }
+  #ocean-wave-tide-panel #ocean-wave-tide-period { min-width: 0; width: auto; height: 42px; padding: 0 4px; color: #f4f8fa; border-color: #759ca8; border-radius: 8px; background: #1d3e50; }
+  .ocean-tide-plot { position: relative; height: 52px; }
+  .ocean-tide-plot svg { width: 100%; height: 100%; display: block; overflow: hidden; }
+  #ocean-wave-tide-phase { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+  .ocean-tide-plot:focus-within { outline: 2px solid #cce8f8; outline-offset: 2px; border-radius: 5px; }
+  .ocean-tide-stops { margin: 0 -10px 5px; gap: 0; }
+  .ocean-tide-stops button { min-width: 40px; font-size: .76rem; }
+  .ocean-tide-stops button[aria-pressed="true"] { color: #ffe2a2 !important; }
+  #ocean-wave-tide-help { margin: 9px 0 0; color: #c6dfe7; font-size: .76rem; line-height: 1.45; }
   .ocean-wave-place select { height: 44px; min-width: 145px; padding: 8px 34px 8px 15px; border: 1px solid rgba(216, 236, 242, .25); border-radius: 13px; color: #f4f8fa; background: var(--ocean-glass); font-size: .8rem; cursor: pointer; color-scheme: dark; }
   .ocean-wave-timer-badge { position: absolute; z-index: 2; right: 24px; top: 24px; min-height: 44px; padding: 8px 14px; border: 1px solid rgba(216, 236, 242, .25); border-radius: 13px; color: #f4f8fa; background: var(--ocean-glass); font-size: .75rem !important; transition: opacity .8s ease; }
   .ocean-wave-timer-badge[hidden] { display: none; }
@@ -76,8 +134,19 @@
   .ocean-wave-stage button:focus-visible, .ocean-wave-stage input:focus-visible, .ocean-wave-stage select:focus-visible { outline: 2px solid #cce8f8; outline-offset: 2px; }
   .ocean-wave-icon[aria-pressed="true"], .ocean-wave-icon[aria-expanded="true"] { background: rgba(158, 207, 230, .17); }
   .ocean-wave-stage button:disabled { opacity: .5; cursor: default; }
-  .ocean-wave-presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; padding: 3px; border-radius: 11px; background: rgba(5, 24, 35, .25); }
-  .ocean-wave-preset { min-height: 44px; padding: 8px 4px; border: 0; border-radius: 8px; background: transparent; color: var(--ocean-ink); font-size: .73rem !important; font-weight: 500 !important; transition: background-color .3s ease; }
+  .ocean-wave-presets { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px; border-radius: 11px; background: rgba(5, 24, 35, .25); }
+  .ocean-wave-pair:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .ocean-wave-pair .ocean-wave-select { min-width: 0; padding-inline: 8px; }
+  #ocean-wave-view-help { margin: -6px 0 0; }
+  #ocean-wave-hide, #ocean-wave-surface { color: #cef5f1; border: 1px solid #507784; border-radius: 10px; background: #153d50; min-height: 44px; font-size: .77rem; cursor: pointer; }
+  #ocean-wave-surface { padding-inline: 11px; white-space: nowrap; }
+  #ocean-wave-hide:hover, #ocean-wave-surface:hover { background: #205870; }
+  .ocean-wave-stage.is-immersive :is(.ocean-wave-place,.ocean-wave-hud,.ocean-wave-camera-pad,.ocean-wave-camera-hint,.ocean-wave-timer-badge) {
+    visibility: hidden;
+    pointer-events: none;
+  }
+  .ocean-wave-stage.is-immersive { cursor: none; }
+  .ocean-wave-preset { flex: 1 0 auto; min-height: 44px; padding: 8px 3px; border: 0; border-radius: 8px; background: transparent; color: var(--ocean-ink); font-size: .73rem !important; font-weight: 500 !important; transition: background-color .3s ease; }
   .ocean-wave-preset.is-active { background: #316885; }
   .ocean-wave-preset.is-active:hover { background: #397591; }
   .ocean-wave-settings { position: absolute; z-index: 3; right: 24px; bottom: 102px; width: min(320px, calc(100% - 32px)); max-height: calc(100% - 126px); overflow-y: auto; overscroll-behavior: contain; padding: 14px 22px 22px; border: 1px solid rgba(216, 236, 242, .25); border-radius: 18px; background: rgba(16, 43, 58, .96); box-shadow: 0 16px 40px rgba(9, 33, 47, .15); color: var(--ocean-ink); cursor: default; scrollbar-width: thin; }
@@ -109,12 +178,17 @@
   .ocean-wave-stage.is-idle .ocean-wave-hud:focus-within { opacity: 1; pointer-events: auto; }
   .ocean-wave-stage.is-idle .ocean-wave-place, .ocean-wave-stage.is-idle .ocean-wave-timer-badge { opacity: 0; pointer-events: none; }
   .ocean-wave-stage.is-idle .ocean-wave-place:focus-within, .ocean-wave-stage.is-idle .ocean-wave-timer-badge:focus { opacity: 1; pointer-events: auto; }
+  .ocean-wave-stage.is-idle.is-tide-open .ocean-wave-place { opacity: 1; pointer-events: none; }
   .ocean-wave-stage.is-idle .ocean-wave-camera-pad, .ocean-wave-stage.is-idle .ocean-wave-camera-hint { opacity: 0; pointer-events: none; }
   .ocean-wave-stage.is-idle .ocean-wave-camera-pad:focus-within { opacity: 1; pointer-events: auto; }
   .ocean-wave-stage.has-render-error::after { content: "Live waves are unavailable. Try reloading."; position: absolute; top: 42%; inset-inline: 20px; text-align: center; color: #163d51; font-size: .9rem; }
   .ocean-wave-stage[aria-busy="true"]::after { content: "Preparing ocean…"; position: absolute; top: 42%; inset-inline: 20px; text-align: center; color: #163d51; font-size: .9rem; pointer-events: none; }
   .ocean-wave-stage.has-buffer-error::after { content: "Choose a lower graphics quality."; position: absolute; top: 42%; inset-inline: 20px; text-align: center; color: #163d51; font-size: .9rem; }
   @media (max-width: 700px) {
+    .ocean-wave-stage[data-ocean-submerged="true"] .ocean-wave-place { gap: 5px; }
+    .ocean-wave-stage[data-ocean-submerged="true"] .ocean-wave-place select { min-width: 0; max-width: 122px; padding-right: 16px; }
+    #ocean-wave-surface { padding-inline: 7px; }
+    .ocean-wave-stage[data-ocean-submerged="true"]:has(#ocean-wave-timer-status:not([hidden])) #ocean-wave-surface { position: absolute; top: 51px; left: 86px; }
     .ocean-wave-page .ocean-wave-hero { padding: 4px 0 12px; }
     .ocean-wave-stage { height: max(300px, min(67dvh, calc(100dvh - 236px))); border-radius: 14px; }
     .ocean-wave-section { padding-bottom: env(safe-area-inset-bottom); }
@@ -125,6 +199,12 @@
     .ocean-wave-stage .ocean-wave-labeled { gap: 5px; padding-inline: 5px; font-size: .73rem; }
     .ocean-wave-labeled svg { width: 18px; height: 18px; }
     .ocean-wave-place { top: 14px; left: 14px; }
+    #ocean-wave-tide-badge { display: none; }
+    #ocean-wave-tides:not([hidden]) { padding-inline: 9px; }
+    .ocean-wave-stage:has(#ocean-wave-timer-status:not([hidden])) #ocean-wave-tides { position: absolute; top: 51px; }
+    .ocean-wave-stage:has(#ocean-wave-timer-status:not([hidden])) #ocean-wave-tide-panel { max-height: calc(100% - 103px); }
+    #ocean-wave-tide-panel { top: auto; bottom: 0; width: min(360px, calc(100vw - 36px)); padding-inline: 12px; }
+    .ocean-wave-stage.is-tide-open :is(.ocean-wave-camera-pad, .ocean-wave-hud) { visibility: hidden; }
     .ocean-wave-place select { min-width: 133px; padding-left: 12px; font-size: .75rem; }
     .ocean-wave-timer-badge { top: 14px; right: 14px; font-size: .7rem !important; }
     .ocean-wave-camera-pad { left: 12px; bottom: 144px; }
@@ -134,11 +214,27 @@
     .ocean-wave-controls { gap: 12px; }
   }
   @media (max-height: 550px) and (min-width: 701px) {
-    .ocean-wave-stage:fullscreen .ocean-wave-hud, .ocean-wave-stage.is-fullscreen .ocean-wave-hud { bottom: 12px; }
-    .ocean-wave-settings { bottom: 88px; max-height: calc(100% - 100px); }
+    .ocean-wave-stage { height: max(272px, calc(100dvh - 80px)); }
+    .ocean-wave-hud { bottom: 12px; }
+    .ocean-wave-camera-pad { bottom: 88px; }
+    .ocean-wave-camera-hint { left: 190px; }
+    .ocean-wave-stage.is-tide-open :is(.ocean-wave-camera-pad, .ocean-wave-hud) { visibility: hidden; }
+    .ocean-wave-stage.is-adjusting .ocean-wave-hud { visibility: hidden; }
+    .ocean-wave-settings { bottom: 12px; max-height: calc(100% - 24px); }
   }
   @media (prefers-reduced-motion: reduce) { .ocean-wave-stage * { transition: none !important; } }
-  @media (pointer: coarse) { .ocean-wave-desktop-hint { display: none; } .ocean-wave-touch-hint { display: inline; } }
+  @media (pointer: coarse) {
+    .ocean-wave-desktop-hint { display: none; }
+    .ocean-wave-touch-hint { display: inline; }
+    /* Tint the touch controls directly so the compositor doesn't have to
+       sample and blur the moving ocean underneath both panels every frame. */
+    .ocean-wave-hud, .ocean-wave-camera-pad {
+      background: linear-gradient(rgba(23, 54, 69, .94), rgba(18, 50, 65, .94));
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+    .ocean-wave-camera-pad { background: linear-gradient(rgba(26, 56, 71, .94), rgba(24, 54, 69, .94)); }
+  }
 }
 
 /* Shared game adapters are unlayered; keep these exceptions inside this scene. */
@@ -159,7 +255,11 @@
 #ocean-wave-header .ocean-wave-lead { max-width: 46ch; margin: 4px auto 0; color: var(--brand-slate, #475569); font-size: 14px; line-height: 1.4; }
 #ocean-wave-header [data-page-masthead-parent] { margin: 0; }
 #ocean-wave-settings h2 { color: #f4f8fa; font-size: 16px; font-weight: 550; line-height: 1.4; }
-#ocean-wave-quality { color: #f4f8fa; background: #1d3e50; border-color: #587684; }
+#ocean-wave-settings .ocean-wave-caption { color: #cee4f0; }
+#ocean-wave-tide-title { color: #f4f8fa; }
+#ocean-wave-tide-help { color: #c6dfe7; }
+#ocean-wave-tide-period { color: #f4f8fa; background: #1d3e50; border-color: #759ca8; }
+#ocean-wave-quality, #ocean-wave-sky, #ocean-wave-view { color: #f4f8fa; background: #1d3e50; border-color: #587684; }
 #ocean-wave-scene, #ocean-wave-timer, #ocean-wave-swell { color: #f4f8fa; background: #1d3e50; border-color: #587684; }
 #ocean-wave-rest-screen p { color: #dce8ee; }
 #ocean-wave-stage button { font-weight: 500; }

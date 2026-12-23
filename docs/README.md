@@ -10,6 +10,7 @@ Start with the [Repository map](REPOSITORY_MAP.md) to find the source files, gen
 
 | File | What it is |
 |---|---|
+| [Website functional audit prompt](website-functional-audit-prompt.md) | Reusable instructions for testing visitor tasks and prioritizing improvements |
 | `project-starfall-balance-optimization-audit.md` | Starfall combat/balance audit |
 | `project-starfall-class-skill-system-audit.md` | Class & skill design audit |
 | `project-starfall-code-organization-plan.md` | Running log of the code-organization effort |

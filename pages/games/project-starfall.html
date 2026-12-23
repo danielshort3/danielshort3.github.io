@@ -125,7 +125,7 @@
     root.className = (root.className || '').replace(/\bno-js\b/g, '').trim();
   } catch (_) {}
 })();</script>
-  <link rel="stylesheet" href="dist/styles.73417b3a.css">
+  <link rel="stylesheet" href="dist/styles.3d537063.css">
   <link rel="stylesheet" href="css/games/project-starfall.css?v=51acdacde72b">
   <link rel="icon" href="favicon.ico?v=5e1bbcc3ebfd" sizes="any">
   <link rel="icon" type="image/png" sizes="16x16" href="img/ui/logo-16.png?v=c5ae3655697b">
@@ -138,10 +138,10 @@
   <meta name="author" content="Daniel Short">
   <meta property="og:locale" content="en_US">
   <meta name="twitter:creator" content="@danielshort3">
-  <script defer src="dist/site-shell.b64b59a3.js" blocking="render"></script>
+  <script defer src="dist/site-shell.9eb8d5b2.js" blocking="render"></script>
 
-<link rel="stylesheet" href="dist/styles-personal-accordion.1159ed8c.css">
-  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"games:project-starfall","path":"/games/project-starfall","category":"games","view":"detail","navigation":"soft","styles":["/dist/styles.73417b3a.css","/css/games/project-starfall.css?v=51acdacde72b","/dist/styles-personal-accordion.1159ed8c.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.b64b59a3.js","/js/vendor/pixi.min.js?v=20260619","/js/vendor/pixi-unsafe-eval.min.js?v=8.18.1","/dist/project-starfall.cc69bc8c.js","/dist/site-consent.53a07a4b.js"],"module":"games:project-starfall"}</script>
+<link rel="stylesheet" href="dist/styles-personal-accordion.6842a8a6.css">
+  <script type="application/json" id="site-route-manifest" data-site-route-manifest data-version="1">{"version":1,"id":"games:project-starfall","path":"/games/project-starfall","category":"games","view":"detail","navigation":"soft","styles":["/dist/styles.3d537063.css","/css/games/project-starfall.css?v=51acdacde72b","/dist/styles-personal-accordion.6842a8a6.css"],"scripts":["/js/common/service-worker-register.js","/dist/site-shell.9eb8d5b2.js","/dist/project-starfall.a5ac3de1.js","/dist/site-consent.62130076.js"],"module":"games:project-starfall"}</script>
 </head>
 <body data-page="project-starfall" class="project-starfall-page site-page personal-accordion-page" data-audience="personal" data-personal-accordion-view="detail" data-personal-category="games" data-personal-item="project-starfall" data-personal-fit="viewport" data-site-route-id="games:project-starfall" data-site-route-category="games" data-site-route-view="detail" data-site-route-navigation="soft" data-personal-chrome="compact" data-site-route-module="games:project-starfall">
   <a href="/games/project-starfall#main" class="skip-link">Skip to main content</a>
@@ -249,7 +249,7 @@
   </div>
 </header>
 
-    <section class="project-starfall-shell" data-starfall-root data-starfall-hurtboxes-src="dist/project-starfall-hurtboxes.7fa13b8e.js">
+    <section class="project-starfall-shell" data-starfall-root data-starfall-pixi-src="js/vendor/pixi.min.js?v=20260619" data-starfall-hurtboxes-src="dist/project-starfall-hurtboxes.7fa13b8e.js">
       <div class="wrapper">
         <div class="project-starfall-layout">
           <section class="project-starfall-stage-panel" aria-labelledby="project-starfall-stage-title">
@@ -260,9 +260,9 @@
                 <div class="project-starfall-start-content">
                   <p class="project-starfall-start-kicker">New Adventurer</p>
                   <h2>Project Starfall</h2>
-                  <p>Choose a character and enter Starfall Crossing.</p>
+                  <p id="project-starfall-start-status" data-starfall-start-status role="status">Choose a character to begin or continue.</p>
                   <div class="project-starfall-start-actions">
-                    <button type="button" data-starfall-action="load">Start</button>
+                    <button type="button" aria-describedby="project-starfall-start-status" data-starfall-action="load">Start</button>
                   </div>
                 </div>
               </div>
@@ -282,6 +282,7 @@
             </div>
             <div class="project-starfall-touch-controls" data-starfall-touch-controls hidden></div>
             <div class="project-starfall-hud" data-starfall-hud></div>
+            <div data-starfall-panel-feedback role="status"></div>
             <p class="visually-hidden" data-starfall-hud-status role="status" aria-live="polite"></p>
           </section>
         </div>
@@ -306,10 +307,8 @@
     </nav>
   </div>
 </footer>
-  <script defer src="js/vendor/pixi.min.js?v=20260619"></script>
-  <script defer src="js/vendor/pixi-unsafe-eval.min.js?v=8.18.1"></script>
-  <script defer src="dist/project-starfall.cc69bc8c.js"></script>
+  <script defer src="dist/project-starfall.a5ac3de1.js"></script>
 
-  <script defer src="dist/site-consent.53a07a4b.js"></script>
+  <script defer src="dist/site-consent.62130076.js"></script>
 </body>
 </html>

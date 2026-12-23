@@ -48,10 +48,12 @@ const SOURCE_STATIC_FALLBACK_FILES = new Set([
   'favicon.ico',
   'index.html',
   'llms.txt',
+  'manifest.json',
   'robots.txt',
   'sitemap.html',
   'sitemap.xml',
-  'sitemap.xsl'
+  'sitemap.xsl',
+  'sw.js'
 ]);
 
 const WATCH_ROOTS = [
@@ -586,6 +588,8 @@ function resolveStaticFile(baseDir, pathname) {
 }
 
 function resolveSourceStaticFallback(pathname) {
+  // The canonical /index.html redirect points here, including mid-build.
+  if (pathname === '/') return resolveStaticFile(root, '/');
   const decoded = safeDecodePathname(pathname).replace(/\\/g, '/');
   const clean = decoded.split('?')[0].split('#')[0].replace(/^\/+/, '');
   if (!clean || clean.includes('..')) return null;
@@ -1079,5 +1083,6 @@ module.exports = {
   applyResponseHeaders,
   buildRedirectLocation,
   resolveCurrentStylesheetFile,
+  resolveSourceStaticFallback,
   createLocalServer
 };

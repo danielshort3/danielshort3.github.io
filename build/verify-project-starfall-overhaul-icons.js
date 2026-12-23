@@ -12,7 +12,7 @@ const output = path.join(root, 'output/starfall-overhaul-icons');
 const digest = p => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 
 async function main() {
-  await owner.verify();
+  await owner.verify({ complete: true });
   const catalog = JSON.parse(fs.readFileSync(path.join(source, 'catalog.json'))), ledger = JSON.parse(fs.readFileSync(path.join(source, 'ledger.json')));
   const entries = catalog.batches.flatMap(b => b.entries.map(e => ({ ...e, kind: b.kind })));
   const groups = { items: entries.filter(e => e.output.includes('/items/')), skills: entries.filter(e => e.output.includes('/skills/')), cards: entries.filter(e => e.output.includes('/cards/')), menu: entries.filter(e => e.output.includes('/menu-icons/')) };
@@ -43,7 +43,7 @@ async function main() {
     gearTiles.push({ input: await sharp(file).extract({ left: 3 * 128, top: 0, width: 128, height: 128 }).png().toBuffer(), left: i % 10 * 128, top: Math.floor(i / 10) * 128 });
   }
   await sharp({ create: { width: 1280, height: Math.ceil(gearTiles.length / 10) * 128, channels: 4, background: '#ece7dc' } }).composite(gearTiles).png().toFile(path.join(output, 'equipment-review.png'));
-  const report = { counts: { ...expected, screens: 3, pedestal: 1, equipment: 85 }, rasterTotal: entries.length, equipmentCells: gear.EQUIPMENT.reduce((n, item) => n + gear.atlasAngles(item).length * (item.kind === 'bow' ? 3 : 1), 0), allOutputsChanged: true, allIconMarginsClear: true, preservedSessionImages: Object.keys(ledger.protectedSessionImages).length, provenance: 'asset-sources/project-starfall/overhaul-v1/icons/ledger.json' };
+  const report = { counts: { ...expected, screens: 3, pedestal: 1, equipment: 85 }, rasterTotal: entries.length, equipmentCells: gear.EQUIPMENT.reduce((n, item) => n + gear.atlasAngles(item).length * (item.kind === 'bow' ? 3 : 1), 0), allOutputsChanged: true, allIconMarginsClear: true, preservedSessionImages: Object.keys(ledger.protectedSessionImages).length, provenance: 'asset-sources/project-starfall/overhaul-v1/icons/ledger.json', ledgerSha256: digest(path.join(source, 'ledger.json')) };
   fs.writeFileSync(path.join(output, 'validation.json'), JSON.stringify(report, null, 2) + '\n');
   console.log(JSON.stringify(report));
 }

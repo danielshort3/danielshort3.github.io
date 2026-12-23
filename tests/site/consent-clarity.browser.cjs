@@ -16,6 +16,8 @@ const none = { necessary: true, analytics: false, functional: false, advertising
 const cases = [
   { mode: 'reject', width: 1440, height: 1000 },
   { mode: 'reject', width: 390, height: 844 },
+  { mode: 'dismissal', width: 390, height: 844 },
+  { mode: 'scroll', width: 390, height: 844 },
   { mode: 'accept', width: 1440, height: 1000 },
   { mode: 'accept', width: 390, height: 844 },
   { mode: 'selective', width: 1440, height: 1000 },
@@ -42,6 +44,9 @@ async function checkModal(page, label) {
   await page.locator('#pcz-modal.pcz-visible').waitFor();
   await page.evaluate(() => document.fonts.ready);
   const modal = page.locator('#pcz-modal');
+  // Measure the final panel position even in the normal-motion dismissal case.
+  await modal.evaluate(el => Promise.allSettled(el.getAnimations({ subtree: true })
+    .filter(animation => animation.transitionProperty).map(animation => animation.finished)));
   assert.equal(await modal.getAttribute('aria-modal'), 'true', `${label}: modal semantics`);
   assert.equal(await modal.getAttribute('aria-labelledby'), 'pcz-modal-title', `${label}: visible modal title labels it`);
   assert.equal(await page.locator('#pcz-modal .pref-info').count(), 0, `${label}: purposes need no help-button action`);
@@ -104,7 +109,7 @@ async function runConsentClarityChecks({ browser, base, artifactDir, browserName
   for (const entry of cases) {
     const label = `consent-${browserName}-${entry.mode}-${entry.width}x${entry.height}`;
     const context = await browser.newContext({ viewport: { width: entry.width, height: entry.height },
-      serviceWorkers: 'block', reducedMotion: 'reduce', locale: 'en-US' });
+      serviceWorkers: 'block', reducedMotion: ['dismissal', 'scroll'].includes(entry.mode) ? 'no-preference' : 'reduce', locale: 'en-US' });
     await isolateRequests(context, base);
     const fixtureTransport = base + '/api/_consent-fixture-analytics';
     const hits = [];
@@ -169,6 +174,26 @@ async function runConsentClarityChecks({ browser, base, artifactDir, browserName
         await page.locator('#pcz-accept').click();
         expected = entry.mode === 'signals' ? { ...none, functional: true } :
           { necessary: true, analytics: true, functional: true, advertising: true };
+      } else if (entry.mode === 'scroll') {
+        const start = await page.evaluate(() => scrollY);
+        await page.locator('#pcz-reject').click();
+        await page.keyboard.press('PageDown');
+        await page.waitForFunction(top => scrollY > top + 20, start, { timeout: 2000 });
+        expected = { ...none };
+      } else if (entry.mode === 'dismissal') {
+        // Keyboard input can arrive again while a closing surface is still painted.
+        await page.locator('#pcz-manage').click();
+        await page.locator('#pcz-modal .pref-toggle[data-pref="analytics"]').click();
+        await page.locator('#pcz-save').focus();
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('Enter');
+        await page.locator('#pcz-modal').waitFor({ state: 'detached' });
+        assert.equal((await readState(page)).record, null, `${label}: Escape must discard the draft`);
+        await page.locator('#pcz-reject').press('Enter');
+        await page.keyboard.press('Tab');
+        const inBanner = await page.evaluate(() => Boolean(document.activeElement?.closest('#pcz-banner')));
+        assert.equal(inBanner, false, `${label}: closing choices must leave the tab order immediately`);
+        expected = { ...none };
       } else if (entry.mode === 'reject' || entry.mode === 'privacy-page') {
         await page.locator('#pcz-reject').click();
         expected = { ...none };

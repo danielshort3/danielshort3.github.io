@@ -52,10 +52,22 @@ function captureStrikePower(engine) {
   return hits;
 }
 
-for (const isEncounterBoss of [false, true]) {
-  const { engine, enemy, player, stats, cast } = encounter('fighter');
-  enemy.isEncounterBoss = isEncounterBoss;
+// Match the same contact geometry across training, a registered dungeon
+// boss and the arena role. A boss template alone isn't a live encounter.
+function registerDungeonTarget(engine, enemy) {
+  engine.state.mapId = 'brambleDepths';
+  enemy.id = 'brambleking';
   enemy.data = { ...enemy.data, behavior: 'boss' };
+  enemy.isEncounterBoss = false;
+  engine.beginBossAttempt(enemy);
+  assert(engine.isBossSkillTarget(enemy));
+}
+
+for (const role of ['unregistered', 'dungeon', 'arena']) {
+  const { engine, enemy, player, stats, cast } = encounter('fighter');
+  enemy.isEncounterBoss = role === 'arena';
+  enemy.data = { ...enemy.data, behavior: 'boss' };
+  if (role === 'dungeon') registerDungeonTarget(engine, enemy);
   const base = engine.getSkillBasePower(skill('fighter_heavy_strike'), 5, stats);
   const hits = captureStrikePower(engine);
   for (let stack = 1; stack <= 3; stack += 1) {
@@ -65,7 +77,7 @@ for (const isEncounterBoss of [false, true]) {
   player.classMechanics.fighterComboExpiresAt = 0;
   cast('fighter_heavy_strike');
   assert.deepEqual(hits.map(hit => Math.round(hit.amount / base * 100)),
-    [94, 102, isEncounterBoss ? 135 : 110, 94],
+    [94, 102, role === 'unregistered' ? 110 : 135, 94],
     'only the full combo against an encounter boss earns the extra 25% of base power');
 }
 
@@ -265,7 +277,7 @@ for (const [id, offset] of [['guardian_retaliation_wave', 132], ['guardian_verdi
   assert(!enemy.runeLinked && !enemy.marked && !player.classMechanics.runeLinkIds.includes(enemy.uid));
 }
 
-{
+for (const arena of [false, true]) {
   const { engine, player, enemy, shoot, stats } = encounter('mage');
   const powers = [];
   const hit = engine.damageEnemyWithSkillLines.bind(engine);
@@ -279,9 +291,14 @@ for (const [id, offset] of [['guardian_retaliation_wave', 132], ['guardian_verdi
   shoot('mage_magic_bolt');
   assert(powers[1] > powers[0]);
   assert.equal(player.mp, 0, 'ordinary marks grant damage only');
-  enemy.isEncounterBoss = true;
+  if (arena) enemy.isEncounterBoss = true;
+  else registerDungeonTarget(engine, enemy);
+  enemy.marked = 0;
   shoot('mage_magic_bolt');
-  assert(powers[2] > powers[1]);
+  assert.equal(player.mp, 0);
+  enemy.marked = 4;
+  shoot('mage_magic_bolt');
+  assert(Math.abs(powers[3] / powers[2] - 1.4) < 1e-8);
   assert.equal(player.mp, 3, 'Magic Bolt recovers MP on marked boss contact');
   player.mp = stats.maxMp - 1;
   shoot('mage_magic_bolt');
@@ -308,7 +325,8 @@ for (const [id, offset] of [['guardian_retaliation_wave', 132], ['guardian_verdi
 {
   function bolt(boss, marked, add) {
     const { engine, enemy, player, cast, addEnemy } = encounter('stormMage');
-    enemy.isEncounterBoss = boss;
+    if (boss === 'dungeon') registerDungeonTarget(engine, enemy);
+    else enemy.isEncounterBoss = boss;
     enemy.marked = marked ? 5 : 0;
     player.mp = 0;
     if (add) addEnemy(enemy.x + 120);
@@ -323,6 +341,9 @@ for (const [id, offset] of [['guardian_retaliation_wave', 132], ['guardian_verdi
   const lone = bolt(true, true, false);
   const pack = bolt(true, true, true);
   const normal = bolt(false, true, false);
+  assert.deepEqual(bolt('dungeon', true, false), lone);
+  assert.deepEqual(bolt('dungeon', true, true), pack);
+  assert.equal(bolt('dungeon', false, false).mp, 0);
   assert.equal(lone.hits.length, 1);
   assert.equal(lone.mp, 3);
   assert.equal(bolt(true, false, false).mp, 0);
@@ -483,7 +504,8 @@ for (const charge of [39, 40]) {
 
   function detonation(boss, preparation) {
     const { engine, player, enemy, cast } = encounter('trapper');
-    enemy.isEncounterBoss = boss;
+    if (boss === 'dungeon') registerDungeonTarget(engine, enemy);
+    else enemy.isEncounterBoss = boss;
     if (boss) enemy.data = { ...enemy.data, behavior: 'boss' };
     cast('trapper_snare_trap');
     const [trap] = player.activeSkillObjects;
@@ -497,7 +519,9 @@ for (const charge of [39, 40]) {
     return hits[0].amount;
   }
   assert.equal(detonation(true, 0), detonation(false, 0), 'an empty detonation has no special boss payoff');
-  assert(detonation(true, 40) > detonation(false, 40), 'stored Preparation is worth more against encounter bosses');
+  assert(detonation(true, 40) > detonation(false, 40), 'arena tuning stays local');
+  assert.equal(detonation('dungeon', 40), detonation(false, 40));
+  assert(detonation('dungeon', 40) > detonation('dungeon', 0));
 }
 
 // Check sustained boss pressure independently of the existing low-HP
@@ -511,16 +535,21 @@ for (const charge of [39, 40]) {
       const roll = (boss, prepared) => {
         player.resource = prepared ? 100 : 0;
         enemy.burning = prepared ? 5 : 0;
-        enemy.isEncounterBoss = boss;
+        if (boss === 'dungeon') registerDungeonTarget(engine, enemy);
+        else enemy.isEncounterBoss = boss;
         enemy.data = { ...enemy.data, behavior: boss ? 'boss' : 'melee' };
         return engine.rollDamageResult(1000, enemy, { skill: skill(action) }).amount;
       };
       assert.equal(roll(false, true), roll(false, false), action + ' leaves ordinary single-hit damage intact');
       assert(roll(true, true) > roll(true, false), action + ' rewards preparation against a boss');
+      assert(roll('dungeon', true) > roll('dungeon', false));
       if (id === 'berserker') {
         const capped = roll(true, true);
+        assert.equal(roll('dungeon', true), capped);
         player.resource = 120;
         assert.equal(engine.rollDamageResult(1000, enemy, { skill: skill(action) }).amount, capped);
+      } else {
+        assert(roll('dungeon', true) < roll(true, true), 'the larger Fireball multiplier is arena only');
       }
     }
   } finally {

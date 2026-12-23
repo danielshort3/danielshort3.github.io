@@ -262,11 +262,40 @@ async function importBatch(id, sourcePath) {
   console.log(JSON.stringify({ imported: id, count: prepared.length, completed: Object.keys(ledger.outputs).length, expected: ledger.expectedRasterOutputs, raw: rel(raw) }));
 }
 
-async function verify() {
+async function verify({ complete = false } = {}) {
   const catalog = JSON.parse(fs.readFileSync(CATALOG)), ledger = JSON.parse(fs.readFileSync(LEDGER));
   const pending = [];
-  for (const batch of catalog.batches) for (const e of batch.entries) { const record = ledger.outputs[e.output]; if (!record) { pending.push(e.output); continue; } if (hash(path.join(ROOT, e.output)) !== record.sha256) throw new Error('Output changed outside owner: ' + e.output); const m = await sharp(path.join(ROOT, e.output)).metadata(); if (m.width !== (e.size || batch.width || batch.size) || m.height !== (e.size || batch.height || batch.size)) throw new Error('Invalid output dimensions: ' + e.output); }
-  for (const [p, h] of Object.entries(ledger.protectedSessionImages)) if (hash(path.join(ROOT, p)) !== h) throw new Error('Session reference changed: ' + p);
+  const ledgerName = rel(LEDGER);
+  for (const batch of catalog.batches) {
+    for (const entry of batch.entries) {
+      const file = path.join(ROOT, entry.output);
+      const record = ledger.outputs[entry.output];
+      if (!record) {
+        pending.push(entry.output);
+        continue;
+      }
+      if (!fs.existsSync(file)) throw new Error(`Missing icon/UI output: ${entry.output} (${ledgerName}, ${batch.id})`);
+      if (hash(file) !== record.sha256) throw new Error(`Output changed outside owner: ${entry.output} (${ledgerName}, ${batch.id})`);
+      const { width, height } = await sharp(file).metadata();
+      if (width !== (entry.size || batch.width || batch.size) || height !== (entry.size || batch.height || batch.size)) {
+        throw new Error('Invalid output dimensions: ' + entry.output);
+      }
+    }
+  }
+  if (complete && pending.length) throw new Error(`Missing output records in ${ledgerName}: ${pending.join(', ')}`);
+  const missing = [], changed = [];
+  for (const [name, expected] of Object.entries(ledger.protectedSessionImages)) {
+    const file = path.join(ROOT, name);
+    if (!fs.existsSync(file)) missing.push(name);
+    else if (hash(file) !== expected) changed.push(name);
+  }
+  if (missing.length || changed.length) {
+    throw new Error([
+      `Protected references in ${ledgerName} (see docs/project-starfall/ASSET_OVERHAUL_V1.md)`,
+      ...missing.map(name => `Missing reference: ${name}`),
+      ...changed.map(name => `Changed reference: ${name}`)
+    ].join('\n'));
+  }
   for (const [id, entry] of Object.entries(ledger.imports)) {
     if (hash(path.join(ROOT, entry.raw)) !== entry.sha256) throw new Error('Raw generation changed: ' + entry.raw);
     const batch = catalog.batches.find(b => b.id === id);

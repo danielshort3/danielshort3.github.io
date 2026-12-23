@@ -161,9 +161,113 @@
     getRunObjectives(run.dungeonId, options).forEach((objective) => {
       const entry = run.objectives[objective.id];
       if (!entry || !entry.complete || entry.claimed || !objective.reward) return;
-      awardReward(objective.reward);
+      awardReward(objective.reward, objective);
       entry.claimed = true;
     });
+  }
+
+  // Only gameplay fields cross the save boundary. Definitions, renderer
+  // caches, animation objects and runtime enemy IDs belong to the new room.
+  const CHECKPOINT_FIELDS = [
+    'name', 'level', 'hp', 'maxHp', 'damage', 'defense', 'elite', 'speedScale', 'weakPoint',
+    'x', 'y', 'vx', 'vy', 'facing', 'grounded', 'groundedPlatformId', 'groundedPlatformIndex',
+    'spawnX', 'spawnY', 'spawnPlatformId', 'spawnPlatformIndex', 'attackCd', 'attackRecovery',
+    'marked', 'burning', 'burnDamageCarry', 'burnTickElapsed', 'slowed', 'staggered', 'cracked',
+    'packMarked', 'runeLinked', 'breakGauge', 'breakMax', 'breakRewardClaimed', 'aggroTargetKind',
+    'aggroTargetId', 'aggroSource', 'bossActionIndex', 'bossPhaseIndex', 'bossPhaseId',
+    'bossSpatialResponseSectionId', 'bossSpatialResponsePlatformId'
+  ];
+  const CHECKPOINT_TIMERS = [
+    'aggroUntil', 'aggroResumeAt', 'brokenUntil', 'nextJumpAt', 'nextImpactAt', 'hpBarUntil',
+    'runeFieldDamageTakenUntil', 'grandInscriptionDamageTakenUntil'
+  ];
+
+  function copyCheckpointFields(source, keys) {
+    const fields = {};
+    for (const key of keys) {
+      const value = source[key];
+      if (Number.isFinite(value) || typeof value === 'boolean' || typeof value === 'string') fields[key] = value;
+    }
+    return fields;
+  }
+
+  function captureEncounterActor(enemy, now) {
+    const actor = {
+      id: enemy.id,
+      ...copyCheckpointFields(enemy, CHECKPOINT_FIELDS),
+      eliteAffixIds: (enemy.eliteAffixIds || []).slice(),
+      timers: {}
+    };
+    for (const field of CHECKPOINT_TIMERS) {
+      if (enemy[field] > now) actor.timers[field] = enemy[field] - now;
+    }
+    if (enemy.bossPendingAction && !enemy.staggered) {
+      actor.warning = {
+        ...copyCheckpointFields(enemy.bossPendingAction, [
+          'actionId', 'phaseId', 'targetX', 'targetY', 'platformY', 'bossX', 'bossY',
+          'spatialSectionId', 'spatialPlatformId', 'spatialPlatformIndex'
+        ]),
+        remaining: Math.max(0, enemy.telegraph || 0)
+      };
+    }
+    const response = enemy.bossSpatialDamageResponse || enemy.bossSpatialResponse;
+    if (response?.status === 'pending') actor.response = { ...response };
+    return actor;
+  }
+
+  function createBossCheckpoint(attempt, enemies, nowMs, projectiles, responsesById) {
+    const { mapId, startedAt, pending, damage, dodges, responses, missed, breaks, challenge } = attempt;
+    const living = enemies.filter(enemy => enemy.hp > 0 && !enemy.defeatedAt);
+    const bosses = living.filter(enemy => pending.has(enemy.uid)).map(enemy => captureEncounterActor(enemy, nowMs / 1000));
+    const shots = projectiles.filter(shot => shot.owner === 'enemy' && shot.ttl > 0 &&
+      (shot.bossSpatialResponseId || bosses.some(boss => boss.id === shot.sourceEnemyId)))
+      .slice(0, 24).map(shot => copyCheckpointFields(shot, [
+        'owner', 'type', 'x', 'y', 'vx', 'vy', 'w', 'h', 'damage', 'ttl', 'totalTtl', 'enemyFxId',
+        'sourceEnemyId', 'combatFxState', 'bossSpatialResponseId', 'pierce'
+      ]));
+    const volleys = Array.from(new Set(shots.map(shot => shot.bossSpatialResponseId).filter(Boolean)))
+      .map(id => responsesById?.get(id)).filter(Boolean).map(response => ({ ...response }));
+    return {
+      version: 1, mapId, damage, dodges, responses, missed, breaks, challenge, shots, volleys,
+      elapsedMs: Math.max(0, nowMs - startedAt),
+      pendingIds: bosses.map(actor => actor.id),
+      bosses,
+      adds: living.filter(enemy => enemy.encounterMinion).slice(0, 6).map(enemy => captureEncounterActor(enemy, nowMs / 1000))
+    };
+  }
+
+  function restoreEncounterActor(enemy, actor, now) {
+    Object.assign(enemy, copyCheckpointFields(actor, CHECKPOINT_FIELDS));
+    enemy.eliteAffixIds = actor.eliteAffixIds.slice();
+    for (const field of CHECKPOINT_TIMERS) {
+      const seconds = actor.timers?.[field];
+      enemy[field] = seconds > 0 ? now + seconds : 0;
+    }
+    enemy.lastX = enemy.x;
+  }
+
+  function isBossCheckpointValid(checkpoint, data) {
+    if (!checkpoint) return true;
+    if (checkpoint.version === undefined) return Array.isArray(checkpoint.pendingIds);
+    const { bosses, adds, mapId, pendingIds } = checkpoint;
+    if (checkpoint.version !== 1 || !Array.isArray(bosses) || !Array.isArray(adds) ||
+        !Array.isArray(pendingIds) || !bosses.length || bosses.length > 2 || adds.length > 6 ||
+        pendingIds.length !== bosses.length || new Set(pendingIds).size !== bosses.length) return false;
+    if (!Array.isArray(checkpoint.shots) || checkpoint.shots.length > 24 ||
+        !Array.isArray(checkpoint.volleys) || checkpoint.volleys.length > 24 ||
+        !checkpoint.shots.every(shot => shot?.owner === 'enemy' && [shot.x, shot.y, shot.vx, shot.vy, shot.ttl, shot.damage].every(Number.isFinite)) ||
+        !checkpoint.volleys.every(response => response?.id && Number.isFinite(response.expiresAt))) return false;
+    const dungeon = data.DUNGEONS.find(entry => entry.mapId === mapId);
+    const arena = data.BOSS_ENCOUNTERS.find(entry => entry.mapId === mapId);
+    const allowed = dungeon?.bossIds || [dungeon?.bossId || arena?.bossId];
+    const valid = actor => actor && Number.isFinite(actor.hp) && actor.hp > 0 && actor.hp <= actor.maxHp &&
+      Number.isFinite(actor.maxHp) && Number.isFinite(actor.x) && Number.isFinite(actor.y) &&
+      Array.isArray(actor.eliteAffixIds);
+    return bosses.every((actor, index) => valid(actor) && allowed.includes(actor.id) &&
+      actor.id === pendingIds[index] && (!actor.warning || ['targetX', 'targetY', 'bossX', 'bossY', 'remaining']
+        .every(key => Number.isFinite(actor.warning[key])))) &&
+      adds.every(actor => valid(actor) && getById(data.ENEMIES, actor.id) &&
+        getById(data.ENEMIES, actor.id).behavior !== 'boss');
   }
 
   function createDungeonState(value, options) {
@@ -420,6 +524,7 @@
       bossRespawnAt: respawn.respawnAt,
       bossRespawnRemaining: respawn.remaining,
       bossRespawning: respawn.respawning,
+      elapsedMs: run?.startedAt ? Math.max(0, (run.completedAt || settings.nowMs || run.startedAt) - run.startedAt) : 0,
       lockedReason: createDungeonStartBlockReason(dungeon, settings.player),
       objectives: run ? createDungeonObjectiveSnapshots(objectives || run.objectives, { ...settings, dungeonId: dungeon.id }) : []
     };
@@ -492,6 +597,9 @@
 
   const api = {
     DEFAULT_BOSS_RESPAWN_SECONDS,
+    createBossCheckpoint,
+    restoreEncounterActor,
+    isBossCheckpointValid,
     getDungeonObjectiveDefinitions,
     getActiveDungeonDefinition,
     getDungeonDefinitionById,

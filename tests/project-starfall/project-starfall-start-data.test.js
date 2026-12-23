@@ -12,7 +12,13 @@ function fixture(options = {}) {
   const timers = new Map();
   let nextTimer = 0;
   const button = { disabled: false };
-  const start = { setAttribute(name, value) { this[name] = value; }, querySelectorAll: () => [button] };
+  const status = { textContent: 'Choose a character' };
+  const start = {
+    setAttribute(name, value) { this[name] = value; },
+    querySelectorAll: () => [button],
+    querySelector: selector => selector === '[data-starfall-start-status]' && !options.legacy ? status : null,
+    status
+  };
   const loader = { setAttribute(name, value) { this[name] = value; } };
   const stageClasses = new Set();
   const stage = { classList: { add: name => stageClasses.add(name) } };
@@ -65,10 +71,12 @@ async function main() {
   assert.equal(await first, false);
   assert.equal(f.ui.opens, 0);
   assert.equal(f.button.disabled, false);
-  assert.match(f.ui.messages[0], /Start to retry/);
+  assert.match(f.start.status.textContent, /Start to retry/);
+  assert.deepEqual(f.ui.messages, [], 'Start failures belong above the title artwork, outside the gameplay queue');
   assert.equal(f.timers.size, 0);
 
   const retry = f.ui.openCharacterSelect();
+  assert.equal(f.start.status.textContent, 'Choose a character');
   assert.equal(f.scripts.length, 2, 'a failed request is retried only after another Start');
   f.context.ProjectStarfallEnemyHurtboxesData = { sheets: {}, masks: [] };
   f.scripts[1].onload();
@@ -80,12 +88,13 @@ async function main() {
   assert.equal(f.ui.openCharacterSelect(), true);
   assert.equal(f.scripts.length, 2, 'reopening selection reuses the loaded table');
 
-  const timeout = fixture();
+  const timeout = fixture({ legacy: true });
   const timed = timeout.ui.openCharacterSelect();
   [...timeout.timers.values()][0]();
   assert.equal(await timed, false);
   assert.equal(timeout.ui.opens, 0);
   assert.equal(timeout.button.disabled, false);
+  assert.match(timeout.ui.messages[0], /Start to retry/, 'a page without the status still gets a warning');
   const missing = timeout.ui.openCharacterSelect();
   timeout.scripts[1].onload();
   assert.equal(await missing, false, 'a successful script response without data cannot start combat');

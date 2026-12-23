@@ -1065,7 +1065,7 @@
   const CHARACTER_ROSTER_PAGE_SIZE_HELPER = getCharacterRosterHelper('getCharacterSelectPageSize');
   const CHARACTER_ROSTER_KEY = CHARACTER_ROSTER_STORAGE_KEY_HELPER
     ? CHARACTER_ROSTER_STORAGE_KEY_HELPER(getCharacterRosterOptions())
-    : Data.CHARACTER_ROSTER_KEY || 'projectStarfallCharacterRoster.v1';
+    : Data.CHARACTER_ROSTER_KEY || 'projectStarfallCharacterRoster.v2';
   // Keep the exact bytes read or written, independent of normalization, slot
   // timestamps and in-memory stash changes. Nothing extra goes into old saves.
   const rosterSources = new WeakMap();
@@ -1076,6 +1076,10 @@
     ? CHARACTER_ROSTER_PAGE_SIZE_HELPER()
     : 4;
   const PANEL_IDS = getPanelValue('PANEL_IDS') || Object.freeze(['character']);
+  const LIVE_PANELS = new Set([
+    'beta', 'daily', 'plinko', 'monsters', 'character', 'equipment', 'inventory', 'pet', 'partyPanel', 'shop',
+    'cashShop', 'skills', 'worldmap', 'quests', 'settings', 'keybinds', 'guide', 'log', 'storage'
+  ]);
   const CANVAS_PLAYFIELD_HEIGHT = getCanvasViewportValue('CANVAS_PLAYFIELD_HEIGHT') || 640;
   const CANVAS_SOLID_PLATFORM_HEIGHT = getCanvasViewportValue('CANVAS_SOLID_PLATFORM_HEIGHT') || 48;
   const CANVAS_STATUS_HUD_HEIGHT = getCanvasViewportValue('CANVAS_STATUS_HUD_HEIGHT') || 84;
@@ -1175,8 +1179,18 @@
     if (HUD_TOAST_REWARD_UI_HELPERS && typeof HUD_TOAST_REWARD_UI_HELPERS[name] === 'function') {
       return HUD_TOAST_REWARD_UI_HELPERS[name];
     }
-    return getHudHelper(name);
+    const helper = getHudHelper(name);
+    if (!helper) throw new Error('Missing HUD helper ' + name);
+    return helper;
   }
+
+  // Both the script host and the bundle load ui/hud.js first. A second
+  // queue here could hide a supply warning under an earlier action.
+  const getCanvasToastDisplayEntriesHelper = getHudToastRewardHelper('getCanvasToastDisplayEntries');
+  const getCanvasRewardToastDisplayEntriesHelper = getHudToastRewardHelper('getCanvasRewardToastDisplayEntries');
+  const getRewardPopupDisplayStateHelper = getHudToastRewardHelper('getRewardPopupDisplayState');
+  const getCanvasToastQueueUpdateHelper = getHudToastRewardHelper('getCanvasToastQueueUpdate');
+  const getCanvasRewardPopupQueueUpdateHelper = getHudToastRewardHelper('getCanvasRewardPopupQueueUpdate');
 
   const HUD_MENU_UI_HELPERS = createHudHelperGroup('createHudMenuUiHelpers');
 
@@ -1795,7 +1809,6 @@
     return /Percent$/.test(String(key || '')) ||
       key === 'crit' ||
       key === 'critDamage' ||
-      key === 'block' ||
       key === 'areaDamage' ||
       key === 'burnDamage' ||
       key === 'trapDamage' ||
@@ -1872,6 +1885,9 @@
     const value = String(code || '').trim();
     return !!value && !BLOCKED_BINDING_KEY_SET.has(value);
   }
+
+  const isBindingTarget = getKeybindingNormalizationHelper('isBindingTarget') ||
+    (code => isAssignableKeyCode(code) && code !== 'Escape' && code !== 'Tab');
 
   function compactStats(stats, limit) {
     const helper = getFormattingHelper('compactStats');
@@ -2514,7 +2530,7 @@
 	    return slots.length ? slots.map((slot) => slot.replace(/\b\w/g, (char) => char.toUpperCase())).join(', ') : 'Any gear';
 	  }
 
-	  function getPotentialHelpRows(item) {
+	  function getPotentialHelpRows(item, nameForStat = formatStatName) {
 	    const helper = getAttunementPotentialHelper('getPotentialHelpRows');
 	    if (helper) {
 	      return helper(item, {
@@ -2523,7 +2539,7 @@
 	        getPotentialRangeLabel,
 	        getPotentialSlotRestrictionLabel,
 	        formatChance,
-	        formatStatName
+	        formatStatName: nameForStat
 	      });
 	    }
 	    const tiers = Data.POTENTIAL_TIERS || [];
@@ -2534,7 +2550,7 @@
 	      pools.forEach((pool) => {
 	        rows.push({
 	          tier,
-	          stat: formatStatName(pool.stat),
+	          stat: nameForStat(pool.stat),
 	          range: getPotentialRangeLabel(pool, tier.id),
 	          chance,
 	          slot: getPotentialSlotRestrictionLabel(pool)
@@ -2830,13 +2846,30 @@
     return remainingHours ? `${days}d ${remainingHours}h` : `${days}d`;
   }
 
-  function formatPartyHealth(member) {
-    return member.hpPercent === 0 ? 'Down · HP 0%' : `HP ${member.hpPercent ?? 100}%`;
+  const PARTY_STAT_HELP = 'AI levels stay fixed. Shared XP and drops are counts only. ATK is base attack before skill bonuses.';
+
+  function formatPartyMemberInfo(ally) {
+    return `AI · Lv ${ally.level} ${ally.className || ally.classId} · ${ally.recoveryLabel || ally.mode || 'follow'}`;
   }
 
-  function formatDirectiveDuration(directive) {
-    const minutes = Math.max(1, Math.round(Number(directive.estimatedMinutes || 0)));
-    return directive.stageMinutes ? `${minutes} min · ${directive.stageMinutes} min stages` : `${minutes} min`;
+  function formatPartyHealth(member) {
+    if (!member.maxHp) return `HP ${member.hpPercent ?? 100}%`;
+    return `HP ${Math.ceil(member.hp || 0)}/${member.maxHp} · ATK ${member.attack}`;
+  }
+
+  function getDirectiveAlternatives(season) {
+    return season.rewardClaimed || season.directiveProgressStarted || season.legacyObjectivesActive
+      ? [] : (season.directiveChoices || []).filter(choice => !choice.selected);
+  }
+
+  function directiveLockLabel(season) {
+    return season.rewardClaimed ? 'Cache claimed' : season.directiveProgressStarted
+      ? 'Locked until reset · progress saved' : 'Switch until first credit';
+  }
+
+  function formatDirectiveSteps(choice) {
+    const n = choice.objectives?.length || 0;
+    return n === 1 ? '1 objective' : n + ' objectives';
   }
 
   function formatRiftOperationStatus(value, options) {
@@ -2869,12 +2902,14 @@
       : lastRun
         ? `Rift Operation ready - last ${lastRun.cleared ? 'clear' : lastRun.reason || 'run'} T${Math.max(1, Number(lastRun.tier || 1))} / ${formatAbbreviatedInteger(lastRun.score || 0)}`
         : 'Rift Operation ready - survive six minutes to clear';
-    const record = `Personal best T${Math.max(1, Number(personalBest.tier || rift.bestTier || 1))} / ${formatAbbreviatedInteger(personalBest.score || 0)} - weekly T${Math.max(1, Number(weeklyBest.tier || 1))} / ${formatAbbreviatedInteger(weeklyBest.score || 0)}`;
+    const record = `All rules · Personal best T${Math.max(1, Number(personalBest.tier || rift.bestTier || 1))} / ${formatAbbreviatedInteger(personalBest.score || 0)} - weekly T${Math.max(1, Number(weeklyBest.tier || 1))} / ${formatAbbreviatedInteger(weeklyBest.score || 0)}`;
     const reward = rift.weeklyRewardClaimed
       ? 'Weekly cache secured'
       : 'Weekly cache available on the next clear';
     return {
       active: !!rift.active,
+      clock: `${Math.floor(remainingSeconds / 60)}:${String(remainingSeconds % 60).padStart(2, '0')}`,
+      progress: contract ? `${contract.value}/${contract.goal} ${contract.unit}` : `${tierScore}/${nextTierScore} score`,
       headline,
       record,
       reward
@@ -2921,7 +2956,7 @@
 
   function getInventoryArrowMeta(delta) {
     const helper = getItemComparisonHelper('getInventoryArrowMeta');
-    return helper ? helper(delta, getItemComparisonOptions()) : { tone: 'even', symbol: '→', label: 'No change' };
+    return helper ? helper(delta, getItemComparisonOptions()) : { tone: 'even', symbol: '→', label: 'Equal rating' };
   }
 
   function getInventoryComparisonPair(snapshot, item) {
@@ -3215,7 +3250,8 @@
     const unlockedCapacity = Math.max(0, Math.floor(Number(capacity || 0) || 0));
     const previewCapacity = getInventoryPreviewCapacity();
     const populatedSlots = Math.min(previewCapacity, getLastPopulatedSlotIndex(entries) + 1);
-    return Math.max(previewCapacity, unlockedCapacity, populatedSlots);
+    // Keep occupied legacy positions visible without making the intervening spaces writable.
+    return Math.min(previewCapacity, Math.max(unlockedCapacity, populatedSlots));
   }
 
   function isInventoryPreviewSlotLocked(slotIndex, capacity) {
@@ -3997,7 +4033,8 @@
     return cooldown >= 1 ? cooldown : 0;
   }
 
-  function getSkillDisplayTiming(engine, skill, rank) {
+  function getSkillDisplayTiming(engine, skill, rank, modifier) {
+    if (skill && engine?.getSkillCastPreview) return engine.getSkillCastPreview(skill, rank, modifier);
     if (skill && Data.ADVANCED_CLASSES[skill.owner]?.partySkillId === skill.id && engine?.getPartySkillTiming) {
       return engine.getPartySkillTiming(skill, rank || 1);
     }
@@ -4127,7 +4164,40 @@
     return `Passive ${currentRank > 0 ? 'Bonus' : 'Per Lv'} ${summary}`;
   }
 
-  function getSkillPrimaryEffectSummary(snapshot, skill, rank) {
+  function getSharedTrainingNote(snapshot) {
+    const training = snapshot.skillTraining;
+    return training?.overlap
+      ? `${training.available} SP to spend · Shared mastery leaves ${training.overlap} SP banked across the two trees.` : '';
+  }
+
+  function getSkillTrainingLabel(snapshot, owner) {
+    const pool = owner === snapshot.state.player.classId ? 'baseSkillPoints' : 'advancedSkillPoints';
+    const bank = snapshot.skillTraining?.byPool[pool]?.bank || 0;
+    const available = Number(snapshot.state.player[pool] || 0) - bank;
+    return bank ? `${available} SP + ${bank} banked` : `${available} SP`;
+  }
+
+  function getMasteryDescription(mastery, stats) {
+    if (!mastery.capped && Number(stats?.damageFloor) + mastery.step > mastery.cap) {
+      return `Other bonuses overlap this rank at the shared ${mastery.cap}% cap. It still helps without them.`;
+    }
+    if (mastery.refund) return `Both trees share a ${mastery.cap}% cap. Return overlapping ranks here or in the other tree.`;
+    if (mastery.bank) return `Both trees share a ${mastery.cap}% cap. Banked SP stay in this tree for a reset.`;
+    return `Both trees share a ${mastery.cap}% cap on minimum damage.`;
+  }
+
+  function getSkillPrimaryEffectSummary(snapshot, skill, rank, quote) {
+    const mastery = snapshot?.skillTraining?.bySkill[skill?.id];
+    if (mastery) {
+      const current = Math.max(mastery.floor, Number(snapshot.stats?.damageFloor || 0));
+      if (rank <= mastery.rank || mastery.capped) return `Damage floor ${current}% · Skills ${mastery.floor}%`;
+      const next = Math.min(mastery.cap, current + mastery.step);
+      return `Floor ${current}% → ${next}% · Skills alone ${mastery.floor}% → ${mastery.next}%`;
+    }
+    if (quote?.lines) {
+      const base = formatSkillDamageRange(quote.total, getDamageFloorRatio(snapshot));
+      return 'Base ' + base + (quote.lines > 1 ? ` split over ${quote.lines} lines` : '');
+    }
     const helper = getSkillDisplayHelper('getSkillPrimaryEffectSummary');
     if (helper) {
       return helper(snapshot, skill, rank, getSkillDisplayOptions());
@@ -4397,43 +4467,18 @@
     return getSkillStateModuleHelper(name);
   }
 
+  // Keep skill choices, the bar and party bindings on the same eligibility rules.
+  const isSkillUnlocked = getSkillStateHelper('isSkillUnlocked');
+  const skillRequirements = getSkillStateHelper('describePrerequisites');
+  const skillState = getSkillStateHelper('getSkillUiState');
+  if (!isSkillUnlocked || !skillRequirements || !skillState) throw new Error('Missing skill-state helpers');
+
   function getSkillUiState(snapshot, skill) {
-    const helper = getSkillStateHelper('getSkillUiState');
-    if (helper) {
-      return helper(snapshot, skill, getSkillStateOptions());
-    }
-    const rank = Number(snapshot.state.skills[skill.id] || 0);
-    const unlocked = isSkillUnlocked(snapshot, skill);
-    const maxed = rank >= skill.maxRank;
-    const poolId = getSkillPointPoolId(snapshot, skill);
-    const poolPoints = Number(snapshot.state.player[poolId] || 0);
-    const passive = isPassiveSkill(skill);
-    const usable = unlocked && rank > 0 && !passive;
-    const trainable = unlocked && !maxed && poolPoints > 0;
-    const missing = getMissingPrerequisiteLabels(snapshot, skill);
-    const stateLabel = !unlocked
-      ? 'Locked'
-      : maxed
-        ? 'Maxed'
-        : trainable
-          ? 'Trainable'
-          : usable
-            ? 'Usable'
-            : rank > 0
-              ? 'Learned'
-              : 'Visible';
-    return {
-      rank,
-      unlocked,
-      maxed,
-      poolId,
-      poolPoints,
-      passive,
-      usable,
-      trainable,
-      missing,
-      stateLabel
-    };
+    return skillState(snapshot, skill, getSkillStateOptions());
+  }
+
+  function describePrerequisites(skill) {
+    return skillRequirements(skill, getSkillStateOptions());
   }
 
   function getSkillBreakpointLabels(skill) {
@@ -4935,11 +4980,30 @@
       return helper(getSharedStorageOptions());
     }
     return {
-      version: 1,
+      version: 2,
       activeSlotId: '',
       sharedStorage: createEmptySharedStorage(),
       slots: Array.from({ length: CHARACTER_SLOT_COUNT }, (_, index) => createEmptyCharacterSlot(index))
     };
+  }
+
+  function validateCharacterRoster(source, version = 2) {
+    const validate = getSharedStorageHelper('validateCharacterRoster');
+    return !!validate && validate(source, { ...getSharedStorageOptions(), data: Data, version });
+  }
+
+  function parseRosterRecord(text, version = 2) {
+    const record = JSON.parse(text);
+    if (!validateCharacterRoster(record, version)) throw new Error('Invalid roster');
+    if (version === 2) {
+      if (record.previousRoster !== null && typeof record.previousRoster !== 'string') {
+        throw new Error('Missing previous roster reference');
+      }
+      if (record.revision !== undefined && (typeof record.revision !== 'string' || !record.revision.trim())) {
+        throw new Error('Invalid roster revision');
+      }
+    }
+    return record;
   }
 
   function normalizeCharacterRoster(source) {
@@ -4953,7 +5017,7 @@
     roster.sharedStorage = normalizeSharedStorage(source.sharedStorage);
     const sourceSlots = Array.isArray(source.slots) ? source.slots : [];
     roster.slots = roster.slots.map((emptySlot, index) => {
-      const sourceSlot = sourceSlots[index] || sourceSlots.find((slot) => slot && slot.slotId === emptySlot.slotId) || null;
+      const sourceSlot = sourceSlots.find((slot) => slot && slot.slotId === emptySlot.slotId) || null;
       if (!sourceSlot || !sourceSlot.character) return emptySlot;
       return {
         slotId: emptySlot.slotId,
@@ -5011,48 +5075,6 @@
     const state = snapshot && snapshot.state || {};
     const selectedUpgradeUid = state.selectedUpgradeUid || state.selectedInventoryUid || '';
     return list.find((item) => item && item.uid === selectedUpgradeUid) || list[0] || null;
-  }
-
-  function isSkillUnlocked(snapshot, skill) {
-    const helper = getSkillStateHelper('isSkillUnlocked');
-    if (helper) {
-      return helper(snapshot, skill, getSkillStateOptions());
-    }
-    if (!skill || !skill.prerequisites || !skill.prerequisites.length) return true;
-    const ranks = snapshot.state.skills || {};
-    const groupedAny = skill.prerequisites.filter((item) => item.any);
-    const strict = skill.prerequisites.filter((item) => !item.any);
-    const hasRank = (id, rank) => Number(ranks[id] || 0) >= Number(rank || 1);
-    const meets = (item) => {
-      if (Array.isArray(item.anyOf)) return item.anyOf.some((id) => hasRank(id, item.rank));
-      return hasRank(item.skillId, item.rank);
-    };
-    if (strict.some((item) => !meets(item))) return false;
-    if (groupedAny.length) return groupedAny.some((item) => meets(item));
-    return true;
-  }
-
-  function describePrerequisites(skill) {
-    const helper = getSkillStateHelper('describePrerequisites');
-    if (helper) {
-      return helper(skill, getSkillStateOptions());
-    }
-    if (!skill || !skill.prerequisites || !skill.prerequisites.length) return 'Open immediately';
-    const any = skill.prerequisites.filter((item) => item.any);
-    const strict = skill.prerequisites.filter((item) => !item.any);
-    const parts = strict.map((item) => {
-      if (Array.isArray(item.anyOf)) return `Any listed skill level ${item.rank}`;
-      const prereq = getSkillById(item.skillId);
-      return `${prereq ? prereq.name : item.skillId} level ${item.rank}`;
-    });
-    if (any.length) {
-      const labels = any.map((item) => {
-        const prereq = getSkillById(item.skillId);
-        return `${prereq ? prereq.name : item.skillId} level ${item.rank}`;
-      });
-      parts.push(`One of: ${labels.join(' or ')}`);
-    }
-    return parts.join('; ');
   }
 
   class ProjectStarfallUi {
@@ -5563,6 +5585,9 @@
         }
       }
       if (set.has('quests')) {
+        if (this.isModalOpen && this.activePanel === 'quests' && this.engine.getAccomplishmentSnapshot) {
+          this.snapshot.accomplishments = this.engine.getAccomplishmentSnapshot();
+        }
         const questDerivedSnapshotUpdateHelper = getQuestHelper('getQuestDerivedSnapshotUpdate');
         if (questDerivedSnapshotUpdateHelper) {
           Object.assign(this.snapshot, questDerivedSnapshotUpdateHelper(this.engine));
@@ -5574,6 +5599,9 @@
           if (typeof this.engine.getQuestGuidanceSnapshot === 'function') this.snapshot.questGuidance = this.engine.getQuestGuidanceSnapshot();
           if (typeof this.engine.getDungeonSnapshot === 'function') this.snapshot.dungeon = this.engine.getDungeonSnapshot();
         }
+      }
+      if (set.has('monsterGuide') && this.engine.getMonsterGuideSnapshot) {
+        this.snapshot.monsterGuide = this.engine.getMonsterGuideSnapshot();
       }
       if (set.has('guide')) {
         const guideDerivedSnapshotUpdateHelper = getQuestHelper('getGuideDerivedSnapshotUpdate');
@@ -5861,13 +5889,18 @@
       this.scheduleInventoryMarkupPrewarm('ui-change');
     }
 
+    connectCharacterSaves() {
+      this.engine.setSaveDataProvider?.(() => ({ keybinds: this.keybinds }));
+      this.engine.beforePerformanceBenchmark = () => this.saveActiveCharacter({ silent: true, force: true });
+    }
+
     init() {
       this.applyUserSettings(this.userSettings, { silent: true, skipSave: true });
       this.engine.setChangeHandler((snapshot) => {
         this.engineChangeRevision += 1;
         this.userSettings = normalizeUserSettings(snapshot && snapshot.settings || this.userSettings);
         const uiChange = this.isUiChangeSnapshot(snapshot);
-        if (!this.isRestoringCharacter && !this.isCharacterSelectOpen && (!uiChange || snapshot.persist)) {
+        if (!this.engine.performanceBenchmark?.active && !this.isRestoringCharacter && !this.isCharacterSelectOpen && (!uiChange || snapshot.persist)) {
           this.characterAutoSaveDirty = true;
           this.scheduleCharacterAutoSave();
         }
@@ -5888,8 +5921,23 @@
         this.profileUiPhase('ui:render', () => this.render());
       });
       this.engine.setToastHandler((message) => this.showToast(message));
+      this.engine.onTrialDefeat = trial => {
+        const owner = this.engine.state;
+        const credit = this.engine.getTrialSummary(trial).objectives;
+        const total = credit.reduce((sum, goal) => sum + goal.goal, 0);
+        const earned = credit.reduce((sum, goal) => sum + goal.value, 0);
+        this.openReviewDialog({
+          title: 'Trial interrupted',
+          message: `${trial.title} · ${earned}/${total} saved. You recovered in Starfall Crossing with 45% HP and 35% MP and class resource. Retry now or resume later from Class.`,
+          cancelLabel: 'Stay in Crossing', confirmLabel: 'Retry',
+          onConfirm: () => {
+            if (this.engine.state === owner && owner.progress.activeTrialId === trial.id) this.beginClassTrial(trial.id);
+          }
+        });
+      };
       // Background tabs suspend the clocks. In-game windows only route input.
-      this.engine.shouldPauseCombat = () => typeof document !== 'undefined' && document.hidden;
+      this.engine.shouldPauseCombat = () => !!this.mapTransition?.active ||
+        this.holdsQuestConversation() || (typeof document !== 'undefined' && document.hidden);
       if (this.engine.setRewardHandler) {
         this.engine.setRewardHandler((reward) => this.showRewardPopup(reward));
       }
@@ -5899,9 +5947,7 @@
       if (this.engine.setOverlaySnapshotOptionsProvider) {
         this.engine.setOverlaySnapshotOptionsProvider(() => this.getOverlaySnapshotOptions());
       }
-      if (this.engine.setSaveDataProvider) {
-        this.engine.setSaveDataProvider(() => ({ keybinds: this.keybinds }));
-      }
+      this.connectCharacterSaves();
       // Resizing a scrolled game can leave the status bar below the frame.
       // Observe the mount itself so leaving a game releases its observer.
       if (typeof ResizeObserver === 'function' && this.elements.stage) {
@@ -5924,6 +5970,16 @@
         const viewport = this.elements.stage.closest && this.elements.stage.closest('.site-frame__viewport');
         if (viewport) observer.observe(viewport);
       }
+      // Keep the reading window modeless. A click through it must not use
+      // an item, cast a skill or open a portal while the encounter is held.
+      const guardReading = event => {
+        if (!this.questConversation || this.reviewDialog || this.mapTransition?.active ||
+          this.elements.touchQuest?.contains(event.target) || this.rosterNotice?.contains(event.target) ||
+          !this.getFullscreenHost()?.contains(event.target)) return;
+        event.preventDefault();
+        event.stopPropagation();
+      };
+      for (const name of ['pointerdown', 'click', 'contextmenu']) this.root.addEventListener(name, guardReading, true);
       this.root.addEventListener('click', (event) => this.handleClick(event));
       this.root.addEventListener('contextmenu', (event) => this.handleDomContextMenu(event));
       this.root.addEventListener('input', (event) => this.handleInput(event));
@@ -5934,6 +5990,7 @@
       this.root.addEventListener('pointercancel', this.pointerHandlers.pointercancel);
       this.root.addEventListener('lostpointercapture', (event) => {
         this.releaseTouchControlPointer(String(event.pointerId), event);
+        if (this.canvasPressId === event.pointerId) this.handleCanvasPointerCancel(event);
       });
       this.root.addEventListener('pointerleave', this.pointerHandlers.pointerleave);
       this.root.addEventListener('dragstart', (event) => this.handleDragStart(event));
@@ -5953,22 +6010,25 @@
         window.addEventListener('keydown', this.keyHandlers.keydown);
         window.addEventListener('keyup', this.keyHandlers.keyup);
         window.addEventListener('blur', this.keyHandlers.blur);
+        window.addEventListener('resize', () => {
+          if (this.upgradePromptOpen && !this.reviewDialog) this.closeUpgradePrompt();
+        });
         window.matchMedia?.('(orientation: landscape)').addEventListener?.('change', () => {
           if (this.touchControlPointers.size) this.clearTouchControlPointers();
         });
         window.addEventListener('storage', (event) => {
-          if (!this.isStartScreenOpen && (event.key === this.getRosterStorageKey() || event.key === null)) this.checkCharacterRoster();
+          if (!this.isStartScreenOpen && (event.key === this.getRosterStorageKey() || event.key === this.getPreviousRosterKey() || event.key === null)) this.checkCharacterRoster();
         });
         window.addEventListener('beforeunload', (event) => {
           // The route runtime treats false as a request to stay on this page.
           // Neither menu has a running character to save.
-          if (this.isStartScreenOpen || this.isCharacterSelectOpen) return;
+          if (this.isStartScreenOpen || this.isCharacterSelectOpen || this.engine.performanceBenchmark?.active) return;
           const saved = this.saveActiveCharacter({ silent: true, force: true });
           if (!saved && event) event.preventDefault();
           return saved;
         });
         this.setupRosterWriter(window.navigator?.locks);
-        window.SiteRoutes?.addCleanup?.(() => this.releaseRosterWriter());
+        window.SiteRoutes?.addCleanup?.(() => this.leaveGameRoute());
         window.addEventListener('pagehide', (event) => {
           this.suspendInputsAndSave();
           if (event.persisted && this.rosterWriterRelease && !this.isCharacterSelectOpen) this.engine.stop();
@@ -6010,7 +6070,7 @@
     }
 
     updateLoadProgress(progress) {
-      if (this.mapTransition && this.mapTransition.active) return;
+      if (this.mapTransition?.active || (this.isInitialLoadComplete && !progress?.complete)) return;
       const state = progress || {};
       const percent = clamp(Math.round(Number(state.percent || 0)), 0, 100);
       if (this.elements.stage) {
@@ -6023,6 +6083,7 @@
 
     completeInitialLoad() {
       this.isInitialLoadComplete = true;
+      if (this.rosterIssue) this.setRosterIssue(this.rosterIssue);
       this.updateLoadProgress({ percent: 100, complete: true });
       if (this.elements.loader) this.elements.loader.setAttribute('aria-hidden', 'true');
       this.isStartScreenOpen = true;
@@ -6063,13 +6124,71 @@
       return null;
     }
 
+    async waitForTravelArt(transition, mapId, label) {
+      const current = () => this.mapTransition === transition && transition.active && !transition.cancelled;
+      if (!mapId || !this.engine.preloadMapAssets) return current();
+      while (current()) {
+        const attempt = new AbortController();
+        let timer;
+        let result;
+        try {
+          result = await Promise.race([
+            Promise.resolve().then(() => this.engine.preloadMapAssets(mapId, {
+              label: `transition:${mapId}`,
+              signal: attempt.signal,
+              onProgress: progress => {
+                if (current() && !attempt.signal.aborted) this.setLoaderProgress(progress, `Loading ${label}`);
+              }
+            })).catch(() => ({ failed: true })),
+            new Promise(resolve => { timer = global.setTimeout(() => resolve({ failed: true }), 2600); }),
+            transition.cancellation
+          ]);
+        } finally {
+          global.clearTimeout(timer);
+          attempt.abort();
+        }
+        if (!current()) return false;
+        if (!result?.failed) return true;
+        // A stalled image can no longer decide when the hero crosses.
+        if (!this.elements.stage?.ownerDocument) return false;
+        this.setLoaderProgress({ percent: 0 }, 'Some artwork is unavailable');
+        const decision = await new Promise(resolve => {
+          const opened = this.openReviewDialog({
+            title: `Travel to ${label}?`,
+            message: 'Some artwork has not loaded. Continue with simplified graphics, try again or return to the fight.',
+            cancelLabel: 'Return', confirmLabel: 'Continue', otherLabel: 'Retry art',
+            onCancel: () => resolve('return'),
+            onConfirm: () => resolve('continue'),
+            onOther: () => resolve('retry')
+          });
+          if (!opened) resolve('return');
+        });
+        if (!current() || decision === 'return') return false;
+        if (decision === 'continue') return true;
+        this.engine.retryMapArt?.(mapId);
+      }
+      return false;
+    }
+
     async runMapTransition(targetMapId, label, commitTravel) {
       if (!this.engine || typeof commitTravel !== 'function') return false;
       if (!this.isInitialLoadComplete || this.isStartScreenOpen || this.isCharacterSelectOpen) return !!commitTravel();
-      if (this.mapTransition && this.mapTransition.active) return false;
-      const sequence = (this.mapTransition.sequence || 0) + 1;
+      if (this.mapTransition?.active || this.reviewDialog) return false;
+      const origin = this.engine.state;
+      const player = origin?.player;
+      const mapId = origin?.mapId;
+      const runtime = this.engine.runtime;
+      const sequence = (this.mapTransition?.sequence || 0) + 1;
       const transition = { active: true, sequence, loaderTimer: 0 };
+      transition.cancellation = new Promise(resolve => {
+        transition.cancel = () => {
+          if (transition.committed || !transition.active) return;
+          transition.cancelled = true;
+          resolve(false);
+        };
+      });
       this.mapTransition = transition;
+      this.engine.combatPaused = true;
       this.clearHoldInputs();
       const stage = this.elements.stage;
       const loader = this.elements.loader;
@@ -6090,14 +6209,12 @@
       }
       let result = false;
       try {
-        await this.transitionDelay(this.getMapTransitionFadeMs());
-        if (targetMapId && this.engine.preloadMapAssets) {
-          await this.engine.preloadMapAssets(targetMapId, {
-            label: `transition:${targetMapId}`,
-            onProgress: (progress) => this.setLoaderProgress(progress, `Loading ${destinationLabel}`)
-          });
-        }
-        if (!this.mapTransition || this.mapTransition.sequence !== sequence) return false;
+        await Promise.race([this.transitionDelay(this.getMapTransitionFadeMs()), transition.cancellation]);
+        if (!await this.waitForTravelArt(transition, targetMapId, destinationLabel)) return false;
+        if (this.mapTransition !== transition || transition.cancelled || this.engine.state !== origin ||
+            origin.player !== player || origin.mapId !== mapId || this.engine.runtime !== runtime ||
+            this.isCharacterSelectOpen || this.isStartScreenOpen) return false;
+        transition.committed = true;
         result = !!commitTravel();
         this.setLoaderProgress({ percent: 100, total: 1, settled: 1 }, `Entering ${destinationLabel}`);
         this.requestCanvasDraw();
@@ -6118,13 +6235,15 @@
     }
 
     startPortalTransition(portalId) {
+      if (this.mapTransition?.active) return false;
       // Up also grabs a ladder. A sliver of an adjacent door can overlap
       // the airborne player's shoulder while the feet are still on a rung.
       const player = this.engine?.state?.player;
       if (!portalId && player?.activePortalId && (player.climbing ||
         (!player.grounded && this.engine.getOverlappingClimbable?.(player, -1)))) return false;
       const target = this.getPortalTransitionTarget(portalId);
-      if (!target) return false;
+      if (!target || this.engine.blockClimbingAction?.('travel') || this.engine.blockActionLock?.('travel') ||
+          this.engine.isTrialInstanceActive?.()) return false;
       if (target.mapId === 'endlessRift' && this.engine.getExpeditionOverview && !this.engine.state.rift?.active) {
         this.pendingRiftPortal = { id: target.portal.id, player: this.engine.state.player, mapId: this.engine.state.mapId };
         this.showExpeditionView(true);
@@ -6139,7 +6258,18 @@
       const dungeon = getById(Data.DUNGEONS || [], dungeonId);
       const map = dungeon ? getById(Data.MAPS || [], dungeon.mapId) : null;
       if (!dungeon || !map || !this.engine || !this.engine.startDungeon) return false;
-      this.runMapTransition(map.id, dungeon.name || map.name, () => this.engine.startDungeon(dungeon.id));
+      if (this.mapTransition?.active || this.engine.blockClimbingAction?.('travel') ||
+          this.engine.blockActionLock?.('travel') || this.engine.isTrialInstanceActive?.()) return false;
+      const reason = this.engine.getDungeonStartBlockReason?.(dungeon);
+      if (reason) {
+        this.engine.toast(reason);
+        return false;
+      }
+      this.runMapTransition(map.id, dungeon.name || map.name, () => {
+        if (!this.engine.startDungeon(dungeon.id)) return false;
+        if (this.openWindows?.includes('quests')) this.closePanel('quests');
+        return true;
+      });
       return true;
     }
 
@@ -6226,6 +6356,18 @@
       return ready;
     }
 
+    // A soft navigation can outlive the callbacks scoped to the router.
+    // Block a late preload from scheduling another preview after teardown.
+    leaveGameRoute() {
+      this.releaseRosterWriter();
+      this.isCharacterSelectOpen = false;
+      this.stopCharacterSelectPreviewLoop();
+      this.mapTransition?.cancel?.();
+      this.engine.stop();
+      this.engine.destroyAudio?.();
+      this.engine.rendererBackend?.destroy?.();
+    }
+
     releaseRosterWriter() {
       this.rosterWriterRequest = null;
       this.rosterWriterRelease?.();
@@ -6233,8 +6375,11 @@
     }
 
     setRosterIssue(issue) {
-      if (this.rosterIssue === issue && (!issue || this.rosterNotice)) return;
+      if (this.rosterIssue === issue && (!issue || this.rosterNotice) &&
+          (issue !== 'read' || this.rosterNoticeReason === this.rosterReadFailure)) return;
       this.rosterIssue = issue;
+      if (this.questConversation && this.isRosterWriteBlocked()) this.declineQuestPrompt();
+      this.rosterNoticeReason = this.rosterReadFailure;
       const stage = this.elements && this.elements.stage;
       if (!stage || !stage.ownerDocument) return;
       if (this.rosterNotice) {
@@ -6248,10 +6393,18 @@
       const message = stage.ownerDocument.createElement('span');
       const menu = this.isCharacterSelectOpen || this.isStartScreenOpen;
       const notices = {
+        overlap: ['Two saves were made at once. Both are available.', 'Compare saves'],
         busy: ['Characters are open in another tab. Close it or return to its title screen.', 'Try again'],
-        read: ['Cannot read your characters. Check browser storage.', 'Retry loading'],
+        read: this.rosterReadFailure === 'older'
+          ? ['An older build changed its characters. Both saves are intact.', 'Review saves']
+          : this.rosterReadFailure === 'format'
+            ? ['Unrecognized or incomplete character data. Your original save is unchanged.', 'Inspect save']
+            : ['Cannot read your characters. Allow browser storage for this site.', 'Retry loading'],
+        cleanup: ['Last save kept. Retry cleanup before saving again.', 'Retry cleanup'],
         delete: ['Could not delete this character. Your save is unchanged.', 'Retry deletion'],
-        write: ['Progress is unsaved. Check browser storage before leaving.', 'Retry save'],
+        write: [this.rosterQuotaExceeded
+          ? 'Progress is unsaved. Free browser storage and retry before leaving.'
+          : 'Progress is unsaved. Check browser storage before leaving.', 'Retry save'],
         conflict: menu
           ? ['Saved characters changed in another tab.', 'Reload characters']
           : ['Another tab changed your saves. Progress here is unsaved.', 'Review']
@@ -6262,14 +6415,136 @@
       retry.textContent = notices[issue][1];
       retry.addEventListener('click', (event) => {
         event.stopPropagation();
-        this.retryCharacterStorage();
+        if (issue === 'read' && this.rosterReviewSource) this.inspectRosterReadFailure();
+        else this.retryCharacterStorage();
       });
       notice.append(message, retry);
       stage.append(notice);
       this.rosterNotice = notice;
     }
 
+    openReviewDialog(config) {
+      if (this.reviewDialog) return false;
+      const openDialog = getSharedStorageHelper('openReviewDialog');
+      if (!this.elements?.stage?.ownerDocument || !openDialog) return this.openConfirmPrompt(config);
+      this.clearHoldInputs();
+      this.reviewDialog = openDialog(this.elements.stage, {
+        ...config,
+        slotId: this.selectedCharacterSlotId,
+        onClose: confirmed => {
+          this.reviewDialog = null;
+          if (confirmed?.select) confirmed.select();
+          else if (confirmed === 'other') config.onOther();
+          else if (confirmed) config.onConfirm();
+          else config.onCancel?.();
+        }
+      });
+      return true;
+    }
+
+    getWaitingRewardCount() {
+      const state = this.snapshot?.state;
+      return (state?.rewardInbox?.entries.length || 0) + (state?.season?.waitingWeeks?.length || 0) +
+        (this.engine?.getWaitingBossGear?.().length || 0);
+    }
+
+    reviewEarnedMaterials() {
+      const owner = this.engine.state;
+      const entries = owner.rewardInbox?.entries || [];
+      const weeks = owner.season?.waitingWeeks || [];
+      const gear = this.engine.getWaitingBossGear?.() || [];
+      if (!entries.length && !weeks.length && !gear.length) return false;
+      const claimGear = item => owner === this.engine.state && this.engine.claimBossGear(item.uid);
+      const weekly = weeks.length ? this.engine.describeSeasonReward(owner.season, {}) : null;
+      const season = weekly?.activeSeason;
+      const bonus = weekly?.firstCompletionRewardAvailable && season?.firstCompletionRewards
+        ? ` The first weekly cache you claim also gives ${this.formatRewardSummary(season.firstCompletionRewards)} once.` : '';
+      const claimWeek = (previousCycleId) => owner === this.engine.state &&
+        this.engine.claimSeasonReward({ previousCycleId });
+      const collect = (id) => {
+        if (this.engine.state === owner) this.engine.collectEarnedMaterials(id);
+      };
+      return this.openReviewDialog({
+        title: 'Waiting rewards',
+        message: 'Choose a reward or collect what fits. Gear needs a slot. Weekly caches need room for the whole bundle. The rest stays here.' + bonus,
+        rows: [
+          ...gear.map(item => ({
+            label: `${item.name} +${item.upgrade || 0} · Lv ${item.level} · ${item.source}`,
+            select: () => claimGear(item)
+          })),
+          ...weeks.map(week => ({
+            label: `Week of ${new Date(week.cycleStartedAt).toISOString().slice(0, 10)} · ${this.engine.formatRewardSummary(season?.rewards)}`,
+            select: () => claimWeek(week.cycleId)
+          })),
+          ...entries.map(entry => ({
+            label: `${entry.source} · ${this.engine.formatRewardSummary(entry)}`,
+            select: () => collect(entry.id)
+          }))
+        ],
+        cancelLabel: 'Close',
+        confirmLabel: 'Collect what fits',
+        onConfirm: () => {
+          for (const item of gear) if (!claimGear(item)) break;
+          for (const week of weeks) if (!claimWeek(week.cycleId)) break;
+          collect();
+        }
+      });
+    }
+
+    inspectRosterReadFailure() {
+      const bytes = this.rosterReviewSource;
+      if (!bytes) return this.retryCharacterStorage();
+      const older = this.rosterReadFailure === 'older';
+      return this.openReviewDialog({
+        title: older ? 'Two versions saved progress' : 'Check local save data',
+        message: older
+          ? 'An older build saved separately. Continue with the current characters and shared chest? The older copy stays separate.'
+          : 'These characters could not be loaded safely. You can copy the original text for recovery. Nothing has been replaced.',
+        copies: [
+          { label: 'Current', raw: bytes.raw, inspect: true },
+          { label: 'Older', raw: bytes.previous, inspect: true },
+          { label: 'Recovered', raw: bytes.recovery ?? null, inspect: true }
+        ].filter(entry => entry.raw !== null),
+        cancelLabel: 'Go back',
+        confirmLabel: older ? 'Use current roster' : 'Check again',
+        onConfirm: () => older ? this.keepCurrentRoster() : this.retryCharacterStorage()
+      });
+    }
+
     retryCharacterStorage() {
+      if (this.rosterIssue === 'cleanup') {
+        if (!this.checkCharacterRoster()) return false;
+        if (this.isStartScreenOpen || this.isCharacterSelectOpen) {
+          this.characterRoster = this.loadCharacterRoster();
+          return !this.rosterIssue && this.showCharacterSelect();
+        }
+        return !this.characterAutoSaveDirty || this.saveActiveCharacter({ manual: true });
+      }
+      if (this.rosterIssue === 'overlap') {
+        if (this.rosterLocks && !this.rosterWriterRelease) return this.claimRosterWriter();
+        const source = rosterSources.get(this.characterRoster);
+        const other = this.rosterOverlap;
+        const copies = [
+          { label: 'Device', raw: source.raw ?? source.previous, inspect: true },
+          { label: 'Recovered', raw: other.raw, inspect: true }
+        ];
+        const empty = source.raw === null && source.previous === null;
+        const older = source.raw !== null && other.previous !== source.previous;
+        if (older && source.previous !== null) copies.push({ label: 'Older build', raw: source.previous, inspect: true });
+        return this.openReviewDialog({
+          title: 'Choose one complete save',
+          message: empty
+            ? 'Your device roster is empty. Keeping it discards the recovered characters and shared chest. You can copy the recovered data first.'
+            : 'Choose all characters and the shared chest together. The other copy will be discarded. You can inspect and copy both first.' +
+              (older ? ' An older build’s save also changed. It stays separate.' : ''),
+          copies,
+          cancelLabel: 'Keep both for now',
+          confirmLabel: empty ? 'Keep empty roster' : 'Use device copy',
+          otherLabel: 'Use recovered copy',
+          onConfirm: () => this.resolveRosterOverlap(false, source, other),
+          onOther: () => this.resolveRosterOverlap(true, source, other)
+        });
+      }
       if (this.rosterIssue === 'busy') {
         return this.isStartScreenOpen ? this.openCharacterSelect() : this.claimRosterWriter();
       }
@@ -6279,15 +6554,23 @@
           this.showToast('Finish the current action before reviewing saves.');
           return false;
         }
-        return this.openConfirmPrompt({
+        let saved;
+        try {
+          saved = readStorageText(this.getRosterStorageKey());
+        } catch (_) {
+          this.showToast('Cannot read the other save. Your progress is still here.');
+          return false;
+        }
+        return this.openReviewDialog({
           id: 'reload-characters',
+          copies: [{ label: 'On this device', raw: saved }],
           title: 'Reload saved characters?',
           message: 'This discards unsaved progress in this tab and loads the other tab’s saves.',
           confirmLabel: 'Discard and reload',
-          cancelLabel: 'Keep playing',
+          cancelLabel: 'Keep current session',
           onConfirm: () => {
             const roster = this.loadCharacterRoster();
-            if (this.rosterIssue === 'read') {
+            if (this.rosterIssue === 'read' || rosterSources.get(roster)?.raw !== saved) {
               this.setRosterIssue('conflict');
               this.showToast('Could not load saves. Your progress is still here.');
               return false;
@@ -6311,15 +6594,131 @@
       return this.engine?.developerTools ? `${CHARACTER_ROSTER_KEY}.dev` : CHARACTER_ROSTER_KEY;
     }
 
+    getRosterRevisionKey(revision) {
+      return `${this.getRosterStorageKey()}.recovery.${revision}`;
+    }
+
+    findRosterOverlap(bytes) {
+      const prefix = this.getRosterRevisionKey('');
+      const keys = CoreStorage.listStorageKeys?.(prefix) || [];
+      for (const key of keys) {
+        const raw = readStorageText(key);
+        if (raw === null) continue;
+        // A recovery can replace the primary. Check it against the very
+        // same format first and retain unreadable bytes for inspection.
+        bytes.recovery = raw;
+        if (bytes.revision && key === prefix + bytes.revision) {
+          if (raw !== bytes.raw) throw new Error('Mismatched recovery copy');
+          continue;
+        }
+        const other = parseRosterRecord(raw);
+        if (!other.revision || key !== prefix + other.revision) {
+          throw new Error('Unrecognized recovery data');
+        }
+        return { key, raw, revision: other.revision, previous: other.previousRoster };
+      }
+      return null;
+    }
+
+    removeRosterRevision(key, expected) {
+      if (key && readStorageText(key) === expected) CoreStorage.removeStorageItem(key);
+    }
+
+    finishRosterCleanup(committed) {
+      if (!committed.retire) return true;
+      try {
+        for (const input of committed.retire) {
+          if (input.revision) this.removeRosterRevision(this.getRosterRevisionKey(input.revision), input.raw);
+        }
+      } catch (err) {
+        // The primary write succeeded. Retain its exact predecessors in
+        // memory for a guarded retry, without repeating the player's action.
+        this.setRosterIssue('cleanup');
+        return false;
+      }
+      delete committed.retire;
+      if (this.rosterIssue === 'cleanup') this.setRosterIssue('');
+      return true;
+    }
+
+    resolveRosterOverlap(useOther, source = rosterSources.get(this.characterRoster), other = this.rosterOverlap) {
+      if (this.rosterIssue !== 'overlap' || !source || !other ||
+        !(this.isStartScreenOpen || this.isCharacterSelectOpen)) return false;
+      // The playing HUD (including its toast) is hidden on this screen.
+      const report = message => {
+        if (this.rosterIssue === 'overlap' && this.rosterNotice) {
+          this.rosterNotice.firstElementChild.textContent = message;
+        }
+      };
+      const samePair = () => source === rosterSources.get(this.characterRoster) && other === this.rosterOverlap &&
+        readStorageText(this.getRosterStorageKey()) === source.raw &&
+        readStorageText(this.getPreviousRosterKey()) === source.previous &&
+        readStorageText(other.key) === other.raw;
+      try {
+        // Two fallback tabs can choose opposite winners at the same instant.
+        // Give each choice its own revision before retiring either input.
+        const selected = useOther ? other : source;
+        const roster = selected.raw === null ? this.characterRoster : parseRosterRecord(selected.raw);
+        const committed = this.commitRosterRevision(roster, source.previous, selected.revision, samePair);
+        if (!committed) {
+          this.openCharacterSelect();
+          report('The saves changed. Review the new versions first.');
+          return false;
+        }
+        committed.retire = [source, other];
+        if (!this.finishRosterCleanup(committed)) {
+          this.characterRoster = normalizeCharacterRoster(roster);
+          rosterSources.set(this.characterRoster, committed);
+          this.rosterOverlap = null;
+          return this.showCharacterSelect();
+        }
+        return this.openCharacterSelect();
+      } catch (error) {
+        report(error?.name === 'QuotaExceededError'
+          ? 'Both copies kept. Free browser storage and choose again.'
+          : 'Could not resolve the saves. Check browser storage and try again.');
+        return false;
+      }
+    }
+
+    getPreviousRosterKey() {
+      const key = 'projectStarfallCharacterRoster.v1';
+      return this.engine?.developerTools ? `${key}.dev` : key;
+    }
+
+    keepCurrentRoster() {
+      if (this.rosterReadFailure !== 'older' || !this.rosterReviewSource) return false;
+      // Acknowledgement applies only to the pair the player just inspected.
+      this.acceptedRosterSource = this.rosterReviewSource;
+      return this.openCharacterSelect();
+    }
+
     loadCharacterRoster() {
+      this.rosterReadFailure = 'storage';
+      this.rosterReviewSource = null;
       try {
         if (!isStorageAvailable()) throw new Error('Storage unavailable');
         const raw = readStorageText(this.getRosterStorageKey());
-        const source = raw === null ? null : JSON.parse(raw);
-        if (raw !== null && !Array.isArray(source?.slots)) throw new Error('Invalid roster');
+        const previous = readStorageText(this.getPreviousRosterKey());
+        const bytes = { raw, previous };
+        this.rosterReviewSource = bytes;
+        this.rosterReadFailure = 'format';
+        const text = raw ?? previous;
+        const source = text === null ? null : parseRosterRecord(text, raw === null ? 1 : 2);
+        if (raw !== null && source.previousRoster !== previous &&
+            (this.acceptedRosterSource?.raw !== raw || this.acceptedRosterSource?.previous !== previous)) {
+          this.rosterReadFailure = 'older';
+          throw new Error('The previous build saved a different roster');
+        }
         const roster = normalizeCharacterRoster(source);
-        rosterSources.set(roster, raw);
-        this.setRosterIssue('');
+        bytes.revision = raw === null ? '' : source.revision;
+        this.rosterOverlap = this.findRosterOverlap(bytes);
+        delete bytes.recovery;
+        this.rosterReadFailure = '';
+        this.rosterReviewSource = null;
+        this.acceptedRosterSource = null;
+        rosterSources.set(roster, bytes);
+        this.setRosterIssue(this.rosterOverlap ? 'overlap' : '');
         return roster;
       } catch (err) {
         // Never replace an unreadable roster with an empty save.
@@ -6333,11 +6732,13 @@
         this.setRosterIssue('busy');
         return false;
       }
-      if (this.rosterIssue === 'read') return false;
-      if (!rosterSources.has(this.characterRoster)) return true;
+      if (this.rosterIssue === 'read' || this.rosterIssue === 'overlap') return false;
+      const source = rosterSources.get(this.characterRoster);
+      if (!source) return true; // In-memory previews have no writer.
       try {
         if (!isStorageAvailable()) throw new Error('Storage unavailable');
-        if (readStorageText(this.getRosterStorageKey()) === rosterSources.get(this.characterRoster)) return true;
+        if (readStorageText(this.getRosterStorageKey()) === source.raw &&
+            readStorageText(this.getPreviousRosterKey()) === source.previous) return this.finishRosterCleanup(source);
         this.setRosterIssue('conflict');
       } catch (err) {
         this.setRosterIssue(options.deleting ? 'delete' : this.isStartScreenOpen || this.isCharacterSelectOpen ? 'read' : 'write');
@@ -6345,24 +6746,52 @@
       return false;
     }
 
+    commitRosterRevision(roster, previous, parent, isCurrent) {
+      // A Web Lock excludes other lock holders, but a fallback writer
+      // can still pass its last check before this write. Stage both kinds
+      // of save and retire only the inputs the player actually reviewed.
+      const revision = global.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const raw = JSON.stringify({ ...roster, previousRoster: previous, revision, parent: parent || '' });
+      if (!isCurrent()) return null;
+      const copy = this.getRosterRevisionKey(revision);
+      if (!writeStorageText(copy, raw)) throw new Error('Storage unavailable');
+      if (!isCurrent()) return null;
+      try {
+        if (!writeStorageText(this.getRosterStorageKey(), raw)) throw new Error('Storage unavailable');
+      } catch (err) {
+        // No primary write. Keep the inputs and remove only our own draft.
+        this.removeRosterRevision(copy, raw);
+        throw err;
+      }
+      return { raw, previous, revision };
+    }
+
     persistCharacterRoster(options = {}) {
+      if (this.engine?.performanceBenchmark?.active) return false;
       try {
         const roster = options.roster || this.characterRoster;
-        const raw = JSON.stringify(roster);
-        // The storage event can arrive after a manual save or pagehide. Check
-        // again immediately before any write, including deletion and retry.
-        if (!this.checkCharacterRoster(options)) return false;
-        if (!writeStorageText(this.getRosterStorageKey(), raw)) throw new Error('Storage unavailable');
-        rosterSources.set(roster, raw);
-        this.setRosterIssue('');
+        if (!rosterSources.has(this.characterRoster) || !validateCharacterRoster(roster)) throw new Error('Invalid roster');
+        // Preserve the exact v1 comparison bytes in the same atomic write.
+        // The old key remains untouched, including on a quota failure.
+        const source = rosterSources.get(this.characterRoster);
+        const committed = this.commitRosterRevision(roster, source.previous, source.revision,
+          () => this.checkCharacterRoster(options));
+        if (!committed) return false;
+        rosterSources.set(roster, committed);
+        committed.retire = [source];
+        this.rosterQuotaExceeded = false;
+        if (this.finishRosterCleanup(committed)) this.setRosterIssue('');
         return true;
       } catch (err) {
+        this.rosterQuotaExceeded = err?.name === 'QuotaExceededError';
         this.setRosterIssue(options.deleting ? 'delete' : 'write');
         return false;
       }
     }
 
     getSharedStorage() {
+      const bench = this.engine?.performanceBenchmark;
+      if (bench?.active) return bench.storage ||= createEmptySharedStorage();
       if (isSharedStorageNormalized(this.characterRoster.sharedStorage)) return this.characterRoster.sharedStorage;
       this.characterRoster.sharedStorage = normalizeSharedStorage(this.characterRoster.sharedStorage);
       return this.characterRoster.sharedStorage;
@@ -6738,6 +7167,7 @@
     }
 
     getStorageTransferMax(payload) {
+      const state = this.engine?.state || this.snapshot.state;
       const getStorageTransferMaxHelper = getInventoryStorageTransferHelper('getStorageTransferMax');
       if (getStorageTransferMaxHelper) {
         return getStorageTransferMaxHelper(payload, {
@@ -6745,7 +7175,7 @@
           normalizeId,
           getSharedStorageStackCount: (tab, id) => this.getSharedStorageStackCount(tab, id),
           getInventoryStackCount: (tab, id) => {
-            const source = tab === 'usable' ? this.snapshot.state.consumables : this.snapshot.state.materials;
+            const source = tab === 'usable' ? state.consumables : state.materials;
             return Math.max(0, Math.floor(Number(source && source[id]) || 0));
           }
         });
@@ -6755,7 +7185,7 @@
       if (tab === 'equipment') return 1;
       const id = normalizeId(payload.id);
       if (payload.source === 'storage') return this.getSharedStorageStackCount(tab, id);
-      const source = tab === 'usable' ? this.snapshot.state.consumables : this.snapshot.state.materials;
+      const source = tab === 'usable' ? state.consumables : state.materials;
       return Math.max(0, Math.floor(Number(source && source[id]) || 0));
     }
 
@@ -6781,6 +7211,14 @@
       return true;
     }
 
+    hasUniqueTransferGear(id) {
+      const { equipment, inventory } = this.engine.state;
+      const items = [...Object.values(equipment || {}), ...inventory, ...this.getSharedStorage().inventory];
+      const count = items.filter(item => item && normalizeId(item.uid) === id).length;
+      if (count > 1) this.showToast('Two items share an ID. No gear moved.');
+      return count === 1;
+    }
+
     transferInventoryPayloadToStorage(payload, targetIndex, quantity) {
       if (!payload || payload.source === 'storage') return false;
       if (!this.checkCharacterRoster()) return false;
@@ -6794,6 +7232,7 @@
       }
       let storage = this.getSharedStorage();
       if (tab === 'equipment') {
+        if (!this.hasUniqueTransferGear(id)) return false;
         let item = null;
         let equippedSlot = '';
         if (payload.source === 'equipped') {
@@ -6816,7 +7255,7 @@
         storage.inventory.push(clonePlain(item));
         if (this.engine.recordDebugEvent) this.engine.recordDebugEvent('storage', 'store-equipment', { uid: id, itemId: item.id || '', name: item.name || '' });
         this.reconcileSharedStorageSlotOrder('equipment');
-        this.placeSharedStorageSlot('equipment', id, targetIndex);
+        if (targetIndex != null) this.placeSharedStorageSlot('equipment', id, targetIndex);
         if (this.engine.reconcileInventorySlotOrder) this.engine.reconcileInventorySlotOrder('equipment');
         return this.finishStorageTransfer(`Stored ${item.name || 'equipment'}.`);
       }
@@ -6837,7 +7276,7 @@
       const storagePatch = this.createSharedStorageStackCountPatch(tab, id, storageBefore, storageSource[id]);
       if (this.engine.recordDebugEvent) this.engine.recordDebugEvent('storage', 'store-stack', { tab, itemId: id, quantity: moved }, { noInvalidate: true });
       this.reconcileSharedStorageSlotOrder(tab);
-      this.placeSharedStorageSlot(tab, id, targetIndex);
+      if (targetIndex != null) this.placeSharedStorageSlot(tab, id, targetIndex);
       if (this.engine.reconcileInventorySlotOrder) this.engine.reconcileInventorySlotOrder(tab);
       const inventoryOrderAfter = this.engine.reconcileInventorySlotOrder ? this.engine.reconcileInventorySlotOrder(tab).slice() : [];
       const storageOrderAfter = this.reconcileSharedStorageSlotOrder(tab).slice();
@@ -6865,7 +7304,8 @@
         return false;
       }
       if (tab === 'equipment') {
-        const item = this.getSharedStorageItemByUid(id);
+        if (!this.hasUniqueTransferGear(id)) return false;
+        const item = this.getSharedStorage().inventory.find(piece => normalizeId(piece.uid) === id);
         if (!item) return false;
         if (this.engine.canAddEquipmentToInventory && !this.engine.canAddEquipmentToInventory(1)) {
           this.showToast('Equipment inventory is full.');
@@ -6878,7 +7318,7 @@
         if (this.engine.recordDebugEvent) this.engine.recordDebugEvent('storage', 'withdraw-equipment', { uid: id, itemId: item.id || '', name: item.name || '' });
         this.reconcileSharedStorageSlotOrder('equipment');
         if (this.engine.reconcileInventorySlotOrder) this.engine.reconcileInventorySlotOrder('equipment');
-        if (this.engine.placeInventorySlot) this.engine.placeInventorySlot('equipment', id, slotIndex);
+        if (targetIndex != null && this.engine.placeInventorySlot) this.engine.placeInventorySlot('equipment', id, slotIndex);
         return this.finishStorageTransfer(`Withdrew ${item.name || 'equipment'}.`);
       }
       if (this.engine.canAddStackableInventoryItem && !this.engine.canAddStackableInventoryItem(tab, id, amount)) {
@@ -6911,7 +7351,7 @@
       if (this.engine.recordDebugEvent) this.engine.recordDebugEvent('storage', 'withdraw-stack', { tab, itemId: id, quantity: moved }, { noInvalidate: true });
       this.reconcileSharedStorageSlotOrder(tab);
       if (this.engine.reconcileInventorySlotOrder) this.engine.reconcileInventorySlotOrder(tab);
-      if (this.engine.placeInventorySlot) this.engine.placeInventorySlot(tab, id, slotIndex);
+      if (targetIndex != null && this.engine.placeInventorySlot) this.engine.placeInventorySlot(tab, id, slotIndex);
       const inventoryOrderAfter = this.engine.reconcileInventorySlotOrder ? this.engine.reconcileInventorySlotOrder(tab).slice() : [];
       const storageOrderAfter = this.reconcileSharedStorageSlotOrder(tab).slice();
       const patchable = inventoryPatch && storagePatch &&
@@ -6925,64 +7365,49 @@
       );
     }
 
+    storageTransferCommit(payload, max, targetIndex) {
+      const owner = this.engine.state;
+      const slot = this.selectedCharacterSlotId;
+      let used = false;
+      return quantity => {
+        if (used) return false;
+        used = true;
+        if (owner !== this.engine.state || slot !== this.selectedCharacterSlotId ||
+            !this.openWindows.includes('storage') || this.getActiveStationPanelId() !== 'storage' ||
+            !Number.isSafeInteger(quantity) || quantity < 1 || quantity > max ||
+            this.getStorageTransferMax(payload) !== max) {
+          this.showToast('Transfer canceled. Check the items at Storage and try again.');
+          return false;
+        }
+        return payload.source === 'storage'
+          ? this.transferStoragePayloadToInventory(payload, targetIndex, quantity)
+          : this.transferInventoryPayloadToStorage(payload, targetIndex, quantity);
+      };
+    }
+
     openStorageTransferQuantityPrompt(payload, target, targetIndex) {
       this.clearHoldInputs();
-      const max = this.getStorageTransferMax(payload);
-      const createStorageTransferPromptHelper = getInventoryStorageTransferHelper('createStorageTransferPrompt');
-      if (createStorageTransferPromptHelper) {
-        const prompt = createStorageTransferPromptHelper(payload, target, targetIndex, {
-          max,
-          label: this.getStorageTransferLabel(payload),
-          normalizeId,
-          normalizeInventoryTab,
-          normalizeInventoryDragSource: (source) => this.normalizeInventoryDragSource(source)
-        });
-        if (!prompt) return false;
-        this.dropQuantityPrompt = prompt;
-        this.isCommandOpen = false;
-        this.requestCanvasDraw();
-        return true;
-      }
-      if (!payload || max <= 1) return false;
-      this.dropQuantityPrompt = {
-        candidate: {
-          type: 'storage-transfer',
-          id: normalizeId(payload.id),
-          tab: normalizeInventoryTab(payload.tab),
-          source: this.normalizeInventoryDragSource(payload.source),
-          target: target === 'inventory' ? 'inventory' : 'storage',
-          targetIndex: Math.max(0, Math.floor(Number(targetIndex || 0) || 0)),
-          name: this.getStorageTransferLabel(payload),
-          max,
-          promptTitle: target === 'inventory' ? 'Withdraw Stack' : 'Store Stack',
-          promptQuestion: target === 'inventory' ? 'How many should be withdrawn?' : 'How many should be stored?',
-          promptConfirm: target === 'inventory' ? 'Withdraw' : 'Store'
-        },
-        max,
-        quantity: max,
-        worldPoint: null
-      };
+      const createPrompt = getInventoryStorageTransferHelper('createStorageTransferPrompt');
+      const prompt = createPrompt?.(payload, target, targetIndex, {
+        max: this.getStorageTransferMax(payload),
+        label: this.getStorageTransferLabel(payload),
+        normalizeId,
+        normalizeInventoryTab,
+        normalizeInventoryDragSource: source => this.normalizeInventoryDragSource(source)
+      });
+      if (!prompt) return false;
+      prompt.transfer = this.storageTransferCommit(prompt.candidate, prompt.max, prompt.candidate.targetIndex);
+      this.dropQuantityPrompt = prompt;
       this.isCommandOpen = false;
       this.requestCanvasDraw();
       return true;
     }
 
     confirmStorageTransferPrompt(prompt) {
-      const candidate = prompt && prompt.candidate || null;
-      if (!candidate || candidate.type !== 'storage-transfer') return false;
-      const payload = {
-        tab: normalizeInventoryTab(candidate.tab),
-        id: normalizeId(candidate.id),
-        index: 0,
-        source: this.normalizeInventoryDragSource(candidate.source)
-      };
-      const targetIndex = Math.max(0, Math.floor(Number(candidate.targetIndex || 0) || 0));
-      const quantity = this.normalizeDropPromptQuantity(prompt.quantity || prompt.max, prompt.max);
+      if (!prompt || prompt !== this.dropQuantityPrompt || prompt.candidate?.type !== 'storage-transfer') return false;
       this.dropQuantityPrompt = null;
       this.dropQuantityPromptDrag = null;
-      return candidate.target === 'inventory'
-        ? this.transferStoragePayloadToInventory(payload, targetIndex, quantity)
-        : this.transferInventoryPayloadToStorage(payload, targetIndex, quantity);
+      return prompt.transfer(prompt.quantity);
     }
 
     handleStorageSlotPayloadDrop(payload, tab, targetIndex) {
@@ -7091,8 +7516,8 @@
       const host = this.getCharacterSelectHostElement();
       const hostRect = host && typeof host.getBoundingClientRect === 'function' ? host.getBoundingClientRect() : null;
       const targetRect = target && typeof target.getBoundingClientRect === 'function' ? target.getBoundingClientRect() : null;
-      let x = Number(event && event.clientX);
-      let y = Number(event && event.clientY);
+      let x = event?.detail === 0 ? NaN : Number(event && event.clientX);
+      let y = event?.detail === 0 ? NaN : Number(event && event.clientY);
       if ((!Number.isFinite(x) || !Number.isFinite(y)) && targetRect) {
         x = Number(targetRect.left || 0) + Number(targetRect.width || 0) / 2;
         y = Number(targetRect.top || 0) + 18;
@@ -7127,7 +7552,16 @@
       if (this.characterCreateDraft) this.characterCreateDraft.active = false;
       this.closeCharacterSelectPopover();
       this.renderClassSelect();
+      this.focusRosterControl('[data-starfall-character-slot]');
       return true;
+    }
+
+    focusRosterControl(selector, reveal = true) {
+      const control = this.elements?.classSelect?.querySelector?.(selector);
+      if (this.focusCharacterCreateElement(control) && reveal) {
+        const target = control.closest?.('.project-starfall-character-summary, .project-starfall-character-popover') || control;
+        target.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+      }
     }
 
     selectCharacterSlot(slotId, event, target) {
@@ -7147,6 +7581,7 @@
         }, this.getCharacterSelectPopoverPosition(event, target));
       }
       this.renderClassSelect();
+      this.focusRosterControl(slot.character ? '[data-starfall-character-start]' : '[data-starfall-character-create-open]');
       return true;
     }
 
@@ -7156,6 +7591,13 @@
         element.focus({ preventScroll: true });
       } catch {
         element.focus();
+      }
+      // When Tab wraps, the class list and the surrounding page can
+      // both be scrolled. Keep the whole name step together on entry.
+      const modal = element.closest?.('[data-starfall-character-create-modal]');
+      if (modal) {
+        const target = element.tagName === 'INPUT' ? modal : element;
+        target.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
       }
       return true;
     }
@@ -7192,7 +7634,9 @@
     restoreCharacterCreateFocus(origin) {
       const target = this.findCharacterCreateReturnFocusTarget(origin);
       this.characterCreateReturnFocus = null;
-      return this.focusCharacterCreateElement(target);
+      if (!this.focusCharacterCreateElement(target)) return false;
+      target.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
+      return true;
     }
 
     getCharacterCreateModalElement() {
@@ -7335,6 +7779,7 @@
         this.promptKeybindSave(() => this.openCharacterSelect());
         return false;
       }
+      if (this.engine.performanceBenchmark?.active) this.engine.cancelPerformanceBenchmark();
       if (this.rosterLocks && !this.rosterWriterRelease) {
         return this.isStartScreenOpen || this.isCharacterSelectOpen ? this.claimRosterWriter() : false;
       }
@@ -7348,6 +7793,7 @@
     }
 
     showCharacterSelect() {
+      if (this.elements?.toast) this.elements.toast.hidden = true;
       this.keybindDraft = null;
       this.clearSelectedBindAction();
       this.invalidateItemLookupCaches('storage');
@@ -7366,6 +7812,7 @@
       this.characterCreateReturnFocus = null;
       this.closeCharacterSelectPopover();
       this.render();
+      this.focusRosterControl(this.getSelectedCharacterSlot()?.character ? '[data-starfall-character-start]' : '[data-starfall-character-slot]');
       return true;
     }
 
@@ -7405,6 +7852,10 @@
       this.isCharacterSelectOpen = false;
       this.pendingRiftPortal = null;
       this.expeditionView = false;
+      this.fractureSection = '';
+      this.fractureReturn = null;
+      this.keyboardDeck = false;
+      this.keyboardPanel = '';
       this.characterCreateDraft.active = false;
       this.characterCreateReturnFocus = null;
       this.closeCharacterSelectPopover();
@@ -7458,6 +7909,7 @@
       this.pendingDeleteCharacterSlotId = slot.slotId;
       if (this.characterSelectPopover && this.characterSelectPopover.active) this.characterSelectPopover.mode = 'delete-confirm';
       this.renderClassSelect();
+      this.focusRosterControl('[data-starfall-character-delete-cancel]', false);
       return true;
     }
 
@@ -7467,6 +7919,7 @@
       this.pendingDeleteCharacterSlotId = '';
       if (this.characterSelectPopover && this.characterSelectPopover.active) this.characterSelectPopover.mode = 'actions';
       this.renderClassSelect();
+      this.focusRosterControl('[data-starfall-character-delete]', false);
       return true;
     }
 
@@ -7498,6 +7951,7 @@
     }
 
     saveActiveCharacter(options) {
+      if (this.engine?.performanceBenchmark?.active) return false;
       const settings = options || {};
       if (this.isStartScreenOpen || this.isCharacterSelectOpen || this.isRestoringCharacter) return false;
       if (!this.engine || !this.engine.serialize || !this.selectedCharacterSlotId) return false;
@@ -7596,7 +8050,7 @@
     }
 
     promptKeybindSave(continueAction) {
-      if (this.confirmPrompt || !this.keybindDraft) return false;
+      if (this.confirmPrompt || this.reviewDialog || !this.keybindDraft) return false;
       this.clearSelectedBindAction();
       const changes = this.changedKeybindIds(this.keybindDraft);
       const action = changes.length === 1 && this.getBindableAction(changes[0]);
@@ -7612,7 +8066,7 @@
         continueAction();
         return true;
       };
-      return this.openConfirmPrompt({
+      const config = {
         id: 'save-keybinds',
         title: 'Save keybinding changes?',
         message,
@@ -7633,6 +8087,16 @@
           this.saveKeybinds();
           return finish(true);
         }
+      };
+      const sheet = this.elements?.touchSheet;
+      if (!sheet || sheet.hidden || sheet.dataset.panel !== 'keybinds') return this.openConfirmPrompt(config);
+      return this.openReviewDialog({
+        ...config,
+        rows: changes.length > 1 ? changes.map(id => ({
+          label: `${this.getBindingLabel(id)} · ${label(this.keybinds[id])} → ${label(this.keybindDraft[id])}`
+        })) : [],
+        otherLabel: 'Discard',
+        onOther: config.onDiscard
       });
     }
 
@@ -7703,6 +8167,15 @@
     applyUserSettings(settings, options) {
       const config = options || {};
       this.userSettings = normalizeUserSettings(settings);
+      const size = config.sizeInput;
+      if (size && this.activePanel === 'settings' && this.elements.panelBody?.contains(size)) {
+        // A number field fires change while the browser is moving focus to
+        // the next control. Keep both nodes alive through Tab and pointerup.
+        size.value = this.userSettings.video[size.dataset.starfallSetting];
+        const body = this.elements.panelBody;
+        for (const button of body.querySelectorAll('[data-starfall-setting-preset]')) button.setAttribute('aria-pressed', 'false');
+        this.rememberDomPanelRender('settings', body, this.renderSettingsPanel(this.userSettings));
+      }
       this.applyStageSizing();
       if (this.engine && this.engine.applyUserSettings) {
         this.engine.applyUserSettings(this.userSettings, { silent: true });
@@ -7723,7 +8196,7 @@
       return this.applyUserSettings(next, options);
     }
 
-    applySettingInput(settingId, value) {
+    applySettingInput(settingId, value, input) {
       const id = String(settingId || '');
       return this.updateUserSettings((settings) => {
         if (id === 'width') {
@@ -7743,7 +8216,7 @@
         } else if (id === 'reducedEffects') {
           settings.accessibility.reducedEffects = !!value;
         }
-      }, { silent: true });
+      }, { silent: true, sizeInput: input?.type === 'number' ? input : null });
     }
 
     resetUserSettings(options) {
@@ -8352,7 +8825,7 @@
         this.showToast('Choose an action and a key.');
         return false;
       }
-      if (!metadata && !isAssignableKeyCode(keyCode)) {
+      if (!metadata && !isBindingTarget(keyCode)) {
         this.showToast(`${formatKeyCode(keyCode)} cannot be assigned.`);
         return false;
       }
@@ -8398,6 +8871,7 @@
     }
 
     handleAttackKey(code, isDown, event) {
+      if (isDown && event?.repeat) return true;
       const attackKeyInputMetadataHelper = getInputHelper('getAttackKeyInputMetadata');
       if (attackKeyInputMetadataHelper) {
         const metadata = attackKeyInputMetadataHelper(code, isDown, {
@@ -8426,6 +8900,7 @@
     }
 
     handleSkillKey(action, code, isDown, event) {
+      if (isDown && event?.repeat) return true;
       const skillKeyInputMetadataHelper = getInputHelper('getSkillKeyInputMetadata');
       if (skillKeyInputMetadataHelper) {
         const metadata = skillKeyInputMetadataHelper(action, code, isDown, {
@@ -8572,6 +9047,48 @@
       return this.selectInventoryTab(next, options);
     }
 
+    revealCommand(button) {
+      button.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    }
+
+    focusMenuControls(event) {
+      if (!this.elements?.hud || !this.elements.canvas || typeof document === 'undefined') return false;
+      if (event.target !== this.elements.canvas && event.target !== document.body) return false;
+      if (this.isCommandOpen) {
+        this.keyboardDeck = true;
+        this.renderHud();
+      } else if (this.upgradePromptOpen && !this.gearPickerContext && !this.itemContextMenu) {
+        if (event.shiftKey || this.reviewDialog) return false;
+        this.keyboardForge = true;
+        this.showTouchForge();
+      } else if (this.isModalOpen && !this.questPrompt && LIVE_PANELS.has(this.activePanel)) {
+        this.keyboardPanel = this.activePanel;
+        this.syncTouchPanel();
+        this.focusPanelAction();
+      } else return false;
+      this.clearHoldInputs();
+      event.preventDefault();
+      this.requestCanvasDraw({ force: true });
+      return true;
+    }
+
+    matchPanelControl(body, dataset) {
+      const keys = Object.keys(dataset);
+      return keys.length && Array.from(body.querySelectorAll('button:enabled, select, input')).find(node =>
+        keys.every(key => node.dataset[key] === dataset[key]));
+    }
+
+    focusPanelAction() {
+      const sheet = this.elements?.touchSheet;
+      if (!sheet || sheet.hidden) return;
+      const first = sheet.querySelector('[data-starfall-skill-bar="cancel"]') ||
+        sheet.querySelector('[data-starfall-research="query"], [data-starfall-destination], [data-starfall-binding], [data-starfall-log], [data-starfall-storage-tab][aria-pressed="true"]') ||
+        sheet.querySelector('[role="tab"][aria-selected="true"]') ||
+        sheet.querySelector('[data-starfall-party-find]:enabled, [data-starfall-party-command][aria-pressed="true"]') ||
+        sheet.querySelector('.project-starfall-panel-body button:enabled') || sheet.querySelector('[data-starfall-close]');
+      first?.focus();
+    }
+
     handlePanelTabCycleKey(event, isDown) {
       const panelTabCycleInputMetadataHelper = getInputHelper('getPanelTabCycleInputMetadata');
       if (panelTabCycleInputMetadataHelper) {
@@ -8707,7 +9224,7 @@
     }
 
     isGameInputBlocked() {
-      return !!(this.isStartScreenOpen || this.isCharacterSelectOpen || this.practiceArena ||
+      return !!(this.isStartScreenOpen || this.isCharacterSelectOpen || this.practiceArena || this.reviewDialog || this.questConversation ||
         this.rebindingAction || this.confirmPrompt || this.adminNumberPrompt ||
         this.dropQuantityPrompt || this.mapTransition?.active);
     }
@@ -8725,10 +9242,23 @@
 
     handleKeyboard(event, isDown) {
       if (!event) return;
-      if (this.practiceArena) return;
+      if (this.practiceArena || this.reviewDialog) return;
+      if (this.mapTransition?.active && isDown && event.code === 'Escape' && !event.repeat) {
+        event.preventDefault();
+        this.mapTransition.cancel?.();
+        return;
+      }
       // Releases belong to the original press, even if focus, bindings or
       // the active window changed in the meantime.
-      if (!isDown) return this.releaseGameKey(event);
+      if (!isDown) {
+        this.releaseGameKey(event);
+        // Native Tab scrolling can leave the new command under the sticky
+        // header. Correct it on release, without undoing touch scrolling.
+        if (event.code === 'Tab' && event.target?.closest?.('[data-starfall-command-menu]')) {
+          this.revealCommand(event.target);
+        }
+        return;
+      }
       const debugShortcut = event.altKey && event.code === 'F3' && !event.ctrlKey && !event.metaKey;
       if (!debugShortcut && (event.metaKey ||
         (event.ctrlKey && event.code !== 'ControlLeft' && event.code !== 'ControlRight' && !this.isGameplayControlChord(event)) ||
@@ -8737,7 +9267,14 @@
       if (this.rosterNotice && this.rosterNotice.contains(event.target)) return;
       if (this.handleCharacterCreateModalKey(event, isDown)) return;
       if (this.isCharacterSelectOpen) {
-        if (event.code === 'Escape' && !event.repeat && this.closeCharacterSelectPopover()) this.renderClassSelect();
+        if (event.repeat && ['Enter', 'NumpadEnter', 'Space'].includes(event.code)) event.preventDefault?.();
+        if (event.code === 'Escape' && !event.repeat) {
+          if (this.pendingDeleteCharacterSlotId) this.cancelCharacterDeleteConfirm();
+          else if (this.closeCharacterSelectPopover()) {
+            this.renderClassSelect();
+            this.restoreCharacterCreateFocus({ slotId: this.selectedCharacterSlotId });
+          }
+        }
         return;
       }
       if (event.repeat && (event.code === 'Escape' ||
@@ -8753,6 +9290,10 @@
         if (this.elements?.touchQuest?.contains?.(event.target) &&
           ['Tab', 'PageUp', 'PageDown', 'Home', 'End', 'Enter', 'NumpadEnter'].includes(event.code)) return;
         if (this.handleQuestPromptKey(event, isDown)) return;
+        if (this.questConversation) {
+          if (!this.elements?.touchQuest?.contains?.(event.target)) event.preventDefault?.();
+          return;
+        }
       }
       const getItemContextMenuKeyboardActionHelper = getInventoryContextMenuHelper('getItemContextMenuKeyboardAction');
       if (getItemContextMenuKeyboardActionHelper) {
@@ -8768,6 +9309,11 @@
         this.closeItemContextMenu();
         return;
       }
+      if (this.rebindingAction && this.activePanel === 'keybinds' && this.elements?.touchSheet?.hidden === false) {
+        if (event.code !== 'Tab' || event.repeat) event.preventDefault();
+        if (!event.repeat) this.reviewKeyAssignment(this.rebindingAction, event.code);
+        return;
+      }
       const keyboardRebindCaptureActionHelper = getKeybindingInteractionHelper('getKeyboardRebindCaptureAction');
       if (keyboardRebindCaptureActionHelper) {
         const rebindCaptureAction = keyboardRebindCaptureActionHelper(event, isDown, this.rebindingAction);
@@ -8779,6 +9325,27 @@
       if (isDown && this.rebindingAction) {
         this.captureRebind(event);
         return;
+      }
+      if (this.potentialPromptOpen && !this.gearPickerContext && !this.itemContextMenu && !this.isCommandOpen) {
+        if (event.code === 'Tab' && !this.potentialHelpOpen && this.reviewAttunement()) {
+          event.preventDefault();
+          return;
+        }
+        if (event.key === '?' || this.potentialHelpOpen && event.code === 'Escape') {
+          event.preventDefault?.();
+          if (!event.repeat) this.togglePotentialHelp(!this.potentialHelpOpen);
+          return;
+        }
+        if (this.potentialHelpOpen) {
+          const help = this.potentialHelpWindow;
+          const step = { PageUp: -250, PageDown: 250, ArrowUp: -24, ArrowDown: 24, Home: -Infinity, End: Infinity }[event.code];
+          if (step && help) {
+            event.preventDefault?.();
+            help.scroll = clamp(help.scroll + step, 0, help.maxScroll || 0);
+            this.requestCanvasDraw();
+          }
+          return;
+        }
       }
       if (this.handleMonsterGuideSearchKey(event, isDown)) return;
       if (this.handleAdminCommandInputKey(event, isDown)) return;
@@ -8794,6 +9361,28 @@
       if (isDown && (event.code || '') === 'Escape') {
         if (event.preventDefault) event.preventDefault();
         this.handleEscapeMenuKey();
+        return;
+      }
+      // Enter the native controls from the canvas. Keep browser navigation,
+      // including Shift+Tab out of the game, once a control has focus.
+      if (event.code === 'Tab' && event.shiftKey && event.target === this.elements?.canvas &&
+        (this.isCommandOpen || this.isModalOpen && LIVE_PANELS.has(this.activePanel))) return;
+      if (event.code === 'Tab' && this.focusMenuControls(event)) return;
+      if (event.target?.closest?.('[data-starfall-command-menu], .project-starfall-touch-sheet')) {
+        if (isDown && ['ArrowLeft', 'ArrowRight'].includes(event.code) && event.target.matches?.('[role="tab"]')) {
+          const delta = event.code === 'ArrowLeft' ? -1 : 1;
+          if (this.activePanel === 'skills') this.cycleSkillTab(delta, { focus: true });
+          if (this.activePanel === 'character') this.cycleCharacterPanelTab(delta, { focus: true });
+          if (this.activePanel === 'inventory') this.cycleInventoryTab(delta, { focus: true });
+          if (this.activePanel === 'quests' || this.activePanel === 'equipment') {
+            const tabs = Array.from(event.target.parentElement.querySelectorAll('[role="tab"]'));
+            const next = tabs[(tabs.indexOf(event.target) + delta + tabs.length) % tabs.length];
+            next.focus();
+            next.click();
+          }
+          event.preventDefault();
+        }
+        if (event.repeat && ['Enter', 'NumpadEnter', 'Space'].includes(event.code)) event.preventDefault();
         return;
       }
       if (this.handlePanelTabCycleKey(event, isDown)) return;
@@ -9081,6 +9670,12 @@
 
     handleQuestPromptKey(event, isDown) {
       const code = event && event.code || '';
+      if (isDown && this.questPrompt && event.repeat && code === 'KeyY') return true;
+      if (isDown && this.questConversation?.choices.length > 1 && ['ArrowLeft', 'ArrowRight'].includes(code)) {
+        event.preventDefault?.();
+        if (!event.repeat) this.switchQuestConversation(code === 'ArrowLeft' ? -1 : 1);
+        return true;
+      }
       const questPromptInputMetadataHelper = getInputHelper('getQuestPromptInputMetadata');
       if (questPromptInputMetadataHelper) {
         const metadata = questPromptInputMetadataHelper(code, isDown, {
@@ -9329,6 +9924,7 @@
       const getItemContextMenuActionsHelper = getInventoryContextMenuHelper('getItemContextMenuActions');
       if (getItemContextMenuActionsHelper) {
         return getItemContextMenuActionsHelper(context, {
+          useBlock: this.engine?.getSkillManualBlockReason?.(context?.item),
           isItemClassBlocked: (item) => this.isItemClassBlocked(item),
           canUseItem: (item) => this.canUseItem(item),
           isStorageContextAvailable: () => this.isStorageContextAvailable(),
@@ -9361,7 +9957,8 @@
 	          const useLabel = item.inventorySectionCoupon && item.inventorySectionTab
 	            ? `Use for ${getInventoryTabLabel(item.inventorySectionTab)}`
 	            : 'Use';
-	          actions.push({ id: 'use', label: useLabel });
+	          const reason = this.engine?.getSkillManualBlockReason?.(item);
+	        actions.push(reason ? { id: 'use', label: 'Unavailable', disabled: true, disabledReason: reason } : { id: 'use', label: useLabel });
 	          actions.push({ id: 'bind', label: 'Bind to Key' });
 	          if (this.isStorageContextAvailable()) actions.push({ id: 'store', label: 'Store' });
 	          actions.push({ id: 'drop', label: 'Drop' });
@@ -10219,6 +10816,22 @@
 	      this.queueUiRefresh({ domains: ['hud', 'inventory', 'equipment'], hud: true, panel: true, draw: true });
 	    }
 
+    getPanelClickCount(event, target) {
+      const previous = this.panelTap;
+      this.panelTap = null;
+      const data = target.dataset;
+      if (!(data?.starfallSelectConsumable || data?.starfallEquip || data?.starfallUnequip ||
+        data?.starfallSelectEtc === 'cubeFragment' || data?.starfallSkillUse) || !this.elements?.touchSheet?.contains?.(target)) {
+        return Math.max(1, Number(event.detail || 1) || 1);
+      }
+      // Native key activation is deliberate. Touch clicks can all arrive with detail 1,
+      // or count up to 3. Pair distinct clicks on the same live target exactly once.
+      const elapsed = event.timeStamp - previous?.get(target);
+      if (event.detail === 0 || (elapsed >= 0 && elapsed <= INVENTORY_DOUBLE_CLICK_MS)) return 2;
+      this.panelTap = new WeakMap([[target, event.timeStamp]]);
+      return 1;
+    }
+
     activateEquipmentItem(uid) {
       const id = String(uid || '');
       if (!id || !this.engine || !this.engine.equipItem) return false;
@@ -10241,37 +10854,49 @@
 		      return !!handled;
 		    }
 
-	    openCardCombinePrompt(uid) {
-	      const id = String(uid || '');
-	      const card = (this.getCardSnapshot().inventory || []).find((entry) => entry && entry.uid === id);
-	      const upgrade = card && (card.combine || card.upgrade) || {};
-	      const maxCreate = Math.max(0, Math.floor(Number(upgrade.maxCreate || 0) || 0));
-	      if (!card || maxCreate <= 0) {
-	        this.showToast(upgrade.reason || 'Need more copies to combine this card.');
-	        return false;
-	      }
-	      const name = this.getCardName(card);
-	      const sourceRank = Number(card.rank || 1);
-	      const outputRank = Number(upgrade.outputRank || sourceRank + 1);
-	      return this.openConfirmPrompt({
-	        id: `card-upgrade-${id}`,
-	        title: `Upgrade ${name}`,
-	        message: '',
-	        confirmLabel: 'Upgrade',
-	        quantity: { value: maxCreate, min: 1, max: maxCreate, label: 'Cards to create' },
-	        messageBuilder: (quantity) => {
-	          const count = Math.max(1, Math.floor(Number(quantity || 1) || 1));
-	          const costLabel = this.getCardUpgradeCostLabel(upgrade, count);
-	          return `Upgrade ${count} tier ${sourceRank} ${name} card${count === 1 ? '' : 's'} to tier ${outputRank} for ${costLabel}?`;
-	        },
-	        onConfirm: (quantity) => {
-	          const handler = this.engine && (this.engine.combineCardStack || this.engine.upgradeCardStack);
-	          const handled = !!(handler && handler.call(this.engine, id, quantity));
-	          if (handled) this.refreshInventoryActivationState();
-	          return handled;
-	        }
-	      });
-	    }
+    openCardCombinePrompt(uid, useStars = false) {
+      const engine = this.engine;
+      const copies = engine.getCardCombinePreview(uid);
+      const stars = engine.getCardUpgradePreview(uid);
+      if (!copies.canCombine && !stars.canUpgrade) {
+        this.showToast(copies.reason || stars.reason);
+        return false;
+      }
+      const offer = useStars ? stars : copies;
+      const { card, needed, available, outputRank, minCreate = 1, maxCreate } = offer;
+      const name = this.getCardName(card);
+      const decks = engine.isCardInAnyDeck(uid) ? ' All equipped slots follow the new tier.' : '';
+      let count = minCreate;
+      const valid = value => Number.isSafeInteger(value) && value >= minCreate && value <= maxCreate;
+      const price = value => {
+        if (!maxCreate) return offer.reason;
+        if (!valid(value)) return `Enter ${minCreate}–${maxCreate}.`;
+        const cost = this.getCardUpgradeCostLabel(offer, value);
+        return `Use ${useStars ? value + (value === 1 ? ' copy plus ' : ' copies plus ') : ''}${cost}. Keep ${available - value * needed} at tier ${card.rank}. Gain ${value} at tier ${outputRank}.`;
+      };
+      const rows = [];
+      if (maxCreate > minCreate) rows.push({
+        label: `Cards to create (${minCreate}–${maxCreate})`, quantity: count,
+        onQuantity: value => { count = value; }
+      });
+      if (useStars) {
+        for (const entry of stars.costEntries) rows.push({ label: entry.name + ' · ' + entry.owned + ' owned' });
+      }
+      const action = useStars ? 'Spend Stars' : 'Combine copies';
+      return this.openReviewDialog({
+        id: 'card-upgrade-' + uid, variant: 'cards', armDelay: 250,
+        title: name + ' · Tier ' + card.rank + ' → ' + outputRank,
+        message: `${available} copies owned. ${useStars ? 'One copy plus Stars' : copies.needed + ' copies, no Stars'} per upgrade.${decks}`,
+        rows, listLabel: 'Upgrade details', total: () => price(count),
+        quantity: { value: minCreate, min: minCreate, max: maxCreate, label: 'Cards to create' },
+        messageBuilder: price, cancelLabel: 'Cancel', confirmLabel: action,
+        confirmation: () => ({ label: action, disabled: !valid(count) }),
+        otherLabel: useStars ? 'Review copies' : 'Review Stars',
+        onOther: () => this.openCardCombinePrompt(uid, !useStars),
+        onConfirm: this.cardUpgradeAction((value = count) => valid(value) &&
+          (useStars ? engine.upgradeCardStack(uid, value) : engine.combineCardStack(uid, value)))
+      });
+    }
 
 	    openCardSellPrompt(uid) {
 	      const id = String(uid || '');
@@ -10304,52 +10929,81 @@
 	      });
 	    }
 
-	    openCardBulkUpgradePrompt() {
-	      const cards = this.getCardSnapshot();
-	      const preview = this.engine && this.engine.getCardBulkUpgradePreview
-	        ? this.engine.getCardBulkUpgradePreview({ includeLocked: true })
-	        : cards.bulkUpgrade || {};
-	      if (!(preview.canUpgrade || preview.canCombine)) {
-	        this.showToast(preview.reason || 'No card stacks can be upgraded.');
-	        return false;
-	      }
-	      const costLabel = preview.consumedCards
-	        ? `${formatIntegerWithCommas(preview.consumedCards)} card copies`
-	        : preview.costLabel || 'eligible card copies';
-	      return this.openConfirmPrompt({
-	        id: 'card-upgrade-all',
-	        title: 'Upgrade All Cards',
-	        message: `Spend ${costLabel} to upgrade ${formatAbbreviatedInteger(preview.upgradedCards || preview.totalUpgrades || 0)} card${Number(preview.upgradedCards || preview.totalUpgrades || 0) === 1 ? '' : 's'} across ${formatAbbreviatedInteger(preview.affectedStackCount || (preview.affectedStacks || []).length || 0)} stack${Number(preview.affectedStackCount || (preview.affectedStacks || []).length || 0) === 1 ? '' : 's'}? Locked cards are included.`,
-	        confirmLabel: 'Upgrade All',
-	        onConfirm: () => {
-	          const handled = !!(this.engine && this.engine.combineAllCardsToMax && this.engine.combineAllCardsToMax({ includeLocked: true }));
-	          if (handled) this.refreshInventoryActivationState();
-	          return handled;
-	        }
-	      });
-	    }
+    openStarExchange(id) {
+      const offer = this.engine.getStarCardExchangeSnapshot().find(row => row.from.id === id);
+      if (!offer?.canExchange) return false;
+      const { from, to, rate } = offer;
+      return this.openReviewDialog({
+        title: 'Exchange Stars', variant: 'cards', armDelay: 250,
+        message: `${from.name} · ${from.count} → ${from.count - rate}. ${to.name} · ${to.count} → ${to.count + 1}.`,
+        confirmLabel: `Exchange ${rate} for 1`, cancelLabel: 'Cancel',
+        onConfirm: this.cardUpgradeAction(() => this.engine.exchangeStarCards(id, 1))
+      });
+    }
+
+    cardUpgradeAction(apply) {
+      const owner = this.engine.state;
+      const key = this.engine.getCardPaymentKey();
+      return quantity => {
+        if (owner !== this.engine.state || key !== this.engine.getCardPaymentKey()) {
+          this.showToast('Cards changed. Review the cost again.');
+          return false;
+        }
+        if (!apply(quantity)) return false;
+        this.refreshInventoryActivationState();
+        return true;
+      };
+    }
+
+    openCardBulkUpgradePrompt() {
+      const preview = this.engine.getCardBulkUpgradePreview();
+      if (!preview.canCombine) {
+        this.showToast(preview.reason || 'No unlocked cards can be combined.');
+        return false;
+      }
+      const rows = (preview.changes || []).map(item => ({
+        label: this.getCardName(item) + ' · Tier ' + item.rank + ' · ' +
+          (item.delta > 0 ? '+' : '−') + formatIntegerWithCommas(Math.abs(item.delta))
+      }));
+      return this.openReviewDialog({
+        id: 'card-upgrade-all', variant: 'cards', armDelay: 250,
+        title: 'Upgrade All Cards',
+        message: 'Combine three copies per tier until no more fit. Locked stacks are skipped. No Stars spent. Equipped slots follow the upgraded cards.',
+        rows, listLabel: 'Final changes by stack',
+        confirmLabel: 'Upgrade All', cancelLabel: 'Cancel',
+        onConfirm: this.cardUpgradeAction(() => this.engine.combineAllCardsToMax())
+      });
+    }
 
     openInventorySectionUnlockPrompt(tabId) {
       const tab = normalizeInventoryTab(tabId);
+      const owner = this.engine.state;
+      const quote = this.engine.getInventoryExpansionReview(tab);
       const label = getInventoryTabLabel(tab);
-      const couponId = getInventorySectionCouponId(tab);
-      const coupon = getConsumableItem(couponId);
-      const unlocked = getInventorySectionCount(this.snapshot, tab);
-      const couponCount = Math.max(0, Math.floor(Number(this.snapshot && this.snapshot.state && this.snapshot.state.consumables && this.snapshot.state.consumables[couponId]) || 0));
-      if (unlocked >= INVENTORY_MAX_SECTIONS) {
+      if (!quote.slotsAdded) {
         this.showToast(`${label} inventory slots are fully unlocked.`);
         return false;
       }
-      if (!couponId || couponCount <= 0) {
-        this.showToast(`Need a ${label} Slot Coupon to unlock more ${label} slots.`);
-        return false;
-      }
-      return this.openConfirmPrompt({
-        id: `inventory-section-unlock-${tab}`,
-        title: `Unlock ${label} Slots`,
-        message: `Use 1 ${coupon && coupon.name || `${label} Slot Coupon`} to unlock +${INVENTORY_SECTION_SIZE} ${label} inventory slots?`,
-        confirmLabel: 'Use Coupon',
-        onConfirm: () => this.activateConsumableItem(couponId, { skipConfirm: true, inventoryTab: tab })
+      const { inventoryTab, selectedPanel } = owner.session;
+      const pay = method => owner === this.engine.state && owner.session.inventoryTab === inventoryTab &&
+        owner.session.selectedPanel === selectedPanel && this.engine.confirmInventoryExpansion(quote, method);
+      const title = `${label} · ${quote.currentSlots} → ${quote.nextSlots} slots`;
+      const price = quote.cost.toLocaleString('en-US');
+      const canPay = quote.broker && quote.available && Number.isSafeInteger(quote.balance);
+      const route = !quote.broker ? 'Coin purchases are at the Slot Broker in Starfall Crossing.' :
+        !canPay ? 'Coupon only. No exact coin payment is available.' :
+        `Coin price ${price}. You have ${quote.balance.toLocaleString('en-US')}${quote.balance < quote.cost ? ' and need ' + (quote.cost - quote.balance).toLocaleString('en-US') + ' more' : ''}.`;
+      return this.openReviewDialog({
+        title, cancelLabel: 'Cancel', confirmLabel: 'Use 1 coupon', variant: 'slots', armDelay: 250,
+        message: `${quote.used} used · ${Math.max(0, quote.currentSlots - quote.used)} open. Add ${quote.slotsAdded} with one ${getConsumableItem(quote.couponId).name} (${quote.coupons} owned). ${route}`,
+        confirmation: () => ({ label: 'Use 1 coupon', disabled: !quote.coupons }),
+        onConfirm: () => pay('coupon'),
+        otherLabel: canPay && quote.balance >= quote.cost ? 'Review coins' : '',
+        onOther: () => this.openReviewDialog({
+          title, cancelLabel: 'Cancel', confirmLabel: `Pay ${price} coins`, variant: 'slots', armDelay: 300,
+          message: `Spend ${price} coins to add ${quote.slotsAdded} slots without using a coupon? You’ll have ${(quote.balance - quote.cost).toLocaleString('en-US')} coins left.`,
+          onConfirm: () => pay('coins')
+        })
       });
     }
 
@@ -10378,7 +11032,7 @@
         return {
           id: 'stat-reset-scroll',
           title: 'Reset Stats',
-          message: 'Reset all Stat Upgrade Point allocations?',
+          message: this.statResetMessage(),
           confirmLabel: 'Reset'
         };
       }
@@ -10389,7 +11043,8 @@
           return {
             id: `replace-${item.rateBuffType}-coupon`,
             title: `Replace ${rateLabel}`,
-            message: `Replace active ${rateLabel} (${active.name}, ${formatMetricEta(active.remaining)} left)?`,
+            message: `Replace active ${rateLabel}? ${active.multiplier ? active.multiplier.toFixed(1) + '×' : active.name} → ${item.rateMultiplier.toFixed(1)}× for 1h. Forfeit the remaining ${formatMetricEta(active.remaining)}. Time runs offline.`,
+            expiresAt: active.expiresAt,
             confirmLabel: 'Replace'
           };
         }
@@ -10407,14 +11062,29 @@
 		      this.dropQuantityPrompt = null;
 	      this.canvasInventoryClick = null;
       if (item && item.opensAdminConsole) return this.openAdminConsole();
+      if (item?.inventorySectionCoupon && !settings.skipConfirm && this.engine.getInventoryExpansionReview) {
+        return this.openInventorySectionUnlockPrompt(item.inventorySectionTab);
+      }
       if (item && !(item.potentialCube || item.preservationCube || item.lineCatalyst) && !settings.skipConfirm) {
         const confirmation = this.getConsumableConfirmation(item);
-        if (confirmation) {
-	          return this.openConfirmPrompt(Object.assign({}, confirmation, {
-	            onConfirm: () => this.activateConsumableItem(id, { skipConfirm: true, inventoryTab: activeInventoryTab })
-	          }));
-	        }
-	      }
+        const nativeCoupon = item.rateBuffType && this.elements?.touchSheet && !this.elements.touchSheet.hidden;
+        if (confirmation || nativeCoupon) {
+          const owner = this.engine.state;
+          const config = {
+            title: item.name, message: item.effect + ' Time runs offline.', confirmLabel: 'Use', cancelLabel: 'Cancel',
+            ...confirmation,
+            onConfirm: () => {
+              if (owner !== this.engine.state) return false;
+              if (item.rateBuffType && this.engine.getActiveRateCoupon(item.rateBuffType)?.expiresAt !== confirmation?.expiresAt) {
+                this.engine.toast('Active coupon changed. Review again.');
+                return false;
+              }
+              return this.activateConsumableItem(id, { skipConfirm: true, inventoryTab: activeInventoryTab });
+            }
+          };
+          return nativeCoupon ? this.openReviewDialog(config) : this.openConfirmPrompt(config);
+        }
+      }
       if (item && item.returnMapId && this.startConsumableTravelTransition(item)) return true;
       const handled = item && (item.potentialCube || item.preservationCube || item.lineCatalyst)
         ? this.openPotentialPrompt('', { consumableId: item.id, allowEmpty: true })
@@ -10558,18 +11228,80 @@
       return true;
     }
 
-    openStatResetConfirmation() {
-      return this.openConfirmPrompt({
-        id: 'stat-reset',
-        title: 'Reset Stats',
-        message: 'Reset all Stat Upgrade Point allocations?',
-        confirmLabel: 'Reset',
+    reviewStatUpgrade(statId, amount) {
+      const engine = this.engine;
+      const owner = engine.state;
+      const offer = engine.getStatUpgradePreview(statId, amount);
+      if (!offer) return false;
+      const { name, applied, available, effects } = offer;
+      const lines = effects.map(([key, from, to]) => {
+        const label = key === 'maxHp' ? 'Max HP' : key === 'maxMp' ? 'Max MP' : formatStatName(key);
+        const format = value => Number(value.toFixed(2)) + (isPercentStat(key) ? '%' : '');
+        return label + ' ' + format(from) + ' → ' + format(to);
+      });
+      if (effects.some(([key]) => key === 'block')) lines.push(this.blockEffect());
+      if (effects.some(([key]) => key === 'avoid')) lines.push('Avoid is a rating only. Move to dodge attacks.');
+      if (statId === 'vitality' || statId === 'focus') lines.push('Increasing capacity leaves the current amount unchanged.');
+      return this.openReviewDialog({
+        id: 'stat-upgrade', variant: 'growth', title: name + ' +' + applied,
+        message: `Spend ${applied} of ${available} Stat Upgrade Points? ${available - applied} left.`,
+        rows: lines.map(label => ({ label })), listLabel: 'Effect on your stats',
+        cancelLabel: 'Cancel', confirmLabel: 'Spend ' + applied, cancelOnBlur: true,
         onConfirm: () => {
-          const handled = !!(this.engine && this.engine.resetStatUpgrades && this.engine.resetStatUpgrades());
+          if (owner !== engine.state || JSON.stringify(engine.getStatUpgradePreview(statId, amount)) !== JSON.stringify(offer)) {
+            engine.toast('Stats changed. Review the new values.');
+            return false;
+          }
+          const spent = engine.spendStatUpgrade(statId, applied);
+          if (spent) this.queueUiRefresh({ domains: ['hud', 'session'], hud: true, panel: true, draw: true });
+          return spent;
+        }
+      });
+    }
+
+    attunementStatName(key) {
+      if (key === 'avoid') return 'Avoid (rating only)';
+      return key === 'block' ? this.blockLabel() : formatStatName(key);
+    }
+
+    blockLabel() {
+      const player = this.snapshot?.state?.player;
+      if (player?.classId !== 'fighter') return 'Block (inactive)';
+      return player.advancedClassId === 'duelist' ? 'Block (Guard)' : 'Block (resource)';
+    }
+
+    blockEffect() {
+      const player = this.engine?.state?.player || this.snapshot?.state?.player;
+      if (player?.classId !== 'fighter') return 'Block is inactive for this class.';
+      return player.advancedClassId === 'duelist'
+        ? 'Block adds resource on hit only during Guard.'
+        : 'Block adds resource on hit before bonuses.';
+    }
+
+    statResetMessage() {
+      const quote = this.engine?.getStatUpgradeSnapshot?.() || this.snapshot?.statUpgrades;
+      return quote ? `Spend 1 Stat Reset Scroll (${quote.resetScrollCount} owned) to return ${quote.budget.spent} Stat Upgrade Points?`
+        : 'Spend 1 Stat Reset Scroll to return all Stat Upgrade Points?';
+    }
+
+    openStatResetConfirmation() {
+      const message = this.statResetMessage();
+      const owner = this.engine?.state;
+      const config = {
+        id: 'stat-reset', variant: 'growth', title: 'Reset Stats', message,
+        confirmLabel: 'Reset', cancelLabel: 'Cancel',
+        onConfirm: () => {
+          if (owner !== this.engine?.state || this.statResetMessage() !== message) {
+            this.engine?.toast?.('Allocations changed. Check the reset again.');
+            return false;
+          }
+          const handled = !!this.engine?.resetStatUpgrades?.();
           if (handled) this.refreshInventoryActivationState();
           return handled;
         }
-      });
+      };
+      return this.elements?.touchSheet && !this.elements.touchSheet.hidden
+        ? this.openReviewDialog(config) : this.openConfirmPrompt(config);
     }
 
     confirmReset(onConfirm) {
@@ -10599,6 +11331,7 @@
       if ((region.type === 'consumable-item' || region.type === 'use-consumable') && region.itemId) {
         return { type: 'consumable', id: String(region.itemId) };
       }
+      if (region.type === 'card-item' && region.uid) return { type: 'card', id: String(region.uid) };
       if (region.type === 'etc-item' && region.materialId) {
         return { type: 'etc', id: String(region.materialId) };
       }
@@ -10640,6 +11373,7 @@
         if (activationAction.type === 'activateEquipmentItem') return this.activateEquipmentItem(activationAction.id);
         if (activationAction.type === 'activateEquippedItem') return this.activateEquippedItem(activationAction.id);
         if (activationAction.type === 'activateConsumableItem') return this.activateConsumableItem(activationAction.id);
+        if (activationAction.type === 'equipCard') return this.engine.equipCard(activationAction.id);
         if (activationAction.type === 'openShardCraftPrompt') return this.openShardCraftPrompt();
         return false;
       }
@@ -10647,6 +11381,7 @@
       if (activation.type === 'equipment') return this.activateEquipmentItem(activation.id);
       if (activation.type === 'equipped-equipment') return this.activateEquippedItem(activation.id);
       if (activation.type === 'consumable') return this.activateConsumableItem(activation.id);
+      if (activation.type === 'card') return this.engine.equipCard(activation.id);
       if (activation.type === 'etc' && activation.id === 'cubeFragment') return this.openShardCraftPrompt();
       return false;
     }
@@ -10657,13 +11392,13 @@
         const skillActivationAction = helper(skillId);
         if (!skillActivationAction.handled || skillActivationAction.type !== 'useSkill' || !this.engine || !this.engine.useSkill) return false;
         const used = this.engine.useSkill(skillActivationAction.skillId);
-        if (skillActivationAction.shouldFocusCanvas) this.focusCanvas();
+        if (skillActivationAction.shouldFocusCanvas && this.keyboardPanel !== 'skills') this.focusCanvas();
         return used;
       }
       const id = String(skillId || '');
       if (!id || !this.engine || !this.engine.useSkill) return false;
       const used = this.engine.useSkill(id);
-      this.focusCanvas();
+      if (this.keyboardPanel !== 'skills') this.focusCanvas();
       return used;
     }
 
@@ -11028,7 +11763,11 @@
       const next = String(value == null ? '' : value).replace(/\s+/g, ' ').slice(0, 48);
       if (next === String(this.monsterGuideSearchQuery || '')) return false;
       this.monsterGuideSearchQuery = next;
-      if (!options.keepScroll) this.monsterGuideListScroll = 0;
+      this.monsterGuidePage = null;
+      if (!options.keepScroll) {
+        this.monsterGuideListScroll = 0;
+        if (this.windowState?.monsters) this.windowState.monsters.scroll = 0;
+      }
       this.clearCanvasHoverCache();
       if (this.requestCanvasDraw) this.requestCanvasDraw({ force: true });
       return true;
@@ -11044,6 +11783,13 @@
 
     handleMonsterGuideSearchKey(event, isDown) {
       const code = event && event.code || '';
+      if (this.isModalOpen && this.activePanel === 'monsters' && !this.isCommandOpen && !this.questPrompt &&
+          !this.monsterGuideSearchFocused && !this.shouldIgnoreGameKey(event.target) &&
+          (code === 'PageDown' || code === 'PageUp')) {
+        event.preventDefault?.();
+        if (isDown && !event.repeat) this.changeMonsterGuidePage(code === 'PageDown' ? 1 : -1);
+        return true;
+      }
       const monsterGuideSearchInputMetadataHelper = getInputHelper('getMonsterGuideSearchInputMetadata');
       if (monsterGuideSearchInputMetadataHelper) {
         const metadata = monsterGuideSearchInputMetadataHelper(event, isDown, {
@@ -11425,6 +12171,7 @@
     }
 
     clearHoldInputs() {
+      if (this.canvasPressId != null) this.handleCanvasPointerCancel();
       this.clearTouchControlPointers({ skipDispatch: true });
       if (this.heldInputSources) this.heldInputSources.clear();
       if (this.engine?.clearMovementQueue) this.engine.clearMovementQueue();
@@ -11598,6 +12345,7 @@
     }
 
     handlePointerDown(event) {
+      if (event.button > 0 || this.mapTransition?.active || this.reviewDialog) return;
       if (this.handleTouchControlPointerDown(event)) return;
       if (this.startPotentialPromptDomDrag(event)) return;
       const plinkoDropPointerDomActionHelper = getPlinkoInteractionHelper('getPlinkoDropPointerDomAction');
@@ -11737,22 +12485,41 @@
         this.clearSelectedBindFromOutside();
         return;
       }
+      // Rebuilding this panel on every digit or pointer move cancels the
+      // browser's edit. Commit once the native control finishes instead.
+      if (target.dataset?.starfallSetting && event.type === 'input') return;
+      if (target.hasAttribute('data-starfall-card-picker')) {
+        if (event.type === 'change') this.engine.selectCard(target.value);
+        return;
+      }
       const settingsInputDomActionHelper = getSettingsHelper('getSettingsInputDomAction');
+      if (target.dataset?.starfallResearch) {
+        if (target.tagName === 'INPUT' || event.type === 'change') this.updateResearchInput(target);
+        return;
+      }
+      if (target.hasAttribute('data-starfall-binding')) {
+        if (event.type === 'change') {
+          this.bindingChoice = target.value;
+          this.clearSelectedBindAction();
+          this.renderPanel();
+        }
+        return;
+      }
       if (target.hasAttribute('data-starfall-destination')) {
-        this.engine.selectWorldMapNode(target.value);
+        if (event.type === 'change') this.engine.selectWorldMapNode(target.value);
         return;
       }
       if (settingsInputDomActionHelper) {
         const settingsInputAction = settingsInputDomActionHelper(target);
         if (settingsInputAction && settingsInputAction.handled) {
-          this.applySettingInput(settingsInputAction.settingId, settingsInputAction.raw);
+          this.applySettingInput(settingsInputAction.settingId, settingsInputAction.raw, target);
           return;
         }
       } else {
         const settingId = target.getAttribute('data-starfall-setting');
         if (settingId) {
           const raw = target.type === 'checkbox' ? target.checked : target.value;
-          this.applySettingInput(settingId, raw);
+          this.applySettingInput(settingId, raw, target);
           return;
         }
       }
@@ -11946,6 +12713,7 @@
 	    }
 
 	    handleClick(event) {
+        if (this.mapTransition?.active || event.button > 0) return;
 	      if (this.handleItemContextMenuDomClick(event)) return;
 	      if (event.target === this.elements.modalLayer) {
 	        this.closePanel();
@@ -12020,21 +12788,30 @@
           return;
         }
       }
+      if (target.dataset?.starfallKeyReview) {
+        const key = this.elements.panelBody.querySelector('[data-starfall-key-choice]');
+        if (!key.value) return key.focus();
+        return this.reviewKeyAssignment(target.dataset.starfallKeyReview, key.value);
+      }
       if (this.activePanel === 'keybinds' && target.hasAttribute('data-starfall-close')) this.clearSelectedBindAction();
       const isKeybindClickTargetHelper = getKeybindingInteractionHelper('isKeybindClickTarget');
       const isKeybindClickTarget = isKeybindClickTargetHelper
         ? isKeybindClickTargetHelper(target)
         : ['data-starfall-rebind', 'data-starfall-bind-action', 'data-starfall-key-target', 'data-starfall-disabled-key', 'data-starfall-clear-key', 'data-starfall-reset-keybinds']
           .some((attribute) => target.hasAttribute && target.hasAttribute(attribute));
-      const selectedBindOutsideClickActionHelper = getKeybindingInteractionHelper('getSelectedBindOutsideClickAction');
-      if (selectedBindOutsideClickActionHelper) {
-        const selectedBindOutsideClickAction = selectedBindOutsideClickActionHelper({
-          selectedBindActionId: this.selectedBindActionId,
-          isKeybindClickTarget
-        });
-        if (selectedBindOutsideClickAction.shouldClearSelectedBind && this.clearSelectedBindFromOutside()) return;
-      } else if (this.selectedBindActionId && !isKeybindClickTarget && this.clearSelectedBindFromOutside()) return;
-      const clickCount = Math.max(1, Number(event.detail || 1) || 1);
+      const outside = getKeybindingInteractionHelper('getSelectedBindOutsideClickAction');
+      const clearBind = outside
+        ? outside({ selectedBindActionId: this.selectedBindActionId, isKeybindClickTarget }).shouldClearSelectedBind
+        : this.selectedBindActionId && !isKeybindClickTarget;
+      if (clearBind) {
+        // A tap on a skill card picks it up for binding. The next book control
+        // should still work on its first press. Keep key removal separate.
+        if (this.activePanel === 'skills' && !this.selectedBindSourceCode &&
+          this.selectedBindActionId.startsWith(SKILL_BIND_PREFIX) && this.elements?.touchSheet?.contains?.(target)) {
+          this.clearSelectedBindAction();
+        } else if (this.clearSelectedBindFromOutside()) return;
+      }
+      const clickCount = this.getPanelClickCount(event, target);
       const characterSelectDomActionHelper = getCharacterRosterHelper('getCharacterSelectDomAction');
       if (characterSelectDomActionHelper) {
         const characterSelectAction = characterSelectDomActionHelper(target);
@@ -12121,7 +12898,7 @@
           } else if (panelShellAction.type === 'closePanel') {
             this.closePanel();
           } else if (panelShellAction.type === 'togglePanel') {
-            this.togglePanel(panelShellAction.panelId);
+            this.togglePanel(panelShellAction.panelId, target);
           } else if (panelShellAction.type === 'changeChannel') {
             this.toggleCommandPanel(false);
             if (this.engine && this.engine.changeChannel) {
@@ -12152,7 +12929,7 @@
         }
         const openPanelId = target.getAttribute('data-starfall-open-panel');
         if (openPanelId) {
-          this.togglePanel(openPanelId);
+          this.togglePanel(openPanelId, target);
           return;
         }
       }
@@ -12523,6 +13300,11 @@
         if (this.engine.dismissOnboardingGuide) this.engine.dismissOnboardingGuide();
         return;
       }
+      // The sheet restores focus to the command when Use goes on cooldown.
+      if (target.dataset?.starfallAction === 'party' && this.elements.touchSheet?.contains?.(target)) {
+        this.handleAction('party');
+        return;
+      }
       const partyPanelDomActionHelper = getPartyPanelHelper('getPartyPanelDomAction');
       if (partyPanelDomActionHelper) {
         const partyPanelAction = partyPanelDomActionHelper(target);
@@ -12557,13 +13339,19 @@
           return;
         }
       }
+      if (target.dataset?.starfallResearch) {
+        const action = target.dataset.starfallResearch;
+        if (action === 'prev' || action === 'next') this.changeMonsterGuidePage(action === 'prev' ? -1 : 1);
+        return;
+      }
       const hasWorldMapMonsterGuide = target.hasAttribute && target.hasAttribute('data-starfall-world-map-monsters');
       if (hasWorldMapMonsterGuide) {
         const worldMapMonsterGuide = target.getAttribute('data-starfall-world-map-monsters');
         const enemyIds = String(worldMapMonsterGuide || '').split(',').map((id) => normalizeId(id)).filter(Boolean);
-        this.openMonsterGuideForMap(target.getAttribute('data-starfall-world-map-name') || '', enemyIds);
+        this.openMonsterGuideForMap(target.getAttribute('data-starfall-world-map-name') || '', enemyIds, target);
         return;
       }
+      if (target.dataset?.starfallJournal) return this.handleJournalAction(target.dataset.starfallJournal);
       const worldProgressDomActionHelper = getQuestHelper('getWorldProgressDomAction');
       if (worldProgressDomActionHelper) {
         const worldProgressAction = worldProgressDomActionHelper(target);
@@ -12573,7 +13361,10 @@
           } else if (worldProgressAction.type === 'selectWorldMapNode') {
             if (this.engine.selectWorldMapNode) this.engine.selectWorldMapNode(worldProgressAction.mapId);
           } else if (worldProgressAction.type === 'setWorldMapGuide') {
-            if (this.engine.setWorldMapGuideTarget) this.engine.setWorldMapGuideTarget(worldProgressAction.mapId);
+            if (this.engine.setWorldMapGuideTarget?.(worldProgressAction.mapId)) {
+              const status = this.elements.touchSheet?.querySelector('[data-starfall-panel-status]');
+              if (status) status.textContent = `Guiding to ${this.snapshot.worldMap.selectedNode.name}.`;
+            }
           }
           return;
         }
@@ -12608,6 +13399,11 @@
           return;
         }
       }
+      if (target.hasAttribute('data-starfall-card-tools')) {
+        target.setAttribute('aria-expanded', String(target.getAttribute('aria-expanded') !== 'true'));
+        this.elements.panelBody.scrollTop = 0;
+        return;
+      }
       const cardPanelDomActionHelper = getCardPanelHelper('getCardPanelDomAction');
       if (cardPanelDomActionHelper) {
         const cardPanelAction = cardPanelDomActionHelper(target);
@@ -12625,10 +13421,7 @@
           } else if (cardPanelAction.type === 'sell') {
             this.openCardSellPrompt(cardPanelAction.uid);
           } else if (cardPanelAction.type === 'exchangeStarCard') {
-            if (this.engine.exchangeStarCards) {
-              const exchanged = this.engine.exchangeStarCards(cardPanelAction.materialId, 1);
-              if (exchanged) this.refreshInventoryActivationState();
-            }
+            this.openStarExchange(cardPanelAction.materialId);
           } else if (cardPanelAction.type === 'toggleLock') {
             if (this.engine.toggleCardLock) this.engine.toggleCardLock(cardPanelAction.uid);
           }
@@ -12667,10 +13460,7 @@
         }
         const starCardExchangeId = target.getAttribute('data-starfall-star-card-exchange');
         if (starCardExchangeId) {
-          if (this.engine.exchangeStarCards) {
-            const exchanged = this.engine.exchangeStarCards(starCardExchangeId, 1);
-            if (exchanged) this.refreshInventoryActivationState();
-          }
+          this.openStarExchange(starCardExchangeId);
           return;
         }
         const cardLockUid = target.getAttribute('data-starfall-card-lock');
@@ -12679,6 +13469,8 @@
           return;
         }
       }
+      if (target.hasAttribute('data-starfall-compare-gear')) return this.compareGear(target.dataset.starfallCompareGear);
+      if (target.hasAttribute('data-starfall-waiting-rewards')) return this.reviewEarnedMaterials();
       const inventoryPanelDomActionHelper = getInventoryConfigHelper('getInventoryPanelDomAction');
       if (inventoryPanelDomActionHelper) {
         const inventoryPanelAction = inventoryPanelDomActionHelper(target);
@@ -12695,7 +13487,7 @@
             this.storageTab = normalizeStorageTab(inventoryPanelAction.tabId);
             this.queueUiRefresh({ domains: ['session', 'inventory'], panel: true, draw: true });
           } else if (inventoryPanelAction.type === 'purchaseSlots') {
-            if (this.engine.purchaseInventorySlots) this.engine.purchaseInventorySlots(inventoryPanelAction.tabId);
+            this.openInventorySectionUnlockPrompt(inventoryPanelAction.tabId);
           } else if (inventoryPanelAction.type === 'toggleSellSettings') {
             this.inventorySellSettingsOpen = !this.inventorySellSettingsOpen;
             this.queueUiRefresh({ domains: ['inventory'], panel: true, draw: true });
@@ -12743,7 +13535,7 @@
         }
         const inventorySlotPurchase = target.getAttribute('data-starfall-inventory-slot-purchase');
         if (inventorySlotPurchase) {
-          if (this.engine.purchaseInventorySlots) this.engine.purchaseInventorySlots(inventorySlotPurchase);
+          this.openInventorySectionUnlockPrompt(inventorySlotPurchase);
           return;
         }
         if (target.hasAttribute('data-starfall-inventory-sell-settings')) {
@@ -12826,8 +13618,7 @@
           if (inventoryItemAction.type === 'toggleLock') {
             if (this.engine.toggleItemLock) this.engine.toggleItemLock(inventoryItemAction.uid);
           } else if (inventoryItemAction.type === 'bulkSell') {
-            if (this.engine.bulkSellInventoryItems) this.engine.bulkSellInventoryItems();
-            else if (this.engine.bulkSellWeakInventoryItems) this.engine.bulkSellWeakInventoryItems();
+            this.reviewGearSale('rules');
           }
           return;
         }
@@ -12838,8 +13629,7 @@
           return;
         }
         if (target.hasAttribute('data-starfall-bulk-sell')) {
-          if (this.engine.bulkSellInventoryItems) this.engine.bulkSellInventoryItems();
-          else if (this.engine.bulkSellWeakInventoryItems) this.engine.bulkSellWeakInventoryItems();
+          this.reviewGearSale('rules');
           return;
         }
       }
@@ -12872,6 +13662,11 @@
           this.startRebindingAction(rebindId, { requireAction: true, refresh: true });
           return;
         }
+      }
+      const prismId = target.getAttribute('data-starfall-select-consumable');
+      if (['potential_cube', 'preservation_cube', 'line_catalyst'].includes(prismId) || (prismId && getConsumableItem(prismId)?.rateBuffType)) {
+        this.activateConsumableItem(prismId);
+        return;
       }
       const inventoryConsumableDomActionHelper = getInventoryItemHelper('getInventoryConsumableDomAction');
       if (inventoryConsumableDomActionHelper) {
@@ -12975,7 +13770,8 @@
         const actionButtonAction = actionButtonDomActionHelper(target);
         if (actionButtonAction && actionButtonAction.handled) {
           if (actionButtonAction.type === 'handleAction') {
-            if (actionButtonAction.actionId !== 'menu' && target.closest?.('[data-starfall-command-menu]')) this.toggleCommandPanel(false);
+            if (!['menu', 'moreMenu', 'channelsMenu', 'mainMenu'].includes(actionButtonAction.actionId) &&
+              target.closest?.('[data-starfall-command-menu]')) this.toggleCommandPanel(false);
             this.handleAction(actionButtonAction.actionId);
           }
           this.focusCanvas();
@@ -12988,7 +13784,8 @@
             this.focusCanvas();
             return;
           }
-          if (action !== 'menu' && target.closest?.('[data-starfall-command-menu]')) this.toggleCommandPanel(false);
+          if (!['menu', 'moreMenu', 'channelsMenu', 'mainMenu'].includes(action) &&
+            target.closest?.('[data-starfall-command-menu]')) this.toggleCommandPanel(false);
           this.handleAction(action);
           this.focusCanvas();
           return;
@@ -13010,14 +13807,22 @@
           return;
         }
       }
+      if (target.dataset?.starfallTransfer && this.activePanel === 'storage') {
+        return this.reviewStorageTransfer(target.dataset.starfallTransfer, target.dataset.transferId);
+      }
+      if (target.dataset?.starfallTrait && this.activePanel === 'character') {
+        if (this.engine.toggleRosterTrait(target.dataset.starfallTrait)) {
+          this.readEngineSnapshot();
+          this.renderPanel();
+        }
+        return;
+      }
       const statUpgradeDomActionHelper = getStatHelper('getStatUpgradeDomAction');
       if (statUpgradeDomActionHelper) {
         const statUpgradeAction = statUpgradeDomActionHelper(target);
         if (statUpgradeAction && statUpgradeAction.handled) {
           if (statUpgradeAction.type === 'upgradeStat') {
-            if (this.engine.spendStatUpgrade && this.engine.spendStatUpgrade(statUpgradeAction.statId, statUpgradeAction.amount)) {
-              this.queueUiRefresh({ domains: ['hud', 'session'], hud: true, panel: true, draw: true });
-            }
+            this.reviewStatUpgrade(statUpgradeAction.statId, statUpgradeAction.amount);
           } else if (statUpgradeAction.type === 'resetStats') {
             this.openStatResetConfirmation();
           }
@@ -13027,9 +13832,7 @@
         const statUpgradeId = target.getAttribute('data-starfall-stat-upgrade');
         if (statUpgradeId) {
           const amount = target.getAttribute('data-starfall-stat-upgrade-amount') || 1;
-          if (this.engine.spendStatUpgrade && this.engine.spendStatUpgrade(statUpgradeId, amount)) {
-            this.queueUiRefresh({ domains: ['hud', 'session'], hud: true, panel: true, draw: true });
-          }
+          this.reviewStatUpgrade(statUpgradeId, amount);
           return;
         }
         if (target.hasAttribute('data-starfall-stat-reset')) {
@@ -13046,7 +13849,7 @@
           } else if (skillPanelAction.type === 'selectOwner') {
             this.selectSkillOwner(skillPanelAction.ownerId);
           } else if (skillPanelAction.type === 'unlockSkillModifier' && this.engine.unlockSkillModifier) {
-            this.engine.unlockSkillModifier(skillPanelAction.modifierId);
+            this.reviewRiftImprint(skillPanelAction.modifierId);
           } else if (skillPanelAction.type === 'selectSkillModifier' && this.engine.selectSkillModifier) {
             this.engine.selectSkillModifier(skillPanelAction.modifierId);
           }
@@ -13064,6 +13867,9 @@
           return;
         }
       }
+      const selection = target.getAttribute('data-starfall-cosmetic');
+      if (selection) return target.hasAttribute('data-clear') ? this.engine.clearCosmetic(selection) : this.engine.equipCosmetic(selection);
+      if (target.getAttribute('data-starfall-shop-refill')) return this.reviewRefill();
       const shopPanelDomActionHelper = getShopPanelHelper('getShopPanelDomAction');
       if (shopPanelDomActionHelper) {
         const shopPanelAction = shopPanelDomActionHelper(target);
@@ -13071,9 +13877,9 @@
           if (shopPanelAction.type === 'buyVendorEntry') {
             if (this.engine.buyShopVendorEntry) this.engine.buyShopVendorEntry(shopPanelAction.entryId);
           } else if (shopPanelAction.type === 'sellItem') {
-            if (this.engine.sellShopInventoryItem) this.engine.sellShopInventoryItem(shopPanelAction.uid);
+            this.reviewGearSale('single', shopPanelAction.uid);
           } else if (shopPanelAction.type === 'sellBulk') {
-            if (this.engine.sellShopInventoryItems) this.engine.sellShopInventoryItems(shopPanelAction.mode);
+            this.reviewGearSale(shopPanelAction.mode);
           } else if (shopPanelAction.type === 'buyItem') {
             this.engine.buyItem(shopPanelAction.itemId);
           } else if (shopPanelAction.type === 'buyCashShopItem') {
@@ -13089,12 +13895,12 @@
         }
         const shopSellItem = target.getAttribute('data-starfall-shop-sell-item');
         if (shopSellItem) {
-          if (this.engine.sellShopInventoryItem) this.engine.sellShopInventoryItem(shopSellItem);
+          this.reviewGearSale('single', shopSellItem);
           return;
         }
         const shopSellBulk = target.getAttribute('data-starfall-shop-sell-bulk');
         if (shopSellBulk) {
-          if (this.engine.sellShopInventoryItems) this.engine.sellShopInventoryItems(shopSellBulk);
+          this.reviewGearSale(shopSellBulk);
           return;
         }
         const buyId = target.getAttribute('data-starfall-buy');
@@ -13120,31 +13926,15 @@
         return;
       }
       const expedition = target.getAttribute('data-starfall-expedition');
-      if (expedition) return this.handleExpeditionAction(expedition);
+      if (expedition) return this.handleExpeditionAction(expedition, event.detail === 0);
       const fractureOpsPanelDomActionHelper = getPanelInteractionHelper('getFractureOpsPanelDomAction');
       if (fractureOpsPanelDomActionHelper) {
-        const fractureOpsPanelAction = fractureOpsPanelDomActionHelper(target);
-        if (fractureOpsPanelAction && fractureOpsPanelAction.handled) {
-          if (fractureOpsPanelAction.type === 'selectSeasonDirective' && this.engine.selectSeasonDirective) {
-            this.engine.selectSeasonDirective(fractureOpsPanelAction.directiveId);
-          } else if (fractureOpsPanelAction.type === 'claimSeasonReward' && this.engine.claimSeasonReward) {
-            this.engine.claimSeasonReward();
-          }
-          if (this.engine.getSeasonSnapshot) this.snapshot.season = this.engine.getSeasonSnapshot();
-          return;
-        }
+        const action = fractureOpsPanelDomActionHelper(target);
+        if (action?.handled) return this.handleWeeklyAction(action);
       } else {
         const directiveId = target.getAttribute('data-starfall-directive-select');
-        if (directiveId && this.engine.selectSeasonDirective) {
-          this.engine.selectSeasonDirective(directiveId);
-          if (this.engine.getSeasonSnapshot) this.snapshot.season = this.engine.getSeasonSnapshot();
-          return;
-        }
-        if (target.hasAttribute('data-starfall-season-claim') && this.engine.claimSeasonReward) {
-          this.engine.claimSeasonReward();
-          if (this.engine.getSeasonSnapshot) this.snapshot.season = this.engine.getSeasonSnapshot();
-          return;
-        }
+        if (directiveId) return this.handleWeeklyAction({ type: 'selectSeasonDirective', directiveId });
+        if (target.hasAttribute('data-starfall-season-claim')) return this.handleWeeklyAction({ type: 'claimSeasonReward' });
       }
       const plinkoPanelDomActionHelper = getPlinkoInteractionHelper('getPlinkoPanelDomAction');
       if (plinkoPanelDomActionHelper) {
@@ -13159,11 +13949,7 @@
             if (this.engine.buyPlinkoBall) this.engine.buyPlinkoBall(plinkoPanelAction.ballId, amount);
             this.refreshPlinkoSnapshot();
           } else if (plinkoPanelAction.type === 'dropBall') {
-            if (this.consumePlinkoHoldClick(plinkoPanelAction.ballId)) {
-              if (event.preventDefault) event.preventDefault();
-              return;
-            }
-            this.handlePlinkoDrop(plinkoPanelAction.ballId);
+            this.handlePlinkoDropClick(event, plinkoPanelAction.ballId);
           } else if (plinkoPanelAction.type === 'claimAll') {
             this.handlePlinkoClaimAll();
           }
@@ -13190,11 +13976,7 @@
         }
         const plinkoDropId = target.getAttribute('data-starfall-plinko-drop');
         if (plinkoDropId) {
-          if (this.consumePlinkoHoldClick(plinkoDropId)) {
-            if (event.preventDefault) event.preventDefault();
-            return;
-          }
-          this.handlePlinkoDrop(plinkoDropId);
+          this.handlePlinkoDropClick(event, plinkoDropId);
           return;
         }
         if (target.hasAttribute('data-starfall-plinko-claim-all')) {
@@ -14358,6 +15140,7 @@
       return this.profileUiAction(`action:${action || 'unknown'}`, () => {
         let result = false;
         if (this.mapTransition && this.mapTransition.active) return false;
+        if (this.questConversation && action !== 'npcTalk') return false;
         if (ACTION_BY_ID[action]) this.recordControlOnboardingEvent(ACTION_BY_ID[action]);
         if (action === 'menu') {
           this.toggleCommandPanel();
@@ -14429,13 +15212,48 @@
       });
     }
 
+    isRosterWriteBlocked() {
+      return ['conflict', 'busy', 'overlap', 'read'].includes(this.rosterIssue);
+    }
+
+    holdsQuestConversation() {
+      const owner = this.questConversation;
+      if (!owner) return false;
+      const { state, runtime } = this.engine;
+      if (this.questPrompt && !this.isCharacterSelectOpen && !this.isStartScreenOpen &&
+        state === owner.state && state.player === owner.player && runtime === owner.runtime &&
+        state.mapId === owner.mapId && this.selectedCharacterSlotId === owner.slot &&
+        !this.isRosterWriteBlocked() && this.engine.getQuestNpcById(this.questPrompt.npcId) === owner.npc &&
+        this.engine.canReachQuestNpc(owner.npc)) return true;
+      this.declineQuestPrompt();
+      return false;
+    }
+
     setQuestPrompt(prompt) {
-      this.questPrompt = prompt || null;
-      if (this.questPrompt) {
-        this.isCommandOpen = false;
+      let conversation = null;
+      if (prompt?.npcId && this.engine?.getQuestNpcById) {
+        const { state, runtime } = this.engine;
+        const npc = this.engine.getQuestNpcById(prompt.npcId);
+        if (!npc || this.isRosterWriteBlocked() ||
+          !this.engine.getQuestNpcPrompt(npc.id, prompt.action, prompt.questId, { silent: true })) return false;
+        const choices = this.engine.getNearbyQuestActions?.() || [];
+        const index = choices.findIndex(row => row.npcId === npc.id && row.action === prompt.action && row.questId === prompt.questId);
+        if (index > 0) choices.push(...choices.splice(0, index));
+        conversation = { state, player: state.player, runtime, mapId: state.mapId, slot: this.selectedCharacterSlotId, npc, choices };
+        this.clearHoldInputs();
+        this.engine.combatPaused = true;
       }
+      this.questConversation = conversation;
+      this.questPrompt = prompt || null;
+      if (this.questPrompt) this.isCommandOpen = false;
       this.queueUiRefresh({ domains: ['session', 'quests'], command: true, draw: true });
       return !!this.questPrompt;
+    }
+
+    switchQuestConversation(index) {
+      if (!this.holdsQuestConversation()) return false;
+      const next = this.questConversation.choices.at(index);
+      return !!next && this.openQuestNpcPrompt(next.npcId, next.questId, next.action);
     }
 
     openQuestNpcPrompt(npcId, questId, action) {
@@ -14447,22 +15265,43 @@
     confirmQuestPrompt() {
       const prompt = this.questPrompt;
       if (!prompt) return false;
-	      const handled = prompt.action === 'active'
+      if (this.questConversation && (!this.holdsQuestConversation() ||
+        (!this.checkCharacterRoster() && this.isRosterWriteBlocked()))) return false;
+
+	      if (prompt.action === 'service') {
+        if (!this.questConversation || !this.engine.openQuestNpcServicePanel(prompt.npcId)) return false;
+        this.declineQuestPrompt();
+        this.openPanel(this.engine.lastInteractionPanelId);
+        return true;
+      }
+      const handled = prompt.action === 'active'
 	        ? true
 	        : prompt.action === 'claim'
 	          ? this.engine.claimQuestRewardFromNpc && this.engine.claimQuestRewardFromNpc(prompt.npcId, prompt.questId)
 	          : prompt.action === 'talk'
 	            ? this.engine.completeQuestTalkObjective && this.engine.completeQuestTalkObjective(prompt.npcId, prompt.questId)
 	            : this.engine.acceptQuestFromNpc && this.engine.acceptQuestFromNpc(prompt.npcId, prompt.questId);
-	      if (handled) this.questPrompt = null;
-	      this.queueUiRefresh({ domains: ['session', 'quests', 'hud', 'inventory'], command: true, draw: true });
-	      return !!handled;
+      this.questPrompt = !handled && prompt.action === 'claim'
+        ? this.engine.getQuestNpcPrompt?.(prompt.npcId, 'claim', prompt.questId, { silent: true }) || null
+        : null;
+      if (!this.questPrompt) {
+        this.questConversation = null;
+        this.questPromptDrag = null;
+      }
+      if (handled && prompt.action === 'accept' && prompt.questId === 'trial_ready' && !this.engine.state.player.advancedClassId) {
+        this.setCharacterPanelTab('class');
+        if (this.windowState?.character) this.windowState.character.scroll = 0;
+        this.openPanel('character');
+      }
+      this.queueUiRefresh({ domains: ['session', 'quests', 'hud', 'inventory'], command: true, draw: true });
+      return !!handled;
 	    }
 
     declineQuestPrompt() {
-	      if (!this.questPrompt) return false;
-	      this.questPrompt = null;
-	      this.questPromptDrag = null;
+      if (!this.questPrompt && !this.questConversation) return false;
+      this.questPrompt = null;
+      this.questConversation = null;
+      this.questPromptDrag = null;
 	      this.queueUiRefresh({ domains: ['session', 'quests'], command: true, draw: true });
 	      return true;
 	    }
@@ -14492,7 +15331,8 @@
 	      this.canvasHoverTarget = { type: '', key: '' };
 	      this.closeGearPicker({ silent: true });
 	      this.queueUiRefresh({ domains: ['inventory', 'equipment'], panel: true, draw: true });
-	      return true;
+      this.showTouchForge();
+      return true;
 	    }
 
     getSelectedUpgradeAideIds() {
@@ -14567,46 +15407,135 @@
 	      if (requestedUid && this.engine && this.engine.selectUpgradeItem) this.engine.selectUpgradeItem(requestedUid);
 	      const item = this.getUpgradePromptItem(requestedUid);
 	      if (item && this.upgradePromptUid && this.upgradePromptUid !== item.uid) this.upgradeAideSelections = {};
-	      this.upgradePromptUid = item ? item.uid : '';
+      this.upgradePromptUid = item ? item.uid : '';
       this.upgradePromptOpen = true;
-      this.isCommandOpen = false;
-	      if (this.openWindows.includes('upgrade')) {
-	        this.closePanel('upgrade');
-	      } else {
-	        this.queueUiRefresh({ domains: ['inventory', 'equipment'], panel: true, draw: true });
-	      }
+      this.keyboardForge = !!(this.keyboardDeck || this.keyboardPanel);
+      if (this.isCommandOpen) this.toggleCommandPanel(false);
+      if (this.openWindows.includes('upgrade')) this.closePanel('upgrade');
 	      this.queueUiRefresh({ domains: ['inventory', 'equipment'], panel: true, draw: true });
-	      return true;
+      this.showTouchForge();
+      return true;
 	    }
 
     closeUpgradePrompt() {
       this.upgradeHighRisk = false;
       if (!this.upgradePromptOpen && !this.upgradePromptUid) return false;
       this.upgradePromptOpen = false;
-	      this.upgradePromptUid = '';
-	      this.upgradeAideSelections = {};
-	      this.closeGearPicker({ silent: true });
+      this.upgradePromptUid = '';
+      if (this.keyboardForge && !this.keyboardPanel) this.focusCanvas();
+      this.keyboardForge = false;
+      this.upgradeAideSelections = {};
+      this.closeGearPicker({ silent: true });
 	      this.queueUiRefresh({ domains: ['inventory', 'equipment'], panel: true, draw: true });
 	      return true;
 	    }
 
-	    confirmUpgradePrompt(uid) {
-	      const item = this.getUpgradePromptItem(uid);
-	      if (!item || !this.engine || !this.engine.upgradeItem) return false;
-	      if (this.upgradeHighRisk && (!this.upgradePromptOpen || item.uid !== this.upgradePromptUid)) return false;
-	      const handled = this.engine.upgradeItem(item.uid, { aideIds: this.pruneUpgradeAideSelections(), highRisk: this.upgradeHighRisk === true });
-	      if (handled) this.upgradeHighRisk = false;
-	      if (handled && !this.getUpgradePromptItem(item.uid)) {
-	        this.upgradePromptUid = '';
-	        this.upgradePromptOpen = false;
-        this.upgradeAideSelections = {};
+    getUpgradeOrder(uid) {
+      if (!uid || !this.upgradePromptOpen || uid !== this.upgradePromptUid) return null;
+      const item = this.engine.findItem(uid);
+      if (!item) return null;
+      const aides = this.getSelectedUpgradeAideIds();
+      const plan = getUpgradePreview(item, aides, this.upgradeHighRisk === true);
+      const stock = this.engine.state.materials;
+      const ready = !plan.maxed && plan.aides.length === aides.length &&
+        !!plan.highRisk === !!this.upgradeHighRisk && Number(stock.upgradeDust) >= plan.cost &&
+        aides.every(id => Number(stock[id]) >= 1);
+      const key = JSON.stringify([uid, item.id, item.name, item.upgrade, !!item.locked, aides, plan]);
+      return { item, plan, aides, ready, key, state: this.engine.state };
+    }
+
+    describeUpgradeOrder({ item, plan }) {
+      const title = `${item.name} +${item.upgrade || 0}${item.locked ? ' · Locked' : ''}`;
+      if (plan.maxed) return title + '\nMaximum rank reached.';
+      const costs = [plan.cost + ' dust', ...plan.aides.map(aide => '1 ' + aide.name)];
+      const chances = plan.outcomes.map(outcome => {
+        if (outcome.resultLevel === null) return formatChance(outcome.chance) + ' Gear permanently destroyed · no refund';
+        const rank = item.upgrade || 0;
+        const result = outcome.resultLevel === rank ? 'no change'
+          : '+' + outcome.resultLevel + (outcome.resultLevel < rank ? ' (−1 rank)' : '');
+        return `${formatChance(outcome.chance)} ${outcome.label} → ${result}`;
+      });
+      const warning = plan.highRisk
+        ? (plan.outcomes.some(o => o.resultLevel === null)
+          ? 'A lock prevents sale. It cannot prevent destruction.'
+          : 'Warding Scroll converts destruction to a failure.')
+        : upgradeConsequence(plan);
+      return [title, 'Cost ' + costs.join(' + '), ...chances,
+        plan.guaranteed ? 'Guaranteed success' : `Failure returns ${plan.salvageDust} dust.`, warning].join('\n');
+    }
+
+    showTouchForge(choose = false) {
+      if (!this.upgradePromptOpen || this.reviewDialog || !(this.keyboardForge || this.isNarrowCommandDeckMode())) return false;
+      const config = { variant: 'forge', cancelLabel: 'Close', cancelOnBlur: true, onCancel: () => this.closeUpgradePrompt() };
+      const order = this.getUpgradeOrder(this.upgradePromptUid);
+      if (choose || !order) {
+        const rows = this.getGearPickerEntries().flatMap(group => group.items.map(item => ({
+          label: `${item.name} +${item.upgrade || 0} · ${item.rarity || 'Common'} · ${group.label}`,
+          select: () => this.setUpgradePromptTarget(item.uid)
+        })));
+        return this.openReviewDialog({
+          ...config, title: 'Choose gear', message: 'Choose one item to see its cost and chances.', rows,
+          confirmLabel: order ? 'Back' : 'Done', onConfirm: () => order ? this.showTouchForge() : this.closeUpgradePrompt()
+        });
+      }
+      const { item, plan } = order;
+      const rows = [{ label: 'Change gear', select: () => this.showTouchForge(true) }];
+      const toggle = id => () => {
+        this.toggleUpgradeAide(id);
+        this.showTouchForge();
+      };
+      if (plan.canRisk) rows.push({ label: plan.highRisk ? 'Use standard' : 'High risk', select: toggle('highRisk') });
+      if (!plan.maxed) {
+        this.getUpgradeAideOptions(item).forEach(aide => rows.push({
+          label: [aide.name, aide.owned + ' owned', aide.disabledReason].filter(Boolean).join(' · '),
+          select: toggle(aide.materialId), selected: aide.selected, disabled: aide.disabled
+        }));
+      }
+      const action = plan.highRisk ? 'Review risk' : 'Upgrade';
+      return this.openReviewDialog({
+        ...config, title: plan.highRisk ? 'High risk' : 'Standard upgrade', message: this.describeUpgradeOrder(order), rows,
+        confirmation: () => ({ label: plan.maxed ? 'Max rank' : order.ready ? action : 'Missing materials', disabled: !order.ready }),
+        onConfirm: () => this.confirmUpgradePrompt(item.uid, order)
+      });
+    }
+
+    confirmUpgradePrompt(uid, shown) {
+      const order = this.getUpgradeOrder(uid);
+      if (!order?.ready || (shown && (shown.state !== order.state || shown.key !== order.key))) {
+        this.closeUpgradePrompt();
+        this.showToast('Gear or materials changed. Review again.');
+        return false;
+      }
+      if (!order.plan.highRisk) return this.settleUpgradeOrder(order);
+      return this.openReviewDialog({
+        variant: 'forge', title: 'Confirm high risk', message: this.describeUpgradeOrder(order),
+        cancelLabel: 'Cancel', confirmLabel: 'Roll once', armDelay: 450, cancelOnBlur: true,
+        onCancel: () => this.closeUpgradePrompt(),
+        onConfirm: () => this.settleUpgradeOrder(order)
+      });
+    }
+
+    settleUpgradeOrder(order) {
+      if (order.settled) return false;
+      order.settled = true;
+      const uid = order.item.uid;
+      const current = this.getUpgradeOrder(uid);
+      if (!current?.ready || current.state !== order.state || current.key !== order.key) {
+        this.closeUpgradePrompt();
+        this.showToast('Gear or materials changed. Review again.');
+        return false;
+      }
+      const handled = this.engine.upgradeItem(uid, { aideIds: order.aides, highRisk: order.plan.highRisk });
+      this.upgradeHighRisk = false;
+      if (!this.engine.findItem(uid)) {
+        this.closeUpgradePrompt();
       } else {
-	        this.upgradePromptOpen = true;
-	        this.pruneUpgradeAideSelections();
-	      }
-	      this.queueUiRefresh({ domains: ['hud', 'inventory', 'equipment'], hud: true, panel: true, draw: true });
-	      return !!handled;
-	    }
+        this.pruneUpgradeAideSelections();
+        this.showTouchForge();
+      }
+      this.queueUiRefresh({ domains: ['hud', 'inventory', 'equipment'], hud: true, panel: true, draw: true });
+      return !!handled;
+    }
 
 	    getPotentialAutoCurrentTierRank(item) {
 	      const potential = normalizeItemPotential(item && item.potential, item);
@@ -15238,7 +16167,86 @@
 		      return true;
 		    }
 
-	    openPotentialPrompt(uid, options) {
+    reviewAttunement(choose = false, result = '', previous = '') {
+      if (!this.potentialPromptOpen || this.reviewDialog || !this.elements?.stage?.ownerDocument) return false;
+      const state = this.engine.state;
+      const pending = state.pendingPotentialChoice;
+      const id = pending ? 'preservation_cube' : this.potentialPromptConsumableId;
+      const line = id === 'line_catalyst';
+      const echo = id === 'preservation_cube';
+      const recipe = this.getShardCraftRecipeConfig(line ? id : echo ? 'preservation' : 'potential');
+      const stock = Number(state.consumables[id] || 0);
+      const item = this.engine.findItem(pending?.itemUid || this.potentialPromptUid);
+      const current = () => this.engine.state === state && this.potentialPromptOpen &&
+        this.engine.state.pendingPotentialChoice?.id === pending?.id;
+      const cancel = () => {
+        if (current()) this.closePotentialPrompt();
+      };
+      const config = { variant: 'attunement', title: recipe.label, cancelLabel: 'Cancel', onCancel: cancel };
+      if (!item || choose && !pending) {
+        const rows = this.getGearPickerEntries().flatMap(group => group.items.map(gear => ({
+          label: `${gear.name} +${gear.upgrade || 0} · ${group.label} · ${getItemStrength(gear)} PWR`,
+          select: () => {
+            if (current() && this.setPotentialPromptTarget(gear.uid)) this.reviewAttunement();
+          }
+        })));
+        return this.openReviewDialog({
+          ...config, message: `${stock} owned. Choose gear to review before spending.`, rows,
+          confirmLabel: 'Canvas controls', onConfirm: () => this.focusCanvas()
+        });
+      }
+      const info = getPotentialLineUpgradeInfo(item, { state });
+      const describe = potential => !potential ? 'No active lines' :
+        [potential.tier, ...potential.lines.map(row => this.attunementStatName(row.stat) + ' ' +
+          formatStatValue(row.stat, row.value))].join(' · ');
+      const rows = [{ label: 'Current · ' + describe(item.potential) }];
+      if (previous) rows.push({ label: 'Before · ' + previous });
+      if (pending) rows.push({ label: 'Offer · ' + describe(pending.newPotential) });
+      else rows.push({ label: 'Change gear', select: () => this.reviewAttunement(true) });
+      const warning = pending ? 'Already paid. Keep the current lines or replace them with the offer.' :
+        line ? !info.hasPotential ? 'Attune first.' : info.lineCount >= info.maxLineCount ? 'Already at maximum.' :
+          `${formatChance(info.chance * 100)} to add a line. Failure ${info.lineCount > 1 ? 'hides one line.' : 'keeps one line.'}` :
+        echo ? 'Spend one for a preview. Keep current or replace all active lines.' :
+          info.hasPotential ? 'Replaces all active lines immediately.' : 'Adds the first line.';
+      const quote = JSON.stringify(item.potential);
+      const action = pending ? 'Apply offer' : echo ? 'Preview for 1' : 'Use 1';
+      return this.openReviewDialog({
+        ...config, title: `${recipe.label} · ${item.name} +${item.upgrade || 0}`,
+        message: `${result}${warning} ${stock} owned. ${state.materials.cubeFragment || 0} shards owned. Craft one for ${recipe.cost} shards.`,
+        rows, armDelay: 300, cancelLabel: pending ? 'Keep current' : 'Close',
+        confirmLabel: action, confirmation: () => ({
+          label: action,
+          disabled: !pending && (!stock || line && !info.canUpgrade)
+        }),
+        otherLabel: 'Odds', onOther: () => {
+          const back = () => { if (current()) this.reviewAttunement(false, result, previous); };
+          this.openReviewDialog({
+            ...config, title: 'Attunement odds', message: getPotentialTierRollSummary(item),
+            rows: getPotentialHelpRows(item, key => this.attunementStatName(key)).map(row => ({
+              label: [row.tier.name, row.stat, row.range, row.chance + ' per line'].join(' · ')
+            })),
+            cancelLabel: 'Back', confirmLabel: pending ? 'Keep and close' : 'Close panel', onConfirm: cancel, onCancel: back
+          });
+        },
+        onConfirm: () => {
+          if (!current()) return;
+          if (this.engine.findItem(item.uid) !== item || JSON.stringify(item.potential) !== quote ||
+            !pending && (this.potentialPromptConsumableId !== id || Number(state.consumables[id] || 0) !== stock)) {
+            this.reviewAttunement(false, 'Gear or supplies changed. Review again. ');
+            return;
+          }
+          const before = describe(item.potential);
+          const ok = pending ? this.resolvePreservationPotentialChoice(true) :
+            echo ? this.startPreservationPotentialPrompt(item.uid) :
+            line ? this.upgradePotentialLinePrompt(item.uid) : this.confirmPotentialPrompt(item.uid);
+          if (pending && ok) this.closePotentialPrompt();
+          else this.reviewAttunement(false, !ok ? 'Could not apply. ' : echo ? '' :
+            `Used 1. Now ${item.potential?.lineCount || 0} active. `, ok && !echo ? before : '');
+        }
+      });
+    }
+
+    openPotentialPrompt(uid, options) {
 	      const settings = options || {};
 	      const potentialPromptOpenStateHelper = getAttunementPotentialHelper('getPotentialPromptOpenState');
 	      if (potentialPromptOpenStateHelper) {
@@ -15283,11 +16291,16 @@
 		      this.canvasInventoryClick = null;
 		      this.canvasHoverTarget = { type: '', key: '' };
 	      }
-		      this.queueUiRefresh({ domains: ['inventory', 'equipment'], panel: true, draw: true });
-		      return true;
-	    }
+      this.queueUiRefresh({ domains: ['inventory', 'equipment'], panel: true, draw: true });
+      if (typeof requestAnimationFrame === 'function' &&
+        (this.isNarrowCommandDeckMode() || this.keyboardPanel || this.keyboardDeck)) {
+        // A context action may set its target synchronously after opening.
+        requestAnimationFrame(() => this.reviewAttunement());
+      }
+      return true;
+    }
 
-	    closePotentialPrompt() {
+    closePotentialPrompt() {
 	      const potentialPromptCloseStateHelper = getAttunementPotentialHelper('getPotentialPromptCloseState');
 	      const closeState = potentialPromptCloseStateHelper
 	        ? potentialPromptCloseStateHelper({ potentialPromptOpen: this.potentialPromptOpen })
@@ -15326,7 +16339,8 @@
 		    }
 
 		    togglePotentialHelp(open) {
-		      const potentialHelpToggleStateHelper = getAttunementPotentialHelper('getPotentialHelpToggleState');
+	      if (open && this.potentialHelpWindow) this.potentialHelpWindow.scroll = 0;
+      const potentialHelpToggleStateHelper = getAttunementPotentialHelper('getPotentialHelpToggleState');
 		      if (potentialHelpToggleStateHelper) {
 		        const helpState = potentialHelpToggleStateHelper(open, {
 		          potentialHelpOpen: this.potentialHelpOpen
@@ -15853,6 +16867,17 @@
       return consumed;
     }
 
+    handlePlinkoDropClick(event, ballId) {
+      const consumed = this.consumePlinkoHoldClick(ballId);
+      // Pointer down already launched. Touch can emit pointerleave between
+      // up and click, clearing hold state. Keyboard activation has detail 0.
+      if (event.detail > 0 || (event.detail == null && consumed)) {
+        event.preventDefault?.();
+        return;
+      }
+      this.handlePlinkoDrop(ballId);
+    }
+
     handlePlinkoDrop(ballId) {
       if (!this.engine || !this.engine.dropPlinkoBall) return false;
       const result = this.engine.dropPlinkoBall(ballId);
@@ -15883,7 +16908,28 @@
       if (!this.engine || !this.engine.claimPlinkoPrizeTray) return false;
       const result = this.engine.claimPlinkoPrizeTray();
       this.refreshPlinkoSnapshot();
-      return !!(result && result.claimed);
+      return !!(result && (result.claimed || result.collected));
+    }
+
+    plinkoPriceHint() {
+      return 'At Crossing, 10 minor HP potions and 20 MP tonics cost 240 coins.';
+    }
+
+    getPlinkoTrayNotice(plinko) {
+      const held = plinko.prizeTray?.length || 0;
+      const pending = plinko.pendingDrops?.length || 0;
+      const portion = plinko.portion;
+      if (portion) {
+        const amount = portion.total.toLocaleString('en-US');
+        const number = portion.index + 1;
+        return portion.count
+          ? `Prize ${number} · ${portion.count.toLocaleString('en-US')} of ${amount} materials fit. The rest stays here.`
+          : `Prize ${number} · ${amount} materials left. Free Etc space to take another part.`;
+      }
+      if (plinko.prizeTrayFull) return pending ? 'All places reserved. Let the balls land or collect stored prizes.' :
+        'Tray full. Collect a prize to buy or drop again.';
+      if (pending) return `${pending} reserved · ${held} stored. Board shows the next offers.`;
+      return `${held}/${plinko.prizeTrayLimit || 60} stored · Material bundles grow to one stack per type before bonuses.`;
     }
 
     syncPlinkoAnimations(plinko) {
@@ -16038,7 +17084,7 @@
       };
     }
 
-    getPlinkoBoardLayouts(plinko, boardX, boardY, boardW, boardH) {
+    getPlinkoDisplayBoards(plinko) {
       const snapshot = plinko || this.getPlinkoSnapshot();
       const boards = snapshot.boards || {};
       let chain = (snapshot.boardChain || []).map((entry) => {
@@ -16052,7 +17098,11 @@
         stage: snapshot.boardStage || 'main',
         slots: snapshot.slots || []
       }];
-      chain = chain.slice(0, 3);
+      return chain.slice(0, 3);
+    }
+
+    getPlinkoBoardLayouts(plinko, boardX, boardY, boardW, boardH) {
+      const chain = this.getPlinkoDisplayBoards(plinko);
       const gap = chain.length > 1 ? 8 : 0;
       const available = Math.max(120, boardW - gap * Math.max(0, chain.length - 1));
       const totalSlots = chain.reduce((sum, board) => sum + Math.max(1, (board.slots || []).length || board.slotCount || 1), 0);
@@ -16100,7 +17150,7 @@
         radius: 7
       });
       this.drawRoundRect(ctx, layout.x + 5, layout.y + 5, layout.w - 10, 20, 6, '#102033', colorWithAlpha(stageAccent, 0.34));
-      this.addCanvasRegion({
+      if (!layout.decorative) this.addCanvasRegion({
         type: 'plinko-board',
         panelId: 'plinko',
         boardId: board.id || '',
@@ -16163,7 +17213,7 @@
           lineHeight: 8,
           maxLines: 1
         });
-        this.addCanvasRegion({
+        if (!layout.decorative) this.addCanvasRegion({
           type: 'plinko-slot',
           panelId: 'plinko',
           slotId: slot.id,
@@ -16238,7 +17288,8 @@
       };
     }
 
-    openPanel(panelId) {
+    openPanel(panelId, control) {
+      if (this.elements?.toast) this.elements.toast.hidden = true;
       if ((panelId === 'admin' || panelId === 'worldwright') && !this.engine?.developerTools) return false;
       if (this.questPrompt) this.declineQuestPrompt();
       this.closeItemContextMenu();
@@ -16258,22 +17309,41 @@
         this.openUpgradePrompt('');
         return;
       }
+      // A linked sheet replaces the parent markup. Keep its position and
+      // action identity for the return trip without retaining detached DOM.
+      if (control && this.isModalOpen && this.elements.panelBody) {
+        this.ensureWindow(this.activePanel).returnPoint = {
+          top: this.elements.panelBody.scrollTop, action: { ...control.dataset }
+        };
+      }
+      this.keyboardPanel = LIVE_PANELS.has(nextPanel) && (this.keyboardDeck || this.keyboardPanel) ? nextPanel : '';
+      this.keyboardDeck = false;
       this.activePanel = nextPanel;
       this.rebindingAction = '';
       this.isCommandOpen = false;
       if (this.snapshot.state.session) this.snapshot.state.session.selectedPanel = nextPanel;
-      this.ensureWindow(nextPanel);
-      this.raiseWindow(nextPanel);
+      const raised = this.raiseWindow(nextPanel);
+      if (raised) raised.returnPoint = null;
       if (!this.openWindows.includes(nextPanel)) this.openWindows.push(nextPanel);
       this.isModalOpen = true;
       if (this.engine && this.engine.recordOnboardingEvent) this.engine.recordOnboardingEvent('openPanel', { panelId: nextPanel }, { silent: true });
       this.renderCommandPanel();
       const panelDomains = ['session'].concat(this.getPanelRefreshDomains(nextPanel));
       this.refreshUiChangeDerivedSnapshot(panelDomains);
+      if (this.keyboardPanel && this.elements?.touchSheet && !this.elements.touchSheet.hidden) {
+        this.renderPanel();
+        this.focusPanelAction();
+      }
       this.queueUiRefresh({ domains: panelDomains, panel: true, command: true, draw: true });
     }
 
-    togglePanel(panelId) {
+    togglePanel(panelId, control) {
+      // A link inside a panel should bring its destination forward even
+      // when that window is behind the current one. Hotkeys still toggle.
+      if (control && this.elements.touchSheet?.contains(control)) {
+        this.openPanel(panelId, control);
+        return true;
+      }
       const togglePanelActionHelper = getPanelInteractionHelper('getTogglePanelAction');
       const toggleAction = togglePanelActionHelper
         ? togglePanelActionHelper(panelId, {
@@ -16312,9 +17382,12 @@
       if (closeId === 'beta') {
         this.pendingRiftPortal = null;
         this.expeditionView = false;
+        this.fractureSection = '';
+        this.fractureReturn = null;
       }
       if (closeId === 'skills') this.skillBarEdit = '';
       if (closeId === 'plinko') this.stopPlinkoDropHold();
+      if (closeId === 'monsters') this.monsterGuideSearchFocused = false;
       if (closeId === 'worldwright' && this.adminConsole) this.adminConsole.open = false;
       const getClosedWindowState = getCanvasWindowHelper('getClosedWindowState');
       const nextWindowState = getClosedWindowState
@@ -16323,8 +17396,17 @@
       this.openWindows = nextWindowState ? nextWindowState.openWindows : this.openWindows.filter((id) => id !== closeId);
       this.isModalOpen = nextWindowState ? nextWindowState.isModalOpen : this.openWindows.length > 0;
       this.activePanel = nextWindowState ? nextWindowState.activePanel : this.openWindows.length ? this.openWindows[this.openWindows.length - 1] : closeId;
+      const closingKeyboardPanel = this.keyboardPanel === closeId;
+      if (closingKeyboardPanel) {
+        this.keyboardPanel = this.isModalOpen && LIVE_PANELS.has(this.activePanel) ? this.activePanel : '';
+      }
       if (this.elements.canvas && typeof this.elements.canvas.focus === 'function') {
-        requestAnimationFrame(() => this.focusCanvas());
+        const restore = () => {
+          if (!this.keyboardPanel && !this.keyboardDeck && !this.reviewDialog?.open) this.focusCanvas();
+        };
+        // A hidden button can otherwise receive the next shortcut before the next frame.
+        if (closingKeyboardPanel) restore();
+        else requestAnimationFrame(restore);
       }
       this.renderCommandPanel();
       this.queueUiRefresh({ domains: ['session'].concat(this.getPanelRefreshDomains(closeId)), panel: this.isModalOpen, command: true, draw: true });
@@ -16349,6 +17431,8 @@
         if (this.isFullscreenActive()) document.exitFullscreen()?.catch(() => {});
         if (this.isFocusModeActive()) this.setFocusMode(false);
         if (this.elements.touchSheet) this.elements.touchSheet.hidden = true;
+        if (this.elements.panelFeedback) this.elements.panelFeedback.textContent = '';
+        if (this.questConversation) this.declineQuestPrompt();
         this.closeQuestDialog();
       }
     }
@@ -16395,7 +17479,9 @@
         dialog.addEventListener('lostpointercapture', () => { drag = null; });
         dialog.addEventListener('click', event => {
           event.stopPropagation();
-          if (event.target.closest('[data-quest-confirm]')) this.confirmQuestPrompt();
+          const other = event.target.closest('[data-quest-switch]');
+          if (other) this.switchQuestConversation(Number(other.dataset.questSwitch));
+          else if (event.target.closest('[data-quest-confirm]')) this.confirmQuestPrompt();
           else if (event.target.closest('[data-quest-cancel]')) this.declineQuestPrompt();
         });
         host.appendChild(dialog);
@@ -16403,17 +17489,30 @@
       }
       if (dialog.hasAttribute('open') && this.touchQuestPrompt === prompt) return;
       this.touchQuestPrompt = prompt;
+      const others = this.questConversation?.choices.slice(1) || [];
+      const verbs = { service: 'Service', accept: 'Offer', claim: 'Reward', active: 'Progress', talk: 'Talk' };
+      const alternatives = others.map((row, index) => {
+        const speaker = row.npcId !== prompt.npcId ? row.npcName + ' · ' : '';
+        return `<button type="button" data-quest-switch="${index + 1}">${escapeHtml(speaker + verbs[row.action] + ' · ' + row.title)}</button>`;
+      }).join('');
+      const reward = `
+          ${prompt.claimBlockReason ? `<p role="status">${escapeHtml(prompt.claimBlockReason)}</p>` : ''}
+          ${prompt.earnedSummary ? `<p>Already earned · ${escapeHtml(prompt.earnedSummary)}</p>` : ''}
+          ${prompt.rewardSummary ? `<strong>Reward · ${escapeHtml(prompt.rewardSummary)}</strong>` : ''}`;
       dialog.innerHTML = `
         <header>
           <strong>${escapeHtml(prompt.npcName || 'Quest')}</strong>
           <button type="button" ${prompt.action === 'active' ? 'data-quest-confirm' : 'data-quest-cancel'} aria-label="Close quest window">×</button>
         </header>
         <div tabindex="0" role="region" aria-labelledby="starfall-quest-title">
-          <h2 id="starfall-quest-title">${escapeHtml(prompt.title || 'Quest')}</h2>
+          <h2 id="starfall-quest-title" aria-live="polite">${escapeHtml(prompt.title || 'Quest')}</h2>
+          ${alternatives ? `<p>Also nearby${this.usesTouchControls() ? '' : ' · ← → to switch'}</p>${alternatives}` : ''}
+          ${this.questConversation ? '<p>Combat and buffs pause while you read. Calendar deadlines still apply.</p>' : ''}
+          ${prompt.action === 'claim' ? reward : ''}
           <p>${escapeHtml(prompt.summary || '')}</p>
           <ul>${(prompt.objectives || []).map(objective => `<li>${escapeHtml(objective.label)}${objective.complete
             ? ' · Done' : objective.goal > 1 ? ` · ${Number(objective.value || 0)}/${Number(objective.goal)}` : ''}</li>`).join('')}</ul>
-          ${prompt.rewardSummary ? `<strong>Reward · ${escapeHtml(prompt.rewardSummary)}</strong>` : ''}
+          ${prompt.action !== 'claim' ? reward : ''}
         </div>
         ${prompt.action === 'active' ? '' : `<footer>
           <button type="button" data-quest-cancel>${prompt.action === 'accept' ? 'Decline' : 'Close'}</button>
@@ -16430,11 +17529,15 @@
       const elements = this.elements;
       const host = this.getFullscreenHost();
       if (!host?.appendChild || typeof document === 'undefined') return;
-      const show = this.isNarrowCommandDeckMode() && this.isModalOpen && !this.isCommandOpen && !this.questPrompt &&
+      const show = (this.keyboardPanel === this.activePanel || this.isNarrowCommandDeckMode()) &&
+        this.isModalOpen && !this.isCommandOpen && !this.questPrompt &&
         !this.isCharacterSelectOpen && !this.isStartScreenOpen &&
-        ['inventory', 'skills', 'equipment', 'worldmap', 'settings', 'beta'].includes(this.activePanel);
+        LIVE_PANELS.has(this.activePanel);
       if (!show) {
-        if (elements.touchSheet) elements.touchSheet.hidden = true;
+        if (elements.touchSheet && !elements.touchSheet.hidden) {
+          elements.touchSheet.hidden = true;
+          if (elements.panelFeedback) elements.panelFeedback.textContent = '';
+        }
         return;
       }
       if (!elements.touchSheet) {
@@ -16448,6 +17551,7 @@
               <button type="button" data-starfall-close>Close</button>
             </header>
             <div class="project-starfall-panel-body"></div>
+            <span class="visually-hidden" role="status" data-starfall-panel-status></span>
           </div>`;
         host.appendChild(sheet);
         elements.touchSheet = sheet;
@@ -16457,16 +17561,26 @@
         elements.panelBody = sheet.querySelector('.project-starfall-panel-body');
       }
       const sheet = elements.touchSheet;
-      if (sheet.hidden || sheet.dataset.panel !== this.activePanel) {
+      const skillsChanged = this.activePanel === 'skills' && this.bookConditions !== this.skillConditionsKey();
+      if (sheet.hidden || sheet.dataset.panel !== this.activePanel || skillsChanged) {
         sheet.hidden = false;
         sheet.dataset.panel = this.activePanel;
+        if (this.activePanel === 'monsters') this.monsterGuideSearchFocused = false;
         this.renderPanel();
-        elements.panelBody.scrollTop = 0;
-        this.focusCanvas();
+        const win = this.windowState?.[this.activePanel];
+        const back = win?.returnPoint;
+        if (back) win.returnPoint = null;
+        const link = back && this.matchPanelControl(elements.panelBody, back.action);
+        elements.panelBody.scrollTop = link ? back.top : 0;
+        if (!this.keyboardPanel) this.focusCanvas();
+        else if (link) link.focus({ preventScroll: true });
+        else this.focusPanelAction();
+        if (link) link.scrollIntoView?.({ block: 'nearest' });
       }
     }
 
     toggleCommandPanel(forceOpen) {
+      if (this.elements?.toast) this.elements.toast.hidden = true;
       this.closeItemContextMenu();
       const commandPanelOpenStateHelper = getPanelInteractionHelper('getCommandPanelOpenState');
       const nextOpen = commandPanelOpenStateHelper
@@ -16476,7 +17590,8 @@
         this.commandDeckReturnFocus = document.activeElement || null;
       }
       if (nextOpen && !this.isCommandOpen) this.commandOpenedAt = this.prefersReducedVisuals() ? 0 : getUiNowMs();
-      const resetDeck = this.commandPage && this.commandPage !== 'main' && this.isNarrowCommandDeckMode();
+      const resetDeck = this.commandPage && this.commandPage !== 'main' && (this.keyboardDeck || this.isNarrowCommandDeckMode());
+      this.keyboardDeck = false;
       this.commandPage = 'main';
       this.isCommandOpen = nextOpen;
       if (nextOpen && this.questPrompt) this.declineQuestPrompt();
@@ -16721,7 +17836,9 @@
       }
       const point = this.canvasPointer || { x: -9999, y: -9999 };
       const hoverKey = this.getCanvasHoverRegionCacheKey();
-      const cache = this.cachedCanvasHoverMeta || {};
+      // Info targets copy text from the hit region. Its contents can change
+      // while both pointer and window geometry stay fixed.
+      const cache = this.cachedCanvasHoverMeta?.target?.type === 'info' ? {} : this.cachedCanvasHoverMeta || {};
       const canvasHoverRefreshForDrawHelper = getCanvasHoverHelper('getCanvasHoverRefreshForDraw');
       if (canvasHoverRefreshForDrawHelper) {
         const result = canvasHoverRefreshForDrawHelper(point, cache, {
@@ -17092,7 +18209,7 @@
       if (panelId === 'upgrade') return { x: 96, y: 54, w: 430, h: 430 };
       if (panelId === 'plinko') return { x: 64, y: 30, w: 890, h: 560 };
       if (panelId === 'worldmap') return { x: 50, y: 22, w: 980, h: 640 };
-      if (panelId === 'monsters') return { x: 112, y: 38, w: 520, h: 560 };
+      if (panelId === 'monsters') return { x: 112, y: 38, w: 744, h: 560 };
       if (panelId === 'skills') return { x: 282, y: 61, w: 716, h: 584 };
       if (panelId === 'quests') return { x: 132, y: 34, w: 430, h: 530 };
       if (panelId === 'character') return { x: 122, y: 48, w: 560, h: 500 };
@@ -17163,7 +18280,8 @@
       this.elements.startScreen.hidden = !(this.isInitialLoadComplete && this.isStartScreenOpen);
       if (this.elements.startScreen.hidden) return;
       const kicker = this.elements.startScreen.querySelector?.('.project-starfall-start-kicker');
-      if (kicker) kicker.textContent = this.getFirstOccupiedCharacterSlotId() ? 'Welcome back' : 'New adventurer';
+      if (kicker) kicker.textContent = this.rosterIssue === 'read' ? 'Check saved characters'
+        : this.getFirstOccupiedCharacterSlotId() ? 'Welcome back' : 'New adventurer';
     }
 
     getCharacterSelectRenderKey() {
@@ -17252,31 +18370,22 @@
       const mapLabel = getMapLabel(character.mapId);
       const savedLabel = formatCharacterSavedAt(character.updatedAt);
       const isConfirmingDelete = this.pendingDeleteCharacterSlotId === slot.slotId;
-      if (isConfirmingDelete) {
-        return `
-          <section class="project-starfall-character-summary is-delete-confirm" aria-label="Delete selected character">
-            <div class="project-starfall-character-summary-main">
-              <p class="project-starfall-kicker">Delete Character</p>
-              <h3>${escapeHtml(character.name)}</h3>
-              <p class="project-starfall-character-summary-message">Remove this saved local character?</p>
-            </div>
-            <div class="project-starfall-character-summary-actions">
-              <button type="button" data-starfall-character-delete>Delete</button>
-              <button type="button" data-starfall-character-delete-cancel>Cancel</button>
-            </div>
-          </section>
-        `;
-      }
+      const heading = isConfirmingDelete ? 'Delete Character?' : slotLabel;
       return `
-        <section class="project-starfall-character-summary" aria-label="Selected character details">
-          <div class="project-starfall-character-summary-main">
-            <p class="project-starfall-kicker">${escapeHtml(slotLabel)}</p>
+        <section class="project-starfall-character-summary${isConfirmingDelete ? ' is-delete-confirm' : ''}" aria-label="${isConfirmingDelete ? 'Delete selected character' : 'Selected character details'}">
+          <div class="project-starfall-character-summary-main" aria-live="polite">
+            <p class="project-starfall-kicker">${escapeHtml(heading)}</p>
             <h3>${escapeHtml(character.name)}</h3>
             <p class="project-starfall-character-summary-meta">${escapeHtml(`Lv ${character.level} ${classLabel}`)}</p>
           </div>
           <div class="project-starfall-character-summary-actions">
-            <button type="button" data-starfall-character-start>Start</button>
-            <button type="button" data-starfall-character-delete>Delete</button>
+            ${isConfirmingDelete ? `
+              <button type="button" data-starfall-character-delete aria-label="Delete ${escapeHtml(character.name)} from this device">Delete</button>
+              <button type="button" data-starfall-character-delete-cancel>Cancel</button>
+            ` : `
+              <button type="button" data-starfall-character-start>Start</button>
+              <button type="button" data-starfall-character-delete>Delete</button>
+            `}
           </div>
           <dl class="project-starfall-character-summary-details">
             <div>
@@ -17304,24 +18413,28 @@
       const displayClassId = character && (character.advancedClassId || character.classId) || '';
       const classIconAsset = this.getCharacterClassIconAsset(displayClassId);
       const classLabel = classData ? classData.name : getClassLabel(displayClassId);
+      const number = Number(slot.index || 0) + 1;
+      const label = character ? `Slot ${number}, ${character.name}, level ${character.level} ${classLabel}` : `Empty slot ${number}, create character`;
       const look = getCharacterLook(character && character.lookId);
       const style = look ? ` style="--look-shirt:${escapeHtml(look.shirt || '#526f86')};--look-accent:${escapeHtml(look.shirtLight || '#8caabd')};"` : '';
       const shouldPreview = !!(character && classData);
       const artClass = `project-starfall-character-art${shouldPreview ? ' project-starfall-character-art-fallback' : ''}`;
       return `
-        <button type="button" class="project-starfall-character-slot${selected ? ' is-selected' : ''}${character ? ' has-character' : ' is-empty'}${shouldPreview ? ' is-previewing' : ''}" data-starfall-character-slot="${escapeHtml(slot.slotId)}" role="listitem"${style}>
-          ${character && classIconAsset ? `
-            <span class="project-starfall-character-class-badge" aria-label="${escapeHtml(`${classLabel} class`)}">
-              ${renderAssetImage(classIconAsset, `${classLabel} icon`, 'project-starfall-character-class-badge-art')}
+        <div role="listitem">
+          <button type="button" class="project-starfall-character-slot${selected ? ' is-selected' : ''}${character ? ' has-character' : ' is-empty'}${shouldPreview ? ' is-previewing' : ''}" data-starfall-character-slot="${escapeHtml(slot.slotId)}" aria-pressed="${selected}" aria-label="${escapeHtml(label)}"${style}>
+            ${character && classIconAsset ? `
+              <span class="project-starfall-character-class-badge" aria-hidden="true">
+                ${renderAssetImage(classIconAsset, `${classLabel} icon`, 'project-starfall-character-class-badge-art')}
+              </span>
+            ` : ''}
+            <span class="project-starfall-character-platform" aria-hidden="true"></span>
+            <span class="project-starfall-character-figure">
+              ${character && classData ? `${renderAssetImage(classData.asset, '', artClass)}${shouldPreview ? `<canvas class="project-starfall-character-preview" width="168" height="168" data-starfall-character-preview="${escapeHtml(slot.slotId)}" data-starfall-character-preview-state="${selected ? 'run' : 'idle'}" aria-hidden="true"></canvas>` : ''}` : '<span class="project-starfall-character-silhouette" aria-hidden="true"></span>'}
             </span>
-          ` : ''}
-          <span class="project-starfall-character-platform" aria-hidden="true"></span>
-          <span class="project-starfall-character-figure">
-            ${character && classData ? `${renderAssetImage(classData.asset, '', artClass)}${shouldPreview ? `<canvas class="project-starfall-character-preview" width="168" height="168" data-starfall-character-preview="${escapeHtml(slot.slotId)}" data-starfall-character-preview-state="${selected ? 'run' : 'idle'}" aria-hidden="true"></canvas>` : ''}` : '<span class="project-starfall-character-silhouette" aria-hidden="true"></span>'}
-          </span>
-          <span class="project-starfall-character-slot-name">${escapeHtml(character ? character.name : `Empty Slot ${Number(slot.index || 0) + 1}`)}</span>
-          <span class="project-starfall-character-slot-meta">${escapeHtml(character ? `Lv ${character.level} ${getClassLabel(character.advancedClassId || character.classId)}` : 'Create Character')}</span>
-        </button>
+            <span class="project-starfall-character-slot-name">${escapeHtml(character ? character.name : `Empty Slot ${Number(slot.index || 0) + 1}`)}</span>
+            <span class="project-starfall-character-slot-meta">${escapeHtml(character ? `Lv ${character.level} ${getClassLabel(character.advancedClassId || character.classId)}` : 'Create Character')}</span>
+          </button>
+        </div>
       `;
     }
 
@@ -17837,10 +18950,19 @@
       if (status) this.hudStatusElement = status;
       const getAnnouncement = getHudRuntimeHelper('getHudStatusAnnouncement');
       if (!status || !getAnnouncement) return false;
-      const announcement = getAnnouncement(snapshot || {});
-      if (!announcement || announcement.signature === this.lastHudStatusSignature) return false;
-      this.lastHudStatusSignature = announcement.signature;
-      status.textContent = announcement.message || '';
+      const warning = this.engine?.getBossHazardWarning?.();
+      const hunt = this.engine?.getFirstHuntTip?.();
+      const cue = warning ? warning.title + '. ' + warning.instruction : hunt && hunt.title + '. ' + hunt.detail;
+      const announcement = getAnnouncement(snapshot || {}, { warning: cue });
+      if (!announcement) return false;
+      const panel = this.isCommandOpen ? 'Menu' : this.upgradePromptOpen && !this.reviewDialog ? 'Upgrade Gear' : this.isModalOpen && !this.questPrompt &&
+        LIVE_PANELS.has(this.activePanel) ? this.getWindowTitle(this.activePanel) : '';
+      const hint = panel && !this.isNarrowCommandDeckMode() && !this.keyboardPanel && !this.keyboardDeck
+        ? ' ' + panel + ' open. Press Tab for controls or Escape to close.' : '';
+      const signature = announcement.signature + hint;
+      if (signature === this.lastHudStatusSignature) return false;
+      this.lastHudStatusSignature = signature;
+      status.textContent = (announcement.message || '') + hint;
       return true;
     }
 
@@ -17892,12 +19014,13 @@
         this.queueUiRefresh({ domains: ['skills'], panel: true, draw: true });
         return;
       }
-      if (command === 'practice') {
+      if (command === 'practice' || command === 'tempo') {
         if (this.practiceArena) return;
         this.clearHoldInputs();
         const open = global.ProjectStarfallUiModules?.practice?.openPracticeArena;
         if (!open) return this.showToast('Practice is unavailable in this build.');
         this.practiceArena = open(this, {
+          lesson: command === 'tempo' ? command : '',
           getPreview: getCharacterRosterHelper('getClassPreview'),
           getHint: (id) => getSkillPathHints(id)[0]?.summary,
           getSkillBar: getSkillStateHelper('getSkillBar')
@@ -17937,8 +19060,28 @@
       return true;
     }
 
+    reviewMasteryReturn(skillId) {
+      const owner = this.engine.state;
+      const offer = this.engine.getMasteryReturn(skillId);
+      if (!offer) return false;
+      const pool = offer.poolId === 'baseSkillPoints' ? 'Base SP' : 'Advanced SP';
+      const options = offer.alternatives.length ? 'Available now · ' + offer.alternatives.slice(0, 3).join(', ') + '.' : '';
+      const bank = offer.bank ? `${offer.bank} SP will stay banked in this tree for a reset.` : '';
+      return this.openReviewDialog({
+        title: `Return ${offer.refund} ${pool}?`,
+        message: [`${getSkillById(skillId).name} Lv ${offer.rank} → ${offer.rank - offer.refund}.`,
+          'Your damage floor and other skills stay the same.', options, bank].filter(Boolean).join(' '),
+        cancelLabel: 'Keep ranks',
+        confirmLabel: 'Return points',
+        onConfirm: () => {
+          if (this.engine.state === owner && !this.engine.returnMasteryRanks(offer)) this.engine.toast('Skills changed. Review again.');
+        }
+      });
+    }
+
     rankAndBindSkill(skillId) {
       this.selectedSkillId = skillId;
+      if (this.snapshot?.skillTraining?.bySkill[skillId]?.refund) return this.reviewMasteryReturn(skillId);
       const ranks = this.engine.state.skills;
       const firstRank = !ranks[skillId];
       const result = this.engine.rankSkill(skillId);
@@ -17955,13 +19098,20 @@
       if (!controls || typeof controls.querySelectorAll !== 'function') return false;
       // Walking above or into a gate changes the instruction without a
       // new onboarding step. Keep the same buttons under held fingers.
+      if (controls.inert !== !!this.questConversation) controls.inert = !!this.questConversation;
+      const turn = controls.querySelector?.('[data-starfall-turn]');
+      if (turn) {
+        const message = this.getHeldCombatHint();
+        if (turn.textContent !== message) turn.textContent = message;
+      }
       const hint = controls.querySelector?.('[data-starfall-touch-hint]');
       if (hint) {
         const guide = source?.onboarding || this.snapshot?.onboarding;
         const step = !guide?.hidden && (guide?.nextStep || guide?.contextStep);
         const player = source?.state?.player || this.snapshot?.state?.player;
-        const instruction = step ? this.getGuideInstruction(step) : player?.classId === 'mage'
-          ? 'Hold Attack to fire on landing.' : 'Hold Attack or slide from Jump to Attack.';
+        const instruction = this.questConversation ? 'Close the conversation to resume.' :
+          this.engine?.getVaultStatus?.() || (step ? this.getGuideInstruction(step) : player?.classId === 'mage'
+            ? 'Hold Attack to fire on landing.' : 'Hold Attack or slide from Jump to Attack.');
         if (hint.textContent !== instruction) hint.textContent = instruction;
       }
       const use = controls.querySelector?.('[data-starfall-touch-action="interact"]');
@@ -18028,6 +19178,12 @@
         controls.setAttribute('role', 'group');
         controls.setAttribute('aria-label', 'Touch game controls');
         controls.innerHTML = `
+          <span data-starfall-turn></span>
+          <div class="project-starfall-rift-operation" data-starfall-rift-live hidden>
+            <span></span>
+            <div data-starfall-bag-notice aria-hidden="true"></div>
+            <span class="project-starfall-rift-counterplay"></span>
+          </div>
           <div class="project-starfall-touch-control-heading">
             <strong>Slide to steer</strong>
             <span data-starfall-touch-hint>Hold to move or attack</span>
@@ -18077,6 +19233,7 @@
             </div>
           </div>
         `;
+        this.touchBagNotice = controls.querySelector?.('[data-starfall-bag-notice]');
       }
       this.syncTouchControlState(source);
       return true;
@@ -18104,11 +19261,19 @@
       const combatRates = this.getCombatMetricRates();
       const quickActions = this.getCanvasHudQuickActions();
       const shortNames = { inventory: 'Bag', equipment: 'Gear', skills: 'Skills', worldmap: 'Map' };
-      const skillPoints = Number(player.baseSkillPoints || 0) + Number(player.advancedSkillPoints || 0);
-      const riftCounterplay = snapshot.mapModifiers && snapshot.mapModifiers.rift && snapshot.mapModifiers.rift.counterplay || {};
-      const activeRiftResponses = Array.isArray(riftCounterplay.active) ? riftCounterplay.active : [];
-      const riftOperationStatus = formatRiftOperationStatus(snapshot.mapModifiers && snapshot.mapModifiers.rift);
-      hud.innerHTML = `
+      const skillPoints = snapshot.skillTraining?.available ?? (Number(player.baseSkillPoints || 0) + Number(player.advancedSkillPoints || 0));
+      // Restore the surrounding controls when a scrolled receipt disappears.
+      if (hud.scrollTop > 0 && !snapshot.bossEncounter?.clear) {
+        const receipt = hud.querySelector?.('[data-starfall-boss-receipt]');
+        if (receipt) hud.scrollTop = Math.max(0, hud.scrollTop - receipt.offsetHeight);
+      }
+      const previousDeck = this.isCommandOpen && hud.querySelector?.('[data-starfall-command-menu]:not([hidden])');
+      const sameMenu = previousDeck && previousDeck.dataset.page === (this.commandPage || 'main');
+      // A vitals update can arrive between pointerdown and click, or
+      // between Space down and up. Keep the actual menu buttons alive
+      // when the available commands and their descriptions still match.
+      const target = sameMenu ? hud.ownerDocument.createElement('template') : hud;
+      target.innerHTML = `
         <section class="project-starfall-hud-main" aria-label="Character status">
           <span class="project-starfall-hud-class">${escapeHtml(className)}</span>
           <span>Lv ${player.level}</span>
@@ -18122,18 +19287,6 @@
           ${this.renderMeter('XP', player.xp, xpNeeded, '#d8b74a', 'xp')}
         </section>
         ${this.renderResourceWidget()}
-        ${riftOperationStatus.active ? `
-          <div class="project-starfall-rift-operation" aria-label="Active Rift operation">
-            <strong>Rift operation</strong>
-            <span>${escapeHtml(riftOperationStatus.headline.replace(/^Rift Operation\s*-\s*/i, ''))}</span>
-          </div>
-        ` : ''}
-        ${activeRiftResponses.length ? `
-          <div class="project-starfall-rift-counterplay" aria-label="Active Rift response">
-            <strong>Rift response active</strong>
-            <span>${escapeHtml(activeRiftResponses.map((entry) => entry.label || entry.id).join(' / '))}</span>
-          </div>
-        ` : ''}
         <nav class="project-starfall-hud-actions" aria-label="Game shortcuts">
           ${quickActions.map((action) => `
             <button type="button" data-starfall-open-panel="${escapeHtml(action.panel)}" aria-label="${escapeHtml(action.label)}">
@@ -18157,6 +19310,37 @@
         ${combatRates.showPanel ? this.renderCombatMetricsPanel(combatRates) : ''}
         ${this.confirmPrompt ? this.renderConfirmPrompt() : ''}
       `;
+      if (sameMenu) {
+        const deck = target.content.querySelector('[data-starfall-command-menu]');
+        // The compact snapshot omits daily rewards until Menu opens.
+        // Update that label in place so it cannot interrupt another press.
+        const label = '[data-starfall-action="moreMenu"] span';
+        const current = previousDeck.querySelector(label);
+        const next = deck.querySelector(label);
+        if (current && next && current.textContent !== next.textContent) current.textContent = next.textContent;
+        if (!deck.hidden && deck.innerHTML === previousDeck.innerHTML) {
+          const nodes = Array.from(target.content.childNodes);
+          const at = nodes.indexOf(deck);
+          for (const child of Array.from(hud.childNodes)) {
+            if (child !== previousDeck) child.remove();
+          }
+          previousDeck.before(...nodes.slice(0, at));
+          previousDeck.after(...nodes.slice(at + 1));
+        } else {
+          const deckScroll = previousDeck.scrollTop;
+          const active = hud.ownerDocument.activeElement;
+          const deckFocus = previousDeck.contains(active) ? active : null;
+          hud.replaceChildren(target.content);
+          deck.classList.add('is-refresh');
+          if (this.keyboardDeck && !this.isNarrowCommandDeckMode()) deck.classList.add('is-keyboard');
+          deck.scrollTop = deckScroll;
+          if (deckFocus) {
+            const buttons = Array.from(deck.querySelectorAll('button:enabled'));
+            const match = buttons.find((entry) => JSON.stringify(entry.dataset) === JSON.stringify(deckFocus.dataset));
+            match?.focus({ preventScroll: true });
+          }
+        }
+      }
       this.renderCommandPanel();
       this.updateHudStatusAnnouncement(snapshot);
     }
@@ -18205,7 +19389,9 @@
       const source = snapshot || this.getHudRenderSnapshot();
       const boss = source && source.bossEncounter;
       if (boss?.clear?.recap && !boss.active) {
-        return `<div class="project-starfall-boss-hud" role="status"><strong>Boss cleared</strong><span>${escapeHtml(boss.clear.recap.text)}</span></div>`;
+        const payouts = getHudBossEncounterHelper('getBossPayoutLines')?.(boss.clear) || [];
+        return `<div class="project-starfall-boss-hud" data-starfall-boss-receipt><strong>Boss cleared</strong>
+          ${[boss.clear.recap.text, ...payouts].map(line => `<span>${escapeHtml(line)}</span>`).join('')}</div>`;
       }
       if (!boss || !boss.active) return '';
       const getResponseFeedback = getHudBossEncounterHelper('getBossResponseFeedbackMetadata');
@@ -18298,9 +19484,12 @@
 
     renderMeter(label, value, max, color, animationKey) {
       const animated = animationKey ? this.getAnimatedHudMeterState(animationKey, value, max) : null;
-      const amount = Math.max(0, Number(animated ? animated.value : value) || 0);
-      const total = Math.max(1, Number(animated ? animated.max : max) || 1);
-      const width = Math.max(0, Math.min(100, amount / total * 100));
+      // Only the fill moves. The label and the meter's accessible value
+      // should agree with what can be spent on this frame.
+      const amount = Math.max(0, Number(value) || 0);
+      const total = Math.max(1, Number(max) || 1);
+      const ratio = animated ? animated.value / Math.max(1, animated.max) : amount / total;
+      const width = Math.max(0, Math.min(100, ratio * 100));
       const valueText = `${formatAbbreviatedInteger(amount)} / ${formatAbbreviatedInteger(total)}`;
       const percentText = label === 'XP' ? formatXpMeterPercent(amount, total) : formatMeterPercent(amount, total);
       const displayText = label === 'XP' ? `${percentText} - ${valueText}` : valueText;
@@ -18336,17 +19525,24 @@
     }
 
     renderDomCommandDeck() {
-      const interactive = this.isCommandOpen && this.isNarrowCommandDeckMode();
-      const groups = this.getCanvasMenuGroups();
+      const interactive = this.isCommandOpen && (this.keyboardDeck || this.isNarrowCommandDeckMode());
+      const main = !this.commandPage || this.commandPage === 'main';
+      const groups = this.getCanvasMenuGroups(false);
       const footer = this.getCanvasMenuFooterAction();
+      // The first channel can receive focus after its group heading scrolls
+      // out of view. Keep the effect of switching in the fixed header.
+      const note = this.commandPage === 'channels' && this.engine?.getChannelChangeNote?.();
+      const encounter = note && this.engine?.keepsChannelEncounter?.();
+      const badge = encounter ? 'Local channels' : note ? 'Local · ' + note : 'PROJECT STARFALL';
       return `
-        <section id="project-starfall-command-deck" class="project-starfall-command-deck" data-starfall-command-menu
+        <section id="project-starfall-command-deck" class="project-starfall-command-deck" data-starfall-command-menu data-page="${escapeHtml(this.commandPage || 'main')}"
           aria-label="Command deck" aria-hidden="${interactive ? 'false' : 'true'}" ${interactive ? '' : 'hidden inert'}>
           <header class="project-starfall-command-deck-header">
             <div>
-              <span>PROJECT STARFALL</span>
-              <strong>Combat continues</strong>
+              <span>${escapeHtml(badge)}</span>
+              <strong>${encounter ? escapeHtml(note) : 'Combat continues'}</strong>
             </div>
+            ${main ? '<button type="button" data-starfall-action="save" aria-label="Save character">Save</button>' : ''}
             <button type="button" data-starfall-command-toggle aria-expanded="${interactive ? 'true' : 'false'}"
               aria-controls="project-starfall-command-deck" aria-label="Close command deck">Close</button>
           </header>
@@ -18367,7 +19563,8 @@
       if (!this.root || typeof this.root.querySelectorAll !== 'function') return;
       this.syncTouchPanel();
       this.syncTouchQuest();
-      const interactive = this.isCommandOpen && this.isNarrowCommandDeckMode();
+      if (this.snapshot) this.updateHudStatusAnnouncement(this.snapshot);
+      const interactive = this.isCommandOpen && (this.keyboardDeck || this.isNarrowCommandDeckMode());
       this.root.querySelectorAll('[data-starfall-command-toggle]').forEach((button) => {
         button.setAttribute('aria-expanded', this.isCommandOpen ? 'true' : 'false');
         button.setAttribute('aria-controls', 'project-starfall-command-deck');
@@ -18377,6 +19574,7 @@
       this.commandDeckWasInteractive = interactive;
       if (!commandDeck) return;
       commandDeck.hidden = !interactive;
+      commandDeck.classList?.toggle('is-keyboard', !!this.keyboardDeck && !this.isNarrowCommandDeckMode());
       commandDeck.toggleAttribute('inert', !interactive);
       commandDeck.setAttribute('aria-hidden', interactive ? 'false' : 'true');
       if (interactive) {
@@ -18384,10 +19582,14 @@
         const shouldFocus = !wasInteractive || !activeElement || activeElement === document.body || activeElement === this.elements.canvas;
         if (shouldFocus && typeof window !== 'undefined') {
           const focusFirstItem = () => {
-            const firstItem = commandDeck.querySelector('[data-starfall-open-panel], [data-starfall-command-channel], [data-starfall-action]');
-            if (firstItem && firstItem.focus) firstItem.focus();
+            const firstItem = commandDeck.querySelector('.project-starfall-command-deck-groups button:enabled');
+            if (firstItem && firstItem.focus && !commandDeck.hidden && commandDeck.isConnected !== false &&
+                !commandDeck.contains?.(document.activeElement)) {
+              firstItem.focus();
+              this.revealCommand(firstItem);
+            }
           };
-          if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(focusFirstItem);
+          if (!this.keyboardDeck && typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(focusFirstItem);
           else focusFirstItem();
         }
       } else if (wasInteractive) {
@@ -18395,7 +19597,7 @@
           ? this.commandDeckReturnFocus
           : this.root.querySelector('[data-starfall-command-toggle]');
         this.commandDeckReturnFocus = null;
-        if (returnFocus && returnFocus.focus && typeof window !== 'undefined') {
+        if (!this.keyboardPanel && returnFocus && returnFocus.focus && typeof window !== 'undefined') {
           if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(() => returnFocus.focus());
           else returnFocus.focus();
         }
@@ -18535,20 +19737,24 @@
         body.classList.toggle('is-skills-panel', this.activePanel === 'skills');
         body.classList.toggle('is-plinko-panel', this.activePanel === 'plinko');
       }
-      const panelRenderKey = this.getDomPanelRenderCacheKey(this.activePanel);
+      let panelRenderKey = this.getDomPanelRenderCacheKey(this.activePanel);
       if (this.shouldSkipDomPanelRender(this.activePanel, body, panelRenderKey)) return;
       let markup = '';
       const domPanelRenderMethodHelper = getPanelDomRenderHelper('getDomPanelRenderMethod');
       const renderMethod = domPanelRenderMethodHelper
         ? domPanelRenderMethodHelper(this.activePanel)
         : '';
-      if (renderMethod && typeof this[renderMethod] === 'function') {
+      const clocks = this.activePanel === 'quests' && this.snapshot.state.session?.questTab === 'dungeons' ? [] : null;
+      if (clocks) {
+        markup = this.renderQuestsPanel(clocks);
+      } else if (renderMethod && typeof this[renderMethod] === 'function') {
         markup = this[renderMethod]();
       } else if (this.activePanel === 'skills') markup = this.renderSkillsPanel();
       else if (this.activePanel === 'equipment') markup = this.renderEquipmentPanel();
       else if (this.activePanel === 'partyPanel') markup = this.renderPartyPanel();
       else if (this.activePanel === 'pet') markup = this.renderPetPanel();
       else if (this.activePanel === 'worldmap') markup = this.renderWorldMapPanel();
+      else if (this.activePanel === 'quests') markup = this.renderQuestsPanel();
       else if (this.activePanel === 'inventory') markup = this.renderInventoryPanel();
       else if (this.activePanel === 'storage') markup = this.renderStoragePanel();
       else if (this.activePanel === 'shop') markup = this.renderShopPanel();
@@ -18557,6 +19763,7 @@
       else if (this.activePanel === 'daily') markup = this.renderDailyLoginPanel();
       else if (this.activePanel === 'cashShop') markup = this.renderCashShopPanel();
       else if (this.activePanel === 'beta') markup = this.renderFractureOpsPanel();
+      else if (this.activePanel === 'monsters') markup = this.renderResearchResults();
       else if (this.activePanel === 'guide') markup = this.renderGuidePanel();
       else if (this.activePanel === 'log') markup = this.renderLogPanel();
       else if (this.activePanel === 'keybinds') markup = this.renderKeybindsPanel();
@@ -18565,6 +19772,26 @@
       else if (this.activePanel === 'worldwright') markup = this.renderAdminConsole();
       else if (this.activePanel === 'assetPreview') markup = this.renderAssetPreviewPanel();
       else markup = this.renderCharacterPanel();
+      const useMarkupKey = this.activePanel !== 'inventory' && LIVE_PANELS.has(this.activePanel);
+      if (useMarkupKey) {
+        // A live refresh must not replace a focused control with an identical copy.
+        panelRenderKey = markup;
+        if (this.shouldSkipDomPanelRender(this.activePanel, body, panelRenderKey)) {
+          if (clocks?.length) this.patchDungeonClocks(body, clocks);
+          if (this.activePanel === 'monsters') this.refreshResearchMark(body);
+          return;
+        }
+      }
+      const focused = LIVE_PANELS.has(this.activePanel) && body.ownerDocument?.activeElement;
+      const current = focused && body.contains(focused) && focused;
+      const operation = current?.dataset?.starfallExpedition;
+      // The dungeon sheet can lose its reading position when a goal changes
+      // and the article is replaced. Tab changes reset the scroll explicitly.
+      const journalTop = clocks && body.scrollTop;
+      const logScroll = current?.hasAttribute?.('data-starfall-log') ? current.scrollTop : null;
+      const plinkoControl = current?.dataset?.plinkoControl;
+      const oddsOpen = this.activePanel === 'plinko' && body.querySelector?.('details[open]');
+      const purchase = current?.dataset?.starfallShopBuyEntry;
       const scrollSelector = this.activePanel === 'skills' ? '.starfall-skill-choices' :
         this.activePanel === 'inventory' ? '.project-starfall-inventory-scroll' : '';
       const scrollKey = this.activePanel === 'skills' ? this.activeSkillOwner : this.snapshot.state.session?.inventoryTab;
@@ -18580,7 +19807,65 @@
         body.querySelector('.starfall-imprints[open]')?.closest('.starfall-skill-pages');
       const imprintBottom = imprintPage && imprintPage.scrollHeight - imprintPage.scrollTop;
       this.panelScrollKey = this.activePanel + ':' + scrollKey;
-      body.innerHTML = markup;
+      const statFocus = body.ownerDocument?.activeElement?.closest?.('[data-stat-review]')?.dataset.statReview;
+      const expanded = ['character', 'inventory', 'equipment'].includes(this.activePanel)
+        ? Array.from(body.querySelectorAll?.('[data-stat-review][open]') || [], item => item.dataset.statReview) : [];
+      if (this.activePanel === 'monsters') this.renderResearchPanel(body, markup);
+      else body.innerHTML = markup;
+      if (clocks?.length) this.patchDungeonClocks(body, clocks);
+      if (journalTop) body.scrollTop = journalTop;
+      if (logScroll !== null && this.activePanel === 'log') {
+        const list = body.querySelector('[data-starfall-log]');
+        list.scrollTop = logScroll;
+        list.focus({ preventScroll: true });
+      }
+      if (expanded.length || statFocus) {
+        for (const item of body.querySelectorAll('[data-stat-review]')) {
+          item.open = expanded.includes(item.dataset.statReview);
+          if (statFocus === item.dataset.statReview) item.querySelector('summary')?.focus({ preventScroll: true });
+        }
+      }
+      const sale = current?.dataset?.starfallShopSellItem || current?.dataset?.starfallShopSellBulk;
+      if (current && (['pet', 'worldmap', 'quests', 'settings', 'keybinds', 'equipment', 'partyPanel', 'guide', 'storage'].includes(this.activePanel) ||
+          (this.activePanel === 'inventory' && current.matches('button')) || sale || current.dataset?.starfallUseSkill || current.dataset?.starfallPetPick || current.dataset?.starfallTrait)) {
+        const next = this.matchPanelControl(body, current.dataset);
+        const picker = current.dataset.starfallPetPick;
+        const fallback = this.activePanel === 'partyPanel'
+          ? body.querySelector('[data-starfall-party-command][aria-pressed="true"]')
+          : picker && body.querySelector(`[data-starfall-pet-picker="${picker}"]`);
+        // When a transfer or sale removes the row, stay in the same task.
+        const target = next || fallback ||
+          (sale && (body.querySelector('[data-starfall-shop-sell-item]') || this.elements.touchSheet?.querySelector('[data-starfall-close]'))) ||
+          body.querySelector('[role="tab"][aria-selected="true"], [data-starfall-storage-tab][aria-pressed="true"]') ||
+          body.querySelector('button:enabled');
+        target?.focus({ preventScroll: !!next });
+      }
+      if (current?.dataset?.starfallCompareGear) body.querySelector('[data-starfall-compare-gear]')?.focus({ preventScroll: true });
+      if (current?.dataset?.starfallShopRefill) body.querySelector('[data-starfall-shop-refill]')?.focus({ preventScroll: true });
+      if (purchase) {
+        const next = Array.from(body.querySelectorAll('[data-starfall-shop-buy-entry]')).find(button =>
+          button.dataset.starfallShopBuyEntry === purchase);
+        if (next?.disabled) this.elements.touchSheet?.querySelector('[data-starfall-close]')?.focus();
+        else next?.focus({ preventScroll: true });
+      }
+      if (current?.hasAttribute?.('data-starfall-daily-login-claim')) body.querySelector('[role="status"]')?.focus();
+      if (oddsOpen) body.querySelector('details').open = true;
+      if (plinkoControl) {
+        const match = Array.from(body.querySelectorAll('[data-plinko-control]')).find((button) =>
+          button.dataset.plinkoControl === plinkoControl);
+        const target = match && !match.disabled ? match : body.querySelector('[role="status"]');
+        target?.focus({ preventScroll: true });
+      }
+      if (operation) {
+        const match = Array.from(body.querySelectorAll('[data-starfall-expedition]')).find((button) =>
+          button.dataset.starfallExpedition === operation);
+        const replacement = match?.disabled ? match.closest('section') : match;
+        if (replacement) {
+          if (match.disabled) replacement.tabIndex = -1;
+          replacement.focus({ preventScroll: true });
+        }
+        else body.querySelector('[data-starfall-expedition]:enabled')?.focus();
+      }
       if (this.elements.modalTitle) {
         const title = presentation ? presentation.title : titles[this.activePanel] || 'Project Starfall';
         // The selected row can scroll out of sight while Level Up stays pinned.
@@ -18596,12 +19881,17 @@
         if (book) book.scrollTop = bookOffset;
       }
       if (focusChoice) body.querySelector('[data-starfall-skill-select][aria-pressed="true"]')?.focus({ preventScroll: true });
+      if (this.activePanel === 'skills' && current?.dataset?.starfallSkillBar) {
+        const next = this.skillBarEdit ? '[data-starfall-skill-bar="cancel"]' : '[data-starfall-skill-bar="suggest"]';
+        body.querySelector(next)?.focus({ preventScroll: true });
+      }
       if (imprintPage) {
         const imprints = body.querySelector('.starfall-imprints');
         if (imprints) {
           imprints.open = true;
           const page = imprints.closest('.starfall-skill-pages');
           page.scrollTop = page.scrollHeight - imprintBottom;
+          if (current && this.keyboardPanel) imprints.querySelector('summary')?.focus();
         }
       }
       this.rememberDomPanelRender(this.activePanel, body, panelRenderKey);
@@ -18623,7 +19913,7 @@
             ? this.renderCharacterClassPanel(context)
             : this.renderCharacterOverview(context);
       return `
-        ${this.renderCharacterHeader(context)}
+        ${activeTab === 'class' ? '' : this.renderCharacterHeader(context)}
         ${this.renderCharacterTabs(activeTab)}
         ${body}
       `;
@@ -18781,7 +20071,9 @@
       const trialLevel = Number(trial?.levelRequirement || 20);
       const levelReady = Number(player.level || 1) >= Number(branch.levelRequirement || 25);
       const chooseReady = !player.advancedClassId && trialDone && levelReady;
-      const trialReady = !player.advancedClassId && !!trial && !trialDone && !trialActive && Number(player.level || 1) >= trialLevel;
+      const trialReady = !player.advancedClassId && !!trial && !trialDone && Number(player.level || 1) >= trialLevel;
+      const inArena = trialActive && this.snapshot.progress?.trialInstance?.active;
+      const hasCredit = trial?.objectives?.some(goal => goal.value > 0);
       const status = selected
         ? 'Chosen'
         : player.advancedClassId
@@ -18789,7 +20081,7 @@
           : chooseReady
             ? 'Trial complete'
             : trialActive
-              ? 'Trial active'
+              ? (inArena ? 'Trial active' : 'Progress saved')
               : trialDone
                 ? `Cleared · Choose at level ${branch.levelRequirement}`
                 : trialReady ? 'Trial available' : `Trial at level ${trialLevel}`;
@@ -18805,7 +20097,7 @@
         chooseReady,
         status,
         statusColor,
-        action: chooseReady ? 'Review' : trialReady ? 'Start trial' : '',
+        action: chooseReady ? 'Review' : !trialReady ? '' : inArena ? 'Trial options' : trialActive || hasCredit ? 'Resume' : 'Start trial',
         disabled: !chooseReady && !trialReady
       };
     }
@@ -18814,7 +20106,11 @@
       const player = context.player;
       const branches = context.advancedChoices;
       const selected = branches.find((branch) => branch.id === player.advancedClassId);
-      if (selected) return `${selected.name} · ${selected.roleProfile.specialty}`;
+      if (selected) {
+        const [offer] = this.getSpecializationOffers();
+        return offer ? `${offer.name} · ${offer.lock ? 'Level ' + offer.level : offer.selected ? 'Active' : 'Ready'}`
+          : `${selected.name} · ${selected.roleProfile.specialty}`;
+      }
       if (!branches.length) return 'No advanced paths available.';
       const statuses = branches.map((branch) => this.getAdvancedClassStatus(branch, player));
       const count = statuses.filter((entry) => entry.chooseReady).length;
@@ -18828,7 +20124,7 @@
     getAdvancedClassGuide(context) {
       if (context.player.advancedClassId) return 'Your path is permanent. You keep your starting skills.';
       const level = context.advancedChoices[0]?.levelRequirement || 25;
-      return `Clear a trial, then choose a permanent path at level ${level}. Trials alone never lock you in.`;
+      return `Clear a trial with your current skills. Choose a permanent path at level ${level} and keep your base skills. Enemy stats scale to your level, regardless of mode. Ascendant still gives +25% combat XP and coins.`;
     }
 
     reviewAdvancedClass(advancedId) {
@@ -18849,23 +20145,42 @@
     }
 
     beginClassTrial(trialId) {
-      const active = this.snapshot.progress?.activeTrial;
-      const start = () => {
-        if (!this.engine.startClassTrial(trialId)) return false;
+      // The field tracker omits the list of other trials.
+      const active = this.engine.getActiveTrial();
+      const trial = getById(Data.CLASS_TRIALS || [], trialId);
+      if (!trial || this.engine.isClassTrialComplete(trial.advancedId)) return false;
+      const closePanels = () => {
         for (const panel of ['quests', 'character']) {
           if (this.openWindows?.includes(panel)) this.closePanel(panel);
         }
-        return true;
       };
+      const start = (restart = false) => this.runMapTransition('trial_instance_' + trialId, trial.title, () => {
+        if (!this.engine.startClassTrial(trialId, { restart })) return false;
+        closePanels();
+        return true;
+      });
+      if (active?.id === trialId && this.engine.isTrialInstanceActive()) {
+        return this.openReviewDialog({
+          title: trial.title, message: 'Return to Starfall Crossing with your credit saved. Restarting erases your progress in this trial.',
+          cancelLabel: 'Keep fighting', confirmLabel: 'Return to Crossing', otherLabel: 'Restart',
+          onConfirm: () => this.runMapTransition('starfallCrossing', 'Starfall Crossing', () => {
+            if (!this.engine.returnFromClassTrialInstance()) return false;
+            closePanels();
+            return true;
+          }),
+          onOther: () => this.openReviewDialog({
+            title: 'Restart this trial?', message: 'Lose all saved kills for this trial and start again?',
+            cancelLabel: 'Cancel', confirmLabel: 'Restart', onConfirm: () => start(true)
+          })
+        });
+      }
       if (!active || active.id === trialId) return start();
-      const trial = (this.snapshot.progress.trials || []).find((entry) => entry.id === trialId);
-      if (!trial) return false;
       return this.openConfirmPrompt({
         id: `switch-${trialId}`,
         title: 'Switch trials?',
-        message: `Leave the current trial and start the ${getClassLabel(trial.advancedId)} trial from the beginning?`,
+        message: `Switch to the ${getClassLabel(trial.advancedId)} trial? Each trial keeps its own progress. Your permanent path stays open.`,
         confirmLabel: 'Switch',
-        onConfirm: start
+        onConfirm: () => start()
       });
     }
 
@@ -18901,12 +20216,14 @@
                     <strong>${escapeHtml(branch.name)} · ${escapeHtml(status.preview?.style || branch.roleProfile.primary)}</strong>
                     <span>${escapeHtml(branch.resourceName)} · ${escapeHtml(status.status)}</span>
                     <small>${status.preview?.starter ? `<b>${escapeHtml(status.preview.starter.name)}</b> ` : ''}${escapeHtml(status.preview?.tip || branch.description)}</small>
+                  <small>${escapeHtml(this.classPathLesson(status.preview))}</small>
                     ${status.action ? `<strong class="project-starfall-branch-action">${status.action}</strong>` : ''}
                   </span>
                 </button>
               `;
             }).join('')}
           </div>
+          ${this.offerTempoPractice(player) ? '<button type="button" data-starfall-skill-bar="tempo">Practice Duelist · No rewards</button>' : ''}
         </section>
       `;
     }
@@ -18930,11 +20247,15 @@
       return `
         ${this.renderStatUpgradePanel()}
         ${this.renderCharacterMasteryPanel(context)}
+        ${this.renderRosterTraits()}
       `;
     }
 
     renderCharacterClassPanel(context) {
+      const offers = context.player.advancedClassId ? this.getSpecializationOffers() : [];
       return `
+        ${offers.length ? '<h3>Specialization</h3>' + offers.map((row) => this.renderExpeditionService(row)).join('') : ''}
+        ${this.renderCharacterAdvancedPanel(context)}
         ${context.role ? `
           <div class="project-starfall-role-card">
             <strong>${escapeHtml(context.role.primary)}</strong>
@@ -18942,7 +20263,6 @@
             <small>${escapeHtml(context.role.summary)}</small>
           </div>
         ` : ''}
-        ${this.renderCharacterAdvancedPanel(context)}
       `;
     }
 
@@ -18952,13 +20272,16 @@
       const magnitude = Math.abs(number) > 0 && Math.abs(number) < 1
         ? trimFixedNumber(number.toFixed(2))
         : formatStatNumber(number);
-      const suffix = key === 'crit' || key === 'block' || key === 'avoid' || key === 'damageFloor' || isPercentStat(key) ? '%' : '';
+      const suffix = isPercentStat(key) ? '%' : '';
       return `${sign}${magnitude}${suffix}`;
     }
 
     formatStatUpgradeEffect(definition) {
       return Object.entries(definition && definition.statBonuses || {})
-        .map(([key, value]) => `${formatStatName(key)} ${this.formatStatUpgradeValue(key, value)}`)
+        .map(([key, value]) => {
+          const unit = { hp: 'Max HP', mpMax: 'Max MP', avoid: 'Avoid rating', block: 'Block (Fighter resource)' };
+          return `${unit[key] || formatStatName(key)} ${this.formatStatUpgradeValue(key, value)}`;
+        })
         .join(' / ');
     }
 
@@ -19008,7 +20331,7 @@
                   <div class="project-starfall-stat-upgrade-actions">
                     <button type="button" data-starfall-stat-upgrade="${escapeHtml(definition.id)}" data-starfall-stat-upgrade-amount="1" ${available <= 0 ? 'disabled' : ''}>+1</button>
                     <button type="button" data-starfall-stat-upgrade="${escapeHtml(definition.id)}" data-starfall-stat-upgrade-amount="5" ${available <= 0 ? 'disabled' : ''}>+5</button>
-                    <button type="button" data-starfall-stat-upgrade="${escapeHtml(definition.id)}" data-starfall-stat-upgrade-amount="max" ${available <= 0 ? 'disabled' : ''}>Max</button>
+                    <button type="button" data-starfall-stat-upgrade="${escapeHtml(definition.id)}" data-starfall-stat-upgrade-amount="max" ${available <= 0 ? 'disabled' : ''}>Max ${available}</button>
                   </div>
                 </article>
               `;
@@ -19047,15 +20370,15 @@
           ['HP', `${formatAbbreviatedInteger(currentHp)}/${formatAbbreviatedInteger(stats.maxHp)}`, 'maxHp'],
           ['MP', `${formatAbbreviatedInteger(currentMp)}/${formatAbbreviatedInteger(stats.maxMp)}`, 'maxMp'],
           ['Defense', formatAbbreviatedInteger(stats.defense), 'defense'],
-          ['Avoid', formatAbbreviatedInteger(stats.avoid), 'avoid'],
-          ['Block', formatAbbreviatedInteger(stats.block), 'block']
+          ['Avoid rating', formatAbbreviatedInteger(stats.avoid), 'avoid'],
+          [this.blockLabel(), String(Number(Number(stats.block || 0).toFixed(2))), 'block']
         ]),
         group('Growth', [
           ['Base SP', formatAbbreviatedInteger(player.baseSkillPoints), '', 'Unspent base skill points.'],
           ['Advanced SP', formatAbbreviatedInteger(player.advancedSkillPoints), '', 'Unspent advanced skill points.'],
           [this.getSecondaryResourceName(), `${formatAbbreviatedInteger(currentResource)}/${formatAbbreviatedInteger(stats.secondaryResourceMax)}`, 'secondaryResourceMax'],
           ['Resource Gain', this.formatEquipmentStatDisplayValue('resourceGain', stats.resourceGain), 'resourceGain'],
-          ['Speed', formatAbbreviatedInteger(stats.speed), 'speed']
+          ['Speed', String(Number(Number(stats.speed || 0).toFixed(2))), 'speed']
         ])
       ];
       const visibleKeys = new Set([
@@ -19088,6 +20411,8 @@
     }
 
     renderCharacterStatSheet() {
+      // A phone can render the sheet before the first character overlay frame.
+      if (this.engine?.getStatBreakdown) this.snapshot.statBreakdown = this.engine.getStatBreakdown();
       return `
         <section class="project-starfall-character-stat-sheet" aria-label="Character stats">
           <h3>Stats</h3>
@@ -19098,13 +20423,13 @@
                 <div>
                   ${group.entries.map((entry) => {
                     const tooltip = this.getCharacterStatEntryTooltip(entry);
-                    const hasBreakdown = !!entry[2];
-                    return `
-                      <div class="project-starfall-character-stat-row${hasBreakdown ? ' has-breakdown' : ''}" title="${escapeHtml(tooltip)}" aria-label="${escapeHtml(tooltip)}">
-                        <span><em>${escapeHtml(entry[0])}</em>${hasBreakdown ? '<small aria-hidden="true">?</small>' : ''}</span>
-                        <strong>${escapeHtml(entry[1])}</strong>
-                      </div>
-                    `;
+                    const label = `<span><em>${escapeHtml(entry[0])}</em></span><strong>${escapeHtml(entry[1])}</strong>`;
+                    if (!entry[2]) return `<div class="project-starfall-character-stat-row" title="${escapeHtml(tooltip)}">${label}</div>`;
+                    const lines = tooltip.split(' | ').slice(1);
+                    return `<details data-stat-review="${escapeHtml(entry[2])}">
+                      <summary class="project-starfall-character-stat-row has-breakdown">${label}<small>?</small></summary>
+                      ${(lines.length ? lines : ['No active bonuses.']).map(line => `<div>${escapeHtml(line)}</div>`).join('')}
+                    </details>`;
                   }).join('')}
                 </div>
               </section>
@@ -19117,7 +20442,7 @@
     renderGuidePanel() {
       const guide = this.snapshot.guide || { entries: [] };
       const entries = guide.entries || Data.ADVANCED_FEATURE_GUIDE || [];
-      const modalPanelIds = new Set(['character', 'equipment', 'partyPanel', 'pet', 'worldmap', 'skills', 'inventory', 'storage', 'shop', 'upgrade', 'plinko', 'cashShop', 'guide', 'log', 'keybinds', 'settings', 'admin', 'worldwright']);
+      const destinations = ['character', 'equipment', 'partyPanel', 'worldmap', 'skills', 'plinko', 'quests', 'monsters'];
       const mapModifiers = this.snapshot.mapModifiers || { active: [], rift: {} };
       const skillModifiers = this.snapshot.skillModifiers || { modifiers: [] };
       const mastery = this.snapshot.classMastery || { tracks: [] };
@@ -19128,13 +20453,14 @@
       return `
         <div class="project-starfall-panel-block">
           <h3>Advanced Systems</h3>
-          <p class="project-starfall-muted">These systems are active in normal play and are reflected in combat, rewards, party AI, and dungeon runs.</p>
+          <p class="project-starfall-muted">Close a panel to return here.</p>
           <div class="project-starfall-card-grid">
             ${entries.map((entry) => `
               <article class="project-starfall-guide-card">
                 <span>${escapeHtml(entry.title || entry.id)}</span>
                 <small>${escapeHtml(entry.summary || '')}</small>
-                ${modalPanelIds.has(entry.panelId) ? `<button type="button" data-starfall-open-panel="${escapeHtml(entry.panelId)}">Open</button>` : ''}
+                ${entry.detail ? `<small>${escapeHtml(entry.detail)}</small>` : ''}
+                ${destinations.includes(entry.panelId) ? `<button type="button" data-starfall-open-panel="${entry.panelId}" data-guide-topic="${escapeHtml(entry.id)}" aria-label="Open ${escapeHtml(this.getWindowTitle(entry.panelId))} for ${escapeHtml(entry.title)}">Open ${escapeHtml(this.getWindowTitle(entry.panelId))}</button>` : ''}
               </article>
             `).join('')}
           </div>
@@ -19268,15 +20594,29 @@
       };
     }
 
-    openMonsterGuideForMap(mapName, enemyIds) {
+    openMonsterGuideForMap(mapName, enemyIds, control) {
       const name = String(mapName || '').trim();
       const ids = (enemyIds || []).map((id) => normalizeId(id)).filter(Boolean);
       this.monsterGuideFilter = 'all';
       this.monsterGuideSearchQuery = name;
       this.monsterGuideListScroll = 0;
       if (ids[0] && this.engine && this.engine.selectMonsterGuideEnemy) this.engine.selectMonsterGuideEnemy(ids[0]);
-      this.openPanel('monsters');
+      this.openPanel('monsters', control);
       return true;
+    }
+
+    handleWeeklyAction(action) {
+      const selected = action.type === 'selectSeasonDirective' && this.engine.selectSeasonDirective?.(action.directiveId);
+      if (action.type === 'claimSeasonReward') this.engine.claimSeasonReward?.();
+      if (this.engine.getSeasonSnapshot) this.snapshot.season = this.engine.getSeasonSnapshot();
+      if (!selected) return;
+      if (this.windowState?.beta) this.windowState.beta.scroll = 0;
+      if (this.activePanel === 'beta' && this.elements?.touchSheet?.hidden === false) {
+        this.renderPanel();
+        const title = this.elements.panelBody.querySelector('.project-starfall-fracture-active h3');
+        title?.focus({ preventScroll: true });
+        title?.scrollIntoView({ block: 'start' });
+      }
     }
 
     getFractureDirectivePlaystyleLabel(value) {
@@ -19345,16 +20685,64 @@
       `;
     }
 
-    showExpeditionView(open) {
-      this.expeditionView = open;
-      if (this.windowState?.beta) this.windowState.beta.scroll = 0;
-      if (this.elements?.panelBody) this.elements.panelBody.scrollTop = 0;
-      this.openPanel('beta');
-      if (this.elements?.touchSheet && !this.elements.touchSheet.hidden) this.renderPanel();
+    getFracturePanelStatus(state) {
+      // The bitmap and its buttons must change together, including navigation
+      // that consumes nothing and consequently leaves domain revisions alone.
+      const player = state.player || {};
+      const rift = state.rift;
+      return [
+        this.expeditionView ? 'runs' : 'weekly', this.pendingRiftPortal?.id,
+        state.expeditions?.riftChoice, !!state.expeditions?.bossChallenge,
+        !!this.engine?.bossAttempt, !!this.engine?.runtime?.isTrialInstance,
+        rift?.runCount, !!rift?.active, rift?.active ? [rift.kills, rift.tier, rift.runScore].join('/') : '',
+        player.advancedClassId, player.level, player.currency,
+        state.specializations?.selectedByAdvancedId?.[player.advancedClassId]
+      ].join('|');
     }
 
-    handleExpeditionAction(id) {
+    showExpeditionView(open, section = '') {
+      const body = this.elements?.panelBody;
+      const back = !open && !section && this.fractureReturn;
+      this.fractureReturn = !this.pendingRiftPortal && (open || section)
+        ? { id: section || 'open', scroll: body?.scrollTop || 0 } : null;
+      this.expeditionView = open;
+      this.fractureSection = section;
+      if (this.windowState?.beta) this.windowState.beta.scroll = 0;
+      this.openPanel('beta');
+      if (body && !this.elements.touchSheet?.hidden) {
+        this.renderPanel();
+        body.scrollTop = back?.scroll || 0;
+        const next = back?.id || (this.pendingRiftPortal ? 'cancel' : 'weekly');
+        body.querySelector?.(`[data-starfall-expedition="${next}"]`)?.focus({ preventScroll: true });
+      }
+    }
+
+    handleExpeditionAction(id, keyboard = false) {
+      if (id === 'review-class') {
+        if (this.elements?.toast?.hidden !== false) return false;
+        this.clearHoldInputs();
+        this.characterPanelTab = 'class';
+        if (keyboard) this.keyboardPanel = 'character';
+        this.openPanel('character');
+        if (keyboard) {
+          this.syncTouchPanel();
+          this.focusPanelAction();
+        }
+        return true;
+      }
       if (id === 'open' || id === 'weekly') return this.showExpeditionView(id === 'open');
+      if (id === 'market' || id === 'specializations') return this.showExpeditionView(false, id);
+      if (id.startsWith('specialize:') || id.startsWith('buy:')) {
+        const [action, target] = id.split(':');
+        const inClass = this.activePanel === 'character' && this.characterPanelTab === 'class';
+        const ok = action === 'buy'
+          ? this.fractureSection === 'market' && this.engine.buyMarketListing(target)
+          : (inClass || this.fractureSection === 'specializations') && this.engine.chooseSpecialization(target);
+        this.renderPanel();
+        if (inClass && keyboard) this.focusPanelAction();
+        this.queueUiRefresh({ domains: this.getPanelRefreshDomains(inClass ? 'character' : 'beta'), panel: true, draw: true });
+        return ok;
+      }
       if (id === 'cancel') return this.closePanel('beta');
       if (!this.engine.setExpeditionChoice(id)) return false;
       const portal = this.pendingRiftPortal;
@@ -19362,7 +20750,8 @@
         this.closePanel('beta');
         if (this.engine.state.player !== portal.player || this.engine.state.mapId !== portal.mapId) return false;
         const target = this.getPortalTransitionTarget(portal.id);
-        if (target?.mapId !== 'endlessRift') return false;
+        if (target?.mapId !== 'endlessRift' || this.engine.blockClimbingAction?.('travel') ||
+            this.engine.blockActionLock?.('travel') || this.engine.isTrialInstanceActive?.()) return false;
         this.recordControlOnboardingEvent(ACTION_BY_ID.interact || { id: 'interact', onboardingEvent: 'interact' });
         return this.runMapTransition(target.mapId, target.label, () => this.engine.usePortal(portal.id));
       }
@@ -19374,7 +20763,9 @@
       const entering = !!this.pendingRiftPortal;
       const rows = [{
         title: entering ? 'Choose a Rift run' : `Endless Rift · ${overview.label}`,
-        body: 'Survive six minutes. Meet the extra goal to earn upgrade dust.',
+        body: overview.scoreRule === 'legacy'
+          ? 'Previous rules. XP coupons also raise score for this run.'
+          : 'Survive 6 min. Extra goal earns dust. Kills score points. XP coupons only raise XP.',
         action: entering ? 'cancel' : 'weekly', button: entering ? 'Cancel' : 'Weekly routes'
       }];
       for (const choice of overview.choices) {
@@ -19394,35 +20785,104 @@
         action: 'standard', selected: standard, disabled: overview.riftActive,
         button: entering ? 'Enter' : standard ? 'Selected' : 'Select'
       });
+      const surge = Data.MAP_MECHANIC_DEFINITIONS?.endlessRift;
+      if (surge) {
+        rows.push({
+          title: 'Optional surge · Credit follows enemy spawns',
+          body: `${surge.summary} From the gate eastward, look for NW, NE, SE and SW. Core spawns overlap the far end.`
+        }, {
+          title: 'Keep your score and surge rewards up',
+          body: `${surge.rewardAbuseControl} Each stack costs ${Math.round(surge.penaltyPerStack * 100)}% of base value, down to ${Math.round(surge.minimumRewardScale * 100)}%.`
+        });
+      }
       const best = overview.riftBest;
-      if (best) rows.push({
-        title: `Best tier ${best.tier} · ${formatIntegerWithCommas(best.score)} score`,
-        body: [`${best.clears} ${best.clears === 1 ? 'clear' : 'clears'} · ${best.contracts} ${best.contracts === 1 ? 'goal' : 'goals'} met`, best.last].filter(Boolean).join(' · ')
-      });
+      if (best) {
+        const describe = (record) => `Tier ${record.tier} · ${formatIntegerWithCommas(record.score)} score`;
+        if (best.baseBest) rows.push({
+          title: `Best · ${describe(best.baseBest)}`, body: 'XP coupons excluded from score.'
+        });
+        if (best.legacyBest) rows.push({
+          title: `Previous best · ${describe(best.legacyBest)}`, body: 'Previous rules counted XP coupons.'
+        });
+        rows.push({
+          title: `All rules · ${best.clears} ${best.clears === 1 ? 'clear' : 'clears'} · ${best.contracts} ${best.contracts === 1 ? 'goal' : 'goals'} met`,
+          body: best.last || ''
+        });
+      }
       if (entering) return rows;
       rows.push({
         title: `Boss challenge · ${overview.bossChallenge ? 'On' : 'Off'}`,
-        body: 'Bosses have 20% more HP. Break one or answer a call before victory for 2 extra dust.',
+        body: 'Bosses gain 20% HP. Break one or answer a call to earn 2 extra Dust for each boss you then defeat in that fight.',
         action: 'boss', button: overview.bossChallenge ? 'Turn off' : 'Turn on',
         disabled: !overview.canSetChallenge, selected: overview.bossChallenge
       });
       if (overview.focus) rows.push({ title: overview.focus.name, body: overview.focus.summary });
       rows.push({
         title: `Boss records · ${overview.label}`,
-        body: 'Meet the challenge without losing HP or missing a call to unlock Crown Breaker damage numbers.'
+        body: 'Gearworks counts both bosses together up to each kill. Beat a challenge without losing HP or missing a call to unlock Crown Breaker damage numbers.'
       });
       for (const boss of overview.bosses) {
         const record = boss.record;
         if (!record) continue;
         rows.push({
           title: `${boss.name} · best ${record.best}s${record.clean ? ' · Flawless' : ''}`,
-          body: `Clears ${record.clears} · Challenges ${record.challenges} · Last run ${record.last.seconds}s · ${record.last.damage} HP lost · ${record.last.dodges} dodged · ${record.last.missed} missed`
+          body: `Clears ${record.clears} · Challenges ${record.challenges} · Last run ${record.last.seconds}s · ${record.last.damage} HP lost · ${record.last.dodges} dodged · ${record.last.missed} missed · ${record.last.responses || 0} answered · ${record.last.breaks || 0} break${record.last.breaks === 1 ? '' : 's'}`
         });
       }
       return rows;
     }
 
+    getMarketNote(listing) {
+      const supplies = Object.entries(listing.reward?.consumables || {});
+      if (listing.id === 'field_supply_crate') {
+        const total = supplies.reduce((sum, [id, count]) => sum + count * this.engine.getConsumableReplacementCost(id), 0);
+        return `Field delivery. The same supplies cost ${total} coins in town.`;
+      }
+      const item = supplies.length === 1 && getConsumableItem(supplies[0][0]);
+      return item?.rateBuffType ? `${item.rateMultiplier.toFixed(1)}× for 1h · Time runs offline. Replaces the same boost.` : '';
+    }
+
+    getSpecializationOffers() {
+      return (this.snapshot?.specializations?.specializations || this.engine?.getSpecializationSnapshot?.()?.specializations || []).filter((item) => item.available).map((item) => ({
+        id: item.id, level: item.levelRequirement,
+        action: 'specialize:' + item.id, name: item.name, summary: item.summary,
+        detail: compactStats(item.statBonuses || {}, 3), lock: item.lockedReason,
+        button: item.selected ? 'Active' : 'Unlock', selected: item.selected
+      }));
+    }
+
+    renderExpeditionService(row) {
+      return `
+          <section class="project-starfall-panel-block">
+            <h4>${escapeHtml(row.name)}</h4>
+            <p>${escapeHtml(row.summary)}</p>
+            <p>${escapeHtml(row.detail)}</p>
+            ${row.lock ? `<strong>${escapeHtml(row.lock)}</strong>` : ''}
+            <button type="button" data-starfall-expedition="${escapeHtml(row.action)}"
+              aria-label="${escapeHtml(row.button + ' ' + row.name)}" ${row.lock || row.selected ? 'disabled' : ''}>${escapeHtml(row.button)}</button>
+          </section>`;
+    }
+
+    renderFractureServices() {
+      const market = this.fractureSection === 'market';
+      const coins = this.engine.state.player.currency;
+      const rows = market ? this.engine.getMarketSnapshot().listings.map((item) => ({
+        action: 'buy:' + item.id, name: item.name, summary: this.getMarketNote(item) || item.summary,
+        detail: `${item.cost.toLocaleString('en-US')} coins · ${this.formatRewardSummary(item.reward)}`,
+        lock: item.lockedReason || (item.cost > coins ? 'Not enough coins.' : ''),
+        button: item.purchased ? 'Owned' : 'Buy'
+      })) : this.getSpecializationOffers();
+      return `
+        <button type="button" data-starfall-expedition="weekly">Back to weekly routes</button>
+        <section class="project-starfall-panel-block">
+          <h3>${market ? `Field Market · ${coins.toLocaleString('en-US')} coins` : 'Specializations'}</h3>
+          ${rows.length ? '' : '<p>Choose an advanced class first.</p>'}
+        </section>
+        ${rows.map((row) => this.renderExpeditionService(row)).join('')}`;
+    }
+
     renderFractureOpsPanel() {
+      if (this.fractureSection) return this.renderFractureServices();
       const overview = this.engine?.getExpeditionOverview?.();
       if (overview && this.expeditionView) {
         return this.getExpeditionRows(overview).map((row) => `
@@ -19460,12 +20920,12 @@
           <header>
             <div>
               <span class="project-starfall-fracture-badge">Active directive</span>
-              <h3>${escapeHtml(selected.name || 'Fracture Directive')}</h3>
+              <h3 tabindex="-1">${escapeHtml(selected.name || 'Fracture Directive')}</h3>
               <p>${escapeHtml(selected.summary || '')}</p>
             </div>
             <dl class="project-starfall-fracture-facts">
               <div><dt>Approach</dt><dd>${escapeHtml(this.getFractureDirectivePlaystyleLabel(selected.playstyle))}</dd></div>
-              <div><dt>Estimate</dt><dd>${escapeHtml(formatDirectiveDuration(selected))}</dd></div>
+              <div><dt>Route</dt><dd>${escapeHtml(directiveLockLabel(season))}</dd></div>
               <div><dt>Atlas route</dt><dd>${Math.max(0, (selected.mapIds || []).length)} locations</dd></div>
             </dl>
           </header>
@@ -19478,48 +20938,50 @@
           </div>
           <footer class="project-starfall-fracture-claim">
             <div>
-              <strong>${escapeHtml(season.rewardClaimed ? 'Cache secured' : season.complete ? 'Operation complete' : 'Finish every objective')}</strong>
+              <strong>${escapeHtml(season.claimBlockReason || (season.rewardClaimed ? 'Cache secured' : season.complete ? 'Operation complete' : 'Finish every objective'))}</strong>
               <small>${escapeHtml(season.rewardClaimed ? 'This route remains marked on the Atlas until reset.' : `Equal weekly cache: ${rewardSummary}`)}</small>
             </div>
-            <button type="button" data-starfall-season-claim ${!season.complete || season.rewardClaimed ? 'disabled' : ''}>${season.rewardClaimed ? 'Claimed' : season.complete ? 'Claim weekly cache' : `${completeCount}/${objectiveCount} complete`}</button>
+            <button type="button" data-starfall-season-claim ${!season.complete || season.rewardClaimed || season.claimBlockReason ? 'disabled' : ''}>${season.rewardClaimed ? 'Claimed' : season.complete ? 'Claim weekly cache' : `${completeCount}/${objectiveCount} complete`}</button>
           </footer>
         </section>
-      ` : choices.length ? `
+      ` : choices.length && !season.legacyObjectivesActive ? '' : `
+        <section class="project-starfall-fracture-active is-legacy" aria-label="Weekly operation">
+          <header><div><span class="project-starfall-fracture-badge">Weekly operation</span><h3>${escapeHtml(activeSeason.name || 'Fracture Watch')}</h3><p>${escapeHtml(activeSeason.summary || '')}</p></div></header>
+          <div class="project-starfall-fracture-objectives">${this.renderFractureObjectiveRows(season.objectives || [])}</div>
+          <footer class="project-starfall-fracture-claim"><div><strong>${escapeHtml(season.claimBlockReason || status)}</strong><small>${escapeHtml(rewardSummary)}</small></div><button type="button" data-starfall-season-claim ${!season.complete || season.rewardClaimed || season.claimBlockReason ? 'disabled' : ''}>${season.rewardClaimed ? 'Claimed' : 'Claim weekly cache'}</button></footer>
+        </section>
+      `;
+      const offers = getDirectiveAlternatives(season);
+      const offersMarkup = offers.length ? `
         <section class="project-starfall-fracture-selection" aria-labelledby="starfall-directive-choice-title">
           <div class="project-starfall-fracture-selection__heading">
             <div>
               <span class="project-starfall-fracture-badge">One route / one week</span>
-              <h3 id="starfall-directive-choice-title">Choose your operation</h3>
+              <h3 id="starfall-directive-choice-title">${selected ? 'Change route' : 'Choose your operation'}</h3>
             </div>
-            <p>Progress saves after each objective update and locks your route until the weekly reset.</p>
+            <p>First credit locks your choice until the weekly reset.</p>
           </div>
           <div class="project-starfall-fracture-choice-grid">
-            ${choices.map((choice) => {
+            ${offers.map((choice) => {
               const disabled = choice.canSelect === false;
               const descriptionId = `starfall-directive-${String(choice.id || '').replace(/[^a-zA-Z0-9_-]/g, '-')}`;
               return `
                 <article class="project-starfall-fracture-choice${disabled ? ' is-locked' : ''}">
                   <div class="project-starfall-fracture-choice__meta">
                     <span>${escapeHtml(this.getFractureDirectivePlaystyleLabel(choice.playstyle))}</span>
-                    <span>${escapeHtml(formatDirectiveDuration(choice))}</span>
+                    <span>${formatDirectiveSteps(choice)}</span>
                   </div>
                   <h4>${escapeHtml(choice.name || 'Fracture Directive')}</h4>
                   <p id="${escapeHtml(descriptionId)}">${escapeHtml(choice.summary || '')}</p>
                   <ul>${(choice.objectives || []).map((objective) => `<li>${escapeHtml(objective.label || 'Operation objective')}</li>`).join('')}</ul>
                   ${choice.lockedReason ? `<small class="project-starfall-fracture-choice__lock">${escapeHtml(choice.lockedReason)}</small>` : ''}
-                  <button type="button" data-starfall-directive-select="${escapeHtml(choice.id || '')}" aria-describedby="${escapeHtml(descriptionId)}" ${disabled ? 'disabled' : ''}>${disabled ? 'Locked' : 'Accept directive'}</button>
+                  <button type="button" data-starfall-directive-select="${escapeHtml(choice.id || '')}" aria-label="${escapeHtml((disabled ? 'Locked ' : selected ? 'Switch to ' : 'Accept ') + choice.name)}" aria-describedby="${escapeHtml(descriptionId)}" ${disabled ? 'disabled' : ''}>${disabled ? 'Locked' : selected ? 'Switch route' : 'Accept directive'}</button>
                 </article>
               `;
             }).join('')}
           </div>
         </section>
-      ` : `
-        <section class="project-starfall-fracture-active is-legacy" aria-label="Weekly operation">
-          <header><div><span class="project-starfall-fracture-badge">Weekly operation</span><h3>${escapeHtml(activeSeason.name || 'Fracture Watch')}</h3><p>${escapeHtml(activeSeason.summary || '')}</p></div></header>
-          <div class="project-starfall-fracture-objectives">${this.renderFractureObjectiveRows(season.objectives || [])}</div>
-          <footer class="project-starfall-fracture-claim"><div><strong>${escapeHtml(status)}</strong><small>${escapeHtml(rewardSummary)}</small></div><button type="button" data-starfall-season-claim ${!season.complete || season.rewardClaimed ? 'disabled' : ''}>${season.rewardClaimed ? 'Claimed' : 'Claim weekly cache'}</button></footer>
-        </section>
-      `;
+      ` : '';
       return `
         <div class="project-starfall-fracture-ops">
           ${overview ? '<button type="button" data-starfall-expedition="open">Rift runs &amp; boss challenges</button>' : ''}
@@ -19532,21 +20994,264 @@
             <div class="project-starfall-fracture-status"><span>${escapeHtml(status)}</span><small>${escapeHtml(resetMeta)}</small></div>
           </section>
           <section class="project-starfall-fracture-reward" aria-label="Equal weekly reward">
-            <div><span>Equal weekly cache</span><strong>${escapeHtml(rewardSummary)}</strong><small>Every directive pays the same. Choose for playstyle, not power.</small></div>
+            <div><span>Equal weekly cache</span><strong>${escapeHtml(rewardSummary)}</strong><small>Every route pays the same. Choose the one you enjoy.</small></div>
             ${firstClearReward ? `<div class="project-starfall-fracture-first-clear"><span>First clear prestige</span><strong>${escapeHtml(firstClearReward)}</strong></div>` : ''}
           </section>
           ${this.renderFractureStabilizationSeals(season, referenceDirective)}
           ${selectionMarkup}
+          ${offersMarkup}
           <section class="project-starfall-fracture-secondary" aria-label="Other progression systems">
             <div><span>Other systems</span><strong>Continue long-term progression</strong></div>
             <nav>
-              <button type="button" data-starfall-open-panel="character">Operative &amp; specializations</button>
-              <button type="button" data-starfall-open-panel="shop">Field Market</button>
+              <button type="button" data-starfall-expedition="specializations">Specializations</button>
+              <button type="button" data-starfall-expedition="market">Field Market</button>
               <button type="button" data-starfall-open-panel="cashShop">Token Exchange</button>
             </nav>
           </section>
         </div>
       `;
+    }
+
+    getJournalQuests(progress) {
+      const guide = this.snapshot.questGuidance;
+      const order = quest => quest.claimable ? 0 : quest.active ? 1 : quest.available
+        ? (guide?.targetId === quest.id ? 2 : 3) : quest.complete ? 5 : 4;
+      const quests = (progress.quests || []).filter(quest => !quest.unavailable || quest.active || quest.complete);
+      return quests.sort((a, b) => order(a) - order(b));
+    }
+
+    getJournalStatus(quest) {
+      return quest.claimable
+        ? `Claim from ${quest.npcName || 'quest NPC'}`
+        : quest.complete
+          ? 'Claimed'
+          : quest.active
+            ? 'Active'
+            : quest.available
+              ? `Available from ${quest.npcName || 'quest NPC'}`
+              : quest.lockedReason || quest.summary;
+    }
+
+    getAccomplishmentGroups(snapshot) {
+      const sourceItems = (snapshot.accomplishments || []).filter(Boolean).map((accomplishment, index) => ({ accomplishment, index }));
+      const getCategoryRank = (accomplishment) => {
+        const accomplishmentCategoryRankHelper = getQuestHelper('getAccomplishmentCategoryRank');
+        if (accomplishmentCategoryRankHelper) {
+          return accomplishmentCategoryRankHelper(accomplishment, { categoryOrder: ACCOMPLISHMENT_CATEGORY_ORDER });
+        }
+        const index = ACCOMPLISHMENT_CATEGORY_ORDER.indexOf(accomplishment.category || '');
+        return index < 0 ? ACCOMPLISHMENT_CATEGORY_ORDER.length : index;
+      };
+      const getTierRank = (accomplishment) => {
+        const accomplishmentTierRankHelper = getQuestHelper('getAccomplishmentTierRank');
+        if (accomplishmentTierRankHelper) {
+          return accomplishmentTierRankHelper(accomplishment, { tierOrder: ACCOMPLISHMENT_TIER_ORDER });
+        }
+        const index = ACCOMPLISHMENT_TIER_ORDER.indexOf(accomplishment.tier || '');
+        return index < 0 ? ACCOMPLISHMENT_TIER_ORDER.length : index;
+      };
+      const sortItems = (items) => {
+        const sortAccomplishmentItemsHelper = getQuestHelper('sortAccomplishmentItems');
+        if (sortAccomplishmentItemsHelper) {
+          return sortAccomplishmentItemsHelper(items, {
+            categoryOrder: ACCOMPLISHMENT_CATEGORY_ORDER,
+            tierOrder: ACCOMPLISHMENT_TIER_ORDER
+          });
+        }
+        return items.slice().sort((a, b) => {
+          const categoryDelta = getCategoryRank(a.accomplishment) - getCategoryRank(b.accomplishment);
+          if (categoryDelta) return categoryDelta;
+          const claimedDelta = Number(!!a.accomplishment.claimed) - Number(!!b.accomplishment.claimed);
+          if (claimedDelta) return claimedDelta;
+          const tierDelta = getTierRank(a.accomplishment) - getTierRank(b.accomplishment);
+          return tierDelta || a.index - b.index;
+        });
+      };
+      const claimableItems = sortItems(sourceItems.filter((entry) => entry.accomplishment.claimable));
+      const remainingItems = sortItems(sourceItems.filter((entry) => !entry.accomplishment.claimable));
+      return { claimableItems, remainingItems };
+    }
+
+    reviewAccomplishments() {
+      const engine = this.engine;
+      const owner = engine.state;
+      const slot = this.selectedCharacterSlotId;
+      const { claimableItems } = this.getAccomplishmentGroups(engine.getAccomplishmentSnapshot());
+      if (claimableItems.length < 2 || !this.isModalOpen || this.activePanel !== 'quests' ||
+          owner.session.questTab !== 'accomplishments') return false;
+      // A timed buff starts immediately. Never opt the player into it.
+      const items = claimableItems.map(({ accomplishment: item }) => ({
+        item, selected: !item.rewards.timedBuffs
+      }));
+      let quote;
+      const update = () => {
+        const reserve = engine.createPrizeReservation();
+        quote = items.filter(row => row.selected).map(({ item }) => ({ item, reason: reserve(item.rewards) }));
+      };
+      update();
+      let submitted = false;
+      return this.openReviewDialog({
+        title: 'Review rewards',
+        message: 'Claim in list order. If your bag fills, claim the rest later. Selected buffs start immediately.',
+        rows: items.map(row => ({
+          label: `${row.item.title} · ${this.formatRewardSummary(row.item.rewards)}`,
+          checked: row.selected,
+          onChange: checked => {
+            row.selected = checked;
+            update();
+          }
+        })),
+        total: () => {
+          const blocked = quote.find(row => row.reason);
+          return blocked ? `${blocked.item.title} stays ready. ${blocked.reason}` : '';
+        },
+        cancelLabel: 'Cancel', confirmLabel: 'Claim',
+        confirmation: () => {
+          const count = quote.filter(row => !row.reason).length;
+          return { label: `Claim ${count} of ${quote.length}`, disabled: !count };
+        },
+        onConfirm: () => {
+          if (submitted) return;
+          submitted = true;
+          if (owner !== engine.state || slot !== this.selectedCharacterSlotId ||
+              !this.isModalOpen || this.activePanel !== 'quests' || owner.session.questTab !== 'accomplishments' ||
+              this.isRosterWriteBlocked() || !this.checkCharacterRoster()) {
+            this.showToast('Check your character before claiming rewards.');
+            return;
+          }
+          const rows = quote.map(({ item, reason }) => {
+            // Never add an unquoted award. Recheck capacity after each claim.
+            const status = reason || engine.getProgressRewardInventoryBlockReason(item.rewards) ||
+              (engine.claimAccomplishment(item.id) ? 'Claimed' : 'No longer ready');
+            return { label: `${item.title} · ${status}` };
+          });
+          this.readEngineSnapshot();
+          this.renderPanel();
+          this.openReviewDialog({
+            title: 'Reward results', message: 'Make room for any rewards still waiting.',
+            rows, cancelLabel: 'Done', dismissOnly: true,
+            onCancel: () => { if (this.keyboardPanel) this.focusPanelAction(); }
+          });
+        }
+      });
+    }
+
+    handleJournalAction(command) {
+      if (this.activePanel !== 'quests' || !this.isModalOpen || this.mapTransition?.active) return;
+      if (command === 'review') return this.reviewAccomplishments();
+      const [action, id] = command.split(':');
+      if (action === 'enter') return this.startDungeonTransition(id);
+      if (action === 'tab') {
+        this.engine.setQuestTab(id);
+        this.elements.panelBody.scrollTop = 0;
+      } else if (action === 'pin') {
+        if (!this.engine.setQuestGuideTarget('quest', id, { toggle: true })) return;
+      } else if (action === 'claim') {
+        if (!this.engine.claimAccomplishment(id)) return;
+      } else return;
+      this.refreshUiChangeDerivedSnapshot(['session', 'quests']);
+      this.renderPanel();
+      if (action === 'tab') this.focusPanelAction();
+      else {
+        const guide = this.snapshot.questGuidance;
+        const message = action === 'claim' ? 'Reward claimed.' :
+          guide.pinned ? `Guiding to ${guide.sourceTitle}.` : 'Automatic guidance restored.';
+        this.elements.touchSheet.querySelector('[data-starfall-panel-status]').textContent = message;
+      }
+    }
+
+    getDungeonClockKey(dungeon) {
+      const status = getHudWidgetHelper('getDungeonGoalStatus');
+      return (dungeon?.dungeons || []).map(room => {
+        const timed = room.objectives?.find(goal => goal.type === 'timedClear');
+        return formatDungeonRespawnLabel(room) || (timed && status ? status(timed, room) : '');
+      }).join('|');
+    }
+
+    getDungeonGoalLines(room) {
+      const format = getHudWidgetHelper('formatDungeonReward') || (reward => this.formatRewardSummary(reward));
+      const status = getHudWidgetHelper('getDungeonGoalStatus');
+      if (!room.objectives?.length) {
+        const goal = this.engine?.getDungeonObjectiveDefinitions?.(room.id)?.find(entry => entry.featured);
+        return goal ? [`Optional · ${goal.summary} · ${format(goal.reward)} on clear`] : [];
+      }
+      return room.objectives.map(goal => [
+        status ? status(goal, room) : `${goal.progress}/${goal.goal}`,
+        goal.name, format(goal.reward),
+        (goal.featured || goal.type === 'partySurvival') && goal.summary
+      ].filter(Boolean).join(' · '));
+    }
+
+    patchDungeonClocks(body, clocks) {
+      body.querySelectorAll('[data-dungeon-clock]').forEach((line, index) => {
+        if (line.textContent !== clocks[index]) line.textContent = clocks[index];
+      });
+    }
+
+    renderQuestsPanel(clocks) {
+      const { progress = {}, dungeon = {}, questGuidance: guide, accomplishments = {}, state } = this.snapshot;
+      const tab = state.session?.questTab || 'quests';
+      const count = accomplishments.claimableCount;
+      const tabs = QUEST_TAB_OPTIONS.map(({ id, label }) =>
+        `<button type="button" role="tab" data-starfall-journal="tab:${id}" aria-selected="${id === tab}" tabindex="${id === tab ? 0 : -1}">
+          ${escapeHtml(label)}${id === 'accomplishments' && count ? ` (${count})` : ''}
+        </button>`
+      ).join('');
+      const objectives = (item) => (item.objectives || []).map(o => `${o.label} · ${o.value}/${o.goal}`);
+      // Keep the structural key stable while a live deadline ticks.
+      const clockLine = text => clocks && text ? { timer: text } : text;
+      const row = (title, details, command, label) => `
+        <article>
+          <h3>${escapeHtml(title)}</h3>
+          ${details.filter(Boolean).map(line => {
+            if (!line.timer) return `<p>${escapeHtml(line)}</p>`;
+            clocks.push(line.timer);
+            return '<p data-dungeon-clock></p>';
+          }).join('')}
+          ${command ? `<button type="button" data-starfall-journal="${escapeHtml(command)}"
+            aria-label="${escapeHtml(label + ' · ' + title)}">${escapeHtml(label)}</button>` : ''}
+        </article>`;
+      let content;
+      if (tab === 'dungeons') {
+        content = (dungeon.dungeons || []).map(entry => {
+          const available = !entry.lockedReason && !entry.active;
+          return row(entry.name, [
+            entry.active && 'Active', entry.lockedReason,
+            `${entry.bossName} · Party ${entry.recommendedPartySize} · Clears ${entry.completionCount}`,
+            clockLine(formatDungeonRespawnLabel(entry)), entry.summary,
+            ...this.getDungeonGoalLines(entry).map((line, i) =>
+              entry.objectives?.[i]?.type === 'timedClear' ? clockLine(line) : line)
+          ], available && 'enter:' + entry.id, 'Enter');
+        }).join('');
+      } else if (tab === 'trials') {
+        const active = progress.activeTrial;
+        const advancedChoices = (progress.trials || []).map(t => Data.ADVANCED_CLASSES[t.advancedId]).filter(Boolean);
+        content = (active ? row(active.title, [active.summary, ...objectives(active)]) : '') +
+          this.renderCharacterAdvancedPanel({ player: state.player, advancedChoices });
+      } else if (tab === 'accomplishments') {
+        const { claimableItems, remainingItems } = this.getAccomplishmentGroups(accomplishments);
+        content = claimableItems.length > 1
+          ? '<button type="button" data-starfall-journal="review">Review rewards</button>' : '';
+        content += [...claimableItems, ...remainingItems].map(({ accomplishment: item }) => {
+          const block = item.claimable && this.engine.getProgressRewardInventoryBlockReason(item.rewards);
+          return row(item.title, [
+            `${item.category} · ${item.tier}`, item.summary, ...objectives(item),
+            this.formatRewardSummary(item.rewards), item.claimed ? 'Claimed' : block
+          ], item.claimable && !block && 'claim:' + item.id, 'Claim');
+        }).join('');
+      } else {
+        content = this.getJournalQuests(progress).map(quest => {
+          const pinned = guide?.pinned && guide.targetType === 'quest' && guide.targetId === quest.id;
+          return row(quest.title, [
+            this.getJournalStatus(quest), quest.mapName, quest.summary,
+            ...objectives(quest), quest.rewardSummary
+          ], (quest.active || quest.claimable || quest.available) && 'pin:' + quest.id, pinned ? 'Unpin' : 'Pin guide');
+        }).join('');
+      }
+      return `<div class="starfall-journal">
+        <div role="tablist" aria-label="Quest pages">${tabs}</div>
+        ${content || '<p>No entries yet.</p>'}
+      </div>`;
     }
 
     renderWorldMapPanel() {
@@ -19604,6 +21309,7 @@
               ${nodes.map(node => `<option value="${escapeHtml(node.mapId)}" ${node.mapId === selected?.mapId ? 'selected' : ''}>${escapeHtml(node.name)}${node.current ? ' (here)' : ''}</option>`).join('')}
             </select>
           </label>
+          ${!selected || selected.current || selected.unavailable ? '' : `<button type="button" data-starfall-world-map-guide="${escapeHtml(selected.mapId)}" aria-label="Set Guide to ${escapeHtml(selected.name)}">Set Guide</button>`}
           <p>${escapeHtml(pathHint || 'Select an area to inspect its physical route.')}</p>
           ${directive || hasAtlasStabilization ? `
             <aside class="project-starfall-worldmap-directive${directive ? '' : ' is-stabilization-only'}" aria-label="${directive ? 'Active Fracture Directive' : 'Permanent Atlas stabilization'}">
@@ -19646,7 +21352,8 @@
                 const routeProgress = route && route.fields
                   ? route.fields.map((field) => `${field.mapName} ${formatAbbreviatedInteger(field.value)}/${formatAbbreviatedInteger(field.goal)}`).join(' - ')
                   : '';
-                const status = selected.current ? 'Current location' : selected.lockedReason || selected.status;
+                const status = selected.current ? 'Current location' : selected.lockedReason && selected.directEntry
+                  ? 'Q · Dungeons open. Gate · ' + selected.lockedReason : selected.lockedReason || selected.status;
                 const respawnLabel = selected.bossRespawning ? `Boss respawns in ${formatCooldownLabel(selected.bossRespawnRemaining)}` : '';
                 const selectedDirectiveRoute = isDirectiveNode(selected);
                 const selectedStabilizationLevel = Math.max(0, Number(selected.stabilizationLevel || directive && directive.stabilizationLevel || 0));
@@ -19663,7 +21370,7 @@
                   ${riftSummary ? `<small>${escapeHtml(riftSummary)}</small>` : ''}
                   ${riftSummary && riftOperationStatus.record ? `<small>${escapeHtml(riftOperationStatus.record)}</small>` : ''}
                   ${riftSummary && riftOperationStatus.reward ? `<small>${escapeHtml(riftOperationStatus.reward)}</small>` : ''}
-                  ${riftSummary || selected.dungeon ? '<button type="button" data-starfall-expedition="open">Rift runs &amp; boss challenges</button>' : ''}
+                  ${!selected.unavailable && (riftSummary || selected.dungeon) ? '<button type="button" data-starfall-expedition="open">Rift runs &amp; boss challenges</button>' : ''}
                   ${selected.landmark ? `<small>${escapeHtml(`Landmark: ${selected.landmark}`)}</small>` : ''}
                   ${selected.areaMechanic ? `<small>${escapeHtml(selected.areaMechanic)}</small>` : ''}
                   ${spawnSummary.enemyLabel ? `<small>${escapeHtml(`Mobs: ${spawnSummary.enemyLabel}`)}</small>` : ''}
@@ -19671,7 +21378,6 @@
                   ${spawnSummary.dropLabel ? `<small>${escapeHtml(`Known drops: ${spawnSummary.dropLabel}${spawnSummary.dropRateLabel ? ` - ${spawnSummary.dropRateLabel}` : ''}`)}</small>` : ''}
                   ${routeProgress ? `<small>${escapeHtml(routeProgress)}</small>` : ''}
                   ${respawnLabel ? `<small>${escapeHtml(respawnLabel)}</small>` : ''}
-                  ${selected.current ? '' : `<button type="button" data-starfall-world-map-guide="${escapeHtml(selected.mapId)}">Set Guide</button>`}
                   ${spawnSummary.enemyIds.length ? `<button type="button" data-starfall-world-map-monsters="${escapeHtml(spawnSummary.enemyIds.join(','))}" data-starfall-world-map-name="${escapeHtml(selected.name || '')}">Monster Guide</button>` : ''}
                 `;
               })() : '<span>No area selected.</span>'}
@@ -19681,10 +21387,47 @@
       `;
     }
 
+    reviewRiftImprint(id) {
+      const engine = this.engine;
+      const owner = engine.state;
+      const slot = this.selectedCharacterSlotId;
+      const offer = () => {
+        const modifiers = engine.getSkillModifierSnapshot().modifiers;
+        const paid = modifiers.find(path => path.id === id);
+        if (!paid?.canUnlock) return null;
+        const core = modifiers.find(path => !path.paid && path.skillId === paid.skillId);
+        const skill = getSkillById(paid.skillId);
+        if (!core || !skill) return null;
+        const amount = paid.cost.amount;
+        const balance = owner.materials[paid.cost.materialId];
+        const rows = [core, paid].map(path => ({
+          label: path.name + ' · ' + this.skillCastLabel(skill, path) + ' · ' + path.summary
+        }));
+        return { skill: paid.skillName, name: paid.name, amount, balance, rows };
+      };
+      const quote = offer();
+      if (!quote) return false;
+      const { name, balance, amount, rows, skill } = quote;
+      return this.openReviewDialog({
+        title: `Shape ${name}?`,
+        message: `${balance} → ${balance - amount} Rift Splinters. Both paths show changes to base ${skill}. Equip now and switch freely in town.`,
+        rows, listLabel: 'Compare paths', variant: 'imprint', armDelay: 250,
+        cancelLabel: 'Cancel', confirmLabel: 'Spend ' + amount + ' Splinters',
+        onConfirm: () => {
+          if (owner !== engine.state || slot !== this.selectedCharacterSlotId ||
+              this.isRosterWriteBlocked() || !this.checkCharacterRoster() || JSON.stringify(offer()) !== JSON.stringify(quote)) {
+            this.showToast('Imprint changed. Review it again.');
+            return;
+          }
+          engine.unlockSkillModifier(id);
+        }
+      });
+    }
+
     renderSkillModifierChoice(modifier) {
       const descriptionId = 'project-starfall-imprint-' + modifier.id + '-description';
       const costAmount = Number(modifier.cost && modifier.cost.amount || 0);
-      const buttonLabel = modifier.active ? 'Equipped' : modifier.unlocked ? 'Equip' : modifier.canUnlock ? 'Shape - ' + costAmount + ' RFT' : costAmount + ' RFT';
+      const buttonLabel = modifier.active ? 'Equipped' : modifier.unlocked ? 'Equip' : modifier.canUnlock ? 'Review · ' + costAmount + ' RFT' : costAmount + ' RFT';
       const actionName = modifier.unlocked ? 'data-starfall-skill-modifier-select' : 'data-starfall-skill-modifier-unlock';
       const disabled = modifier.active || (!modifier.unlocked && !modifier.canUnlock) || (modifier.unlocked && !modifier.canSelect);
       return [
@@ -19692,7 +21435,7 @@
         '<div class="project-starfall-imprint-copy">',
         '<span class="project-starfall-imprint-kicker">', escapeHtml(modifier.paid ? 'Rift path' : 'Core path'), '</span>',
         '<h4>', escapeHtml(modifier.name), ' <small>', escapeHtml(modifier.skillName), '</small></h4>',
-        '<p id="', escapeHtml(descriptionId), '">', escapeHtml(modifier.summary), '</p>',
+        '<p id="', escapeHtml(descriptionId), '">', escapeHtml(modifier.summary), '<br>', escapeHtml(this.skillCastLabel(getSkillById(modifier.skillId), modifier)), '</p>',
         modifier.lockedReason ? '<small class="project-starfall-imprint-reason">' + escapeHtml(modifier.lockedReason) + '</small>' : '',
         '</div><button type="button" ', actionName, '="', escapeHtml(modifier.id), '" aria-pressed="', modifier.active ? 'true' : 'false', '" aria-describedby="', escapeHtml(descriptionId), '" aria-label="', escapeHtml(buttonLabel + ': ' + modifier.name), '" ', modifier.lockedReason ? 'title="' + escapeHtml(modifier.lockedReason) + '" ' : '', disabled ? 'disabled' : '', '>', escapeHtml(buttonLabel), '</button></article>'
       ].join('');
@@ -19717,10 +21460,11 @@
       if (!preview && !editing) return '';
       const button = (command, label, disabled) =>
         `<button type="button" data-starfall-skill-bar="${command}" ${disabled ? 'disabled' : ''}>${escapeHtml(label)}</button>`;
-      const title = preview ? 'Suggested shortcuts' : 'Choose a slot for ' + editing.label;
+      const title = preview ? this.suggestedSkillTitle() : 'Choose a slot for ' + editing.label;
       const choices = slots.map(({ reserved, action }, i) => {
         const label = reserved ? 'Reserved' : (preview ? suggested[i] : action)?.label || 'Empty';
-        return preview ? `<span><b>${i + 1}</b> ${escapeHtml(label)}</span>`
+        const timing = !reserved && preview && suggested[i] ? this.skillCastLabel(getSkillById(suggested[i].skillId)) : '';
+        return preview ? `<span><b>${i + 1}</b> ${escapeHtml(label)}${timing ? '<br>' + escapeHtml(timing) : ''}</span>`
           : button('slot:' + i, (i + 1) + ' · ' + label, reserved);
       });
       return `<div class="project-starfall-bar-editor" role="group" aria-label="Skill shortcuts">
@@ -19745,15 +21489,15 @@
       const owner = owners.includes(this.activeSkillOwner) ? this.activeSkillOwner : owners[0];
       this.activeSkillOwner = owner;
       const selected = this.getSelectedSkill(owner);
+      this.bookConditions = this.skillConditionsKey();
       const imprints = this.renderSkillModifierChoices(owner);
       const bar = this.getSkillBarModel();
       const tabs = owners.map(id => {
         const current = id === owner;
         const name = (Data.BASE_CLASSES[id] || Data.ADVANCED_CLASSES[id])?.name || id;
-        const points = id === player.classId ? player.baseSkillPoints : player.advancedSkillPoints;
         return `<button type="button" role="tab" data-starfall-skill-tab="${escapeHtml(id)}"
           aria-selected="${current}" aria-pressed="${current}" aria-controls="starfall-skill-book"
-          tabindex="${current ? 0 : -1}">${escapeHtml(name)} · ${Number(points || 0)} SP</button>`;
+          tabindex="${current ? 0 : -1}">${escapeHtml(name)} · ${getSkillTrainingLabel(this.snapshot, id)}</button>`;
       }).join('');
       const rows = (SKILLS_BY_OWNER[owner] || []).map(skill => {
         const state = getSkillUiState(this.snapshot, skill);
@@ -19770,6 +21514,7 @@
             <button type="button" data-starfall-skill-bar="practice">Practice</button>
             ${bar.preview || bar.editing ? '' : '<button type="button" data-starfall-skill-bar="suggest">Quick setup</button>'}
           </div>
+          ${getSharedTrainingNote(this.snapshot) ? `<p>${escapeHtml(getSharedTrainingNote(this.snapshot))}</p>` : ''}
           ${this.renderSkillBar(bar)}
           <div id="starfall-skill-book" role="tabpanel" class="project-starfall-skill-book">
             <div class="starfall-skill-choices" role="group" aria-label="Skills">${rows}</div>
@@ -19784,10 +21529,19 @@
     renderSelectedSkillActions(skill) {
       const skillState = getSkillUiState(this.snapshot, skill);
       const slot = skillState.usable && this.getSkillSlotButton(skill.id);
+      const mastery = skillState.mastery;
+      let label = skillState.maxed ? 'Maxed' : skillState.trainable ? 'Level Up · 1 SP' : 'Level Up';
+      if (mastery?.refund) label = `Review return · ${mastery.refund} SP`;
+      else if (mastery?.capped) label = `Shared ${mastery.cap}% cap reached`;
+      else if (mastery && skillState.trainable) {
+        const from = this.snapshot.stats.damageFloor;
+        label = `Floor ${from}→${Math.min(mastery.cap, from + mastery.step)}% · Skills ${mastery.floor}→${mastery.next}% · 1 SP`;
+      }
       return `
         <div class="project-starfall-skill-buttons" role="group" aria-label="Actions for ${escapeHtml(skill.name)}">
-          <button type="button" data-starfall-skill="${escapeHtml(skill.id)}" ${!skillState.trainable ? 'disabled' : ''}>${skillState.maxed ? 'Maxed' : skillState.trainable ? 'Level Up · 1 SP' : 'Level Up'}</button>
+          <button type="button" data-starfall-skill="${escapeHtml(skill.id)}" ${!skillState.trainable && !skillState.mastery?.refund ? 'disabled' : ''}>${escapeHtml(label)}</button>
           ${slot ? `<button type="button" data-starfall-skill-bar="${escapeHtml(skill.id)}" aria-label="${escapeHtml(slot + ' for ' + skill.name)}">${escapeHtml(slot)}</button>` : ''}
+          ${skillState.usable ? `<button type="button" data-starfall-use-skill="${escapeHtml(skill.id)}" aria-label="Use ${escapeHtml(skill.name)}">Use</button>` : ''}
         </div>`;
     }
 
@@ -19805,8 +21559,8 @@
           <div class="project-starfall-skill-body">
             <h4><span class="project-starfall-skill-name">${escapeHtml(skill.name)}</span><span>Lv ${rank}/${skill.maxRank}</span></h4>
             <p class="project-starfall-skill-summary">${escapeHtml(summary)}</p>
-            ${skill.description ? `<p class="project-starfall-skill-purpose">${escapeHtml(skill.description)}</p>` : ''}
-            ${skillState.unlocked && !skillState.maxed ? `<p class="starfall-next-rank">Next · ${escapeHtml(getSkillPrimaryEffectSummary(this.snapshot, skill, rank + 1))}</p>` : ''}
+            ${skill.description ? `<p class="project-starfall-skill-purpose">${escapeHtml(skillState.mastery ? getMasteryDescription(skillState.mastery, this.snapshot.stats) : skill.description)}</p>` : ''}
+            ${skillState.unlocked && !skillState.maxed && !skillState.mastery?.capped ? `<p class="starfall-next-rank">Next · ${escapeHtml(this.getSkillSnapshotParts(skill, rank + 1).join(' · '))}</p>` : ''}
             <small class="project-starfall-skill-status">${escapeHtml(status)}</small>
           </div>
         </article>
@@ -19894,17 +21648,39 @@
       return ownerData && ownerData.roleProfile || Data.CLASS_ROLE_PROFILES && Data.CLASS_ROLE_PROFILES[owner] || null;
     }
 
-    getSkillSnapshotParts(skill) {
-      const skillState = getSkillUiState(this.snapshot, skill);
-      const rank = skillState.rank;
-      const parts = [getSkillPrimaryEffectSummary(this.snapshot, skill, rank)];
-      if (!isPassiveSkill(skill)) {
-        const { mpCost, cooldown } = getSkillDisplayTiming(this.engine, skill, rank);
-        if (mpCost) parts.push(`MP ${formatAbbreviatedInteger(mpCost)}`);
-        if (cooldown) parts.push(`CD ${formatCooldownLabel(cooldown)}`);
-      }
-      // Locked cards show the prerequisite on their own status line.
-      return parts.filter(Boolean);
+    getSkillSnapshotParts(skill, rank = this.snapshot.state.skills[skill.id] || 0, modifier) {
+      if (isPassiveSkill(skill)) return [getSkillPrimaryEffectSummary(this.snapshot, skill, rank)];
+      const quote = getSkillDisplayTiming(this.engine, skill, rank, modifier);
+      return [getSkillPrimaryEffectSummary(this.snapshot, skill, rank, quote), ...this.skillTimingParts(quote)].filter(Boolean);
+    }
+
+    skillTimingParts({ mpCost, cooldown, field, rift }) {
+      const parts = [`MP ${mpCost}`];
+      if (cooldown) parts.push(`CD ${Number(cooldown.toFixed(3))}s`);
+      if (field < 1) parts.push('In rune field');
+      if (rift && rift !== 1) parts.push('Rift MP ×' + rift);
+      return parts;
+    }
+
+    skillConditionsKey() {
+      const stats = this.snapshot?.stats || {};
+      const field = this.snapshot?.state?.player?.advancedClassId === 'runeMage' && this.engine?.getActiveRuneFieldPlayerProfile?.();
+      return [stats.resourceCostReductionPercent, stats.cooldownRecoveryPercent, stats.mobilityCooldownPercent,
+        stats.skillEffectPercent, stats.damageFloor, field?.id, this.engine?.getActiveRiftRuntimeEffects?.().playerResourceCostScale].join('/');
+    }
+
+    skillCastLabel(skill, modifier, compact = false) {
+      if (!skill || isPassiveSkill(skill)) return '';
+      const rank = this.snapshot.state.skills[skill.id] || 1;
+      const quote = getSkillDisplayTiming(this.engine, skill, rank, modifier);
+      const timing = compact ? `${quote.mpCost} MP · ${Number(quote.cooldown.toFixed(3))}s` : this.skillTimingParts(quote).join(' · ');
+      return timing + (quote.lines > 1 ? ` · ${quote.lines} lines` : '');
+    }
+
+    suggestedSkillTitle() {
+      const field = this.snapshot.state.player.advancedClassId === 'runeMage' && this.engine?.getActiveRuneFieldPlayerProfile?.();
+      const scale = this.engine?.getActiveRiftRuntimeEffects?.().playerResourceCostScale;
+      return 'Suggested shortcuts' + (scale && scale !== 1 ? ' · Rift MP ×' + scale : '') + (field ? ' · Rune field' : '');
     }
 
     getSkillCardStatus(skill) {
@@ -19912,6 +21688,8 @@
       if (!skillState.unlocked) return skillState.missing.length
         ? `Requires ${formatSkillMissingRequirementSummary(skillState.missing, 3)}`
         : 'Locked';
+      if (skillState.mastery?.refund) return `${skillState.mastery.refund} overlapping ranks`;
+      if (skillState.mastery?.capped) return 'Shared cap reached';
       if (skillState.maxed) return 'Max level';
       if (skillState.trainable) return `1 ${getSkillPointPoolLabel(this.snapshot, skill)}`;
       if (skillState.usable) {
@@ -19924,20 +21702,12 @@
 
     getSkillDetailLines(skill) {
       if (!skill) return [];
-      const skillState = getSkillUiState(this.snapshot, skill);
-      const rank = skillState.rank;
-      const timing = [];
-      if (!isPassiveSkill(skill)) {
-        const { mpCost, cooldown } = getSkillDisplayTiming(this.engine, skill, rank);
-        if (mpCost) timing.push(`MP ${formatAbbreviatedInteger(mpCost)}`);
-        if (cooldown) timing.push(`Cooldown ${formatCooldownLabel(cooldown)}`);
-      }
+      const { rank } = getSkillUiState(this.snapshot, skill);
+      const [effect, ...timing] = this.getSkillSnapshotParts(skill, rank);
       return [
         `${skill.name} Lv ${rank}/${skill.maxRank}`,
         this.getSkillCardStatus(skill),
-        getSkillPrimaryEffectSummary(this.snapshot, skill, rank),
-        timing.join(' - '),
-        !skillState.unlocked && skillState.missing.length ? `Requires ${formatSkillMissingRequirementSummary(skillState.missing, 2)}` : ''
+        effect, timing.join(' · ')
       ].filter(Boolean);
     }
 
@@ -19987,6 +21757,24 @@
       `;
     }
 
+    getPartyControls(party) {
+      const blocked = this.engine?.getPartyChangeBlockReason?.() || '';
+      const seconds = Math.ceil(Number(party.finderReadyAt || 0) - Date.now() / 1000);
+      const reason = blocked || (seconds > 0 ? `Finder ready in ${seconds}s.` : '');
+      const current = party.command?.commands?.find((command) => command.active);
+      let effect = current?.summary || '';
+      if (current?.id === 'guard_player' && !party.activeMembers?.some((ally) => ally.assist?.type === 'shield')) {
+        effect += ' No shield assist on this team.';
+      }
+      const levels = party.recruitLevels?.join('–');
+      const finder = levels ? `Reroll replaces all AI allies at Lv ${levels} and resets their shared counts and group buffs.` : '';
+      const wait = Math.ceil(Number(party.assistReadyAt || 0) - Date.now() / 1000);
+      const assist = !party.activeMembers?.length ? 'Find allies to enable assists.' :
+        wait > 0 && this.engine?.enemies?.some(enemy => enemy.hp > 0)
+          ? `Assist check in ${wait}s.` : 'Assists require nearby combat.';
+      return { blocked, reason, effect, finder, assist };
+    }
+
     renderPartyPanel() {
       const player = this.snapshot.state.player;
       if (!player.classId) return '<p class="project-starfall-muted">Select a class from the stage.</p>';
@@ -19996,34 +21784,46 @@
       const activeCooldowns = this.snapshot.activeCooldowns || [];
       const partyCooldown = partyState.skill ? (this.snapshot.activeCooldowns || []).find((cooldown) => cooldown.skillId === partyState.skill.id) : null;
       const party = this.snapshot.party || { activeMembers: [] };
+      const controls = this.getPartyControls(party);
       const activeMembers = party.activeMembers || [];
       const groupBuffs = party.groupBuffs || [];
       const commands = party.command && party.command.commands || [];
-      const assistRemaining = Math.max(0, Number(party.assistReadyAt || 0) - Date.now() / 1000);
       return `
         <div class="project-starfall-panel-block">
           <h3>Party</h3>
-          <p class="project-starfall-muted">Visible AI test allies follow, attack, buff, and track simulated shared XP/drops. Next role assist: ${assistRemaining ? formatCooldownLabel(assistRemaining) : activeMembers.length ? 'ready' : 'none'}.</p>
+          <p class="project-starfall-muted">${PARTY_STAT_HELP} ${controls.assist} ${escapeHtml(controls.reason)}</p>
           <div class="project-starfall-party-roster">
             <article class="project-starfall-party-member is-player">
               ${renderAssetImage(classData.asset, '', 'project-starfall-party-art')}
               <span><strong>${escapeHtml(classData.name || 'Player')}</strong><small>Lv ${Number(player.level || 1)} - ${escapeHtml(this.getSecondaryResourceName())}</small></span>
             </article>
-            ${[2, 3, 4].map((slot) => `
-              <article class="project-starfall-party-member ${activeMembers[slot - 2] ? 'is-ally' : 'is-empty'}">
-                <span aria-hidden="true">${activeMembers[slot - 2] ? escapeHtml(activeMembers[slot - 2].role.slice(0, 3).toUpperCase()) : slot}</span>
-                <span><strong>${escapeHtml(activeMembers[slot - 2] ? activeMembers[slot - 2].name : 'Open Slot')}</strong><small>${escapeHtml(activeMembers[slot - 2] ? `Lv ${activeMembers[slot - 2].level} ${activeMembers[slot - 2].className || activeMembers[slot - 2].classId} - ${activeMembers[slot - 2].mode || 'follow'} - ${formatPartyHealth(activeMembers[slot - 2])}` : 'Use Find AI Party for visible allies')}</small><small>${activeMembers[slot - 2] ? `Shared XP ${formatAbbreviatedInteger(activeMembers[slot - 2].sharedXp)} - Drops ${formatAbbreviatedInteger(activeMembers[slot - 2].sharedDrops)}` : ''}</small></span>
-              </article>
-            `).join('')}
+            ${[2, 3, 4].map((slot) => {
+              const ally = activeMembers[slot - 2];
+              return `
+                <article class="project-starfall-party-member ${ally ? 'is-ally' : 'is-empty'}">
+                  <span aria-hidden="true">${ally ? escapeHtml(ally.role.slice(0, 3).toUpperCase()) : slot}</span>
+                  <span>
+                    <strong>${escapeHtml(ally?.name || 'Open Slot')}</strong>
+                    ${ally ? `
+                      <small>${escapeHtml(formatPartyMemberInfo(ally))}</small>
+                      <small>${escapeHtml(formatPartyHealth(ally))}</small>
+                      <small>Shared XP ${formatAbbreviatedInteger(ally.sharedXp)} · Drops ${formatAbbreviatedInteger(ally.sharedDrops)}</small>
+                    ` : '<small>Find AI Party to recruit allies</small>'}
+                  </span>
+                </article>
+              `;
+            }).join('')}
           </div>
+          <p class="project-starfall-muted">${escapeHtml(controls.finder)}</p>
           <div class="project-starfall-panel-actions">
-            <button type="button" data-starfall-party-find ${activeMembers.length >= 3 ? 'disabled' : ''}>Find AI Party</button>
-            <button type="button" data-starfall-party-reroll>Reroll</button>
-            <button type="button" data-starfall-party-clear ${activeMembers.length ? '' : 'disabled'}>Dismiss</button>
+            <button type="button" data-starfall-party-find ${controls.reason || activeMembers.length >= 3 ? 'disabled' : ''}>Find AI Party</button>
+            <button type="button" data-starfall-party-reroll ${controls.reason ? 'disabled' : ''}>Reroll</button>
+            <button type="button" data-starfall-party-clear ${!controls.blocked && activeMembers.length ? '' : 'disabled'}>Dismiss</button>
           </div>
           <div class="project-starfall-tabs">
             ${commands.map((command) => `<button type="button" data-starfall-party-command="${escapeHtml(command.id)}" aria-pressed="${command.active ? 'true' : 'false'}" title="${escapeHtml(command.summary || '')}">${escapeHtml(command.name)}</button>`).join('')}
           </div>
+          <p class="project-starfall-muted">${escapeHtml(controls.effect)}</p>
         </div>
         <div class="project-starfall-panel-block">
           <h3>Party Skill</h3>
@@ -20037,9 +21837,8 @@
               </div>
               <button type="button" data-starfall-action="party" ${partyState.ready ? '' : 'disabled'}>Use</button>
             </article>
-            <p class="project-starfall-muted">${escapeHtml(partyState.skill.futurePartyEffect || 'Future party scaling pending.')}</p>
-            <p class="project-starfall-muted">Current prototype behavior: self-buff plus a temporary group boost for visible AI allies.</p>
-          ` : '<p class="project-starfall-muted">Advanced class party skill unlocks at level 25.</p>'}
+            <p class="project-starfall-muted">${escapeHtml(partyState.skill.futurePartyEffect || '')}</p>
+          ` : '<p class="project-starfall-muted">Choose an advanced class at Level 25, then learn its party skill.</p>'}
           ${partyState.blockedReason ? `<p class="project-starfall-muted">${escapeHtml(partyState.blockedReason)}</p>` : ''}
         </div>
         <div class="project-starfall-panel-block">
@@ -20058,9 +21857,9 @@
       const primaryEntries = [
         ['Attack', formatAbbreviatedInteger(stats.power), 'power'],
         ['Defense', formatAbbreviatedInteger(stats.defense), 'defense'],
-        ['Avoid', formatAbbreviatedInteger(stats.avoid), 'avoid'],
+        ['Avoid rating', formatAbbreviatedInteger(stats.avoid), 'avoid'],
         ['Precision', `${formatStatNumber(stats.crit)}%`, 'crit'],
-        ['Block', formatAbbreviatedInteger(stats.block), 'block'],
+        [this.blockLabel(), String(Number(Number(stats.block || 0).toFixed(2))), 'block'],
         ['Range', formatAbbreviatedInteger(stats.range), 'range'],
         ['Max HP', formatAbbreviatedInteger(stats.maxHp), 'maxHp'],
         ['Max MP', formatAbbreviatedInteger(stats.maxMp), 'maxMp'],
@@ -20086,6 +21885,7 @@
     }
 
     formatEquipmentStatDisplayValue(key, value) {
+      if (key === 'resourceGain' || key === 'speed') return String(Number(Number(value || 0).toFixed(2)));
       if (key === 'damageFloor') return `${formatStatNumber(Math.round(Number(value || 0)))}%`;
       if (key === 'crit' || key === 'critDamage' || key === 'areaDamage' || key === 'burnDamage' || key === 'trapDamage' || /Percent$/.test(String(key || ''))) {
         return `${formatStatNumber(value)}%`;
@@ -20096,7 +21896,7 @@
     getEquipmentStatSourceKeys(key) {
       const aliases = {
         maxHp: ['hp', 'maxHpPercent'],
-        maxMp: ['mpMax'],
+        maxMp: ['mpMax', 'maxMpPercent'],
         secondaryResourceMax: ['resourceMax'],
         power: ['power', 'powerPercent', 'attackDamagePercent'],
         defense: ['defense', 'defensePercent'],
@@ -20116,6 +21916,8 @@
       return Object.keys(STAT_BREAKDOWN_SOURCE_LABELS).reduce((lines, sourceId) => {
         const source = sources[sourceId] || {};
         sourceKeys.forEach((statKey) => {
+          if (key === 'avoid' && (sourceId === 'buffs' || sourceId === 'base' && statKey === 'crit' ||
+            sourceId === 'roster' && statKey === 'avoid')) return;
           const amount = Number(source[statKey] || 0);
           if (!amount) return;
           const statLabel = ` ${formatStatSourceName(statKey)}`;
@@ -20126,7 +21928,11 @@
     }
 
     getEquipmentStatTooltip(label, value, key) {
-      const lines = [`${label}: ${value}`].concat(this.getEquipmentStatBreakdownLines(key || label));
+      const lines = [`${label}: ${value}`];
+      if (key === 'block') lines.push(this.blockEffect(), 'No damage reduction or block roll.');
+      if (key === 'maxHp' || key === 'maxMp' || key === 'defense') lines.push('Add flat bonuses before applying percentages.');
+      if (key === 'avoid') lines.push('Rating only. Move to avoid damage.', 'Speed ÷ 14 + bonus Precision × 0.4', 'Plus direct Avoid. Buffs excluded. Round once.');
+      lines.push(...this.getEquipmentStatBreakdownLines(key || label));
       if (key === 'power') lines.push('Attack Damage applies after Attack.');
       if (key === 'damageRange') lines.push('Formula: Attack plus Attack Damage %, then damage floor and enemy defense.');
       if (key === 'resourceGain') lines.push(`${this.getSecondaryResourceName()} gained is boosted by Resource Gain and Resource Gain %.`);
@@ -20276,7 +22082,8 @@
 	    }
 
 	    getCardUpgradeState(card) {
-	      return card && (card.combine || card.upgrade) || {};
+	      if (card?.combine?.canCombine || !card?.upgrade?.canUpgrade) return card?.combine || card?.upgrade || {};
+      return card.upgrade;
 	    }
 
 	    getCardUpgradeCostEntries(upgrade, quantity) {
@@ -20300,13 +22107,13 @@
 	        return upgrade && upgrade.costLabel || 'Star Cards';
 	      }
 	      return entries
-	        .map((entry) => `${formatIntegerWithCommas(entry.cost)} ${entry.name || formatStatName(entry.id || entry.materialId || '')}`)
+	        .map((entry) => `${formatIntegerWithCommas(entry.cost)} × ${entry.name || formatStatName(entry.id || entry.materialId || '')}`)
 	        .join(', ');
 	    }
 
 	    renderCardUpgradeCostRows(upgrade, quantity) {
 	      const entries = this.getCardUpgradeCostEntries(upgrade, quantity);
-	      if (!entries.length) return '<p class="project-starfall-muted">No Star Card recipe.</p>';
+	      if (!entries.length) return '<p class="project-starfall-muted">' + escapeHtml(this.getCardUpgradeCostLabel(upgrade, quantity)) + ' per upgrade</p>';
 	      return `
 	        <div class="project-starfall-card-cost-list" aria-label="Star Card upgrade cost">
 	          ${entries.map((entry) => {
@@ -20354,7 +22161,7 @@
 	                const fromAsset = from.asset || Data.ITEM_ASSETS && Data.ITEM_ASSETS[from.assetId] || '';
 	                const toAsset = to.asset || Data.ITEM_ASSETS && Data.ITEM_ASSETS[to.assetId] || '';
 	                return `
-	                  <button type="button" data-starfall-star-card-exchange="${escapeHtml(from.id || from.materialId || '')}" ${exchange.canExchange ? '' : 'disabled'} title="${escapeHtml(exchange.label || '')}">
+	                  <button type="button" data-starfall-star-card-exchange="${escapeHtml(from.id || from.materialId || '')}" ${exchange.canExchange ? '' : 'disabled'} aria-label="${escapeHtml([exchange.label, exchange.reason].filter(Boolean).join('. '))}" title="${escapeHtml(exchange.reason || exchange.label || '')}">
 	                    <span aria-hidden="true">${fromAsset ? renderAssetImage(fromAsset, '', 'project-starfall-star-card-art') : escapeHtml(from.icon || 'SC')}</span>
 	                    <strong>${escapeHtml(formatAbbreviatedInteger(exchange.rate || 1))}</strong>
 	                    <span aria-hidden="true">${toAsset ? renderAssetImage(toAsset, '', 'project-starfall-star-card-art') : escapeHtml(to.icon || 'SC')}</span>
@@ -20362,6 +22169,7 @@
 	                `;
 	              }).join('')}
 	            </div>
+              ${exchanges.some(offer => offer.reason) ? `<small>${escapeHtml(exchanges.find(offer => offer.reason).reason)}</small>` : ''}
 	          ` : ''}
 	        </section>
 	      `;
@@ -20484,7 +22292,7 @@
 	      const activeDeck = cards.activeDeck || cards.deck || {};
 	      const deckSlots = Array.isArray(activeDeck.slots) ? activeDeck.slots : [];
 	      const decks = Array.isArray(cards.decks) && cards.decks.length ? cards.decks : [activeDeck];
-	      const available = this.getDeckAvailableCards(cards, 24);
+	      const available = this.getDeckAvailableCards(cards, (cards.collection || cards.inventory || []).length);
 	      const selected = this.getSelectedCard(cards);
 	      const activeCount = deckSlots.filter((slot) => slot && slot.card).length;
 	      return `
@@ -20494,9 +22302,9 @@
 	            <span>${activeCount}/${Number(cards.slotCount || 6)} active</span>
 	          </div>
 	          ${this.renderStarCardWallet(cards)}
-	          <div class="project-starfall-tabs project-starfall-card-deck-tabs" role="tablist" aria-label="Card decks">
+	          <div class="project-starfall-tabs project-starfall-card-deck-tabs" role="group" aria-label="Card decks">
 	            ${decks.map((deck) => `
-	              <button type="button" data-starfall-card-deck="${escapeHtml(deck.id || '')}" aria-selected="${deck.active ? 'true' : 'false'}" aria-pressed="${deck.active ? 'true' : 'false'}">${escapeHtml(deck.name || 'Deck')}</button>
+	              <button type="button" data-starfall-card-deck="${escapeHtml(deck.id || '')}" aria-pressed="${deck.active}">${escapeHtml(deck.name || 'Deck')}</button>
 	            `).join('')}
 	          </div>
 	          <div class="project-starfall-card-bonus-heading">
@@ -20505,7 +22313,18 @@
 	          </div>
 	          ${this.renderCardStatChips({ stats: cards.activeBonuses || {}, definition: { baseStats: cards.activeBonuses || {} } }, 'is-active-bonus')}
 	          <div class="project-starfall-card-loadout-layout">
-	            <div class="project-starfall-card-loadout-main">
+              <div class="project-starfall-card-loadout-main">
+              ${available.length ? `
+                <label class="project-starfall-card-picker">
+                  Inspect any stack (${available.length})
+                  <select data-starfall-card-picker>
+                    ${available.map(card => `<option value="${escapeHtml(card.uid)}"${card.uid === selected?.uid ? ' selected' : ''}>${escapeHtml(this.getCardName(card))} · T${this.getCardTier(card)} ×${this.getCardQuantity(card)}${card.locked ? ' · Locked' : ''}${card.equipped ? ' · Active' : ''}</option>`).join('')}
+                  </select>
+                </label>
+              ` : ''}
+              ${this.renderCardInspector(selected)}
+              </div>
+              <div class="project-starfall-card-loadout-main">
 	              <h3>Deck Slots</h3>
 	              <div class="project-starfall-card-slot-grid">
 	                ${Array.from({ length: Number(cards.slotCount || 6) }, (_, index) => {
@@ -20524,12 +22343,11 @@
 	                }).join('')}
 	              </div>
 	            </div>
-	            ${this.renderCardInspector(selected)}
 	          </div>
 	          <div class="project-starfall-card-owned-section">
-	            <h3>Available Stacks</h3>
+	            <h3>Available Stacks${available.length > 6 ? ` · First 6 of ${available.length}` : ''}</h3>
 	            <div class="project-starfall-card-owned-grid" aria-label="Owned cards">
-	              ${available.length ? available.map((card) => {
+	              ${available.length ? available.slice(0, 6).map((card) => {
 	                const blocked = this.isCardDefinitionActive(card, cards);
 	                return `
 	                  <div class="project-starfall-card-owned-entry ${blocked ? 'is-blocked' : ''}">
@@ -20546,17 +22364,119 @@
 	      `;
 	    }
 
+    getBagComparisonLabel() {
+      if (this.snapshot.state.inventory?.length) return 'Compare gear';
+      return this.engine?.getOpeningGearOffer?.() ? 'Compare gear · Lv 5 at Starfall Crossing' : '';
+    }
+
+    compareGear(source, pick) {
+      const shop = source === 'shop';
+      const engine = this.engine;
+      const offers = shop ? engine.getShopVendorSnapshot().entries.filter(entry => entry.kind === 'equipment' && entry.item)
+        : this.getInventorySlotEntries('equipment').filter(Boolean).map(item => ({ item }));
+      const tip = !shop && engine.getOpeningGearOffer();
+      if (tip) offers.unshift(engine.createShopEntrySnapshot(tip.entry, tip.vendor));
+      if (!offers.length) return false;
+      const name = item => item ? `${item.name} +${item.upgrade || 0}` : 'Empty slot';
+      const id = offer => offer.item.uid || offer.id;
+      const choice = pick === undefined && (offers.length === 1 || tip) ? offers[0] : offers.find(entry => id(entry) === pick);
+      if (!choice) return this.openReviewDialog({
+        title: 'Compare gear', variant: 'comparison', dismissOnly: true, cancelLabel: 'Close',
+        message: 'Choose a piece to see its effect on your current build. PWR is a weighted item rating.',
+        listLabel: 'Gear to compare',
+        rows: offers.map((offer, index) => {
+          const item = offer.item;
+          const label = [index + 1 + '. ' + name(item), 'Lv ' + item.level, 'PWR ' + getItemStrength(item),
+            offer.cost != null && offer.cost + ' coins', item.locked && 'Locked',
+            offer.disabledReason || (this.isItemClassBlocked(item) && 'Wrong class')].filter(Boolean);
+          return { label: label.join(' · '), select: () => this.compareGear(source, id(offer)) };
+        })
+      });
+      const { item } = choice;
+      const impact = engine.getGearComparison(item);
+      const { current, projected, equipped } = impact;
+      const lines = [];
+      const summary = ['Lv ' + item.level, getItemClassRequirementLabel(item), item.locked && 'Locked'];
+      if (choice.vendorId) {
+        summary.push(choice.cost + ' coins', item.source);
+        if (!shop) lines.push('In Starfall Crossing, enter the ' +
+          (item.slot === 'weapon' ? 'Weapon' : 'Armor') + ' Shop to buy it.');
+      }
+      if (choice.disabledReason) summary.push(choice.disabledReason);
+      if (!impact.classMatch) lines.push('This piece belongs to another class.');
+      else {
+        if (!impact.eligible) lines.push(choice.disabledReason ? 'Preview uses your current stats.' : 'Preview only until Lv ' + item.level + '.');
+        const range = stats => stats.damageRange.min + '–' + stats.damageRange.max;
+        lines.push('Damage ' + range(current) + ' → ' + range(projected));
+        const keys = ['maxHp', 'power', 'speed', 'defense', 'crit', 'damageFloor'];
+        for (const key of Object.keys(current)) {
+          if (!keys.includes(key) && key !== 'damageRange' && key !== 'resourceMax' && current[key] !== projected[key]) keys.push(key);
+        }
+        const same = [];
+        for (const key of keys) {
+          const suffix = isPercentStat(key) ? '%' : /Duration$/.test(key) ? 's' : '';
+          const value = stats => Number(stats[key].toFixed(2)) + suffix;
+          const name = formatStatName(key);
+          if (current[key] === projected[key]) same.push(name + ' ' + value(current));
+          else lines.push(name + ' ' + value(current) + ' → ' + value(projected));
+        }
+        for (const bonus of impact.thresholds) {
+          lines.push((bonus.gained ? 'Gain ' : 'Lose ') + bonus.name + ' · ' + bonus.pieces + ' pieces · ' + compactStats(bonus.stats, 8));
+          if (bonus.stats.damageFloor && current.damageFloor === projected.damageFloor && projected.damageFloor === 90) {
+            lines.push('Damage Floor stays capped at 90%.');
+          }
+        }
+        if (current.burnDamage !== projected.burnDamage) lines.push('Burn Damage needs a burn source. This bonus cannot ignite a target.');
+        if (current.weakPointDuration !== projected.weakPointDuration) lines.push('Weak Point Duration requires a skill that applies Weak Point.');
+        if (current.block !== projected.block) lines.push(this.blockEffect());
+        if (current.avoid !== projected.avoid) lines.push('Avoid is a rating only. Move to dodge.');
+        if (same.length) lines.push('Unchanged · ' + same.join(' · '));
+        for (const [key, [min, max]] of Object.entries(impact.ranges)) {
+          lines.push(formatStatName(key) + ' roll ' + item.stats[key] + ' · ' + min + '–' + max + ' before upgrades');
+        }
+      }
+      if (this.getGearTrait(item)) lines.push(this.getGearTraitLabel(item));
+      lines.push('Weighted PWR ' + getItemStrength(equipped) + ' → ' + getItemStrength(item));
+      return this.openReviewDialog({
+        title: name(item), variant: 'comparison',
+        message: 'Compared with ' + name(equipped) + ' · ' + summary.filter(Boolean).join(' · '),
+        listLabel: 'Stats with this piece', rows: lines.map(label => ({ label })),
+        cancelLabel: 'Close', dismissOnly: offers.length === 1,
+        confirmLabel: 'Choose another', onConfirm: () => this.compareGear(source, null)
+      });
+    }
+
+    getItemRatingNotes(item) {
+      if (!item) return [];
+      const stats = getEffectiveStats(item);
+      const notes = [];
+      for (const key of ['avoid', 'block']) {
+        if (!(stats[key] > 0)) continue;
+        const weight = Number((stats[key] * STAT_SCORE_WEIGHTS[key]).toFixed(2));
+        const meaning = key === 'block' ? this.blockEffect() : 'Rating only. Move to dodge.';
+        notes.push(`${formatStatName(key)} +${stats[key]} · ${weight} PWR (raw). ${meaning}`);
+      }
+      return notes;
+    }
+
+    renderItemRatingNotes(items) {
+      const rows = items.flatMap(item => this.getItemRatingNotes(item).map(note =>
+        `<p><strong>${escapeHtml(item.name)} +${Number(item.upgrade || 0)}</strong> · ${escapeHtml(note)}</p>`));
+      return rows.length ? `<details data-stat-review="ratings"><summary>How Avoid and Block affect PWR</summary>${rows.join('')}</details>` : '';
+    }
+
     renderEquipmentPanel() {
       const activeTab = this.snapshot.state.session && this.snapshot.state.session.equipmentTab === 'cards' ? 'cards' : 'gear';
       return `
         <div class="project-starfall-equipment-layout">
           <div class="project-starfall-equipment-tabs" role="tablist" aria-label="Equipment view">
-            <button type="button" data-starfall-equipment-tab="gear" aria-selected="${activeTab === 'gear' ? 'true' : 'false'}" aria-pressed="${activeTab === 'gear' ? 'true' : 'false'}">Gear</button>
-            <button type="button" data-starfall-equipment-tab="cards" aria-selected="${activeTab === 'cards' ? 'true' : 'false'}" aria-pressed="${activeTab === 'cards' ? 'true' : 'false'}">Cards</button>
+            <button type="button" role="tab" data-starfall-equipment-tab="gear" aria-selected="${activeTab === 'gear'}" tabindex="${activeTab === 'gear' ? 0 : -1}">Gear</button>
+            <button type="button" role="tab" data-starfall-equipment-tab="cards" aria-selected="${activeTab === 'cards'}" tabindex="${activeTab === 'cards' ? 0 : -1}">Cards</button>
           </div>
           ${activeTab === 'cards' ? this.renderCardDeckPanel() : `
             <section class="project-starfall-equipment-side" aria-label="Equipped items">
               <h3>Equipment</h3>
+              ${this.renderItemRatingNotes(Object.values(this.snapshot.state.equipment || {}))}
               <div class="project-starfall-equipment-icon-grid">
                 ${EQUIPMENT_GRID_LAYOUT.map((row, rowIndex) => row.map((cell, columnIndex) => this.renderEquipmentGridCell(cell, rowIndex, columnIndex)).join('')).join('')}
               </div>
@@ -20633,9 +22553,10 @@
               ${toggleButton('autoMp', 'MP', pet.autoMp)}
             </div>
             <div class="project-starfall-pet-slots">
-              ${potionSlot('hp', 'HP potion', pet.hpPotionId, pet.hpPotionOptions)}
-              ${potionSlot('mp', 'MP potion', pet.mpPotionId, pet.mpPotionOptions)}
+              ${potionSlot('hp', `HP ≤${pet.hpThreshold}%`, pet.hpPotionId, pet.hpPotionOptions)}
+              ${potionSlot('mp', `MP ≤${pet.mpThreshold}%`, pet.mpPotionId, pet.mpPotionOptions)}
             </div>
+            ${pet.hpPotionId === pet.mpPotionId ? '<small>Shared ration. One use restores both HP and MP.</small>' : ''}
             <div class="project-starfall-pet-thresholds">
               ${thresholdControl('hp', 'HP trigger', pet.hpThreshold)}
               ${thresholdControl('mp', 'MP trigger', pet.mpThreshold)}
@@ -20663,33 +22584,28 @@
       `;
     }
 
-    renderInventoryCapacityControls(tabId, usedCount) {
-      const tab = normalizeInventoryTab(tabId);
-      const unlocked = getInventorySectionCount(this.snapshot, tab);
-      const capacity = unlocked * INVENTORY_SECTION_SIZE;
-      const couponId = getInventorySectionCouponId(tab);
-      const couponCount = Math.max(0, Math.floor(Number(this.snapshot.state.consumables && this.snapshot.state.consumables[couponId]) || 0));
-      const canUnlock = !!couponId && unlocked < INVENTORY_MAX_SECTIONS && couponCount > 0;
-      const offer = getInventorySlotPurchaseOffer(this.snapshot, tab);
-      const brokerActive = isInventorySlotBrokerActive(this.snapshot);
-      const player = this.snapshot.state && this.snapshot.state.player || {};
-      const canBuySlots = brokerActive && offer.available && Number(player.currency || 0) >= Number(offer.cost || 0);
-      const buyLabel = !brokerActive
-        ? 'Visit Slot Broker'
-        : offer.available
-          ? `Buy +${offer.slotsAdded || INVENTORY_SECTION_SIZE} (${formatIntegerWithCommas(offer.cost)} coins)`
-          : 'Max Slots';
-	      const cardBulk = tab === 'cards' ? this.getCardSnapshot().bulkUpgrade || {} : null;
-	      return `
-	        <div class="project-starfall-inventory-capacity">
-	          <span>Slots <strong>${Math.max(0, Number(usedCount || 0))}/${capacity}</strong></span>
-	          <span class="project-starfall-inventory-capacity__actions">
-	            ${cardBulk ? `<button type="button" data-starfall-card-upgrade-all ${(cardBulk.canUpgrade || cardBulk.canCombine) ? '' : 'disabled'}>Upgrade All Cards</button>` : ''}
-	            <button type="button" data-starfall-inventory-section-unlock="${escapeHtml(tab)}" ${canUnlock ? '' : 'disabled'}>Coupon +${INVENTORY_SECTION_SIZE} Slots (${couponCount})</button>
-	            <button type="button" data-starfall-inventory-slot-purchase="${escapeHtml(tab)}" ${canBuySlots ? '' : 'disabled'}>${escapeHtml(buyLabel)}</button>
-	          </span>
-        </div>
-      `;
+    getInventorySpace(tab) {
+      const used = this.engine?.getInventoryUsedSlots?.(tab) ?? this.getInventorySlotEntries(tab).filter(Boolean).length;
+      const capacity = getInventoryUnlockedCapacity(this.snapshot, tab);
+      const coupons = this.snapshot.state.consumables?.[getInventorySectionCouponId(tab)] || 0;
+      const count = `${used}/${capacity}`;
+      return { count, label: `${count} used · ${Math.max(0, capacity - used)} open · ${coupons} coupon${coupons === 1 ? '' : 's'}` };
+    }
+
+    renderInventoryCapacityControls(tab) {
+      const broker = isInventorySlotBrokerActive(this.snapshot);
+      const max = getInventorySectionCount(this.snapshot, tab) >= INVENTORY_MAX_SECTIONS;
+      const { count, label: space } = this.getInventorySpace(tab);
+      const label = max ? 'Max slots' : `Review +${INVENTORY_SECTION_SIZE} slots`;
+      const control = `<button type="button" data-starfall-inventory-slot-purchase="${tab}" ${max ? 'disabled' : ''}
+        aria-label="${escapeHtml(`${max || broker ? label : 'Slots + · ' + label} · ${getInventoryTabLabel(tab)} · ${space}`)}">
+        ${broker ? label : `${max ? 'Max' : 'Slots +'}<br>${count}`}
+      </button>`;
+      if (!broker) return control;
+      return `<div class="project-starfall-inventory-capacity">
+        <span>${escapeHtml(space)}</span>
+        ${control}
+      </div>`;
     }
 
     getInventorySlotEntriesSourceRef(tab) {
@@ -20755,18 +22671,17 @@
 	        const entries = order.length ? order : fallback;
 	        return Array.from({ length: entryLimit }, (_, index) => entries[index] || null);
 	      }
-	      if (tab === 'cards') {
-	        const fallback = this.getCardSnapshot().inventory || [];
-	        const entries = (order.length ? order : fallback).slice(0, entryLimit);
-	        let byUid = null;
-	        const normalized = entries.map((entry) => {
-	          if (entry && entry.uid) return entry;
-	          if (!entry) return null;
-	          if (!byUid) byUid = new Map(fallback.map((card) => [card && card.uid, card]));
-	          return byUid.get(entry) || null;
-	        });
-	        return Array.from({ length: entryLimit }, (_, index) => normalized[index] || null);
-	      }
+      if (tab === 'cards') {
+        // Slot order may contain raw stacks or IDs. Deck membership lives in the snapshot.
+        const inventory = this.getCardSnapshot().inventory || [];
+        const byUid = new Map(inventory.map(card => [card?.uid, card]));
+        const entries = order.length ? order : inventory;
+        return Array.from({ length: entryLimit }, (_, index) => {
+          const entry = entries[index];
+          if (!entry) return null;
+          return byUid.get(entry.uid || entry) || (entry.uid ? entry : null);
+        });
+      }
       if (tab === 'usable') {
         const counts = this.snapshot.state.consumables || {};
         const ids = order.length ? order : getOwnedConsumableIds(counts);
@@ -20820,11 +22735,11 @@
     }
 
     renderInventoryEmptySlot(tabId, slotIndex, locked) {
-      const tab = normalizeInventoryTab(tabId);
+      if (locked) return '<span class="project-starfall-inventory-tile is-locked" aria-hidden="true"></span>';
       return `
-        <article class="project-starfall-inventory-tile project-starfall-inventory-empty-slot ${locked ? 'is-locked' : ''}" data-starfall-inventory-slot="${slotIndex}" data-starfall-inventory-slot-tab="${escapeHtml(tab)}" ${locked ? 'data-starfall-inventory-locked="true" role="button" tabindex="0"' : ''} aria-label="${locked ? `Locked ${getInventoryTabLabel(tab)} inventory slot. Click to unlock with a coupon.` : 'Empty inventory slot'}">
+        <article class="project-starfall-inventory-tile project-starfall-inventory-empty-slot" data-starfall-inventory-slot="${slotIndex}" data-starfall-inventory-slot-tab="${escapeHtml(normalizeInventoryTab(tabId))}" aria-label="Empty inventory slot">
           <span class="project-starfall-inventory-empty-icon" aria-hidden="true"></span>
-          <span>${locked ? 'Locked' : 'Empty'}</span>
+          <span>Empty</span>
         </article>
       `;
     }
@@ -20834,8 +22749,10 @@
 	      const cards = this.getCardSnapshot();
 	      const capacity = getInventorySectionCount(this.snapshot, 'cards') * INVENTORY_SECTION_SIZE;
 	      return `
-	        ${this.renderStarCardWallet(cards, { compact: true })}
-	        ${this.renderInventoryCapacityControls('cards', (cards.inventory || []).length)}
+          <div id="starfall-card-tools">
+            ${cards.bulkUpgrade ? `<button type="button" data-starfall-card-upgrade-all ${cards.bulkUpgrade.canUpgrade || cards.bulkUpgrade.canCombine ? '' : 'disabled'}>Upgrade All Cards</button>` : ''}
+            ${this.renderStarCardWallet(cards, { compact: true })}
+          </div>
 	        <div class="project-starfall-inventory-scroll" tabindex="0" aria-label="Cards inventory slots">
 	          <div class="project-starfall-inventory-grid project-starfall-card-inventory-grid">
 	            ${this.renderInventorySlotGrid('cards', entries, (card, index) => this.renderCardInventoryItem(card, index), capacity)}
@@ -20860,7 +22777,7 @@
 	              <strong>${escapeHtml(this.getCardName(card))}</strong>
 	              <small>${escapeHtml(`${this.getCardTierLabel(card)} - x${formatAbbreviatedInteger(quantity)}`)}</small>
 	            </span>
-	            <span class="project-starfall-card-stack-badges" aria-hidden="true">
+	            <span class="project-starfall-card-stack-badges">
 		              ${card && card.equipped ? '<span>Active</span>' : card && card.inDeck ? '<span>Deck</span>' : ''}
 	              ${card && card.locked ? '<span>Locked</span>' : ''}
 	            </span>
@@ -20927,6 +22844,7 @@
       const sortOptions = getInventorySortOptions(activeTab);
       return `
         <div class="project-starfall-inventory-header-actions">
+          ${activeTab === 'cards' ? '<button type="button" data-starfall-card-tools aria-controls="starfall-card-tools" aria-expanded="false">Star Cards<br>&amp; upgrades</button>' : ''}
           <label class="project-starfall-inventory-header-sort-control">
             <span class="visually-hidden">Sort inventory by</span>
             <select data-starfall-inventory-sort-choice data-starfall-inventory-sort-tab="${escapeHtml(activeTab)}" aria-label="Inventory sort mode">
@@ -20944,13 +22862,13 @@
       const source = this.snapshot && (this.snapshot.inventorySellRules || this.snapshot.state && this.snapshot.state.inventorySellRules) || {};
       const rarities = source.rarities && typeof source.rarities === 'object' ? source.rarities : {};
       return {
-        autoSell: !!source.autoSell,
-        matchWeak: Object.prototype.hasOwnProperty.call(source, 'matchWeak') ? !!source.matchWeak : true,
-        matchNonClass: !!source.matchNonClass,
+        autoSell: source.autoSell === true,
+        matchWeak: Object.prototype.hasOwnProperty.call(source, 'matchWeak') ? source.matchWeak === true : true,
+        matchNonClass: source.matchNonClass === true,
         rarities: RARITY_ORDER.filter((rarity) => rarity !== 'Relic').reduce((map, rarity) => {
           const lowerKey = normalizeId(rarity).toLowerCase();
           const sourceKey = Object.keys(rarities).find((key) => normalizeId(key).toLowerCase() === lowerKey);
-          map[rarity] = !!(sourceKey ? rarities[sourceKey] : false);
+          map[rarity] = !!sourceKey && rarities[sourceKey] === true;
           return map;
         }, {})
       };
@@ -20960,33 +22878,116 @@
       return this.snapshot && (this.snapshot.inventorySellPreview || this.snapshot.weakInventorySell) || { count: 0, coins: 0 };
     }
 
-    getInventorySellButtonLabel(sell) {
-      const preview = sell || this.getInventorySellPreview();
-      return `Bulk Sell (${preview.count || 0}) · ${preview.coins || 0} coins`;
+    getShopPetOptions(entries) {
+      const { pet, consumables } = this.engine.state;
+      if (!pet?.unlocked) return [];
+      return ['hp', 'mp'].map(kind => {
+        const current = pet[kind + 'PotionId'];
+        const active = kind === 'hp' ? pet.autoHp : pet.autoMp;
+        const item = entries.find(e => kind === 'hp'
+          ? e.item?.hpFlat && !e.item.resourceFlat : e.item?.resourceFlat && !e.item.hpFlat)?.item;
+        if (!item) return null;
+        const count = consumables[item.id] || 0;
+        const label = `Pet ${kind.toUpperCase()} ${active ? '≤' + pet[kind + 'Threshold'] + '%' : 'off'} · ${getConsumableItem(current)?.name} ×${consumables[current] || 0}`;
+        const action = current === item.id ? 'Selected' : `Select ${item.name} ×${count}`;
+        return { kind, id: item.id, label, action, disabled: !count || current === item.id };
+      }).filter(Boolean);
     }
 
-    renderInventorySellSettings() {
-      const rules = this.getInventorySellRules();
-      const toggle = (id, label, active) => `
-        <button type="button" class="${active ? 'is-active' : ''}" data-starfall-inventory-sell-toggle="${escapeHtml(id)}" aria-pressed="${active ? 'true' : 'false'}" title="${escapeHtml(INVENTORY_SELL_RULE_TOOLTIPS[id] || '')}" aria-label="${escapeHtml(`${label}. ${INVENTORY_SELL_RULE_TOOLTIPS[id] || ''}`)}">${escapeHtml(label)} ${active ? 'On' : 'Off'}</button>
-      `;
-      const rarityButton = (rarity) => `
-        <button type="button" class="${rules.rarities[rarity] ? 'is-active' : ''}" data-starfall-inventory-sell-rarity="${escapeHtml(rarity)}" aria-pressed="${rules.rarities[rarity] ? 'true' : 'false'}" title="${escapeHtml(INVENTORY_SELL_RULE_TOOLTIPS.rarity)}" aria-label="${escapeHtml(`${rarity}. ${INVENTORY_SELL_RULE_TOOLTIPS.rarity}`)}">${escapeHtml(rarity)}</button>
-      `;
-      return `
-        <section class="project-starfall-inventory-sell-settings" aria-label="Bulk sell settings">
-          <div class="project-starfall-inventory-sell-settings__row">
-            ${toggle('autoSell', 'Auto Sell', rules.autoSell)}
-            ${toggle('matchWeak', 'Weak Gear', rules.matchWeak)}
-            ${toggle('matchNonClass', 'Non-Class', rules.matchNonClass)}
-          </div>
-          <div class="project-starfall-inventory-sell-settings__rarities" aria-label="Sell selected rarities">
-            ${RARITY_ORDER.filter((rarity) => rarity !== 'Relic').map(rarityButton).join('')}
-          </div>
-          <p title="${escapeHtml(INVENTORY_SELL_RULE_TOOLTIPS.bulk)}">Protected: locked and equipped gear.</p>
-          <button type="button" data-starfall-inventory-sell-reset title="${escapeHtml(INVENTORY_SELL_RULE_TOOLTIPS.reset)}" aria-label="${escapeHtml(INVENTORY_SELL_RULE_TOOLTIPS.reset)}">Reset Defaults</button>
-        </section>
-      `;
+    showPetPicker(kind) {
+      this.keyboardPanel = 'pet';
+      this.petPotionPickerKind = kind;
+      this.syncTouchPanel();
+      this.elements?.touchSheet?.querySelector(`[data-starfall-pet-picker="${kind}"]`)?.focus();
+    }
+
+    reviewRefill() {
+      if (this.reviewDialog || !this.elements?.stage?.ownerDocument || !getSharedStorageHelper('openReviewDialog')) return false;
+      const owner = this.engine.state;
+      const { vendorId, lines } = this.engine.getRefillQuote();
+      if (!lines) return false;
+      // Remember the resulting stock only for this character session and shop.
+      this.refillTargets ||= new WeakMap();
+      const targets = this.refillTargets.get(owner) || {};
+      const amounts = {};
+      let quote;
+      return this.openReviewDialog({
+        title: 'Refill supplies',
+        message: `${owner.player.currency.toLocaleString('en-US')} coins. Enter how many to add. ${targets[vendorId]
+          ? 'Prefilled to reach your last purchase here.' : 'Next visit will suggest the same stock this session.'}`,
+        listLabel: 'Amounts to buy', cancelLabel: 'Cancel',
+        rows: lines.map(({ id, name, owned, price }) => {
+          amounts[id] = Math.max(0, (targets[vendorId]?.[id] || 0) - owned);
+          return {
+            label: `${name}\n${owned} owned · ${price} coins each`,
+            quantity: amounts[id],
+            onQuantity: count => { amounts[id] = count; }
+          };
+        }),
+        confirmation: () => {
+          quote = this.engine.getRefillQuote(amounts);
+          const changed = owner !== this.engine.state || quote.vendorId && (quote.vendorId !== vendorId ||
+            lines.some((line, i) => line.owned !== quote.lines[i]?.owned || line.price !== quote.lines[i]?.price));
+          const total = quote.total ? `${quote.total.toLocaleString('en-US')} coins` : '';
+          const reason = changed ? 'Stock changed. Reopen to review.' : quote.reason;
+          return { label: reason ? [total, reason].filter(Boolean).join(' · ') : `Buy for ${total}`, disabled: !!reason };
+        },
+        onConfirm: () => {
+          if (owner !== this.engine.state || !this.engine.buyRefill(quote)) return;
+          targets[vendorId] = Object.fromEntries(quote.lines.filter(line => line.count)
+            .map(line => [line.id, line.owned + line.count]));
+          this.refillTargets.set(owner, targets);
+        }
+      });
+    }
+
+    reviewGearSale(mode, uid = '', refreshed = false) {
+      if (this.reviewDialog || !this.elements?.stage?.ownerDocument || !getSharedStorageHelper('openReviewDialog')) return false;
+      const quote = this.engine.getGearSaleQuote(mode, uid);
+      if (!quote?.items.length) {
+        this.engine.toast(refreshed ? 'Gear changed. Nothing sold.' : 'No available gear matches this option.');
+        return false;
+      }
+      const selected = new Set();
+      const titles = { weak: 'Review weak gear', nonClass: 'Review other classes', rules: 'Review sell rules', single: 'Review sale' };
+      const rows = quote.items.map(item => {
+        const checked = !item.flags.length && !refreshed;
+        if (checked) selected.add(item.uid);
+        const description = [item.rarity, 'Lv ' + item.level, getItemClassBadgeLabel(item), item.setName, item.coins + ' coins'];
+        const stats = compactStats(item.stats, Infinity);
+        const lines = [
+          `${item.name} +${item.upgrade} · PWR ${getItemStrength(item)}`,
+          description.filter(Boolean).join(' · '),
+          stats && item.upgrade ? 'Before upgrades · ' + stats : stats,
+          this.getGearTrait(item)?.name,
+          item.potential && `${getPotentialTierLabel(item)} · ${getPotentialLineSummary(item)}`,
+          item.flags.join(' · ')
+        ];
+        return {
+          label: lines.filter(Boolean).join('\n'),
+          checked,
+          onChange: on => on ? selected.add(item.uid) : selected.delete(item.uid)
+        };
+      });
+      return this.openReviewDialog({
+        title: titles[mode],
+        message: refreshed ? 'Gear or prices changed. Nothing sold. Check each item again.'
+          : `${rows.length} matched. Only checked items will be sold. Flagged gear starts unchecked. Sales are final.`,
+        rows, listLabel: 'Gear to sell', cancelLabel: 'Cancel', cancelOnBlur: true,
+        confirmation: () => {
+          const coins = quote.items.reduce((total, item) => total + (selected.has(item.uid) ? item.coins : 0), 0);
+          return { label: `Sell ${selected.size} · ${coins} coins`, disabled: !selected.size };
+        },
+        onCancel: () => { this.engine.pendingGearSale = null; },
+        onConfirm: () => {
+          if (!this.engine.confirmGearSale(quote, [...selected]).count) this.reviewGearSale(mode, uid, true);
+        }
+      });
+    }
+
+    getInventorySellButtonLabel(sell) {
+      const preview = sell || this.getInventorySellPreview();
+      return `Review (${preview.count || 0})`;
     }
 
     getEmptyInventoryHint(tab, entries) {
@@ -21008,8 +23009,11 @@
       else {
         const equipmentSlots = this.getInventorySlotEntries('equipment');
         const equipmentLimit = getInventorySectionCount(this.snapshot, 'equipment') * INVENTORY_SECTION_SIZE;
+        const compare = this.getBagComparisonLabel();
         tabContent = `
           <div class="project-starfall-inventory-scroll" tabindex="0" aria-label="Equipment inventory slots">
+            ${compare ? `<button type="button" data-starfall-compare-gear="inventory">${compare}</button>` : ''}
+            ${this.renderItemRatingNotes(equipmentSlots)}
             <div class="project-starfall-inventory-grid">
               ${this.renderInventorySlotGrid('equipment', equipmentSlots, (item, index) => this.renderInventoryItem(item, index), equipmentLimit)}
             </div>
@@ -21018,10 +23022,14 @@
       }
       return `
 	        <div class="project-starfall-inventory-board ${activeTab === 'equipment' ? 'is-equipment-tab' : ''} ${activeTab === 'cards' ? 'is-cards-tab' : ''}">
-          <div class="project-starfall-segmented" role="tablist" aria-label="Inventory tabs">
-            ${INVENTORY_TAB_OPTIONS.map((option) => `
-              <button type="button" role="tab" data-starfall-inventory-tab="${escapeHtml(option.id)}" aria-selected="${option.id === activeTab ? 'true' : 'false'}" aria-pressed="${option.id === activeTab ? 'true' : 'false'}" tabindex="${option.id === activeTab ? '0' : '-1'}">${escapeHtml(option.label)}</button>
-            `).join('')}
+          ${this.getWaitingRewardCount() ? `<button type="button" data-starfall-waiting-rewards>Waiting rewards · ${this.getWaitingRewardCount()}</button>` : ''}
+          <div class="starfall-bag-tabs${isInventorySlotBrokerActive(this.snapshot) ? ' is-broker' : ''}">
+            <div class="project-starfall-segmented" role="tablist" aria-label="Inventory tabs">
+              ${INVENTORY_TAB_OPTIONS.map((option) => `
+                <button type="button" role="tab" data-starfall-inventory-tab="${escapeHtml(option.id)}" aria-label="${option.id === 'equipment' ? 'Gear · ' : ''}${escapeHtml(option.label)}" aria-selected="${option.id === activeTab}" aria-pressed="${option.id === activeTab}" tabindex="${option.id === activeTab ? '0' : '-1'}">${option.id === 'equipment' ? 'Gear' : escapeHtml(option.label)}</button>
+              `).join('')}
+            </div>
+            ${this.renderInventoryCapacityControls(activeTab)}
           </div>
           ${emptyHint ? `<p class="project-starfall-empty-hint">${emptyHint}</p>` : ''}
           ${tabContent}
@@ -21094,14 +23102,14 @@
       const detail = this.getConsumableDetailLines(item, count).join(' | ');
       return `
         <article class="project-starfall-inventory-tile project-starfall-consumable-tile" draggable="true" data-starfall-bind-action="${escapeHtml(actionId)}" data-starfall-inventory-drag-tab="usable" data-starfall-inventory-drag-id="${escapeHtml(item.id)}" data-starfall-inventory-drag-index="${Math.max(0, Number(slotIndex || 0))}" data-starfall-inventory-slot="${Math.max(0, Number(slotIndex || 0))}" data-starfall-inventory-slot-tab="usable" title="${escapeHtml(detail)}">
-          <button type="button" class="project-starfall-inventory-icon-button" data-starfall-select-consumable="${escapeHtml(item.id)}" aria-label="${escapeHtml(detail)}">
+          <button type="button" class="project-starfall-inventory-icon-button" data-starfall-select-consumable="${escapeHtml(item.id)}" aria-label="Use ${escapeHtml(detail)}">
             <span class="project-starfall-inventory-icon-wrap">
               <span class="project-starfall-gear-icon project-starfall-consumable-icon" aria-hidden="true">${renderAssetImage(asset, '', 'project-starfall-item-art')}</span>
               <span class="project-starfall-consumable-count" aria-hidden="true" data-starfall-stack-count="inventory" data-starfall-stack-tab="usable" data-starfall-stack-id="${escapeHtml(item.id)}" data-starfall-stack-index="${Math.max(0, Number(item.stackIndex || 0) || 0)}">x${Math.max(0, Number(count) || 0)}</span>
             </span>
           </button>
           <span class="project-starfall-inventory-tile-meta" aria-hidden="true">
-            <span class="project-starfall-rarity-tag">Use</span>
+            <span class="project-starfall-rarity-tag">${this.engine?.getSkillManualBlockReason?.(item) ? 'Manual' : 'Use'}</span>
             <span>${escapeHtml(item.name)}</span>
           </span>
           <span class="visually-hidden">${escapeHtml(detail)}</span>
@@ -21111,7 +23119,8 @@
 
     getConsumableDetailLines(item, count) {
       const stats = this.snapshot && this.snapshot.stats || {};
-      const lines = [item.name, item.effect || 'Usable item.'];
+      const blocked = this.engine?.getSkillManualBlockReason?.(item);
+      const lines = [item.name, blocked || item.effect || 'Usable item.'];
       if (item.hpPercent || item.hpFlat) {
         const amount = Math.max(1, Math.round(Number(stats.maxHp || 1) * Number(item.hpPercent || 0) + Number(item.hpFlat || 0)));
         const percent = item.hpPercent ? ` (${Math.round(Number(item.hpPercent || 0) * 100)}%)` : '';
@@ -21122,7 +23131,8 @@
         const percent = item.resourcePercent ? ` (${Math.round(Number(item.resourcePercent || 0) * 100)}%)` : '';
         lines.push(`Restores ${formatAbbreviatedInteger(amount)} MP${percent}`);
       }
-      if (item.buffId) {
+      if (item.rateBuffType) lines.push('Time runs offline. A new coupon replaces the remaining time.');
+      else if (item.buffId) {
         lines.push(`Effect: ${item.effect || item.name}`);
         lines.push(`Duration: ${formatCooldownLabel(Number(item.buffDuration || 0))}`);
       }
@@ -21133,7 +23143,7 @@
 	      if (item.potentialCube) lines.push('Select gear first, then retune active attunement lines. Tier improves line quality; Line Catalysts add lines.');
       if (item.preservationCube) lines.push('Select gear first, then compare current active attunement lines against one new roll. Tier improves line quality.');
       if (item.lineCatalyst) lines.push('Select gear first, then attempt to unlock another active attunement line. Failure hides one active line when possible.');
-	      if (item.skillPointPool) lines.push(`Grants ${Number(item.skillPointAmount || 1)} ${item.skillPointPool === 'advancedSkillPoints' ? 'Advanced SP' : 'Base SP'}`);
+	      if (blocked) lines.push('Manual stays in the bag.');
       if (item.resetSkillPoints && !String(item.effect || '').toLowerCase().includes('refund')) lines.push('Refunds spent SP');
       if (item.returnMapId) lines.push(item.dynamicTownReturn ? 'Returns you to the nearest regional town' : 'Returns you to Starfall Crossing');
       lines.push(`Cooldown: ${item.cooldown ? formatCooldownLabel(item.cooldown) : 'None'}`);
@@ -21211,15 +23221,16 @@
         ? `${meta.label}: ${item.name} +${item.upgrade || 0}. ${item.rarity || 'Common'} Lv ${Number(item.level || 1)}. ${classLabel}. PWR ${score}. ${traitLabel ? `${traitLabel}. ` : ''}${compactStats(getEffectiveStats(item), 4)}`
         : `${meta.label}: Empty slot`;
       const trait = this.getGearTrait(item);
+      const tag = item ? 'button' : 'article';
       return `
-        <article class="project-starfall-equipment-card project-starfall-equipment-slot-tile project-starfall-equipment-grid-cell ${item ? escapeHtml(getItemVisualClassNames(this.snapshot, item)) : 'is-empty'}" title="${escapeHtml(detail)}" aria-label="${escapeHtml(detail)}" data-starfall-equipment-slot="${escapeHtml(slot)}" ${item ? `draggable="true" data-starfall-unequip="${escapeHtml(item.uid || '')}" data-starfall-gear-drag="${escapeHtml(item.uid || '')}" data-starfall-inventory-drag-tab="equipment" data-starfall-inventory-drag-id="${escapeHtml(item.uid || '')}" data-starfall-inventory-drag-index="0" data-starfall-inventory-drag-source="equipped"` : ''}>
-          ${item ? this.renderGearIconMarkup(item, meta.icon, { tag: 'div', extra: renderItemLevelBadge(this.snapshot, item) }) : this.renderGearIconMarkup(null, meta.icon, { tag: 'div' })}
-          <div class="project-starfall-gear-copy">
+        <${tag}${item ? ' type="button"' : ''} class="project-starfall-equipment-card project-starfall-equipment-slot-tile project-starfall-equipment-grid-cell ${item ? escapeHtml(getItemVisualClassNames(this.snapshot, item)) : 'is-empty'}" title="${escapeHtml(detail)}" aria-label="${item ? 'Unequip ' : ''}${escapeHtml(detail)}" data-starfall-equipment-slot="${escapeHtml(slot)}" ${item ? `draggable="true" data-starfall-unequip="${escapeHtml(item.uid || '')}" data-starfall-gear-drag="${escapeHtml(item.uid || '')}" data-starfall-inventory-drag-tab="equipment" data-starfall-inventory-drag-id="${escapeHtml(item.uid || '')}" data-starfall-inventory-drag-index="0" data-starfall-inventory-drag-source="equipped"` : ''}>
+          ${item ? this.renderGearIconMarkup(item, meta.icon, { extra: renderItemLevelBadge(this.snapshot, item) }) : this.renderGearIconMarkup(null, meta.icon)}
+          <span class="project-starfall-gear-copy">
             <span>${escapeHtml(meta.label)}</span>
             <strong>${item ? `PWR ${score}` : 'Empty'}</strong>
             ${trait ? `<small>${escapeHtml(trait.name)}</small>` : ''}
-          </div>
-        </article>
+          </span>
+        </${tag}>
       `;
     }
 
@@ -21325,13 +23336,13 @@
       const potentialTierLabel = item.potential ? getPotentialTierLabel(item) : '';
       const attunementTitle = potentialTierLabel ? `${potentialTierLabel}. ` : '';
       const trait = this.getGearTrait(item);
-      const traitTitle = trait ? `${trait.name}: ${trait.summary || ''}. ` : '';
+      const traitTitle = trait ? `${this.getGearTraitLabel(item)} ` : '';
       const classTitle = `Class: ${getItemClassRequirementLabel(item)}. `;
       const score = getItemStrength(item);
       const itemLabel = `${item.name} ${item.rarity} ${meta.label}. ${classTitle}${traitTitle}${attunementTitle}${setSummary ? `${setSummary}. ` : ''}PWR ${score}. ${baseTitle}.`;
       return this.setCachedInventoryItemMarkup(cacheKey, `
         <article class="project-starfall-inventory-tile ${escapeHtml(visualClasses)} ${tone} ${selected ? 'is-selected' : ''} ${disabled ? 'is-unusable' : ''} ${item.locked ? 'is-locked' : ''}" draggable="true" data-starfall-gear-drag="${escapeHtml(item.uid || '')}" data-starfall-inventory-drag-tab="equipment" data-starfall-inventory-drag-id="${escapeHtml(item.uid || '')}" data-starfall-inventory-drag-index="${Math.max(0, Number(slotIndex || 0))}" data-starfall-inventory-slot="${Math.max(0, Number(slotIndex || 0))}" data-starfall-inventory-slot-tab="equipment">
-          <button type="button" class="project-starfall-inventory-icon-button" ${equipAttr} aria-label="${escapeHtml(itemLabel)}" title="${escapeHtml(itemLabel)}">
+          <button type="button" class="project-starfall-inventory-icon-button" ${equipAttr} aria-label="Equip ${escapeHtml(itemLabel)}" title="${escapeHtml(itemLabel)}">
             <span class="project-starfall-inventory-icon-wrap">
               ${this.renderGearIconMarkup(item, meta.icon, { visualClasses })}
               ${classBlocked ? '' : `<span class="project-starfall-inventory-arrow project-starfall-inventory-arrow--base is-${escapeHtml(baseArrow.tone)}" aria-hidden="true" title="${escapeHtml(baseTitle)}">${escapeHtml(baseArrow.symbol)}</span>`}
@@ -21440,7 +23451,7 @@
             </span>
           </span>
           <span class="project-starfall-inventory-tile-meta" aria-hidden="true">
-            <span class="project-starfall-rarity-tag">Use</span>
+            <span class="project-starfall-rarity-tag">${this.engine?.getSkillManualBlockReason?.(item) ? 'Manual' : 'Use'}</span>
             <span>${escapeHtml(item.name)}</span>
           </span>
           <span class="visually-hidden">${escapeHtml(detail)}</span>
@@ -21468,13 +23479,82 @@
       `;
     }
 
+    renderStorageChoices(tab, source, entries) {
+      const items = new Map();
+      for (const item of entries) {
+        if (!item) continue;
+        const id = tab === 'equipment' ? item.uid : item.id;
+        if (!items.has(id)) items.set(id, item);
+      }
+      return Array.from(items, ([id, item]) => {
+        const description = tab === 'equipment'
+          ? `+${item.upgrade || 0} · ${item.rarity} · PWR ${getItemStrength(item)}${item.locked ? ' · Locked' : ''}`
+          : `×${this.getStorageTransferMax({ tab, source, id })}`;
+        return `<button type="button" data-starfall-transfer="${source}" data-transfer-id="${escapeHtml(id)}">
+          ${source === 'inventory' ? 'Store' : 'Withdraw'} ${escapeHtml(item.name)} ${escapeHtml(description)}</button>`;
+      }).join('') || '<span>Empty</span>';
+    }
+
+    reviewStorageTransfer(source, id) {
+      const tab = normalizeStorageTab(this.storageTab);
+      const payload = { source, tab, id };
+      const withdraw = source === 'storage';
+      const action = withdraw ? 'Withdraw' : 'Store';
+      const gear = tab === 'equipment';
+      const max = this.getStorageTransferMax(payload);
+      const item = () => (withdraw ? this.getSharedStorage() : this.engine.state).inventory.find(piece => piece.uid === id);
+      const selected = gear && item();
+      const before = gear && JSON.stringify(selected);
+      if (!max || (gear && !selected) || this.getActiveStationPanelId() !== 'storage') {
+        this.showToast('Return to Storage and choose an item.');
+        return false;
+      }
+      const commit = this.storageTransferCommit(payload, max);
+      let amount = 1;
+      const valid = () => Number.isSafeInteger(amount) && amount >= 1 && amount <= max;
+      return this.openReviewDialog({
+        title: `${action} ${gear ? selected.name : this.getStorageTransferLabel(payload)}`,
+        message: gear ? `+${selected.upgrade || 0} · ${selected.rarity} · ${compactStats(selected.stats, 8)}`
+          : `${max} available in ${withdraw ? 'Shared Storage' : 'your bag'}.`,
+        rows: max > 1 ? [{ label: `Quantity (1–${max})`, quantity: 1, onQuantity: n => { amount = n; } }] : [],
+        cancelLabel: 'Cancel',
+        confirmLabel: action,
+        confirmation: () => ({ label: valid() && !gear ? `${action} ${amount}` : action, disabled: !valid() }),
+        onConfirm: () => {
+          if (this.activePanel !== 'storage' || normalizeStorageTab(this.storageTab) !== tab ||
+              (gear && JSON.stringify(item()) !== before)) {
+            this.showToast('Item changed. Review it again.');
+            return;
+          }
+          if (valid() && commit(amount)) {
+            this.readEngineSnapshot();
+            this.renderPanel();
+          }
+        }
+      });
+    }
+
     renderStoragePanel() {
       const storage = this.getSharedStorage();
       const activeTab = normalizeStorageTab(this.storageTab);
+      const tabs = `<div class="project-starfall-segmented" aria-label="Shared storage tab">
+            ${STORAGE_TAB_OPTIONS.map((option) => `
+              <button type="button" data-starfall-storage-tab="${escapeHtml(option.id)}" aria-pressed="${option.id === activeTab ? 'true' : 'false'}">${escapeHtml(option.label)}</button>
+            `).join('')}
+          </div>`;
+      const entries = this.getSharedStorageSlotEntries(activeTab);
+      if (this.elements?.touchSheet && !this.elements.touchSheet.hidden) {
+        return `<div class="starfall-storage">
+          ${tabs}
+          <h3>Bag</h3>
+          ${this.renderStorageChoices(activeTab, 'inventory', this.getInventorySlotEntries(activeTab))}
+          <h3>Shared Storage · ${this.getSharedStorageUsedSlots(activeTab)}/${this.getSharedStorageCapacity(activeTab)} slots</h3>
+          ${this.renderStorageChoices(activeTab, 'storage', entries)}
+        </div>`;
+      }
       const equipmentLimit = this.getSharedStorageCapacity('equipment');
       const usableLimit = this.getSharedStorageCapacity('usable');
       const etcLimit = this.getSharedStorageCapacity('etc');
-      const entries = this.getSharedStorageSlotEntries(activeTab);
       const capacity = this.getSharedStorageCapacity(activeTab);
       const usedUsable = this.getSharedStorageUsedSlots('usable');
       const usedEtc = this.getSharedStorageUsedSlots('etc');
@@ -21492,11 +23572,7 @@
               <span>Etc ${usedEtc}/${etcLimit}</span>
             </div>
           </div>
-          <div class="project-starfall-segmented" aria-label="Shared storage tab">
-            ${STORAGE_TAB_OPTIONS.map((option) => `
-              <button type="button" data-starfall-storage-tab="${escapeHtml(option.id)}" aria-pressed="${option.id === activeTab ? 'true' : 'false'}">${escapeHtml(option.label)}</button>
-            `).join('')}
-          </div>
+          ${tabs}
           <div class="project-starfall-inventory-capacity">
             <span>${escapeHtml(getInventoryTabLabel(activeTab))} storage <strong>${used}/${capacity}</strong></span>
             <span>Drag items between Inventory and Storage.</span>
@@ -21518,7 +23594,7 @@
       const player = this.snapshot.state.player;
       const inventory = this.snapshot.state.inventory || [];
       const slotLimit = Number(this.snapshot.state.inventorySlots && this.snapshot.state.inventorySlots.equipment) || INVENTORY_SECTION_SIZE;
-      const shop = this.snapshot.shopVendor || {};
+      const shop = this.engine?.getShopVendorSnapshot?.() || this.snapshot.shopVendor || {};
       const vendor = shop.vendor || null;
       const entries = shop.entries || [];
       const sell = shop.sell || { weak: { count: 0, coins: 0 }, nonClass: { count: 0, coins: 0 }, items: [] };
@@ -21528,28 +23604,29 @@
           const item = entry.item;
           const meta = this.getSlotMeta(item.slot);
           const classLabel = getItemClassRequirementLabel(item);
+          const comparison = compareItemToEquipped(this.snapshot, item);
           return `
             <button type="button" class="project-starfall-gear-card ${escapeHtml(getItemVisualClassNames(this.snapshot, item))}" data-starfall-shop-buy-entry="${escapeHtml(entry.id || item.id)}" ${disabled ? 'disabled' : ''}>
               ${this.renderGearIconMarkup(item, meta.icon)}
               <span class="project-starfall-gear-card-main">
                 <strong>${escapeHtml(item.name)}</strong>
-                <small>${escapeHtml(item.rarity)} ${escapeHtml(meta.label)} - Lv ${item.level} - ${escapeHtml(classLabel)} - ${escapeHtml(compactStats(item.stats))}</small>
-                <small>${formatAbbreviatedInteger(entry.cost)} coins${entry.disabledReason ? ` - ${escapeHtml(entry.disabledReason)}` : ''}</small>
+                <small>${escapeHtml(item.rarity)} ${escapeHtml(meta.label)} - Lv ${item.level} - ${escapeHtml(classLabel)} - ${escapeHtml(compactStats(item.stats, 8))}</small>
+                <small>${disabled ? '' : 'Buy · '}${Number(entry.cost).toLocaleString('en-US')} coins${entry.disabledReason ? ` - ${escapeHtml(entry.disabledReason)}` : ''}</small>
               </span>
-              <span class="project-starfall-strength">PWR ${getItemStrength(item)}</span>
+              <span class="project-starfall-strength">PWR ${getItemStrength(item)} (${formatSigned(comparison.strengthDelta)}) vs equipped</span>
             </button>
           `;
         }
         const item = entry.item || {};
         const asset = getItemAsset(item);
-        const title = entry.kind === 'bundle' ? entry.summary || '' : item.summary || item.description || '';
+        const title = entry.kind === 'bundle' ? entry.summary || '' : item.summary || item.effect || item.description || '';
         return `
           <article class="project-starfall-gear-card">
             <span class="project-starfall-gear-icon" aria-hidden="true">${asset ? renderAssetImage(asset, '', 'project-starfall-item-art') : escapeHtml(entry.kind === 'bundle' ? 'B' : 'S')}</span>
             <span class="project-starfall-gear-card-main">
               <strong>${escapeHtml(entry.name || item.name || 'Shop Item')}${entry.quantity > 1 ? ` x${entry.quantity}` : ''}</strong>
               <small>${escapeHtml(title || entry.kind)}</small>
-              <small>${formatAbbreviatedInteger(entry.cost)} coins${entry.disabledReason ? ` - ${escapeHtml(entry.disabledReason)}` : ''}</small>
+              <small>${Number(entry.cost).toLocaleString('en-US')} coins${entry.disabledReason ? ` - ${escapeHtml(entry.disabledReason)}` : ''}</small>
             </span>
             <button type="button" data-starfall-shop-buy-entry="${escapeHtml(entry.id)}" ${disabled ? 'disabled' : ''}>Buy</button>
           </article>
@@ -21563,25 +23640,43 @@
             <small>${escapeHtml(item.rarity || 'Common')} Lv ${Number(item.level || 1)} - PWR ${getItemStrength(item)} - ${Number(item.powerDelta || 0) >= 0 ? '+' : ''}${Number(item.powerDelta || 0)}</small>
             <small>${formatAbbreviatedInteger(item.sellValue)} coins</small>
           </span>
-          <button type="button" data-starfall-shop-sell-item="${escapeHtml(item.uid)}">Sell</button>
+          <button type="button" data-starfall-shop-sell-item="${escapeHtml(item.uid)}">Review</button>
         </article>
       `;
       if (!vendor) {
         return '<p class="project-starfall-muted">Talk to a shopkeeper inside a town shop.</p>';
       }
       return `
-        <p class="project-starfall-muted">${escapeHtml(vendor.name)} - Tier ${Number(vendor.tier || 1)}. Coins: ${formatAbbreviatedInteger(player.currency)}. Gear slots: ${formatAbbreviatedInteger(inventory.length)}/${formatAbbreviatedInteger(slotLimit)}.</p>
+        <p class="project-starfall-muted">${escapeHtml(vendor.name)} - Tier ${Number(vendor.tier || 1)}. Coins: ${Number(player.currency).toLocaleString('en-US')}. Gear slots: ${formatAbbreviatedInteger(inventory.length)}/${formatAbbreviatedInteger(slotLimit)}.</p>
+        ${entries.some(entry => entry.kind === 'equipment') ? '<button type="button" data-starfall-compare-gear="shop">Compare gear</button>' : ''}
+        ${vendor.typeId === 'supply' ? `
+          <button type="button" data-starfall-shop-refill="1">Refill supplies</button>
+          ${this.getShopPetOptions(entries).map(option => `
+            <div class="project-starfall-pet-threshold">
+              <span>${escapeHtml(option.label)}</span>
+              <button type="button" data-starfall-pet-pick="${option.kind}" data-starfall-pet-item="${escapeHtml(option.id)}" ${option.disabled ? 'disabled' : ''}>
+                ${escapeHtml(option.action)}
+              </button>
+            </div>`).join('')}` : ''}
         <div class="project-starfall-card-grid">
           ${entries.map(renderEntry).join('')}
         </div>
         <div class="project-starfall-inventory-toolbar project-starfall-inventory-toolbar--secondary">
-          <button type="button" data-starfall-shop-sell-bulk="weak" ${sell.weak && sell.weak.count ? '' : 'disabled'}>Sell Weak (${sell.weak ? sell.weak.count : 0}) - ${formatAbbreviatedInteger(sell.weak ? sell.weak.coins : 0)}</button>
-          <button type="button" data-starfall-shop-sell-bulk="nonClass" ${sell.nonClass && sell.nonClass.count ? '' : 'disabled'}>Sell Non-Class (${sell.nonClass ? sell.nonClass.count : 0}) - ${formatAbbreviatedInteger(sell.nonClass ? sell.nonClass.coins : 0)}</button>
+          <button type="button" data-starfall-shop-sell-bulk="weak" ${sell.weak && sell.weak.count ? '' : 'disabled'}>Review weak gear (${sell.weak ? sell.weak.count : 0})</button>
+          <button type="button" data-starfall-shop-sell-bulk="nonClass" ${sell.nonClass && sell.nonClass.count ? '' : 'disabled'}>Review other classes (${sell.nonClass ? sell.nonClass.count : 0})</button>
         </div>
         <div class="project-starfall-card-grid">
-          ${(sell.items || []).slice(0, 12).map(renderSellItem).join('') || '<p class="project-starfall-muted">No sellable gear in your bag.</p>'}
+          ${(sell.items || []).map(renderSellItem).join('') || '<p class="project-starfall-muted">No sellable gear in your bag.</p>'}
         </div>
       `;
+    }
+
+    exchangeAction(item) {
+      const notice = item.cosmetic?.visualNotice;
+      const label = item.equipped ? 'Clear' : item.owned ? 'Equip' : notice ? 'Paused' : '';
+      const summary = notice || (item.cosmetic?.slot === 'damageSplat' && this.engine.shouldReduceEffects?.()
+        ? 'Reduced effects may hide accents.' : item.summary);
+      return { label, summary };
     }
 
     renderCashShopPanel() {
@@ -21592,18 +23687,20 @@
         const canAfford = Math.max(0, Number(cashShop.balance || 0)) >= price;
         const limit = item.weeklyLimit ? `Weekly ${item.purchaseCount || 0}/${item.weeklyLimit}` : '';
         const owned = item.kind === 'cosmetic' && item.owned;
-        const disabled = !!item.lockedReason || item.equipped || (!owned && !canAfford);
-        const actionLabel = item.equipped ? 'Equipped' : owned ? 'Equip' : `Buy ${price}`;
+        const disabled = !!item.lockedReason || (!owned && !canAfford);
+        const { label, summary } = this.exchangeAction(item);
+        const action = owned ? `data-starfall-cosmetic="${escapeHtml(item.cosmeticId)}" ${item.equipped ? 'data-clear' : ''}`
+          : `data-starfall-cash-shop-buy="${escapeHtml(item.id)}"`;
         const asset = getCashShopItemAsset(item);
         return `
           <article class="project-starfall-gear-card">
             <span class="project-starfall-gear-icon" aria-hidden="true">${asset ? renderAssetImage(asset, '', 'project-starfall-item-art') : escapeHtml(item.icon || 'CS')}</span>
             <span class="project-starfall-gear-card-main">
               <strong>${escapeHtml(item.name)}</strong>
-              <small>${escapeHtml(item.summary || '')}</small>
-              <small>${escapeHtml([limit, item.earnableInGame ? 'Earnable In Game' : '', (item.earnableSources || []).join(', ')].filter(Boolean).join(' - '))}</small>
+              <small>${escapeHtml(item.equipped ? 'Selected · ' : '')}${escapeHtml(summary || '')}</small>
+              <small>${escapeHtml([item.lockedReason !== summary && item.lockedReason, limit, item.earnableInGame ? 'Earnable In Game' : '', (item.earnableSources || []).join(', ')].filter(Boolean).join(' - '))}</small>
             </span>
-            <button type="button" data-starfall-cash-shop-buy="${escapeHtml(item.id)}" ${disabled ? 'disabled' : ''}>${escapeHtml(actionLabel)}</button>
+            <button type="button" ${action} ${disabled ? 'disabled' : ''}>${escapeHtml(label || `Buy ${price}`)}</button>
           </article>
         `;
       };
@@ -21616,15 +23713,26 @@
           ${featured.map(renderItem).join('')}
           ${cosmetics.map(renderItem).join('')}
           ${buffs.map(renderItem).join('')}
+          ${(cashShop.earned || []).map(renderItem).join('')}
         </div>
       `;
+    }
+
+    dailyProgress(daily) {
+      const streak = daily.claimable && daily.nextStreak === 1 && daily.streak
+        ? 'Streak restarts at 1 today' : `Streak ${Number(daily.streak || 0)}`;
+      return `Days claimed ${Number(daily.totalClaimedDays || 0)} · ${streak}`;
+    }
+
+    dailyRule() {
+      return 'Miss a day? Only the streak resets. Your loop and milestones stay with this character.';
     }
 
     renderDailyLoginPanel() {
       const daily = this.snapshot.dailyLogin || { cycleRewards: [], milestones: [] };
       const renderReward = (reward) => `
         <article class="project-starfall-gear-card">
-          <span class="project-starfall-gear-icon" aria-hidden="true">${reward.active ? 'DAY' : `D${Number(reward.day || 0)}`}</span>
+          <span class="project-starfall-gear-icon" aria-hidden="true">${reward.active ? 'NOW' : reward.claimedInCycle ? 'OK' : `D${Number(reward.day || 0)}`}</span>
           <span class="project-starfall-gear-card-main">
             <strong>${escapeHtml(reward.name || 'Daily Reward')}</strong>
             <small>${escapeHtml(reward.summary || '')}</small>
@@ -21642,14 +23750,14 @@
           </span>
         </article>
       `;
-      const status = daily.claimable
-        ? `Ready: ${daily.currentReward && daily.currentReward.name || 'Daily Reward'}`
-        : daily.disabledReason || `Next claim: ${daily.nextClaimDateKey || 'tomorrow'}`;
+      const status = daily.claimable ? 'Ready' : daily.claimedToday ? 'Claimed today' : daily.disabledReason || 'Next claim tomorrow';
       return `
-        <p class="project-starfall-muted">${escapeHtml(status)}. ${Number(daily.totalClaimedDays || 0)} total claimed days, streak ${Number(daily.streak || 0)}.</p>
+        <p role="status" tabindex="-1">${escapeHtml(status)} · ${escapeHtml(this.dailyProgress(daily))}</p>
+        <p>${daily.claimable ? 'Today' : 'Next'} · Day ${Number(daily.cycleDay || 1)} · ${escapeHtml(daily.claimRewardSummary || '')}</p>
         <div class="project-starfall-inventory-toolbar project-starfall-inventory-toolbar--secondary">
           <button type="button" data-starfall-daily-login-claim ${daily.claimable ? '' : 'disabled'}>${daily.claimedToday ? 'Claimed Today' : 'Claim Daily Reward'}</button>
         </div>
+        <p class="project-starfall-muted">${this.dailyRule()}</p>
         <h3>Seven-Day Loop</h3>
         <div class="project-starfall-card-grid">
           ${(daily.cycleRewards || []).map(renderReward).join('')}
@@ -21658,7 +23766,6 @@
         <div class="project-starfall-card-grid">
           ${(daily.milestones || []).map(renderMilestone).join('')}
         </div>
-        <p class="project-starfall-muted">Prototype scope: daily rewards are saved per character until account-wide Starfall rewards exist.</p>
       `;
     }
 
@@ -21676,25 +23783,22 @@
         const selected = ball.id === selectedBall.id;
         const ballAsset = this.getPlinkoBallAsset(ball);
         return `
-          <button type="button" class="project-starfall-gear-card project-starfall-plinko-ball-card ${selected ? 'is-selected' : ''}" data-starfall-plinko-select="${escapeHtml(ball.id)}" aria-pressed="${selected ? 'true' : 'false'}">
+          <button type="button" class="project-starfall-gear-card project-starfall-plinko-ball-card ${selected ? 'is-selected' : ''}" data-plinko-control="ball-${escapeHtml(ball.id)}" data-starfall-plinko-select="${escapeHtml(ball.id)}" aria-pressed="${selected ? 'true' : 'false'}">
             <span class="project-starfall-gear-icon" aria-hidden="true">${renderAssetImage(ballAsset, '', 'project-starfall-item-art') || escapeHtml(ball.icon || 'BALL')}</span>
             <span class="project-starfall-gear-card-main">
               <strong>${escapeHtml(ball.name || ball.id)}</strong>
-              <small>${escapeHtml(ball.rarity || 'Uncommon')} - Owned ${formatAbbreviatedInteger(ball.count || 0)} - Pity ${formatAbbreviatedInteger(ball.pity || 0)}/${formatAbbreviatedInteger(ball.pityTarget || pityTarget)}</small>
-              <small>${escapeHtml(ball.effect || '')}</small>
+              <small>${escapeHtml(ball.rarity || 'Uncommon')} - Owned ${formatAbbreviatedInteger(ball.count || 0)} - Bonus ${formatAbbreviatedInteger(ball.pity || 0)}/${formatAbbreviatedInteger(ball.pityTarget || pityTarget)}</small>
             </span>
           </button>
         `;
       };
-      const renderSlot = (slot) => {
-        const visual = this.getPlinkoRewardVisual(slot.reward || {});
-        const title = [slot.label || 'Prize', slot.summary || '', `Chance: ${slot.probability || 0}/${slot.probabilityDenominator || 256}`].filter(Boolean).join(' | ');
+      const renderSlot = (slot, i) => {
+        const name = slot.teleport ? '' : this.getPlinkoRewardVisual(slot.reward || {}).label;
+        const lines = slot.tooltipLines || [slot.summary, this.engine.formatPlinkoSlotOdds(slot)];
         return `
-          <article class="project-starfall-panel-card project-starfall-plinko-slot-card" title="${escapeHtml(title)}" style="border-color:${escapeHtml(slot.tone || 'rgba(16,32,51,0.14)')}">
-            <span class="project-starfall-gear-icon" aria-hidden="true">${renderAssetImage(visual.asset, '', 'project-starfall-item-art') || escapeHtml(visual.icon || 'PRZ')}</span>
-            <h3>${escapeHtml(slot.label || 'Prize')}${slot.jackpot ? ' Jackpot' : ''}</h3>
-            <p>${escapeHtml(visual.label || slot.summary || '')}</p>
-            <small>${escapeHtml(slot.summary || '')}</small>
+          <article class="project-starfall-panel-card project-starfall-plinko-slot-card">
+            <strong>${i + 1} · ${escapeHtml(slot.label || 'Prize')}${name ? ` · ${escapeHtml(name)}` : ''}</strong>
+            ${lines.map(line => `<small>${escapeHtml(line)}</small>`).join('')}
           </article>
         `;
       };
@@ -21704,7 +23808,7 @@
           <article class="project-starfall-plinko-prize-card">
             <span class="project-starfall-gear-icon" aria-hidden="true">${renderAssetImage(visual.asset, '', 'project-starfall-item-art') || escapeHtml(visual.icon || 'PRZ')}</span>
             <span>
-              <strong>${escapeHtml(entry.slotLabel || 'Reward')}${entry.pityJackpot ? ' + pity' : ''}</strong>
+              <strong>${escapeHtml(entry.slotLabel || 'Reward')}${entry.pityJackpot ? ' + bonus' : ''}</strong>
               <small>${escapeHtml(entry.summary || visual.label || '')}</small>
             </span>
           </article>
@@ -21714,11 +23818,21 @@
       return `
         <div class="project-starfall-plinko-layout">
           <section class="project-starfall-plinko-main">
-            <p class="project-starfall-muted">Coins: ${formatAbbreviatedInteger(player.currency || 0)}. Monster-dropped balls are efficient; bought balls are a coin sink with jackpot pity.</p>
+            <div class="starfall-tray-balance">
+              <p role="status" tabindex="-1">${plinko.prizeTrayFull ? 'Tray full · ' : ''}${escapeHtml(this.getPlinkoTrayNotice(plinko))}</p>
+              <button type="button" data-plinko-control="claim" data-starfall-plinko-claim-all ${plinko.canClaimPrizeTray ? '' : 'disabled'}>${plinko.portion ? 'Take part' : 'Claim All'}</button>
+            </div>
+            <canvas width="620" height="240" data-plinko-board aria-hidden="true"></canvas>
+            <div class="starfall-plinko-launch">
+              <button type="button" data-plinko-control="drop" data-starfall-plinko-drop="${escapeHtml(selectedBall.id || '')}" ${dropDisabled ? 'disabled' : ''}>Drop</button>
+              <strong>${escapeHtml(selectedBall.name || 'Ball')} ×${formatAbbreviatedInteger(selectedBall.count || 0)}</strong>
+              <small>${escapeHtml(dropDisabled ? (plinko.prizeTrayFull ? 'Collect a prize to buy or drop again.' : plinko.dropDisabledReason || selectedBall.disabledReason || 'No balls available.') : `Hold to repeat · ${activeLabel} in flight`)}</small>
+            </div>
+            ${(plinko.pendingDrops || []).map((entry) => `<p>Reserved · ${escapeHtml(entry.summary || entry.slotLabel)}</p>`).join('')}
             <div class="project-starfall-meter">
-              <span class="project-starfall-meter-label">${escapeHtml(selectedBall.name || 'Ball')} pity</span>
-              <div class="project-starfall-meter-track" role="meter" aria-label="Plinko jackpot pity ${pityPercent}%" aria-valuemin="0" aria-valuemax="${escapeHtml(String(pityTarget))}" aria-valuenow="${escapeHtml(String(plinko.pity || 0))}">
-                <span style="width:${pityPercent}%"></span>
+              <span class="project-starfall-meter-label">Bonus</span>
+              <div class="project-starfall-meter-track" role="meter" aria-label="Extra bundle at ${pityTarget} drops of this ball" aria-valuemin="0" aria-valuemax="${escapeHtml(String(pityTarget))}" aria-valuenow="${escapeHtml(String(plinko.pity || 0))}">
+                <i style="width:${pityPercent}%"></i>
               </div>
               <small>${formatAbbreviatedInteger(plinko.pity || 0)}/${formatAbbreviatedInteger(pityTarget)}</small>
             </div>
@@ -21726,22 +23840,26 @@
               ${(plinko.balls || []).map(renderBall).join('')}
             </div>
             <article class="project-starfall-panel-card project-starfall-plinko-action-card">
-              <h3>Selected Board</h3>
-              <p>${escapeHtml(dropDisabled ? (plinko.dropDisabledReason || selectedBall.disabledReason || 'No droppable Plinko balls available.') : `Active drops ${activeLabel}. Prize tray stores wins until claimed.`)}</p>
-              <button type="button" data-starfall-plinko-drop="${escapeHtml(selectedBall.id || '')}" ${dropDisabled ? 'disabled' : ''}>Drop</button>
-              <button type="button" data-starfall-plinko-buy-quantity="${escapeHtml(selectedBall.id || '')}" data-starfall-plinko-buy-quantity-delta="-1">-</button>
+              <h3>${formatAbbreviatedInteger(player.currency || 0)} coins</h3>
+              <small>${this.plinkoPriceHint()}</small>
+              <button type="button" data-plinko-control="less" aria-label="Buy fewer" ${buyQuantity <= 1 ? 'disabled' : ''} data-starfall-plinko-buy-quantity="${escapeHtml(selectedBall.id || '')}" data-starfall-plinko-buy-quantity-delta="-1">-</button>
               <span aria-live="polite">x${formatAbbreviatedInteger(buyQuantity)}</span>
-              <button type="button" data-starfall-plinko-buy-quantity="${escapeHtml(selectedBall.id || '')}" data-starfall-plinko-buy-quantity-delta="1">+</button>
-              <button type="button" data-starfall-plinko-buy="${escapeHtml(selectedBall.id || '')}" data-starfall-plinko-buy-amount="${escapeHtml(String(buyQuantity))}" ${selectedBall.canBuy ? '' : 'disabled'}>Buy x${formatAbbreviatedInteger(buyQuantity)} ${formatAbbreviatedInteger(buyCost)}</button>
+              <button type="button" data-plinko-control="more" aria-label="Buy more" ${!selectedBall.canBuy || buyQuantity >= selectedBall.maxBuyQuantity ? 'disabled' : ''} data-starfall-plinko-buy-quantity="${escapeHtml(selectedBall.id || '')}" data-starfall-plinko-buy-quantity-delta="1">+</button>
+              <button type="button" data-plinko-control="buy" data-starfall-plinko-buy="${escapeHtml(selectedBall.id || '')}" data-starfall-plinko-buy-amount="${escapeHtml(String(buyQuantity))}" ${selectedBall.canBuy ? '' : 'disabled'}>Buy x${formatAbbreviatedInteger(buyQuantity)} ${formatAbbreviatedInteger(buyCost)}</button>
             </article>
-            <div class="project-starfall-card-grid">
-              ${(plinko.slots || []).map(renderSlot).join('')}
-            </div>
+            <details>
+              <summary data-plinko-control="odds">Next offers and odds</summary>
+              <p>Every ${pityTarget} drops of this ball add an extra bundle. Apex odds stay the same.</p>
+              <p>${escapeHtml(plinko.pityRewardSummary || '')}</p>
+              ${this.getPlinkoDisplayBoards(plinko).map(board => `
+                <h3>${escapeHtml(board.title)}</h3>
+                <div class="project-starfall-card-grid">${(board.slots || []).map(renderSlot).join('')}</div>
+              `).join('')}
+            </details>
           </section>
           <aside class="project-starfall-plinko-prizes" aria-label="Plinko prizes gained">
             <h3>Prizes Gained</h3>
             <small>${formatAbbreviatedInteger(plinko.totalDrops || 0)} total drops</small>
-            <button type="button" data-starfall-plinko-claim-all ${plinko.canClaimPrizeTray ? '' : 'disabled'}>Claim All</button>
             <div class="project-starfall-plinko-prize-list">
               ${storedPrizes.length ? storedPrizes.slice(0, 7).map(renderPrizeEntry).join('') : (plinko.lastRewards || []).slice(0, 7).map(renderPrizeEntry).join('') || '<p class="project-starfall-muted">No Plinko drops yet.</p>'}
             </div>
@@ -22479,11 +24597,8 @@
 		      const lineInfo = getPotentialLineUpgradeInfo(item, this.snapshot);
 		      const actionCount = isLineCatalyst ? lineInfo.catalystCount : isRegular ? prismCount : echoPrismCount;
 		      const shardCount = Math.max(0, Math.floor(Number(this.snapshot.state.materials && this.snapshot.state.materials.cubeFragment || 0) || 0));
-		      const shardHint = isLineCatalyst
-		        ? `${formatAbbreviatedInteger(shardCount)} Prism Shards; 20 -> Line Catalyst`
-		        : isRegular
-		          ? `${formatAbbreviatedInteger(shardCount)} Prism Shards; 10 -> Attunement Prism`
-		          : `${formatAbbreviatedInteger(shardCount)} Prism Shards; 25 -> Echo Prism`;
+      const recipe = this.getShardCraftRecipeConfig(isLineCatalyst ? 'line_catalyst' : isRegular ? 'potential' : 'preservation');
+      const shardHint = `${shardCount} shards owned. Craft one for ${recipe.cost}`;
 		      const hasPendingChoice = !isRegular && !isLineCatalyst && !!comparison;
 	      const hasAnyPendingChoice = !!(this.snapshot && this.snapshot.state && this.snapshot.state.pendingPotentialChoice);
 	      const lineChanceLabel = lineInfo.chance > 0 ? formatChance(lineInfo.chance * 100) : '-';
@@ -22602,7 +24717,7 @@
 	              ${isLineCatalyst ? '' : this.renderPotentialAutoControls(item, isRegular ? 'regular' : 'echo', actionCount, hasPendingChoice)}
 	              ${isLineCatalyst ? '' : isRegular ? `
 	                <div class="project-starfall-upgrade-actions project-starfall-echo-actions project-starfall-attunement-result-actions">
-		                  <span>${comparison ? 'New attunement is already applied.' : `Ready to use ${actionCount} Attunement Prism${actionCount === 1 ? '' : 's'}. ${getPotentialTierAdvanceLabel(item)} ${shardHint}.`}</span>
+		                  <span>${comparison ? 'New attunement is already applied.' : `${actionCount} owned. Spend 1 to reroll all active lines now. ${getPotentialTierAdvanceLabel(item)} ${shardHint}.`}</span>
 	                  ${comparison ? `
 	                    <button type="button" class="project-starfall-echo-accept" data-starfall-potential-repeat="${escapeHtml(item && item.uid || '')}" ${prismCount > 0 ? '' : 'disabled'}>Use Again (${prismCount})</button>
 	                  ` : `
@@ -22765,8 +24880,8 @@
     renderLogPanel() {
       const entries = this.snapshot.state.log || [];
       return `
-        <ol class="project-starfall-log" data-starfall-log aria-live="polite">
-          ${entries.length ? entries.map((entry) => `<li>${escapeHtml(entry)}</li>`).join('') : '<li>No session events yet.</li>'}
+        <ol class="project-starfall-log" data-starfall-log tabindex="0" aria-label="Session log, newest first">
+          ${entries.length ? entries.map((entry) => `<li>${escapeHtml(entry).replace(/\n/g, '<br>')}</li>`).join('') : '<li>No session events yet.</li>'}
         </ol>
       `;
     }
@@ -23331,8 +25446,8 @@
       `;
     }
 
-    renderSettingsPanel() {
-      const settings = normalizeUserSettings(this.snapshot.settings || this.userSettings);
+    renderSettingsPanel(next) {
+      const settings = normalizeUserSettings(next || this.snapshot.settings || this.userSettings);
       const settingsPanelMetadataHelper = getSettingsHelper('getSettingsPanelMetadata');
       const metadata = settingsPanelMetadataHelper
         ? settingsPanelMetadataHelper(settings, {
@@ -23391,7 +25506,7 @@
           </section>
           <div class="project-starfall-panel-block">
             <h3>Window</h3>
-            <div class="project-starfall-segment-row" aria-label="Viewport presets">
+            <div class="project-starfall-segment-row" role="group" aria-label="Viewport presets">
               ${metadata.viewportPresets.map((preset) => `
                 <button type="button" data-starfall-setting-preset="${escapeHtml(preset.id)}" aria-pressed="${preset.ariaPressed}">${escapeHtml(preset.label)}</button>
               `).join('')}
@@ -23412,17 +25527,17 @@
           </div>
           <div class="project-starfall-panel-block">
             <h3>Display</h3>
-            <div class="project-starfall-segment-row" aria-label="HUD scale">
+            <div class="project-starfall-segment-row" role="group" aria-label="HUD scale">
               ${metadata.hudScaleButtons.map((button) => `
                 <button type="button" data-starfall-setting-hud="${button.value}" aria-pressed="${button.ariaPressed}">${escapeHtml(button.label)}</button>
               `).join('')}
             </div>
-            <div class="project-starfall-segment-row" aria-label="Damage numbers">
+            <div class="project-starfall-segment-row" role="group" aria-label="Damage numbers">
               ${metadata.damageButtons.map((button) => `
                 <button type="button" data-starfall-setting-damage="${escapeHtml(button.value)}" aria-pressed="${button.ariaPressed}">${escapeHtml(button.label)}</button>
               `).join('')}
             </div>
-            <div class="project-starfall-segment-row" aria-label="Frame rate limit">
+            <div class="project-starfall-segment-row" role="group" aria-label="Frame rate limit">
               ${metadata.frameRateButtons.map((button) => `
                 <button type="button" data-starfall-setting-frame-rate="${button.value}" aria-pressed="${button.ariaPressed}">${escapeHtml(button.label)}</button>
               `).join('')}
@@ -24149,113 +26264,60 @@
     }
 
     renderKeybindsPanel() {
-      const unassignedActions = this.getUnassignedBindActions();
-      return `
-        <div class="project-starfall-keybind-workspace">
-          <section class="project-starfall-keyboard-wrap" aria-label="Virtual keyboard">
-            <h3>Keyboard${this.keybindDraft ? ' · Unsaved changes' : ''}</h3>
-            <p class="project-starfall-fixed-movement">Movement defaults to the arrow keys and WASD. Drag movement, Jump, combat, panels, and skills onto the keyboard to rebind them. Drag usable items from inventory to assign item hotkeys.</p>
-            ${this.renderVirtualKeyboard()}
-            <div class="project-starfall-default-bind-tray" aria-label="Unassigned buttons">
-              <div class="project-starfall-bind-list">
-                ${unassignedActions.length ? unassignedActions.map((action) => this.renderBindAction(action)).join('') : '<p class="project-starfall-muted">All available buttons are assigned.</p>'}
-              </div>
-            </div>
-          </section>
-        </div>
-        <div class="project-starfall-save-row">
-          <button type="button" data-starfall-reset-keybinds>Restore Defaults</button>
-        </div>
-      `;
+      const bindings = this.keybindDraft || this.keybinds;
+      const actions = this.getBindableActions();
+      const choice = actions.find(action => action.id === this.bindingChoice) || actions[0];
+      const keys = bindings[choice.id] || [];
+      const actionInfo = getKeybindingDisplayHelper('getBindActionMetadata');
+      const keyInfo = getKeybindingDisplayHelper('getVirtualKeyMetadata');
+      const names = action => actionInfo(action, { keybinds: bindings }).keys;
+      const option = ({ code }) => {
+        const owner = this.getEditorKeyOwner(code);
+        const key = keyInfo({ code }, owner, owner && this.getBindingLabel(owner));
+        if (key.disabled) return '';
+        return `<option value="${escapeHtml(code)}">${escapeHtml(key.ariaLabel)}</option>`;
+      };
+      return `<div class="starfall-controls">
+        <label>Action and current keys
+          <select data-starfall-binding>
+            ${actions.map(action => `<option value="${escapeHtml(action.id)}" ${action === choice ? 'selected' : ''}>${escapeHtml(action.label + ' · ' + names(action))}</option>`).join('')}
+          </select>
+        </label>
+        <button type="button" data-starfall-rebind="${escapeHtml(choice.id)}">${this.rebindingAction ? 'Press a key · Esc cancels' : 'Press a new key'}</button>
+        <label>Or choose a key
+          <select data-starfall-key-choice><option value="">Choose a key</option>${KEYBOARD_ROWS.flatMap(row => row.keys.map(option)).join('')}</select>
+        </label>
+        <button type="button" data-starfall-key-review="${escapeHtml(choice.id)}">Review assignment</button>
+        ${keys.map(code => `<button type="button" data-starfall-clear-key="${escapeHtml(code)}">Clear ${escapeHtml(formatKeyCode(code))}</button>`).join('')}
+        <button type="button" data-starfall-reset-keybinds>Restore Defaults</button>
+        <p role="status">${this.keybindDraft ? 'Unsaved changes. Close to save or discard.' : 'Review changes before saving. Esc still opens the menu.'}</p>
+      </div>`;
     }
 
-    renderBindAction(action) {
-      const item = action && action.type === 'item' ? getConsumableItem(action.itemId) : null;
-      const itemDetail = item ? this.getConsumableDetailLines(item, this.snapshot.state.consumables && this.snapshot.state.consumables[item.id]).join(' | ') : '';
-      const bindActionMetadataHelper = getKeybindingDisplayHelper('getBindActionMetadata');
-      const metadata = bindActionMetadataHelper
-        ? bindActionMetadataHelper(action, {
-          keybinds: this.keybindDraft || this.keybinds,
-          selectedBindActionId: this.selectedBindActionId,
-          rebindingAction: this.rebindingAction
-        }, {
-          formatKeyCode,
-          detail: itemDetail || null
-        })
-        : (() => {
-          const selected = this.selectedBindActionId === action.id;
-          const rebinding = this.rebindingAction === action.id;
-          const keys = ((this.keybindDraft || this.keybinds)[action.id] || []).map(formatKeyCode).join(' / ') || 'Unbound';
-          const itemClass = action && action.type === 'item' ? ' is-item-action' : '';
-          return {
-            actionId: action.id,
-            label: action.label,
-            keys,
-            className: `project-starfall-bind-action${itemClass} ${selected ? 'is-selected' : ''} ${rebinding ? 'is-rebinding' : ''}`,
-            detail: itemDetail || `${action.label} | ${keys}`,
-            buttonLabel: rebinding ? 'Press key' : 'Capture'
-          };
-        })();
-      return `
-        <article class="${escapeHtml(metadata.className)}" draggable="true" data-starfall-bind-action="${escapeHtml(metadata.actionId)}" tabindex="0" title="${escapeHtml(metadata.detail)}">
-          ${renderActionIconMarkup(action)}
-          <div>
-            <strong>${escapeHtml(metadata.label)}</strong>
-            <span>${escapeHtml(metadata.keys)}</span>
-          </div>
-          <button type="button" data-starfall-rebind="${escapeHtml(metadata.actionId)}">${escapeHtml(metadata.buttonLabel)}</button>
-        </article>
-      `;
-    }
-
-    renderVirtualKeyboard() {
-      return `
-        <div class="project-starfall-keyboard" data-starfall-virtual-keyboard>
-          ${KEYBOARD_ROWS.map((row) => `
-            <div class="project-starfall-keyboard-row">
-              ${row.keys.map((key) => this.renderVirtualKey(key)).join('')}
-            </div>
-          `).join('')}
-        </div>
-      `;
-    }
-
-    renderVirtualKey(key) {
-      const ownerId = this.getEditorKeyOwner(key.code);
-      const ownerLabel = ownerId ? this.getBindingLabel(ownerId) : '';
-      const ownerAction = ownerId ? this.getBindableAction(ownerId) : null;
-      const virtualKeyMetadataHelper = getKeybindingDisplayHelper('getVirtualKeyMetadata');
-      const metadata = virtualKeyMetadataHelper
-        ? virtualKeyMetadataHelper(key, ownerId, ownerLabel, ownerAction)
-        : (() => {
-          const size = key.units && key.units > 2 ? ' project-starfall-key--space' : key.units && key.units > 1 ? ' project-starfall-key--wide' : '';
-          const disabled = !isAssignableKeyCode(key.code);
-          return {
-            code: key.code,
-            label: key.label,
-            ownerId,
-            ownerLabel,
-            ownerAction,
-            disabled,
-            draggable: !!(ownerId && !disabled),
-            className: `project-starfall-key${size} ${ownerId ? 'is-bound' : ''} ${disabled ? 'is-disabled' : ''}`,
-            ariaLabel: `${key.label}${ownerLabel ? ` bound to ${ownerLabel}` : ''}`,
-            ownerIconClass: ownerAction && ownerAction.type === 'item' ? 'project-starfall-key-action-icon is-item-action' : 'project-starfall-key-action-icon',
-            clearLabel: `Clear ${key.label}`,
-            lockedText: 'Locked',
-            dropText: 'Drop here'
-          };
-        })();
-      const targetAttr = metadata.disabled
-        ? `data-starfall-disabled-key="${escapeHtml(metadata.code)}" aria-disabled="true"`
-        : `data-starfall-key-target="${escapeHtml(metadata.code)}"`;
-      const dragAttrs = metadata.draggable ? ` draggable="true" data-starfall-bound-action="${escapeHtml(metadata.ownerId)}" data-starfall-bound-key="${escapeHtml(metadata.code)}"` : '';
-      return `
-        <div class="${escapeHtml(metadata.className)}" ${targetAttr}${dragAttrs} role="button" tabindex="0" aria-label="${escapeHtml(metadata.ariaLabel)}">
-          <span>${escapeHtml(metadata.label)}</span>
-          ${metadata.disabled ? `<em>${escapeHtml(metadata.lockedText)}</em>` : metadata.ownerLabel ? `${renderActionIconMarkup(metadata.ownerAction, metadata.ownerIconClass)}<strong>${escapeHtml(metadata.ownerLabel)}</strong><button type="button" data-starfall-clear-key="${escapeHtml(metadata.code)}" aria-label="${escapeHtml(metadata.clearLabel)}">x</button>` : `<em>${escapeHtml(metadata.dropText)}</em>`}
-        </div>
-      `;
+    reviewKeyAssignment(id, code) {
+      this.rebindingAction = '';
+      this.renderPanel();
+      if (!isBindingTarget(code)) {
+        if (code !== 'Escape') this.showToast('Choose a different key.');
+        return;
+      }
+      const bindings = this.keybindDraft || this.keybinds;
+      const before = (bindings[id] || []).map(formatKeyCode).join(' / ') || 'Unbound';
+      const key = formatKeyCode(code);
+      const owner = this.getEditorKeyOwner(code);
+      this.openReviewDialog({
+        title: `${this.getBindingLabel(id)} · ${before} → ${key}`,
+        message: owner && owner !== id
+          ? `${this.getBindingLabel(owner)} will lose ${key}. Close Keybindings to save or discard changes.`
+          : 'This replaces the keys for this action. Close Keybindings to save or discard changes.',
+        cancelLabel: 'Cancel',
+        confirmLabel: 'Assign',
+        onConfirm: () => {
+          if (this.activePanel !== 'keybinds' || bindings !== (this.keybindDraft || this.keybinds)) return;
+          this.assignActionToKey(id, code);
+          this.clearSelectedBindAction();
+        }
+      });
     }
 
     getCanvasPoint(event) {
@@ -24459,7 +26521,7 @@
       if (blockerType === 'gear-picker-shell') return type.startsWith('gear-picker');
       if (blockerType === 'quest-prompt-shell') return type.startsWith('quest-prompt');
       if (blockerType === 'upgrade-prompt-shell') return type.startsWith('upgrade-prompt') || type === 'upgrade-aide-toggle' || type === 'gear-picker-open';
-      if (blockerType === 'potential-prompt-shell') return type.startsWith('potential-prompt') || type === 'potential-choice' || type === 'potential-repeat' || type === 'potential-line-upgrade' || type === 'potential-auto-toggle' || type === 'potential-auto-close' || type === 'potential-auto-stat-cycle' || type === 'potential-auto-tier-cycle' || type === 'potential-auto-repeat' || type === 'potential-auto-run' || type === 'gear-picker-open';
+      if (blockerType === 'potential-prompt-shell') return type === 'potential-help-open' || type.startsWith('potential-prompt') || type === 'potential-choice' || type === 'potential-repeat' || type === 'potential-line-upgrade' || type === 'potential-auto-toggle' || type === 'potential-auto-close' || type === 'potential-auto-stat-cycle' || type === 'potential-auto-tier-cycle' || type === 'potential-auto-repeat' || type === 'potential-auto-run' || type === 'gear-picker-open';
       if (blockerType === 'potential-help-shell') return type.startsWith('potential-help');
       if (blockerType === 'shard-craft-shell') return type.startsWith('shard-craft') || type === 'combine-cube-fragments' || type === 'combine-preservation-cube-fragments';
       if (blockerType === 'drop-quantity-shell') return type.startsWith('drop-quantity');
@@ -25945,7 +28007,6 @@
       const drawBossOverlays = getHudBossEncounterHelper('drawCanvasBossEncounterOverlays');
       if (!drawBossOverlays) return;
       drawBossOverlays(ctx, boss, width, height, {
-        metadataOptions: { formatIntegerWithCommas },
         drawRoundRect: (rect) => this.drawRoundRect(ctx, rect.x, rect.y, rect.w, rect.h, rect.radius, rect.fill, rect.stroke),
         drawCanvasText: (text) => this.drawCanvasText(ctx, text.value, text.x, text.y, {
           color: text.color,
@@ -26109,6 +28170,77 @@
       });
     }
 
+    getRiftReadout(snapshot, touch) {
+      const rift = snapshot?.mapModifiers?.rift;
+      if (!rift?.active) return this.engine?.getRiftArrivalStatus?.() || null;
+      const { clock, progress } = formatRiftOperationStatus(rift);
+      const stacks = rift.antiCampStacks || 0;
+      const scale = `${stacks} stack${stacks === 1 ? '' : 's'} · ${Math.round((rift.rewardScale ?? 1) * 100)}% score`;
+      const name = rift.contract?.name || 'Standard';
+      const compact = progress.replace(/ score$/, ' pts');
+      const title = touch
+        ? `${clock} · T${rift.tier} · ${compact} · ${scale}`
+        : `RIFT OP  ${clock} · T${rift.tier} · ${name} · ${progress} · ${scale}`;
+      const bonuses = (rift.counterplay?.active || []).map((row) => row.label || row.id).join(' / ');
+      const surge = Data.MAP_MECHANIC_DEFINITIONS?.endlessRift;
+      let detail = touch ? `${name} · Survive until 0:00` : 'Survive until 0:00';
+      if (rift.lastSpawn && surge) {
+        const kills = Math.min(surge.eventKillGoal, rift.surgeKills);
+        const groups = Math.min(surge.requiredUniqueSections, rift.surgeGroups);
+        detail = `${rift.lastSpawn} spawn · Surge ${kills}/${surge.eventKillGoal} · ${groups}/${surge.requiredUniqueSections} groups`;
+      }
+      if (bonuses) detail = `${touch ? 'Active' : 'RIFT RESPONSE ACTIVE'} · ${bonuses}`;
+      if (rift.warning) detail = rift.warning;
+      return { title, detail, warning: rift.warning };
+    }
+
+    drawEncounterReadout(ctx, width, height, snapshot, warning, hunt) {
+      const controls = this.elements?.touchControls;
+      const touch = controls && !controls.hidden && this.usesTouchControls();
+      const status = warning ? {
+        title: warning.title + ' · ' + (Math.ceil(warning.remaining * 10) / 10).toFixed(1) + 's',
+        detail: warning.instruction,
+        warning: true
+      } : hunt || this.getRiftReadout(snapshot, touch);
+      if (touch) {
+        const panel = controls.querySelector?.('[data-starfall-rift-live]');
+        if (!panel) return;
+        panel.hidden = !status;
+        if (!status) return;
+        if (panel.firstElementChild.textContent !== status.title) panel.firstElementChild.textContent = status.title;
+        if (panel.lastElementChild.textContent !== status.detail) panel.lastElementChild.textContent = status.detail;
+        panel.classList.toggle('is-warning', !!status.warning);
+        return;
+      }
+      if (!status) return;
+      const bottom = this.getCanvasStatusHudBox(width, height).y;
+      this.drawHudLine(ctx, width, status.title, bottom - 30, '#ffe08a');
+      if (status.detail) this.drawHudLine(ctx, width, status.detail, bottom - 58, status.warning ? '#ffb39e' : '#b9efff');
+    }
+
+    getHeldCombatHint() {
+      const engine = this.engine;
+      if (!engine?.input?.attack || !engine.heldSkillIds?.size) return '';
+      for (const id of engine.heldSkillIds) {
+        if (getSkillById(id)?.movementEffect?.mode !== 'blink') {
+          return 'Shared recovery · ' + (engine.heldSkillFirst ? 'Skill' : 'Attack') + ' first if ready';
+        }
+      }
+      return '';
+    }
+
+    drawHudLine(ctx, width, text, y, color, minWidth = 236) {
+      const font = '800 14px system-ui';
+      ctx.save();
+      ctx.font = font;
+      const w = Math.min(width - 24, Math.max(minWidth, Math.ceil(ctx.measureText(text).width) + 32));
+      ctx.restore();
+      this.drawRoundRect(ctx, (width - w) / 2, y, w, 24, 6, 'rgba(7,20,35,0.96)', color);
+      this.drawCanvasText(ctx, text, width / 2, y + 12, {
+        color, font, align: 'center', baseline: 'middle', maxWidth: w - 12, maxLines: 1, lineHeight: 16
+      });
+    }
+
     drawCanvasStatusHud(ctx, width, height) {
       const snapshot = this.snapshot || {};
       const player = snapshot.state && snapshot.state.player;
@@ -26156,7 +28288,7 @@
       this.drawCanvasHudMeter(ctx, 'XP', player.xp, xpNeeded, '#846116', xpMeter.x, xpMeter.y, xpMeter.w, xpMeter.h);
       hudLayout.quickButtons.forEach(({ action, x, y, size }) => {
         this.drawCanvasHudQuickButton(ctx, action, x, y, size);
-        const points = Number(player.baseSkillPoints || 0) + Number(player.advancedSkillPoints || 0);
+        const points = snapshot.skillTraining?.available ?? (Number(player.baseSkillPoints || 0) + Number(player.advancedSkillPoints || 0));
         if (action.panel === 'skills' && points > 0) {
           const badge = points > 9 ? 28 : 21;
           this.drawRoundRect(ctx, x - 3, y - 5, badge, 17, 6, '#ffda79', '#735226');
@@ -26211,41 +28343,6 @@
         lineHeight: 11
       });
       this.addCanvasRegion({ type: 'menu-action', action: 'menu', x: menuBox.x, y: menuBox.y, w: menuBox.w, h: menuBox.h });
-      const riftCounterplay = snapshot.mapModifiers && snapshot.mapModifiers.rift && snapshot.mapModifiers.rift.counterplay || {};
-      const activeRiftResponses = Array.isArray(riftCounterplay.active) ? riftCounterplay.active : [];
-      const riftOperationStatus = formatRiftOperationStatus(snapshot.mapModifiers && snapshot.mapModifiers.rift);
-      if (riftOperationStatus.active) {
-        const operationLabel = riftOperationStatus.headline.replace(/^Rift Operation\s*-\s*/i, '');
-        const operationW = Math.min(520, Math.max(300, 148 + operationLabel.length * 4.6));
-        const operationX = Math.round((width - operationW) / 2);
-        const operationY = box.y - 30;
-        this.drawRoundRect(ctx, operationX, operationY, operationW, 24, 6, 'rgba(7,20,35,0.96)', 'rgba(244,196,93,0.48)');
-        this.drawCanvasText(ctx, `RIFT OP  ${operationLabel}`, operationX + operationW / 2, operationY + 12, {
-          color: '#ffe08a',
-          font: '800 14px system-ui',
-          align: 'center',
-          baseline: 'middle',
-          maxWidth: operationW - 16,
-          maxLines: 1,
-          lineHeight: 11
-        });
-      }
-      if (activeRiftResponses.length) {
-        const responseLabel = activeRiftResponses.map((entry) => entry.label || entry.id).join(' / ');
-        const responseW = Math.min(360, Math.max(220, 134 + responseLabel.length * 5));
-        const responseX = Math.round((width - responseW) / 2);
-        const responseY = box.y - (riftOperationStatus.active ? 60 : 30);
-        this.drawRoundRect(ctx, responseX, responseY, responseW, 24, 6, 'rgba(5,14,24,0.94)', 'rgba(116,221,255,0.46)');
-        this.drawCanvasText(ctx, `RIFT RESPONSE  ${responseLabel}`, responseX + responseW / 2, responseY + 12, {
-          color: '#b9efff',
-          font: '800 14px system-ui',
-          align: 'center',
-          baseline: 'middle',
-          maxWidth: responseW - 16,
-          maxLines: 1,
-          lineHeight: 11
-        });
-      }
       return box.y;
     }
 
@@ -26550,6 +28647,21 @@
       let worldRegions;
       if (snapshot?.camera && snapshot.state?.player?.classId) {
         this.snapshot = snapshot;
+        if (this.activePanel === 'partyPanel' && this.elements?.touchSheet?.hidden === false) {
+          const key = this.getCanvasPanelCacheStateKey('partyPanel');
+          if (key !== this.partyPanelKey) {
+            this.partyPanelKey = key;
+            this.renderPanel();
+          }
+        }
+        if (this.activePanel === 'quests' && this.elements?.touchSheet?.hidden === false &&
+            snapshot.state.session?.questTab === 'dungeons' && snapshot.dungeon?.dungeons?.length) {
+          const clock = this.getDungeonClockKey(snapshot.dungeon);
+          if (clock !== this.journalClock) {
+            this.journalClock = clock;
+            this.renderPanel();
+          }
+        }
         this.canvasHitRegions = [];
         this.canvasHitRegionsFromCache = false;
         this.setCanvasHudTooltipRegionCacheValue(false);
@@ -26558,6 +28670,17 @@
         this.drawCanvasStationPrompt(ctx, width, height, bottom - 4);
         this.drawCanvasQuestNpcIcons(ctx, width);
         this.drawCanvasMinimap(ctx, width, height, bottom);
+        if (snapshot.state.mapId === 'gearworksVault' && !this.usesTouchControls()) {
+          const status = this.engine.getVaultStatus?.();
+          if (status) {
+            const w = Math.min(470, width - 24);
+            this.drawRoundRect(ctx, (width - w) / 2, bottom - 24, w, 24, 6, 'rgba(7,20,35,0.96)', '#c4a25c');
+            this.drawCanvasText(ctx, status, width / 2, bottom - 12, {
+              color: '#ffe08a', font: '800 14px system-ui', align: 'center', baseline: 'middle',
+              maxWidth: w - 16, maxLines: 1, lineHeight: 16
+            });
+          }
+        }
         worldRegions = this.canvasHitRegions;
       }
       if (!this.drawCachedCanvasOverlay(ctx, width, height, snapshot)) {
@@ -26568,6 +28691,21 @@
         this.canvasHitRegions = worldRegions.concat(this.canvasHitRegions);
         this.canvasHitRegionsFromCache = false;
         this.invalidateCanvasRegionQueryCache();
+      }
+      // Never bake a deadline or an expiring attack cue into a window bitmap.
+      const warning = this.engine?.getBossHazardWarning?.();
+      const hunt = this.engine?.getFirstHuntTip?.();
+      if (warning || hunt || snapshot?.mapModifiers?.rift?.active || this.encounterReadoutVisible || this.engine?.riftArrival) {
+        this.drawEncounterReadout(ctx, width, height, snapshot, warning, hunt);
+        this.encounterReadoutVisible = !!(warning || hunt || snapshot?.mapModifiers?.rift?.active);
+        this.updateHudStatusAnnouncement(snapshot);
+      }
+      if (this.engine?.input?.attack && !this.usesTouchControls()) {
+        const turn = this.getHeldCombatHint();
+        if (turn) {
+          const offset = this.encounterReadoutVisible ? 86 : snapshot?.state?.mapId === 'gearworksVault' ? 58 : 30;
+          this.drawHudLine(ctx, width, turn, this.getCanvasStatusHudBox(width, height).y - offset, '#b9efff', 320);
+        }
       }
       this.drawControlFeedback(ctx);
       return hadPendingDraw;
@@ -26613,9 +28751,18 @@
 	      const previousTileWarmBudget = this.canvasTileLayerWarmBudget;
 	      this.canvasTileLayerWarmBudget = this.getCanvasTileLayerWarmBudget(windows);
 	      try {
-	        if (!this.elements?.touchSheet || this.elements.touchSheet.hidden) {
-	          windows.forEach(({ id, win }) => this.drawCanvasWindow(ctx, id, win, width, height, uiBottom));
-	        }
+        const sheet = this.elements?.touchSheet;
+        if (!sheet || sheet.hidden) {
+          windows.forEach(({ id, win }) => this.drawCanvasWindow(ctx, id, win, width, height, uiBottom));
+        } else if (sheet.dataset.panel === 'plinko') {
+          this.drawPlinkoSheet(sheet);
+        } else if (sheet.dataset.panel === 'monsters' && this.activePanel === 'monsters') {
+          const key = this.getMonsterGuideLiveKey();
+          if (this.researchSheetKey !== key) {
+            this.researchSheetKey = key;
+            this.renderPanel();
+          }
+        }
 	      } finally {
 	        this.canvasTileLayerWarmBudget = previousTileWarmBudget;
 	      }
@@ -26623,7 +28770,7 @@
       if (!this.elements?.touchControls || !this.usesTouchControls()) this.drawCanvasStatusHud(ctx, width, height);
 	      const buffTop = this.drawCanvasBuffs(ctx, width, statusBottom);
       this.drawCanvasCooldowns(ctx, width, buffTop - 8);
-      if (this.isCommandOpen && !this.isNarrowCommandDeckMode()) {
+      if (this.isCommandOpen && !this.keyboardDeck && !this.isNarrowCommandDeckMode()) {
         ctx.fillStyle = 'rgba(4,15,30,0.46)';
         ctx.fillRect(0, 0, width, height);
         const progress = this.commandOpenedAt ? clamp((getUiNowMs() - this.commandOpenedAt) / 140, 0, 1) : 1;
@@ -27496,9 +29643,27 @@
       const state = snapshot.state || {};
       if (id === 'inventory') {
         const activeTab = normalizeInventoryTab(state.session && state.session.inventoryTab);
-        return this.getCanvasPanelCacheInventoryKey(activeTab);
+        return this.getCanvasPanelCacheInventoryKey(activeTab) + '|' + (isInventorySlotBrokerActive(snapshot) ? 'slots' : '');
       }
       if (id === 'storage') return this.getCanvasPanelCacheStorageKey(this.storageTab);
+      if (id === 'quests' && state.session?.questTab === 'dungeons') {
+        return [this.getCanvasPanelSnapshotRevision(id), 'dungeons', this.getDungeonClockKey(snapshot.dungeon)].join('|');
+      }
+      // Buttons and their hit regions become available without a save or a
+      // party revision. Invalidate only when the displayed state changes.
+      let partyStatus = '';
+      if (id === 'partyPanel') {
+        const party = snapshot.party || state.party || {};
+        const controls = this.getPartyControls(party);
+        const skill = this.getPartySkillState();
+        const statuses = [...(party.groupBuffs || []), ...(snapshot.activeBuffs || []), ...(snapshot.activeCooldowns || [])];
+        partyStatus = [
+          controls.reason, controls.assist, skill.ready, Math.ceil(skill.remaining),
+          party.activeMembers?.map(m => [m.id, m.hp, m.maxHp, m.recoveryLabel || m.mode, m.attack, m.sharedXp, m.sharedDrops]),
+          statuses.map(s => [s.id || s.skillId || s.label, Math.ceil(s.remaining)])
+        ].join('|');
+      }
+      const fractureStatus = id === 'beta' ? this.getFracturePanelStatus(this.engine?.state || state) : '';
       const getCanvasPanelCacheStateKey = getPanelCacheHelper('getCanvasPanelCacheStateKey');
       if (getCanvasPanelCacheStateKey) {
         const panelStateKey = getCanvasPanelCacheStateKey(id, state, {
@@ -27509,17 +29674,20 @@
           activeSkillOwner: this.activeSkillOwner,
           petPotionPickerKind: this.petPotionPickerKind,
           questTrackerState: this.questTrackerState,
+          partyStatus,
+          fractureStatus,
           monsterGuideSearchQuery: this.monsterGuideSearchQuery,
           monsterGuideFilter: this.monsterGuideFilter,
           monsterGuideSearchFocused: this.monsterGuideSearchFocused,
           monsterGuideListScroll: this.monsterGuideListScroll,
+          monsterGuideLiveKey: id === 'monsters' ? this.getMonsterGuideLiveKey() : '',
           upgradePromptUid: this.upgradePromptUid,
           upgradeAideSelections: this.upgradeAideSelections,
           selectedBindActionId: this.selectedBindActionId,
           draggingBindActionId: this.draggingBindActionId
         });
         if (id === 'keybinds') return [panelStateKey, this.keybindLookupRevision].join('|');
-        if (id === 'skills') return [panelStateKey, this.keybindLookupRevision, this.skillBarEdit, this.selectedSkillId, this.skillImprintsOpen].join('|');
+        if (id === 'skills') return [panelStateKey, this.keybindLookupRevision, this.skillBarEdit, this.selectedSkillId, this.skillImprintsOpen, this.skillConditionsKey()].join('|');
         if (panelStateKey !== null && typeof panelStateKey !== 'undefined') return panelStateKey;
       }
       if (id === 'equipment' || id === 'character') {
@@ -27562,6 +29730,7 @@
       if (id === 'monsters') return [
         this.getCanvasPanelSnapshotRevision(id),
         state.monsterGuide && state.monsterGuide.selectedEnemyId || '',
+        this.getMonsterGuideLiveKey(),
         this.monsterGuideSearchQuery || '',
         this.monsterGuideFilter || 'all',
         this.monsterGuideSearchFocused ? 1 : 0,
@@ -27570,7 +29739,7 @@
       if (id === 'quests') {
         return [this.getCanvasPanelSnapshotRevision(id), state.session && state.session.questTab || 'quests'].join('|');
       }
-      if (id === 'partyPanel') return [this.getCanvasPanelSnapshotRevision(id), state.party && state.party.commandId || ''].join('|');
+      if (id === 'partyPanel') return [this.getCanvasPanelSnapshotRevision(id), state.party && state.party.commandId || '', partyStatus].join('|');
       if (id === 'shop') {
         return [
           this.getCanvasPanelSnapshotRevision(id),
@@ -27614,9 +29783,7 @@
           (daily.milestones || []).map((milestone) => `${milestone.id}:${milestone.claimed ? 1 : 0}:${milestone.claimable ? 1 : 0}:${milestone.progress || 0}`).join(',')
         ].join('|');
       }
-      if (id === 'beta') {
-        return String(this.getCanvasPanelSnapshotRevision(id));
-      }
+      if (id === 'beta') return [this.getCanvasPanelSnapshotRevision(id), fractureStatus].join('|');
       if (id === 'guide') {
         return String(this.getCanvasPanelSnapshotRevision(id));
       }
@@ -27641,6 +29808,7 @@
           Number(plinko.pity || 0),
           Number(plinko.activeDropCount || 0),
           plinko.dropDisabledReason || '',
+          plinko.portion?.id, plinko.portion?.total, plinko.portion?.count,
           (plinko.balls || []).map((ball) => `${ball.id}:${ball.count}`).join(','),
           (plinko.pendingDrops || []).map((drop) => `${drop.id}:${drop.slotIndex}`).join(','),
           (plinko.prizeTray || []).map((entry) => `${entry.id}:${entry.claimable ? 1 : 0}`).join(','),
@@ -27825,6 +29993,10 @@
       const h = Math.max(1, Math.round(Number(job.bodyH || 1)));
       const isCanvasPanelCacheable = getPanelCacheHelper('isCanvasPanelCacheable');
       if (!id || (isCanvasPanelCacheable ? !isCanvasPanelCacheable(id) : !CANVAS_PANEL_CACHEABLE_IDS.has(id))) return false;
+      // After a close or tab change the live snapshot may contain only HUD
+      // data. Never cache that under a different or no longer open panel.
+      if (this.openWindows && !this.openWindows.includes(id)) return false;
+      if (job.cacheKey !== this.getCanvasPanelCacheKey(id, w, h, job.scrollOffset)) return false;
       const canvas = this.createPerformanceDebugOverlayCanvas(w, h);
       const ctx = canvas && canvas.getContext ? canvas.getContext('2d') : null;
       if (!canvas || !ctx) return false;
@@ -28198,6 +30370,7 @@
     }
 
     drawCanvasStationPrompt(ctx, width, height, bottomY) {
+      if (this.questConversation) return;
       const getStationPromptContextHelper = getHudWorldPromptHelper('getStationPromptContext');
       const getStationPromptLayoutHelper = getHudWorldPromptHelper('getStationPromptLayout');
       if (getStationPromptContextHelper && getStationPromptLayoutHelper) {
@@ -28428,7 +30601,7 @@
         cy += 15;
       });
       const rewardY = y + boxH - 74;
-      this.drawCanvasText(ctx, `Reward: ${prompt.rewardSummary || 'None'}`, x + 16, rewardY, { color: '#8a6b00', font: '900 10px system-ui', maxWidth: boxW - 32, lineHeight: 12, maxLines: 2 });
+      this.drawCanvasText(ctx, prompt.claimBlockReason || `Reward: ${prompt.rewardSummary || 'None'}`, x + 16, rewardY, { color: '#8a6b00', font: '900 10px system-ui', maxWidth: boxW - 32, lineHeight: 12, maxLines: 2 });
       const buttonY = y + boxH - 42;
       const actionW = prompt.action === 'claim' ? 124 : 84;
       const actionLabel = `Y ${prompt.buttonLabel || (prompt.action === 'claim' ? 'Claim Reward' : 'Accept')}`;
@@ -28682,167 +30855,78 @@
       return { x: state.x, y: state.y, w: boxW, h: boxH };
     }
 
+    syncPanelFeedback(now) {
+      const feedback = this.elements?.panelFeedback;
+      if (!feedback) return false;
+      const kind = this.canvasToasts?.[0]?.kind;
+      const visible = this.elements.touchSheet && !this.elements.touchSheet.hidden &&
+        (['inventory', 'equipment', 'storage', 'shop', 'cashShop'].includes(this.activePanel) ||
+          (this.activePanel === 'skills' && kind === 'skillCost'));
+      let message = '';
+      let brief = '';
+      const field = (!this.isModalOpen || this.activePanel === 'inventory') && !this.questPrompt && !this.isCommandOpen &&
+        !this.isCharacterSelectOpen && !this.isStartScreenOpen && (kind === 'supply' || kind === 'skillCost' || kind === 'level');
+      const queue = (visible || field) && this.canvasToasts;
+      for (let i = (queue?.length || 0) - 1; i >= 0; i--) {
+        const toast = queue[i];
+        if (toast.placement !== REWARD_TOAST_PLACEMENT && toast.expiresAt > now) {
+          message = toast.message;
+          if (visible && (this.activePanel === 'inventory' || this.activePanel === 'skills')) {
+            brief = toast.kind === 'skillCost' ? message : toast.bagNotice || '';
+          }
+          break;
+        }
+      }
+      // On the narrowest landscape screens the visible line follows the
+      // height of the live call. Announce the full text only once.
+      if (this.touchBagNotice && this.touchBagNotice.textContent !== brief) this.touchBagNotice.textContent = brief;
+      if (feedback.textContent !== message) feedback.textContent = message;
+      return !!message;
+    }
+
     drawCanvasToasts(ctx, width, height) {
       const now = Date.now() / 1000;
       this.canvasToasts = (this.canvasToasts || []).filter((toast) => Number(toast.expiresAt || 0) > now);
+      const inPanel = this.syncPanelFeedback(now);
       if (!this.canvasToasts.length) return;
-      const getCanvasToastDisplayEntriesHelper = getHudToastRewardHelper('getCanvasToastDisplayEntries');
-      const getCanvasRewardToastDisplayEntriesHelper = getHudToastRewardHelper('getCanvasRewardToastDisplayEntries');
-      if (getCanvasToastDisplayEntriesHelper && getCanvasRewardToastDisplayEntriesHelper) {
-        const measureToastText = (message) => {
-          ctx.font = '850 12px system-ui';
-          return ctx.measureText(String(message || '')).width;
-        };
-        const toastEntries = getCanvasToastDisplayEntriesHelper(this.canvasToasts, now, width, height, {
-          hitRegions: this.canvasHitRegions || [],
-          rewardPlacement: REWARD_TOAST_PLACEMENT,
-          measureText: measureToastText
-        });
-        toastEntries.forEach((entry) => {
-          ctx.save();
-          ctx.globalAlpha = entry.alpha;
-          this.drawRoundRect(ctx, entry.x, entry.y, entry.w, entry.h, 9, 'rgba(16,32,51,0.92)', 'rgba(255,255,255,0.28)');
-          this.drawCanvasText(ctx, entry.message, entry.x + 14, entry.y + 11, { color: '#ffffff', font: '850 12px system-ui', maxWidth: entry.w - 28, lineHeight: 13, maxLines: 1 });
-          ctx.restore();
-        });
-        const rewardEntries = getCanvasRewardToastDisplayEntriesHelper(this.canvasToasts, now, width, height, {
-          rewardPlacement: REWARD_TOAST_PLACEMENT,
-          statusHudTop: this.getCanvasStatusHudBox(width, height).y,
-          holdSeconds: REWARD_TOAST_HOLD_SECONDS,
-          fadeSeconds: REWARD_TOAST_FADE_SECONDS,
-          slideUpPx: REWARD_TOAST_SLIDE_UP_PX,
-          bottomPanelGap: REWARD_TOAST_BOTTOM_PANEL_GAP,
-          measureText: measureToastText
-        });
-        rewardEntries.forEach((entry) => {
-          ctx.save();
-          ctx.globalAlpha = entry.alpha;
-          ctx.shadowColor = entry.glow;
-          ctx.shadowBlur = 10;
-          ctx.shadowOffsetY = 4;
-          this.drawRoundRect(ctx, entry.x, entry.y, entry.w, entry.h, 8, REWARD_TOAST_BACKGROUND, REWARD_TOAST_BORDER);
-          ctx.shadowColor = 'transparent';
-          ctx.fillStyle = entry.accent;
-          ctx.fillRect(entry.x + 7, entry.y + 7, 3, entry.h - 14);
-          this.drawCanvasText(ctx, entry.message, entry.x + 17, entry.y + 10, { color: entry.textColor, font: '850 12px system-ui', maxWidth: entry.w - 28, lineHeight: 13, maxLines: 1 });
-          ctx.restore();
-        });
-        return;
-      }
-      const maxW = Math.min(430, width - 32);
-      const boxH = 38;
-      const gap = 8;
-      const toastBlockers = (this.canvasHitRegions || []).filter((region) =>
-        region && (
-          region.type === 'window-shell' ||
-          region.type === 'menu-shell' ||
-          region.type === 'minimap-drag' ||
-          region.type === 'quest-tracker-drag'
-        )
-      );
-      const rectsOverlap = (a, b) =>
-        a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-      const getTopToastPosition = (boxW, toastY) => {
-        const preferred = { x: Math.round((width - boxW) / 2), y: toastY, w: boxW, h: boxH };
-        if (!toastBlockers.some((region) => rectsOverlap(preferred, region))) return preferred;
-        const rowBlockers = toastBlockers
-          .filter((region) => region.y < toastY + boxH + gap && region.y + region.h > toastY - gap)
-          .map((region) => ({
-            start: clamp(region.x - gap, 16, width - 16),
-            end: clamp(region.x + region.w + gap, 16, width - 16)
-          }))
-          .sort((a, b) => a.start - b.start);
-        let cursor = 16;
-        let bestGap = null;
-        rowBlockers.forEach((interval) => {
-          if (interval.start - cursor >= boxW) {
-            const candidate = { start: cursor, end: interval.start };
-            if (!bestGap || candidate.end - candidate.start > bestGap.end - bestGap.start) bestGap = candidate;
-          }
-          cursor = Math.max(cursor, interval.end);
-        });
-        if (width - 16 - cursor >= boxW) {
-          const candidate = { start: cursor, end: width - 16 };
-          if (!bestGap || candidate.end - candidate.start > bestGap.end - bestGap.start) bestGap = candidate;
-        }
-        if (bestGap) {
-          return {
-            x: Math.round(bestGap.start + Math.max(0, bestGap.end - bestGap.start - boxW) / 2),
-            y: toastY,
-            w: boxW,
-            h: boxH
-          };
-        }
-        const clearY = toastBlockers
-          .filter((region) => preferred.x < region.x + region.w && preferred.x + preferred.w > region.x)
-          .reduce((nextY, region) => Math.max(nextY, region.y + region.h + gap), toastY);
-        preferred.y = clamp(clearY, 12, Math.max(12, height - boxH - 96));
-        return preferred;
+      const measureToastText = (message) => {
+        ctx.font = '850 12px system-ui';
+        return ctx.measureText(String(message || '')).width;
       };
-      const drawToastStack = (toasts, placement) => {
-        toasts.forEach((toast, index) => {
-          const message = String(toast.message || '');
-          const age = now - Number(toast.createdAt || now);
-          const remaining = Number(toast.expiresAt || now) - now;
-          const alpha = clamp(Math.min(1, age / 0.16, remaining / 0.24), 0, 1);
-          ctx.font = '850 12px system-ui';
-          const boxW = Math.min(maxW, Math.max(240, ctx.measureText(message).width + 34));
-          let x = Math.round((width - boxW) / 2);
-          let y = placement === 'center'
-            ? Math.round((height - boxH) / 2) + (index - (toasts.length - 1) / 2) * (boxH + gap)
-            : 18 + index * (boxH + gap) + Math.max(0, 3 - toasts.length) * 2;
-          if (placement === 'top') {
-            const topPosition = getTopToastPosition(boxW, y);
-            x = topPosition.x;
-            y = topPosition.y;
-          }
-          ctx.save();
-          ctx.globalAlpha = alpha;
-          this.drawRoundRect(ctx, x, y, boxW, boxH, 9, 'rgba(16,32,51,0.92)', 'rgba(255,255,255,0.28)');
-          this.drawCanvasText(ctx, message, x + 14, y + 11, { color: '#ffffff', font: '850 12px system-ui', maxWidth: boxW - 28, lineHeight: 13, maxLines: 1 });
-          ctx.restore();
-        });
-      };
-      const drawRewardToastStack = (toasts) => {
-        const rewardBoxH = 34;
-        const rewardGap = 7;
-        const availableTop = 16;
-        const statusHudTop = this.getCanvasStatusHudBox(width, height).y;
-        const bottom = Math.max(availableTop + rewardBoxH, statusHudTop - REWARD_TOAST_BOTTOM_PANEL_GAP);
-        const maxRewardToasts = Math.max(1, Math.floor((bottom - availableTop + rewardGap) / (rewardBoxH + rewardGap)));
-        const visible = toasts.slice(-maxRewardToasts);
-        const rewardMaxW = Math.min(360, width - 32);
-        visible.forEach((toast, index) => {
-          const message = String(toast.message || '');
-          const age = now - Number(toast.createdAt || now);
-          const fadeProgress = clamp((age - REWARD_TOAST_HOLD_SECONDS) / REWARD_TOAST_FADE_SECONDS, 0, 1);
-          const alpha = clamp(Math.min(1, age / 0.12, 1 - fadeProgress), 0, 1);
-          if (alpha <= 0) return;
-          const slideY = fadeProgress * REWARD_TOAST_SLIDE_UP_PX;
-          const stackFromBottom = visible.length - 1 - index;
-          ctx.font = '850 12px system-ui';
-          const boxW = Math.min(rewardMaxW, Math.max(210, ctx.measureText(message).width + 36));
-          const x = 16;
-          const y = Math.round(bottom - rewardBoxH - stackFromBottom * (rewardBoxH + rewardGap) - slideY);
-          const xp = String(toast.kind || '') === 'xp';
-          const accent = xp ? 'rgba(123,223,242,0.84)' : 'rgba(255,209,102,0.84)';
-          const glow = xp ? 'rgba(123,223,242,0.16)' : 'rgba(255,209,102,0.14)';
-          ctx.save();
-          ctx.globalAlpha = alpha;
-          ctx.shadowColor = glow;
-          ctx.shadowBlur = 10;
-          ctx.shadowOffsetY = 4;
-          this.drawRoundRect(ctx, x, y, boxW, rewardBoxH, 8, REWARD_TOAST_BACKGROUND, REWARD_TOAST_BORDER);
-          ctx.shadowColor = 'transparent';
-          ctx.fillStyle = accent;
-          ctx.fillRect(x + 7, y + 7, 3, rewardBoxH - 14);
-          this.drawCanvasText(ctx, message, x + 17, y + 10, { color: xp ? 'rgba(216,248,255,0.94)' : 'rgba(255,243,194,0.94)', font: '850 12px system-ui', maxWidth: boxW - 28, lineHeight: 13, maxLines: 1 });
-          ctx.restore();
-        });
-      };
-      drawToastStack(this.canvasToasts.filter((toast) => toast.placement === 'center').slice(-2), 'center');
-      drawToastStack(this.canvasToasts.filter((toast) => toast.placement !== 'center' && toast.placement !== REWARD_TOAST_PLACEMENT).slice(-3), 'top');
-      drawRewardToastStack(this.canvasToasts.filter((toast) => toast.placement === REWARD_TOAST_PLACEMENT));
+      const toastEntries = inPanel ? [] : getCanvasToastDisplayEntriesHelper(this.canvasToasts, now, width, height, {
+        hitRegions: this.canvasHitRegions || [],
+        rewardPlacement: REWARD_TOAST_PLACEMENT,
+        measureText: measureToastText
+      });
+      toastEntries.forEach((entry) => {
+        ctx.save();
+        ctx.globalAlpha = entry.alpha;
+        this.drawRoundRect(ctx, entry.x, entry.y, entry.w, entry.h, 9, 'rgba(16,32,51,0.92)', 'rgba(255,255,255,0.28)');
+        this.drawCanvasText(ctx, entry.message, entry.x + 14, entry.y + 11, { color: '#ffffff', font: '850 12px system-ui', maxWidth: entry.w - 28, lineHeight: 13, maxLines: 1 });
+        ctx.restore();
+      });
+      const rewardEntries = getCanvasRewardToastDisplayEntriesHelper(this.canvasToasts, now, width, height, {
+        rewardPlacement: REWARD_TOAST_PLACEMENT,
+        statusHudTop: this.getCanvasStatusHudBox(width, height).y,
+        holdSeconds: REWARD_TOAST_HOLD_SECONDS,
+        fadeSeconds: REWARD_TOAST_FADE_SECONDS,
+        slideUpPx: REWARD_TOAST_SLIDE_UP_PX,
+        bottomPanelGap: REWARD_TOAST_BOTTOM_PANEL_GAP,
+        measureText: measureToastText
+      });
+      rewardEntries.forEach((entry) => {
+        ctx.save();
+        ctx.globalAlpha = entry.alpha;
+        ctx.shadowColor = entry.glow;
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 4;
+        this.drawRoundRect(ctx, entry.x, entry.y, entry.w, entry.h, 8, REWARD_TOAST_BACKGROUND, REWARD_TOAST_BORDER);
+        ctx.shadowColor = 'transparent';
+        ctx.fillStyle = entry.accent;
+        ctx.fillRect(entry.x + 7, entry.y + 7, 3, entry.h - 14);
+        this.drawCanvasText(ctx, entry.message, entry.x + 17, entry.y + 10, { color: entry.textColor, font: '850 12px system-ui', maxWidth: entry.w - 28, lineHeight: 13, maxLines: 1 });
+        ctx.restore();
+      });
     }
 
     drawCanvasRewardPopups(ctx, width, height) {
@@ -28850,70 +30934,38 @@
       this.canvasRewardPopups = (this.canvasRewardPopups || []).filter((popup) => Number(popup.expiresAt || 0) > now);
       if (!this.canvasRewardPopups.length) return;
       const popup = this.canvasRewardPopups[this.canvasRewardPopups.length - 1];
-      const getRewardPopupDisplayStateHelper = getHudToastRewardHelper('getRewardPopupDisplayState');
-      if (getRewardPopupDisplayStateHelper) {
-        const popupState = getRewardPopupDisplayStateHelper(popup, now, width);
-        if (!popupState) return;
-        const x = popupState.x;
-        const y = popupState.y;
-        const boxW = popupState.w;
-        const boxH = popupState.h;
-        ctx.save();
-        const reduced = this.prefersReducedVisuals();
-        ctx.globalAlpha = reduced ? 1 : popupState.alpha;
-        ctx.shadowColor = popupState.shadowColor;
-        ctx.shadowBlur = popupState.shadowBlur;
-        ctx.shadowOffsetY = popupState.shadowOffsetY;
-        this.drawRoundRect(ctx, x, y, boxW, boxH, 10, popupState.fill, popupState.stroke);
-        ctx.shadowColor = 'transparent';
-        // A single glint travels along the frame, clear of reward text.
-        if (!reduced && popupState.age >= 0 && popupState.age < 0.65 && ctx.fillRect) {
-          const progress = popupState.age / 0.65;
-          const center = x + 26 + (boxW - 52) * progress;
-          const span = 16 * Math.sin(progress * Math.PI);
-          ctx.fillStyle = popupState.rankUp ? '#fff5c8' : '#c88c2b';
-          ctx.fillRect(center - span, y, span * 2, 2);
-          ctx.fillRect(center - 1, y - span / 4, 2, span / 2 + 2);
-        }
-        if (popupState.rankUp) {
-          ctx.strokeStyle = `rgba(255,209,102,${reduced ? 0.42 : 0.28 + popupState.pulse * 0.28})`;
-          ctx.lineWidth = 2;
-          ctx.strokeRect(x + 8, y + 8, boxW - 16, boxH - 16);
-        }
-        this.drawCanvasText(ctx, popupState.title, popupState.textX, y + 12, { color: popupState.titleColor, font: popupState.titleFont, maxWidth: boxW - 32, lineHeight: popupState.titleLineHeight, maxLines: 1, align: popupState.titleAlign });
-        this.drawCanvasText(ctx, popupState.bodyText, popupState.textX, popupState.bodyY, { color: popupState.bodyColor, font: popupState.bodyFont, maxWidth: boxW - 32, lineHeight: 14, maxLines: 2, align: popupState.bodyAlign });
-        if (popupState.partsText) {
-          this.drawCanvasText(ctx, popupState.partsText, x + boxW / 2, y + 74, { color: '#d8c6ff', font: '850 10px system-ui', maxWidth: boxW - 32, lineHeight: 12, maxLines: 1, align: 'center' });
-        }
-        ctx.restore();
-        return;
-      }
-      const age = now - Number(popup.createdAt || now);
-      const remaining = Number(popup.expiresAt || now) - now;
-      const alpha = clamp(Math.min(1, age / 0.18, remaining / 0.28), 0, 1);
-      const rankUp = popup.kind === 'attunementRankUp';
-      const boxW = rankUp ? Math.min(470, Math.max(310, width - 32)) : Math.min(360, Math.max(250, width - 32));
-      const boxH = rankUp ? 104 : 72;
-      const x = Math.round((width - boxW) / 2);
-      const y = rankUp ? 54 : 64;
+      const popupState = getRewardPopupDisplayStateHelper(popup, now, width);
+      if (!popupState) return;
+      const x = popupState.x;
+      const y = popupState.y;
+      const boxW = popupState.w;
+      const boxH = popupState.h;
       ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.shadowColor = rankUp ? 'rgba(136,86,197,0.5)' : 'rgba(9,31,59,0.28)';
-      ctx.shadowBlur = rankUp ? 24 : 16;
-      ctx.shadowOffsetY = rankUp ? 8 : 6;
-      this.drawRoundRect(ctx, x, y, boxW, boxH, 10, rankUp ? 'rgba(34,20,56,0.96)' : 'rgba(255,250,240,0.96)', rankUp ? 'rgba(255,209,102,0.94)' : 'rgba(255,209,102,0.86)');
+      const reduced = this.prefersReducedVisuals();
+      ctx.globalAlpha = reduced ? 1 : popupState.alpha;
+      ctx.shadowColor = popupState.shadowColor;
+      ctx.shadowBlur = popupState.shadowBlur;
+      ctx.shadowOffsetY = popupState.shadowOffsetY;
+      this.drawRoundRect(ctx, x, y, boxW, boxH, 10, popupState.fill, popupState.stroke);
       ctx.shadowColor = 'transparent';
-      if (rankUp) {
-        const pulse = Math.sin(clamp(age / 0.5, 0, 1) * Math.PI);
-        ctx.strokeStyle = `rgba(255,209,102,${0.28 + pulse * 0.28})`;
+      // A single glint travels along the frame, clear of reward text.
+      if (!reduced && popupState.age >= 0 && popupState.age < 0.65 && ctx.fillRect) {
+        const progress = popupState.age / 0.65;
+        const center = x + 26 + (boxW - 52) * progress;
+        const span = 16 * Math.sin(progress * Math.PI);
+        ctx.fillStyle = popupState.rankUp ? '#fff5c8' : '#c88c2b';
+        ctx.fillRect(center - span, y, span * 2, 2);
+        ctx.fillRect(center - 1, y - span / 4, 2, span / 2 + 2);
+      }
+      if (popupState.rankUp) {
+        ctx.strokeStyle = `rgba(255,209,102,${reduced ? 0.42 : 0.28 + popupState.pulse * 0.28})`;
         ctx.lineWidth = 2;
         ctx.strokeRect(x + 8, y + 8, boxW - 16, boxH - 16);
       }
-      const textX = rankUp ? x + boxW / 2 : x + 16;
-      this.drawCanvasText(ctx, popup.title || 'Rewards', textX, y + 12, { color: rankUp ? '#ffe16a' : '#102033', font: rankUp ? '950 18px system-ui' : '900 13px system-ui', maxWidth: boxW - 32, lineHeight: rankUp ? 20 : 14, maxLines: 1, align: rankUp ? 'center' : 'left' });
-      this.drawCanvasText(ctx, popup.text || (popup.parts || []).join(', '), textX, y + (rankUp ? 42 : 34), { color: rankUp ? '#ffffff' : '#5f6f7a', font: rankUp ? '900 12px system-ui' : '800 11px system-ui', maxWidth: boxW - 32, lineHeight: 14, maxLines: 2, align: rankUp ? 'center' : 'left' });
-      if (rankUp && (popup.parts || []).length) {
-        this.drawCanvasText(ctx, (popup.parts || []).slice(0, 4).join('  |  '), x + boxW / 2, y + 74, { color: '#d8c6ff', font: '850 10px system-ui', maxWidth: boxW - 32, lineHeight: 12, maxLines: 1, align: 'center' });
+      this.drawCanvasText(ctx, popupState.title, popupState.textX, y + 12, { color: popupState.titleColor, font: popupState.titleFont, maxWidth: boxW - 32, lineHeight: popupState.titleLineHeight, maxLines: 1, align: popupState.titleAlign });
+      this.drawCanvasText(ctx, popupState.bodyText, popupState.textX, popupState.bodyY, { color: popupState.bodyColor, font: popupState.bodyFont, maxWidth: boxW - 32, lineHeight: 14, maxLines: 2, align: popupState.bodyAlign });
+      if (popupState.partsText) {
+        this.drawCanvasText(ctx, popupState.partsText, x + boxW / 2, y + 74, { color: '#d8c6ff', font: '850 10px system-ui', maxWidth: boxW - 32, lineHeight: 12, maxLines: 1, align: 'center' });
       }
       ctx.restore();
     }
@@ -29193,6 +31245,7 @@
       const touch = this.usesTouchControls();
       switch (step && step.id) {
         case 'first_skill_rank':
+        case 'first_shop_comparison':
         case 'first_gear_change': return touch ? step.summary : `${key(step.actionId)} · ${step.summary}`;
         case 'learn_move': return touch ? 'Hold Left or Right to walk.' : `Move with ${key('moveLeft')} and ${key('moveRight')}. Jump with ${key('jump')}.`;
         case 'learn_attack': return touch ? 'Tap Attack to practice.' : `Press ${key('attack')} to practice a basic attack.`;
@@ -29225,8 +31278,16 @@
           const action = move && SKILL_BIND_PREFIX + move.id;
           const shortcut = action && key(action);
           const slot = touch && this.getTouchControlSkillActions().findIndex((entry) => entry?.id === action);
-          if (!move || player.advancedClassId || (touch ? slot < 0 : shortcut === 'Unbound')) {
-            return `${progress} · Defeat Glassbacks in Starfall Verge.`;
+          if (!move || player.advancedClassId) return `${progress} · Defeat Glassbacks in Starfall Verge.`;
+          const attack = touch ? 'Attack' : key('attack');
+          const rank = this.snapshot.state.skills?.[move.id];
+          const available = rank && (touch ? slot >= 0 : shortcut && shortcut !== 'Unbound') &&
+            player.mp >= (this.engine?.getRuntimeSkillResourceCost(move, rank, this.engine.getSkillModifierForSkill(move, rank)) ?? getSkillMpCost(move, rank));
+          // Keep a stable instruction through each short cast cooldown.
+          if (!available || step.progress === 1 && attack && attack !== 'Unbound') {
+            if (!attack || attack === 'Unbound') return progress + ' · Bind Attack in Settings.';
+            const advice = { fighter: 'Face it up close', mage: 'Stay grounded', archer: 'Keep range' };
+            return `${progress} · ${advice[player.classId]} · ${attack} saves MP.`;
           }
           const position = { fighter: 'up close', mage: 'on the ground', archer: 'in midair' };
           return `${progress} · ${move.name} (${touch ? slot + 1 : shortcut}) ${position[player.classId]}.`;
@@ -29237,13 +31298,29 @@
       }
     }
 
+    orderQuestTracker(rows) {
+      const guide = this.snapshot?.questGuidance;
+      if (!guide?.active || guide.complete) return rows;
+      const index = rows.findIndex(row => row.guideType === guide.targetType && row.guideId === guide.targetId);
+      const selected = index >= 0 ? rows.splice(index, 1)[0] : {
+        title: guide.sourceTitle, guideType: guide.targetType, guideId: guide.targetId,
+        objectives: [{ label: guide.objectiveLabel, value: guide.value, goal: guide.goal, status: '' }]
+      };
+      if (guide.pinned) selected.title = 'Pinned · ' + selected.title;
+      const next = selected.objectives?.find(goal => !goal.complete);
+      if (next && selected.objectives[0] !== next) selected.objectives = [next, ...selected.objectives.filter(goal => goal !== next)];
+      const showLesson = !guide.pinned && guide.targetId === 'first_steps' && rows[0]?.guideType === 'guide';
+      rows.splice(showLesson ? 1 : 0, 0, selected);
+      return rows;
+    }
+
     getQuestTrackerEntries() {
       const getQuestTrackerEntriesHelper = getHudWidgetHelper('getQuestTrackerEntries');
       if (getQuestTrackerEntriesHelper) {
         const rows = getQuestTrackerEntriesHelper(this.snapshot, { formatDungeonRespawnLabel });
         const guide = rows.find((row) => row.guideType === 'guide');
         if (guide) guide.objectives[0].label = this.getGuideInstruction(this.snapshot.onboarding.nextStep || this.snapshot.onboarding.contextStep);
-        return rows;
+        return this.orderQuestTracker(rows);
       }
       const snapshot = this.snapshot || {};
       const progress = snapshot.progress;
@@ -29259,7 +31336,7 @@
         guideId: nextStep.id || nextStep.panelId || nextStep.title,
         objectives: [{ label: nextStep.summary || 'Continue the guide.', value: 0, goal: 1, complete: false, status: '' }]
       } : null;
-      if (!guideEntry && (!progress || (!progress.activeQuest && !progress.activeTrial && !activeDungeon && !showMapKillQuest && !claimableQuests.length))) return [];
+      if (!guideEntry && (!progress || (!progress.activeQuest && !progress.activeTrial && !activeDungeon && !showMapKillQuest && !claimableQuests.length))) return this.orderQuestTracker([]);
       const dungeonRespawnLabel = formatDungeonRespawnLabel(activeDungeon);
       const featured = !dungeonRespawnLabel && activeDungeon?.objectives?.find((objective) => objective.featured);
       const dungeonEntry = activeDungeon ? {
@@ -29297,7 +31374,7 @@
         guideType: 'trial',
         guideId: progress.activeTrial.id
       }) : null;
-      return [guideEntry, dungeonEntry, ...claimEntries, mapKillEntry, activeQuest, activeTrial].filter(Boolean);
+      return this.orderQuestTracker([guideEntry, dungeonEntry, ...claimEntries, mapKillEntry, activeQuest, activeTrial].filter(Boolean));
     }
 
     getQuestTrackerNaturalHeight(entries, guidance) {
@@ -29370,15 +31447,18 @@
       ctx.restore();
       this.addCanvasRegion({ type: 'quest-tracker-drag', x, y, w, h });
       if (box.compact) {
-        const active = entries.find((item) => item.guideType === 'guide') ||
-          entries.find((item) => item.guideId === guidance.targetId && item.guideType === guidance.targetType) || entries[0];
+        const active = entries[0];
+        const selected = active.guideType === guidance.targetType && active.guideId === guidance.targetId;
+        const guideAction = selected && (guidance.lockedReason ||
+          (guidance.stayInRift || guidance.navigationTarget?.kind === 'spawn' ||
+          guidance.recommendedMapId === 'endlessRift' && !guidance.onCurrentMap ? guidance.hint : guidance.objectiveLabel));
         const objective = (active.objectives || []).find((entry) => !entry.complete) || (active.objectives || [])[0] || {};
         const heading = active.title.replace(/^Guide \d+\/\d+: /, '');
         const count = objective.goal > 1 ? `  ${objective.value}/${objective.goal}` : '';
         this.drawCanvasText(ctx, heading + count, x + 13, y + 9, {
           color: '#ffe2a0', font: '850 15px system-ui', maxWidth: w - 60, lineHeight: 17, maxLines: 1
         });
-        this.drawCanvasText(ctx, objective.label || guidance.hint || 'Open Quests to choose a task', x + 13, y + 29, {
+        this.drawCanvasText(ctx, guideAction || objective.label || guidance.hint || 'Open Quests to choose a task', x + 13, y + 29, {
           color: '#eef9ff', font: '650 13px system-ui', maxWidth: w - 60, lineHeight: 15, maxLines: 2
         });
         this.drawRoundRect(ctx, x + w - 40, y + 16, 31, 31, 7, '#12364a', '#376679');
@@ -29403,7 +31483,7 @@
         const selected = guidance.active && guidance.targetType === entry.guideType && guidance.targetId === entry.guideId;
         const objectives = (entry.objectives || []).slice(0, 2);
         const entryY = cy - 4;
-        const entryH = 21 + objectives.length * rowH + (selected ? 34 : 0);
+        const entryH = 21 + objectives.length * rowH + (entry.bonus ? rowH : 0) + (selected ? 34 : 0);
         const visibleH = Math.min(entryH, Math.max(0, y + h - entryY));
         if (visibleH <= 0) return;
         this.drawRoundRect(ctx, x + 6, entryY, w - 12, entryH - 4, 6, selected ? 'rgba(18,57,79,0.96)' : 'rgba(10,27,42,0.9)', selected ? 'rgba(116,221,255,0.5)' : 'rgba(116,221,255,0.1)');
@@ -29412,13 +31492,13 @@
           guideType: entry.guideType,
           guideId: entry.guideId,
           tooltipTitle: entry.title,
-          tooltipSubtitle: selected ? 'Guidance target' : 'Click to guide',
+          tooltipSubtitle: selected && guidance.pinned ? 'Select again for automatic guidance' : 'Pin this objective',
           tooltipLines: (entry.objectives || []).map((objective) => {
             const status = Object.prototype.hasOwnProperty.call(objective, 'status')
               ? objective.status
               : objective.complete ? 'Done' : `${formatAbbreviatedInteger(objective.value)}/${formatAbbreviatedInteger(objective.goal)}`;
             return `${status ? `${status} ` : ''}${objective.label}`;
-          }).concat(selected ? [guidance.lockedReason || guidance.hint || guidance.objectiveLabel || ''] : []).filter(Boolean),
+          }).concat(entry.bonus, selected ? [guidance.lockedReason || guidance.hint || guidance.objectiveLabel || ''] : []).filter(Boolean),
           x: x + 6,
           y: entryY,
           w: w - 12,
@@ -29434,6 +31514,10 @@
           this.drawCanvasText(ctx, text, x + 14, cy, { color: objective.complete ? '#8ef0ba' : '#b8c8d3', font: '10px system-ui', maxWidth: w - 28, lineHeight: 11, maxLines: 1 });
           cy += rowH;
         });
+        if (entry.bonus) {
+          this.drawCanvasText(ctx, entry.bonus, x + 14, cy, { color: '#ffe2a0', font: '700 10px system-ui', maxWidth: w - 28, lineHeight: 11, maxLines: 1 });
+          cy += rowH;
+        }
         if (selected) {
           const hintY = cy + 1;
           this.drawCanvasText(ctx, guidance.lockedReason || guidance.hint || guidance.objectiveLabel, x + 14, hintY, {
@@ -29593,11 +31677,12 @@
       const w = 306;
       const headerLines = title ? 1 : 0;
       const subtitleLines = subtitle ? this.getCanvasTooltipLineCount(ctx, subtitle, '11px system-ui', w - 24, 2) : 0;
-      const bodyLines = lines.reduce((sum, line) => sum + this.getCanvasTooltipLineCount(ctx, line, '10px system-ui', w - 24, 2), 0);
+      const maxLines = hover.sourcePanel === 'quests' ? 3 : 2;
+      const bodyLines = lines.reduce((sum, line) => sum + this.getCanvasTooltipLineCount(ctx, line, '10px system-ui', w - 24, maxLines), 0);
       const h = Math.max(42, 18 + headerLines * 16 + subtitleLines * 13 + bodyLines * 13 + Math.max(0, lines.length - 1) * 2);
       const x = clamp(this.canvasPointer.x + 16, 12, width - w - 12);
       const y = clamp(this.canvasPointer.y + 18, 12, Math.max(12, Number(bottomY || height) - h - 10));
-      const cacheKey = `info:${hover.key || title}:${subtitle}:${lines.join('|')}:${hover.accent || ''}`;
+      const cacheKey = `info:${title}:${subtitle}:${lines.join('|')}:${hover.accent || ''}`;
       return this.drawCachedTooltipCanvas(ctx, cacheKey, x, y, w, h, (tooltipCtx, tooltipX, tooltipY) => {
         tooltipCtx.save();
         tooltipCtx.shadowColor = 'rgba(9,31,59,0.32)';
@@ -29630,7 +31715,7 @@
             font: '10px system-ui',
             maxWidth: w - 24,
             lineHeight: 13,
-            maxLines: 2
+            maxLines
           });
         });
 	      });
@@ -29647,7 +31732,7 @@
       const status = this.getCardDeckStatusLabel(card);
       const duplicateBlocked = !card.equipped && status === 'Same card already in deck';
       const upgradeLabel = (upgrade.canUpgrade || upgrade.canCombine)
-        ? `Upgrade: up to ${formatAbbreviatedInteger(upgrade.maxCreate || 1)} card${Number(upgrade.maxCreate || 1) === 1 ? '' : 's'} for ${this.getCardUpgradeCostLabel(upgrade)}`
+        ? `Upgrade: up to ${formatAbbreviatedInteger(upgrade.maxCreate || 1)} card${Number(upgrade.maxCreate || 1) === 1 ? '' : 's'} · ${this.getCardUpgradeCostLabel(upgrade)} each`
         : `Upgrade: ${this.getCardCombineLabel(card)}`;
       const lines = [
         definition.summary || '',
@@ -29828,8 +31913,8 @@
       const value = hover.value || region && region.value || this.formatEquipmentStatDisplayValue(statKey, this.snapshot.stats && this.snapshot.stats[statKey]);
       const tooltipLines = this.getEquipmentStatTooltip(label, value, statKey).split(' | ').filter(Boolean);
       if (tooltipLines.length <= 1) tooltipLines.push('No active bonuses.');
-      const visibleLines = tooltipLines.slice(0, 9);
-      const w = 292;
+      const visibleLines = tooltipLines;
+      const w = Math.min(344, width - 24);
       const h = 24 + visibleLines.length * 15;
       const x = clamp(this.canvasPointer.x + 16, 12, width - w - 12);
       const y = clamp(this.canvasPointer.y + 18, 12, Math.max(12, Number(bottomY || height) - h - 10));
@@ -29900,10 +31985,13 @@
 		        JSON.stringify(item.stats || {}),
 		        JSON.stringify(item.statRoll || {}),
 		        JSON.stringify(item.potential || {}),
-		        equipped && equipped.uid || ''
-		      ].join(':');
+        item.traitId || '',
+        this.engine.getStatsVitalSignature?.() || '',
+        equipped && equipped.uid || ''
+      ].join(':');
       const tooltipData = this.getCachedTooltipData(itemCacheKey, () => ({
         comparison: getInventoryComparisonPair(this.snapshot, item),
+        impact: target.sourcePanel !== 'equipment' && this.engine.getGearComparison?.(item),
         baseItem: getItemBaseVersion(item),
         statRows: this.getItemStatRollBreakdown(item)
       })) || {};
@@ -29916,13 +32004,16 @@
       const equippedName = comparison.base.equipped ? comparison.base.equipped.name : 'Empty slot';
       const powerColor = comparison.current.strengthDelta > 0 ? '#177645' : comparison.current.strengthDelta < 0 ? '#b83232' : '#5f6f7a';
 	      const w = 430;
-      const headerH = 84;
+      const headerH = 94;
       const tableHeaderH = 19;
       const rowH = 25;
       const extraLineH = statRows.length > displayedRows.length ? 15 : 0;
       const setPanelH = setDetails ? 116 : 0;
       const attunementLineH = item.potential ? 15 : 0;
-      const footerH = 36 + attunementLineH;
+      const notes = this.getItemRatingNotes(item);
+      const trait = this.getGearTrait(item);
+      if (trait) notes.push(trait.summary);
+      const footerH = 36 + attunementLineH + 16 * notes.length;
       const h = headerH + tableHeaderH + displayedRows.length * rowH + extraLineH + setPanelH + footerH;
       const x = clamp(this.canvasPointer.x + 16, 12, width - w - 12);
       const y = clamp(this.canvasPointer.y + 18, 12, Math.max(12, Number(bottomY || height) - h - 10));
@@ -29932,6 +32023,7 @@
         .join(',');
       const tooltipCanvasKey = [
         itemCacheKey,
+        notes.join('|'),
         equippedSetKey,
         setDetails && setDetails.currentCount || 0,
         setDetails && setDetails.projectedCount || 0,
@@ -29951,25 +32043,32 @@
       this.drawCanvasText(ctx, `${item.rarity || 'Common'} ${item.name} +${item.upgrade || 0}`, x + 64, y + 10, {
         color: '#102033',
         font: '900 13px system-ui',
-        maxWidth: w - 78,
+        maxWidth: w - 78, maxLines: 1,
         lineHeight: 14
       });
       const tooltipTrait = this.getGearTrait(item);
       this.drawCanvasText(ctx, `${this.getSlotMeta(item.slot).label} - Lv ${Number(item.level || 1)} - ${getItemClassRequirementLabel(item)}${tooltipTrait ? ` - ${tooltipTrait.name}` : ''} - ${isEquipped ? 'currently equipped' : `equipped base: ${equippedName}`}`, x + 64, y + 30, {
         color: '#5f6f7a',
         font: '10px system-ui',
-        maxWidth: w - 78,
+        maxWidth: w - 78, maxLines: 2,
         lineHeight: 12
       });
       const powerText = isEquipped
         ? `Current PWR ${getItemStrength(item)}`
-        : `PWR ${getItemStrength(item)} · ${comparison.currentArrow.label} vs equipped`;
-      this.drawCanvasText(ctx, powerText, x + 64, y + 48, {
+        : `PWR ${getItemStrength(item)} · ${comparison.current.strengthDelta ? comparison.currentArrow.label : 'Equal rating'}`;
+      this.drawCanvasText(ctx, powerText, x + 64, y + 57, {
         color: isEquipped ? '#2f7dd6' : powerColor,
         font: '800 14px system-ui',
         maxWidth: w - 78,
         lineHeight: 12
       });
+      const impact = tooltipData.impact;
+      const summary = impact?.projected ? ['maxHp', 'power', 'speed', 'crit'].map(key => {
+        const delta = impact.projected[key] - impact.current[key];
+        return delta ? (key === 'maxHp' ? 'HP' : formatStatName(key)) + ' ' + formatStatValue(key, delta) : '';
+      }).filter(Boolean).join(' · ') : '';
+      this.drawCanvasText(ctx, summary || (impact && !impact.classMatch ? 'Wrong class' : 'PWR is a weighted item rating.'),
+        x + 12, y + 74, { color: '#2b5777', font: '800 11px system-ui', maxWidth: w - 24, maxLines: 1 });
       let cy = y + headerH;
 	      this.drawCanvasText(ctx, 'Stat', x + 12, cy, { color: '#5f6f7a', font: '900 9px system-ui' });
 	      this.drawCanvasText(ctx, 'Base', x + 178, cy, { color: '#5f6f7a', font: '900 9px system-ui', align: 'right' });
@@ -30062,6 +32161,12 @@
           lineHeight: 11
         });
         cy += attunementLineH;
+      }
+      for (const note of notes) {
+        this.drawCanvasText(ctx, note, x + 12, cy + 1, {
+          color: '#2b5777', font: '750 10px system-ui', maxWidth: w - 24, maxLines: 1
+        });
+        cy += 16;
       }
       cy += 6;
       this.drawCanvasText(ctx, isEquipped ? 'Equipped item' : `Compared with ${equippedName}`, x + 12, cy, {
@@ -30289,12 +32394,14 @@
       });
     }
 
-    getCanvasMenuGroups() {
+    getCanvasMenuGroups(canvas = true) {
       const getCanvasMenuGroupsHelper = getHudMenuHelper('getCanvasMenuGroups');
       if (getCanvasMenuGroupsHelper) {
         return getCanvasMenuGroupsHelper(this.snapshot || {}, {
           developerTools: this.engine?.developerTools,
           page: this.commandPage,
+          headerSave: !canvas,
+          channelNote: canvas && this.commandPage === 'channels' && this.engine?.getChannelChangeNote?.(),
           getCanvasChannelMenuItems: () => this.getCanvasChannelMenuItems()
         });
       }
@@ -30567,7 +32674,7 @@
         const layout = getCanvasMenuLayoutHelper(width, height, bottomY, groups, { footer });
         this.addCanvasRegion({ type: 'menu-shell', x: layout.x, y: layout.y, w: layout.w, h: layout.h });
         this.drawCanvasCommandDeckFrame(ctx, layout.x, layout.y, layout.w, layout.h);
-        this.drawCanvasText(ctx, 'Combat continues', layout.x + layout.w - 13, layout.y + 10, {
+        this.drawCanvasText(ctx, 'Tab for controls · Combat continues', layout.x + layout.w - 13, layout.y + 10, {
           color: '#a3e9ff', font: '800 15px system-ui', align: 'right'
         });
         layout.groups.forEach((group) => {
@@ -30671,6 +32778,24 @@
       });
     }
 
+    // Only one board owns settlement. The sheet reuses the same gates,
+    // bounce and timings without placing slot hit areas over the world.
+    drawPlinkoSheet(sheet) {
+      const board = sheet.querySelector('[data-plinko-board]');
+      if (!board) return;
+      const plinko = this.getPlinkoSnapshot();
+      const assets = this.getCanvasAssetReadyCacheKey();
+      if (board.paintedAssets === assets && !plinko.pendingDrops?.length && !this.plinkoAnimations?.length) return;
+      const surface = board.getContext('2d');
+      if (!surface) return;
+      board.paintedAssets = assets;
+      this.syncPlinkoAnimations(plinko);
+      surface.clearRect(0, 0, board.width, board.height);
+      const layouts = this.getPlinkoBoardLayouts(plinko, 0, 0, board.width, board.height);
+      layouts.forEach((layout) => this.drawPlinkoBoardColumnCanvas(surface, { ...layout, decorative: true }));
+      this.drawPlinkoAnimationCanvas(surface, layouts);
+    }
+
     drawCanvasWindow(ctx, panelId, win, width, height, bottomY) {
       const bottomLimit = this.getCanvasUiBottom(width, height, 8);
       const windowBottom = Math.min(bottomLimit, Number(bottomY || bottomLimit));
@@ -30711,10 +32836,14 @@
         this.drawInventoryHeaderControlsCanvas(ctx, controlsX, win.y + 7, headerButtonW, activeTab);
         headerActionsX = controlsX;
       }
+      const showHint = LIVE_PANELS.has(panelId) && headerActionsX - win.x >= 254;
+      if (showHint) this.drawCanvasText(ctx, 'Tab for controls', headerActionsX - 10, win.y + 11, {
+        color: '#b7e9ff', font: '700 12px system-ui', align: 'right'
+      });
       this.drawCanvasText(ctx, this.getWindowTitle(panelId), win.x + 14, win.y + 10, {
         color: '#ffffff',
         font: '800 14px system-ui',
-        maxWidth: Math.max(80, headerActionsX - win.x - 22),
+        maxWidth: Math.max(80, headerActionsX - win.x - (showHint ? 126 : 22)),
         lineHeight: 16
       });
       if (compact) {
@@ -30890,6 +33019,7 @@
       const body = this.currentCanvasPanelBody || {};
       const bodyH = Math.max(360, Number(body.h || 500));
       const showPrizePanel = w >= 720;
+      const claimLabel = plinko.portion ? 'Take part' : 'Claim All';
       const gap = 10;
       const prizePanelW = showPrizePanel ? 224 : 0;
       const playW = showPrizePanel ? Math.max(440, w - prizePanelW - gap) : w;
@@ -30898,15 +33028,22 @@
       const maxBuyQuantity = Math.max(1, Math.floor(Number(Object.prototype.hasOwnProperty.call(selectedBall, 'maxBuyQuantity') ? selectedBall.maxBuyQuantity : 999) || 1));
       const buyCost = Math.max(0, Math.floor(Number(selectedBall.cost || 0) || 0)) * buyQuantity;
       let cy = y;
-      cy = this.drawCanvasText(ctx, `Coins ${formatAbbreviatedInteger(player.currency || 0)} - ${selectedBall.name || 'Ball'} pity ${formatAbbreviatedInteger(plinko.pity || 0)}/${formatAbbreviatedInteger(pityTarget)} - in flight ${formatAbbreviatedInteger(plinko.activeDropCount || 0)}`, x, cy, {
-        color: '#5f6f7a',
-        font: '850 11px system-ui',
-        maxWidth: playW,
-        lineHeight: 14
+      const trayNotice = this.getPlinkoTrayNotice(plinko);
+      const buyStatus = plinko.prizeTrayFull ? 'Tray full' : `${formatAbbreviatedInteger(player.currency || 0)} coins`;
+      cy = this.drawCanvasText(ctx, `${buyStatus} · ${trayNotice}${plinko.prizeTrayFull || plinko.portion ? '' : ' ' + this.plinkoPriceHint()}`, x, cy, {
+        color: plinko.prizeTrayFull ? '#8b341c' : '#29455a', font: '800 11px system-ui',
+        maxWidth: playW - (showPrizePanel ? 0 : 96), lineHeight: 14
       }) + 8;
+      if (!showPrizePanel) {
+        this.drawCanvasButton(ctx, claimLabel, x + w - 90, y, 88, 32, { type: 'plinko-claim-all' }, !plinko.canClaimPrizeTray);
+        cy = Math.max(y + 38, cy);
+      }
       this.drawRoundRect(ctx, x, cy, playW, 12, 6, 'rgba(16,32,51,0.12)', 'rgba(16,32,51,0.08)');
       this.drawRoundRect(ctx, x, cy, Math.max(10, Math.round(playW * pityRatio)), 12, 6, pityRatio >= 0.75 ? '#f0648f' : '#7ec8d8', '');
-      cy += 24;
+      this.drawCanvasText(ctx, `Every ${pityTarget} drops of this ball add a bonus. Apex odds stay the same.`, x, cy + 14, {
+        color: '#29455a', font: '800 10px system-ui', maxWidth: playW, lineHeight: 12
+      });
+      cy += 30;
 
       const cardGap = 8;
       const cardW = Math.floor((playW - cardGap * 2) / 3);
@@ -30924,8 +33061,8 @@
         this.drawPlinkoBallIcon(ctx, ball, bx + 10, cy + 12, 42);
         this.drawCanvasText(ctx, ball.name || ball.id, bx + 60, cy + 10, { color: '#102033', font: '900 11px system-ui', maxWidth: cardW - 70, lineHeight: 12, maxLines: 1 });
         this.drawCanvasText(ctx, `${ball.rarity || 'Uncommon'} x${formatAbbreviatedInteger(ball.count || 0)}`, bx + 60, cy + 26, { color: '#5f6f7a', font: '850 9px system-ui', maxWidth: cardW - 70, lineHeight: 11, maxLines: 1 });
-        this.drawCanvasText(ctx, `${formatAbbreviatedInteger(ball.cost || 0)} coins - pity ${formatAbbreviatedInteger(ball.pity || 0)}/${formatAbbreviatedInteger(ball.pityTarget || pityTarget)}`, bx + 10, cy + 58, { color: '#5f6f7a', font: '9px system-ui', maxWidth: cardW - 20, lineHeight: 11, maxLines: 1 });
-        this.drawCanvasText(ctx, selected ? 'Selected' : 'Available', bx + 10, cy + 73, { color: selected ? '#2f7dd6' : '#5f6f7a', font: '900 10px system-ui', maxWidth: cardW - 20, lineHeight: 11, maxLines: 1 });
+        this.drawCanvasText(ctx, `${formatAbbreviatedInteger(ball.cost || 0)} coins - bonus ${formatAbbreviatedInteger(ball.pity || 0)}/${formatAbbreviatedInteger(ball.pityTarget || pityTarget)}`, bx + 10, cy + 58, { color: '#5f6f7a', font: '9px system-ui', maxWidth: cardW - 20, lineHeight: 11, maxLines: 1 });
+        this.drawCanvasText(ctx, selected ? 'Selected' : 'Select', bx + 10, cy + 73, { color: selected ? '#2f7dd6' : '#5f6f7a', font: '900 10px system-ui', maxWidth: cardW - 20, lineHeight: 11, maxLines: 1 });
         this.addCanvasRegion({ type: 'plinko-select', ballId: ball.id, x: bx, y: cy, w: cardW, h: ballCardH });
       });
       cy += ballCardH + 12;
@@ -30949,10 +33086,10 @@
       actionX += 44;
       this.drawCanvasButton(ctx, '+', actionX, boardY + 10, 26, 26, { type: 'plinko-buy-quantity', ballId: selectedBall.id || '', delta: 1 }, !selectedBall.canBuy || buyQuantity >= maxBuyQuantity);
       actionX += 34;
-      this.drawCanvasButton(ctx, `Buy x${formatAbbreviatedInteger(buyQuantity)} ${formatAbbreviatedInteger(buyCost)}`, actionX, boardY + 10, 170, 26, { type: 'plinko-buy', ballId: selectedBall.id || '', quantity: buyQuantity }, !selectedBall.canBuy);
-      const disabledReason = dropDisabled ? (selectedBall && selectedBall.disabledReason || plinko.dropDisabledReason || '') : '';
+      this.drawCanvasButton(ctx, `Buy x${formatAbbreviatedInteger(buyQuantity)} ${formatAbbreviatedInteger(buyCost)}`, actionX, boardY + 10, 146, 26, { type: 'plinko-buy', ballId: selectedBall.id || '', quantity: buyQuantity }, !selectedBall.canBuy);
+      const disabledReason = dropDisabled ? (plinko.prizeTrayFull ? 'Buy and Drop paused' : selectedBall && selectedBall.disabledReason || plinko.dropDisabledReason || '') : '';
       if (disabledReason) {
-        this.drawCanvasText(ctx, disabledReason, boardX + 18, boardY + 34, { color: '#b8325d', font: '850 10px system-ui', maxWidth: boardW - 350, lineHeight: 12, maxLines: 1 });
+        this.drawCanvasText(ctx, disabledReason, boardX + 18, boardY + 30, { color: '#ffda85', font: '850 10px system-ui', maxWidth: boardW - 350, lineHeight: 12, maxLines: 1 });
       }
       const boardLayouts = this.getPlinkoBoardLayouts(plinko, boardX + 10, boardY + 50, boardW - 20, boardH - 58);
       boardLayouts.forEach((layout) => this.drawPlinkoBoardColumnCanvas(ctx, layout));
@@ -30962,17 +33099,17 @@
         this.drawCanvasUiPanel(ctx, prizeX, y, prizePanelW, bodyH, { radius: 8, stroke: 'rgba(89,216,255,0.26)' });
         this.drawRoundRect(ctx, prizeX + 8, y + 8, prizePanelW - 16, 38, 7, '#102033', 'rgba(245,207,114,0.28)');
         this.drawCanvasText(ctx, 'Prizes Gained', prizeX + 12, y + 12, { color: '#fff3cf', font: '950 13px system-ui', maxWidth: prizePanelW - 24, lineHeight: 14, maxLines: 1 });
-        this.drawCanvasText(ctx, `${formatAbbreviatedInteger(plinko.totalDrops || 0)} total drops`, prizeX + 12, y + 31, { color: '#5f6f7a', font: '850 10px system-ui', maxWidth: prizePanelW - 24, lineHeight: 12, maxLines: 1 });
-        this.drawCanvasButton(ctx, 'Claim All', prizeX + prizePanelW - 92, y + 27, 78, 22, { type: 'plinko-claim-all' }, !plinko.canClaimPrizeTray);
+        this.drawCanvasText(ctx, `${plinko.prizeTray?.length || 0}/${plinko.prizeTrayLimit || 60} stored`, prizeX + 12, y + 30, { color: '#d5e7f7', font: '850 10px system-ui', maxWidth: 110, lineHeight: 12, maxLines: 1 });
+        this.drawCanvasButton(ctx, claimLabel, prizeX + prizePanelW - 98, y + 10, 86, 34, { type: 'plinko-claim-all' }, !plinko.canClaimPrizeTray);
         let ry = y + 58;
-        const pending = (plinko.pendingDrops || []).slice(0, 3);
+        const pending = (plinko.pendingDrops || []).slice(-3).reverse();
         if (pending.length) {
-          this.drawCanvasText(ctx, 'In Flight', prizeX + 12, ry, { color: '#2f7dd6', font: '900 10px system-ui' });
+          this.drawCanvasText(ctx, `Reserved · ${plinko.activeDropCount} in flight`, prizeX + 12, ry, { color: '#2f7dd6', font: '900 10px system-ui' });
           ry += 16;
           pending.forEach((entry) => {
             this.drawCanvasUiPanel(ctx, prizeX + 10, ry, prizePanelW - 20, 28, { fill: '#eef6ff', radius: 6, inner: false });
             this.drawPlinkoBallIcon(ctx, entry.ballId || 'plinko_ball_basic', prizeX + 18, ry + 5, 18);
-            this.drawCanvasText(ctx, entry.slotLabel || 'Landing...', prizeX + 54, ry + 6, { color: '#102033', font: '850 10px system-ui', maxWidth: prizePanelW - 76, lineHeight: 11, maxLines: 1 });
+            this.drawCanvasText(ctx, entry.summary || entry.slotLabel || 'Landing...', prizeX + 44, ry + 3, { color: '#102033', font: '850 10px system-ui', maxWidth: prizePanelW - 60, lineHeight: 11, maxLines: 2 });
             ry += 34;
           });
         }
@@ -30987,7 +33124,7 @@
             if (image) drawAssetFrame(ctx, image, visual.asset, prizeX + 18, ry + 8, 26, 26);
             else this.drawCanvasText(ctx, visual.icon || 'PRZ', prizeX + 31, ry + 13, { color: '#102033', font: '900 8px system-ui', align: 'center', maxWidth: 28, lineHeight: 9, maxLines: 1 });
             this.drawCanvasText(ctx, entry.slotLabel || 'Stored Prize', prizeX + 52, ry + 6, { color: '#102033', font: '900 10px system-ui', maxWidth: prizePanelW - 72, lineHeight: 11, maxLines: 1 });
-            this.drawCanvasText(ctx, entry.claimable ? (entry.summary || visual.label || '') : (entry.disabledReason || 'Needs inventory space'), prizeX + 52, ry + 21, { color: '#5f6f7a', font: '9px system-ui', maxWidth: prizePanelW - 72, lineHeight: 10, maxLines: 2 });
+            this.drawCanvasText(ctx, entry.claimable || plinko.portion ? (entry.summary || visual.label || 'Stored') : (entry.disabledReason || 'Needs inventory space'), prizeX + 52, ry + 21, { color: '#5f6f7a', font: '9px system-ui', maxWidth: prizePanelW - 72, lineHeight: 10, maxLines: 2 });
             ry += 48;
           });
         }
@@ -31003,7 +33140,7 @@
             const image = visual.asset && this.engine && this.engine.getAsset ? this.engine.getAsset(visual.asset) : null;
             if (image) drawAssetFrame(ctx, image, visual.asset, prizeX + 18, ry + 8, 26, 26);
             else this.drawCanvasText(ctx, visual.icon || 'PRZ', prizeX + 31, ry + 13, { color: '#102033', font: '900 8px system-ui', align: 'center', maxWidth: 28, lineHeight: 9, maxLines: 1 });
-            this.drawCanvasText(ctx, `${entry.slotLabel || 'Reward'}${entry.pityJackpot ? ' + pity' : ''}`, prizeX + 52, ry + 6, { color: '#102033', font: '900 10px system-ui', maxWidth: prizePanelW - 72, lineHeight: 11, maxLines: 1 });
+            this.drawCanvasText(ctx, `${entry.slotLabel || 'Reward'}${entry.pityJackpot ? ' + bonus' : ''}`, prizeX + 52, ry + 6, { color: '#102033', font: '900 10px system-ui', maxWidth: prizePanelW - 72, lineHeight: 11, maxLines: 1 });
             this.drawCanvasText(ctx, entry.summary || visual.label || '', prizeX + 52, ry + 21, { color: '#5f6f7a', font: '9px system-ui', maxWidth: prizePanelW - 72, lineHeight: 10, maxLines: 2 });
             ry += 48;
           });
@@ -31158,7 +33295,7 @@
       (state.definitions || []).forEach((definition) => {
         const rank = Math.max(0, Math.floor(Number(definition.rank || state.allocations[definition.id] || 0) || 0));
         const rowH = 54;
-        const actionW = 118;
+        const actionW = 168;
         this.drawRoundRect(ctx, x, cy, w, rowH, 7, '#fbfaf6', 'rgba(16,32,51,0.14)');
         this.drawCanvasText(ctx, definition.name || definition.id, x + 10, cy + 7, {
           color: '#102033',
@@ -31185,7 +33322,7 @@
         const by = cy + 14;
         this.drawCanvasButton(ctx, '+1', bx, by, 32, 26, { type: 'stat-upgrade', statId: definition.id, amount: 1 }, available <= 0);
         this.drawCanvasButton(ctx, '+5', bx + 38, by, 32, 26, { type: 'stat-upgrade', statId: definition.id, amount: 5 }, available <= 0);
-        this.drawCanvasButton(ctx, 'Max', bx + 76, by, 42, 26, { type: 'stat-upgrade', statId: definition.id, amount: 'max' }, available <= 0);
+        this.drawCanvasButton(ctx, `Max ${available}`, bx + 76, by, 92, 26, { type: 'stat-upgrade', statId: definition.id, amount: 'max' }, available <= 0);
         cy += rowH + 6;
       });
       return cy - y + 2;
@@ -31292,7 +33429,7 @@
       const equipment = this.snapshot.state.equipment || {};
       let cy = y;
       this.drawCanvasText(ctx, 'Equipment', x, cy, { color: '#102033', font: '900 13px system-ui' });
-      this.drawCanvasButton(ctx, 'Open', x + w - 60, cy - 5, 60, 24, { type: 'menu-panel', panelId: 'equipment' }, false);
+      this.drawCanvasButton(ctx, 'Open', x + w - 60, cy - 5, 60, 24, { type: 'character-equipment-open' }, false);
       cy += 28;
       const columns = w >= 420 ? 8 : 4;
       const gap = 6;
@@ -31405,7 +33542,33 @@
       return cy - y;
     }
 
+    offerTempoPractice(player) {
+      return player.classId === 'fighter' && !player.advancedClassId && player.level >= 20 &&
+        this.snapshot.map?.safeZone && !this.snapshot.progress?.trialInstance?.active;
+    }
+
+    drawSpecializationsCanvas(ctx, x, y, w, offers) {
+      let cy = this.drawCanvasText(ctx, 'Specialization', x, y, { color: '#102033', font: '900 13px system-ui' }) + 8;
+      if (!offers.length) {
+        cy = this.drawCanvasText(ctx, 'Choose an advanced class to preview specializations.', x, cy, { color: '#5f6f7a', font: '12px system-ui', maxWidth: w, lineHeight: 14 }) + 10;
+      }
+      for (const row of offers) {
+        this.drawRoundRect(ctx, x, cy, w, 68, 7, row.selected ? '#eff9ef' : '#ffffff', 'rgba(16,32,51,0.14)');
+        this.drawCanvasText(ctx, row.name, x + 10, cy + 7, { color: '#102033', font: '850 12px system-ui', maxWidth: w - 100, lineHeight: 13 });
+        const detail = row.lock ? row.lock + ' ' + row.detail : row.detail;
+        this.drawCanvasText(ctx, detail, x + 10, cy + 25, { color: row.lock ? '#9a5b36' : '#465765', font: '11px system-ui', maxWidth: w - 100, lineHeight: 12 });
+        this.drawCanvasButton(ctx, row.button, x + w - 80, cy + 12, 70, 44, { type: 'specialization', specializationId: row.id }, !!row.lock || row.selected);
+        cy += 76;
+      }
+      return cy - y;
+    }
+
     drawCharacterAdvancedCanvas(ctx, x, y, w, context) {
+      const top = y;
+      if (context.player.advancedClassId) y += this.drawSpecializationsCanvas(ctx, x, y, w, this.getSpecializationOffers()) + 6;
+      if (this.offerTempoPractice(context.player)) {
+        this.drawCanvasButton(ctx, 'Practice Duelist', x + w - 156, y - 8, 156, 26, { type: 'skill-bar', command: 'tempo' }, false);
+      }
       this.drawCanvasText(ctx, 'Advanced Class', x, y, { color: '#102033', font: '900 13px system-ui' });
       let cy = this.drawCanvasText(ctx, this.getAdvancedClassGuide(context), x, y + 19, {
         color: '#465765', font: '650 11px system-ui', maxWidth: w, lineHeight: 14
@@ -31413,7 +33576,11 @@
       for (const branch of context.advancedChoices) {
         cy += this.drawClassPathCanvas(ctx, x, cy, w, branch, context.player);
       }
-      return cy - y;
+      return cy - top;
+    }
+
+    classPathLesson(preview) {
+      return preview?.mobility ? `Learn ${preview.mobility} · ${preview.inherited}` : '';
     }
 
     drawClassPathCanvas(ctx, x, y, w, branch, player, showTrial = false) {
@@ -31421,12 +33588,12 @@
       const { trial, preview } = status;
       const starter = preview?.starter?.name;
       const tip = preview?.tip || branch.description;
-      const cardH = w < 370 ? 90 : 76;
+      const cardH = w < 370 ? 118 : w < 510 ? 100 : 78;
       const title = showTrial && trial ? trial.title : `${branch.name} · ${preview?.style || branch.roleProfile.primary}`;
       const image = this.engine?.getAsset?.(branch.asset);
       const left = x + 62;
       const bodyW = w - 74;
-      const headingW = bodyW - (status.action ? 86 : 0);
+      const headingW = bodyW - (status.action ? 136 : 0);
       this.drawRoundRect(ctx, x, y, w, cardH, 7,
         status.selected || status.trialActive ? '#eef6ff' : status.chooseReady ? '#eff9ef' : '#ffffff',
         status.selected ? 'rgba(47,125,214,0.5)' : 'rgba(16,32,51,0.14)');
@@ -31436,8 +33603,10 @@
       this.drawCanvasText(ctx, title, left, y + 8, { color: '#102033', font: '900 13px system-ui', maxWidth: headingW, maxLines: 1 });
       this.drawCanvasText(ctx, `${status.status} · ${branch.resourceName}`, left, y + 26,
         { color: status.statusColor, font: '800 11px system-ui', maxWidth: headingW, maxLines: 1 });
-      this.drawCanvasText(ctx, starter ? `${starter} · ${tip}` : tip, left, y + 44,
-        { color: '#465765', font: '600 11px system-ui', maxWidth: bodyW, lineHeight: 13, maxLines: cardH === 90 ? 3 : 2 });
+      const at = this.drawCanvasText(ctx, starter ? `${starter} · ${tip}` : tip, left, y + 44,
+        { color: '#465765', font: '600 11px system-ui', maxWidth: bodyW, lineHeight: 13, maxLines: 2 });
+      this.drawCanvasText(ctx, this.classPathLesson(preview), left, at + 2,
+        { color: '#174c65', font: '650 11px system-ui', maxWidth: bodyW, lineHeight: 13, maxLines: w < 370 ? 3 : 2 });
       this.addCanvasRegion({
         type: 'info',
         advancedId: branch.id,
@@ -31458,7 +33627,7 @@
         const region = status.chooseReady
           ? { type: 'advanced', advancedId: branch.id, tooltipTitle: `Review ${branch.name}`, tooltipLines: ['Confirm your permanent choice on the next screen.'] }
           : { type: 'start-trial', trialId: trial.id, tooltipTitle: trial.title, tooltipLines: [trial.summary, 'Taking a trial does not choose a path.'] };
-        this.drawCanvasButton(ctx, status.action, x + w - 88, y + 8, 78, 30, region, false);
+        this.drawCanvasButton(ctx, status.action, x + w - 138, y + 8, 128, 30, region, false);
       }
       return cardH + 6;
     }
@@ -31496,14 +33665,15 @@
       const classData = this.snapshot.advancedData || this.snapshot.classData || {};
       const portrait = classData.asset && this.engine.getAsset ? this.engine.getAsset(classData.asset) : null;
       const party = this.snapshot.party || { activeMembers: [] };
+      const controls = this.getPartyControls(party);
       const activeMembers = party.activeMembers || [];
       const groupBuffs = party.groupBuffs || [];
-      const assistRemaining = Math.max(0, Number(party.assistReadyAt || 0) - Date.now() / 1000);
       let cy = y;
       this.drawCanvasText(ctx, 'Party', x, cy, { color: '#102033', font: '900 13px system-ui' });
       cy += 22;
-      cy = this.drawCanvasText(ctx, `Visible AI allies: ${activeMembers.length ? assistRemaining ? `assist in ${formatCooldownLabel(assistRemaining)}` : 'ready' : 'find allies to enable'}`, x, cy - 2, { color: '#5f6f7a', font: '10px system-ui', maxWidth: w, lineHeight: 11 }) + 6;
-      const memberH = 54;
+      const status = [controls.assist, controls.reason].join(' ');
+      cy = this.drawCanvasText(ctx, `${PARTY_STAT_HELP} ${status}`, x, cy - 2, { color: '#5f6f7a', font: '10px system-ui', maxWidth: w, lineHeight: 11 }) + 6;
+      const memberH = 69;
       const gap = 8;
       const memberW = Math.floor((w - gap) / 2);
       [0, 1, 2, 3].forEach((slot) => {
@@ -31523,13 +33693,18 @@
           this.drawIconBadge(ctx, isPlayer ? 'YOU' : ally ? ally.role.slice(0, 3).toUpperCase() : String(slot + 1), sx + 8, sy + 8, 36, isPlayer ? '#dff0ff' : ally ? '#e4f6df' : '#f3eee4');
         }
         this.drawCanvasText(ctx, isPlayer ? (classData.name || 'Player') : ally ? ally.name : 'Open Slot', sx + 52, sy + 8, { color: '#102033', font: '850 11px system-ui', maxWidth: memberW - 60, lineHeight: 12 });
-        this.drawCanvasText(ctx, isPlayer ? `Lv ${Number(player.level || 1)} - ${this.getSecondaryResourceName()}` : ally ? `Lv ${ally.level} ${ally.className || ally.classId} - ${formatPartyHealth(ally)}` : 'Find AI Party for allies', sx + 52, sy + 23, { color: '#5f6f7a', font: '9px system-ui', maxWidth: memberW - 60, lineHeight: 10 });
-        if (ally) this.drawCanvasText(ctx, `XP ${formatAbbreviatedInteger(ally.sharedXp)} - Drops ${formatAbbreviatedInteger(ally.sharedDrops)}`, sx + 52, sy + 38, { color: '#5f6f7a', font: '8px system-ui', maxWidth: memberW - 60, lineHeight: 9 });
+        this.drawCanvasText(ctx, isPlayer ? `Lv ${Number(player.level || 1)} - ${this.getSecondaryResourceName()}` : ally ? formatPartyMemberInfo(ally) : 'Find AI Party for allies', sx + 52, sy + 23, { color: '#5f6f7a', font: '9px system-ui', maxWidth: memberW - 60, lineHeight: 10 });
+        if (ally) {
+          this.drawCanvasText(ctx, formatPartyHealth(ally), sx + 52, sy + 37, { color: '#28435c', font: 'bold 10px system-ui', maxWidth: memberW - 60, lineHeight: 11 });
+          this.drawCanvasText(ctx, `XP ${formatAbbreviatedInteger(ally.sharedXp)} · Drops ${formatAbbreviatedInteger(ally.sharedDrops)}`, sx + 52, sy + 52, { color: '#5f6f7a', font: '9px system-ui', maxWidth: memberW - 60, lineHeight: 10 });
+        }
       });
-      cy += memberH * 2 + gap + 18;
-      this.drawCanvasButton(ctx, 'Find AI', x, cy - 8, 82, 26, { type: 'party-find' }, activeMembers.length >= 3);
-      this.drawCanvasButton(ctx, 'Reroll', x + 90, cy - 8, 72, 26, { type: 'party-reroll' }, false);
-      this.drawCanvasButton(ctx, 'Dismiss', x + 170, cy - 8, 82, 26, { type: 'party-clear' }, !activeMembers.length);
+      cy += memberH * 2 + gap + 8;
+      const detail = { color: '#425c70', font: '11px system-ui', maxWidth: w, lineHeight: 14 };
+      cy = this.drawCanvasText(ctx, controls.finder, x, cy, detail) + 18;
+      this.drawCanvasButton(ctx, 'Find AI', x, cy - 8, 82, 26, { type: 'party-find' }, !!controls.reason || activeMembers.length >= 3);
+      this.drawCanvasButton(ctx, 'Reroll', x + 90, cy - 8, 72, 26, { type: 'party-reroll' }, !!controls.reason);
+      this.drawCanvasButton(ctx, 'Dismiss', x + 170, cy - 8, 82, 26, { type: 'party-clear' }, !!controls.blocked || !activeMembers.length);
       cy += 30;
       const commands = party.command && party.command.commands || [];
       if (commands.length) {
@@ -31546,7 +33721,8 @@
             ctx.strokeRect(bx + 2, by + 2, bw - 4, 20);
           }
         });
-        cy += Math.ceil(commands.length / 2) * 30 + 10;
+        cy += Math.ceil(commands.length / 2) * 30;
+        cy = this.drawCanvasText(ctx, controls.effect, x, cy, detail) + 12;
       }
       this.drawCanvasText(ctx, 'Party Skill', x, cy, { color: '#102033', font: '900 13px system-ui' });
       cy += 22;
@@ -31562,9 +33738,11 @@
         this.drawCanvasText(ctx, cooldownLabel, x + w - 92, cy + 14, { color: cooldownColor, font: '900 10px system-ui', maxWidth: 80, lineHeight: 11, align: 'right' });
         this.drawCanvasButton(ctx, 'Use', x + w - 74, cy + 48, 62, 28, { type: 'party-skill' }, !partyState.ready);
       } else {
-        this.drawCanvasText(ctx, 'Advanced class party skill unlocks at level 25.', x + 12, cy + 10, { color: '#5f6f7a', font: '12px system-ui', maxWidth: w - 24, lineHeight: 14 });
+        this.drawCanvasText(ctx, 'Choose an advanced class at Level 25, then learn its party skill.', x + 12, cy + 10, { color: '#5f6f7a', font: '12px system-ui', maxWidth: w - 24, lineHeight: 14 });
       }
-      cy += skillH + 18;
+      cy += skillH + 8;
+      if (partyState.skill?.futurePartyEffect) cy = this.drawCanvasText(ctx, partyState.skill.futurePartyEffect, x, cy, detail);
+      cy += 10;
       const cooldowns = (this.snapshot.activeCooldowns || []).slice(0, 4);
       this.drawCanvasText(ctx, 'Skill Cooldowns', x, cy, { color: '#102033', font: '900 13px system-ui' });
       cy += 22;
@@ -31654,6 +33832,7 @@
         || directiveMapIds.has(edge.fromMapId) && directiveMapIds.has(edge.toMapId)
       ));
       const directiveStabilizationLevel = Math.max(0, Number(directive && directive.stabilizationLevel || 0));
+      const directiveStabilizationMax = this.getFractureStabilizationState(this.snapshot.season, seasonDirective).max;
       if (!nodes.length) {
         return this.drawCanvasText(ctx, 'World map data is unavailable.', x, y, { color: '#5f6f7a', font: '14px system-ui' }) - y;
       }
@@ -31662,7 +33841,7 @@
       const nextStep = pathHint.nextStep;
       const hintText = nextStep
         ? `${nextStep.portalLabel || 'Next portal'} leads toward ${pathHint.destinationName || selected.name}.`
-        : selected.current ? `${selected.name} is your current location.` : `Select Set Guide to track ${selected.name}.`;
+        : selected.current ? `${selected.name} is your current location.` : selected.lockedReason || `Select Set Guide to track ${selected.name}.`;
       this.drawCanvasText(ctx, hintText, x, y, { color: pathHint.lockedReason ? '#9a5b36' : '#5f6f7a', font: '13px system-ui', maxWidth: w, lineHeight: 16, maxLines: 1 });
       const routeSummary = ((this.snapshot.routeProgress && this.snapshot.routeProgress.routes) || [])
         .map((route) => `${route.name}: ${(route.fields || []).filter((field) => field.complete).length}/${(route.fields || []).length}`)
@@ -31812,11 +33991,12 @@
       const detailTextX = detailX + 12;
       const detailButtonW = 108;
       const detailTextW = Math.max(220, detailW - detailButtonW - 42);
-      const expedition = riftText || selected.dungeon;
+      const expedition = !selected.unavailable && (riftText || selected.dungeon);
       const range = selected.levelRange && selected.levelRange.length ? `Lv ${selected.levelRange[0]}-${selected.levelRange[1]}` : 'Any level';
       this.drawCanvasText(ctx, expedition ? `${selected.name} · ${range}` : selected.name, detailTextX, dy + 10, { color: '#102033', font: '900 15px system-ui', maxWidth: detailTextW, lineHeight: 16, maxLines: 1 });
       if (!expedition) this.drawCanvasText(ctx, `${selected.areaName || selected.region || 'Region'} - ${selected.layoutRoleLabel || (selected.dungeon ? 'Dungeon' : selected.type || 'Field')} - ${range}`, detailTextX, dy + 31, { color: '#5f6f7a', font: '850 10px system-ui', maxWidth: detailTextW, lineHeight: 12, maxLines: 1 });
-      const statusText = selected.current ? 'Current location' : selected.lockedReason || (selected.completed ? 'Route objective complete' : 'Available by portal route');
+      const statusText = selected.current ? 'Current location' : selected.lockedReason && selected.directEntry
+        ? 'Q · Dungeons open. Gate · ' + selected.lockedReason : selected.lockedReason || (selected.completed ? 'Route objective complete' : 'Available by portal route');
       const routeLabel = [selected.routeStage, selected.mapRoadName].filter(Boolean).join(' - ');
       this.drawCanvasText(ctx, [statusText, routeLabel].filter(Boolean).join(' - '), detailTextX, dy + (expedition ? 28 : 49), { color: selected.lockedReason ? '#9a5b36' : selected.current ? '#2f7dd6' : '#177645', font: '900 10px system-ui', maxWidth: detailTextW, lineHeight: 12, maxLines: 1 });
       const summaryText = [
@@ -31829,7 +34009,7 @@
         this.drawCanvasButton(ctx, 'Rift runs & boss challenges', detailTextX, dy + 43, Math.min(210, detailTextW), 32,
           { type: 'expedition', action: 'open' }, false);
       } else if (summaryText) this.drawCanvasText(ctx, summaryText, detailTextX, dy + 64, { color: '#8a6b53', font: '850 9px system-ui', maxWidth: detailTextW, lineHeight: 10, maxLines: 1 });
-      if (!selected.current) this.drawCanvasButton(ctx, 'Set Guide', detailX + detailW - 126, detailY + 18, 108, 30, { type: 'world-map-guide', mapId: selected.mapId }, false);
+      if (!selected.current && !selected.unavailable) this.drawCanvasButton(ctx, 'Set Guide', detailX + detailW - 126, detailY + 18, 108, 30, { type: 'world-map-guide', mapId: selected.mapId }, false);
       if (spawnSummary.enemyIds.length) {
         this.drawCanvasButton(ctx, 'Monster Guide', detailX + detailW - 126, detailY + 52, 108, 24, {
           type: 'world-map-monsters',
@@ -31883,6 +34063,123 @@
         ctx.fillText('?', x + size / 2, y + size / 2);
         ctx.restore();
       }
+    }
+
+    renderResearchResults() {
+      const guide = this.snapshot.monsterGuide || {};
+      const list = this.getFilteredMonsterGuideEntries(guide.entries);
+      const selected = list.find(entry => entry.id === guide.selectedEnemyId) || list[0];
+      if (!selected) return '<p role="status">No matches. Try another filter or clear the search.</p>';
+      const research = this.getMonsterGuideResearch(selected);
+      const { page, pages, rows, count, summary, reference, setNote, mark } = research;
+      const match = rows.find(item => item.match);
+      const target = selected.sighted && this.engine.getBossGearTarget(selected.id);
+      let gear = '';
+      if (target) {
+        const { location, progress } = this.getBossTargetSummary(selected, target);
+        gear = `<section class="starfall-research-target">
+          <strong>${escapeHtml(location)} · ${escapeHtml(progress)}</strong>
+          ${target.piece ? `<label>Boss target
+            <select data-starfall-research="piece" data-boss="${escapeHtml(selected.id)}">
+              ${target.choices.map(item => `<option value="${escapeHtml(item.id)}" ${item.id === target.piece.id ? 'selected' : ''}>${escapeHtml(item.name)}</option>`).join('')}
+            </select>
+          </label><small>Changing pieces keeps clear progress and marks this boss.</small>` : ''}
+        </section>`;
+      }
+      const stats = selected.stats || {};
+      const unlock = selected.unlockState || {};
+      const tactics = [
+        unlock.identified && `Lv ${formatMonsterRange(stats.level)} · ${selected.family}`,
+        unlock.approximateStats && `HP ${formatMonsterRange(stats.hp)} · ${selected.mechanic || ''} ${selected.counter || ''}`,
+        unlock.exactStats && `Damage ${formatMonsterRange(stats.damage)} · Defense ${formatMonsterRange(stats.defense)}`,
+        unlock.exactStats && (selected.maps || []).map(map => map.name).join(' · ')
+      ].filter(Boolean);
+      return `<label>Monster · ${list.length} matches
+          <select data-starfall-research="monster">
+            ${list.map(entry => `<option value="${escapeHtml(entry.id)}" ${entry.id === selected.id ? 'selected' : ''}>${escapeHtml(this.getMonsterGuideDisplayName(entry))}${entry.identified ? '' : ' · ' + escapeHtml(entry.role || '')}</option>`).join('')}
+          </select>
+        </label>
+        <p><strong>${escapeHtml(research.location)}</strong> · ${selected.kills} defeats</p>
+        ${match ? `<strong class="starfall-research-match">${escapeHtml(match.label)} ${escapeHtml(match.amount)} · ${escapeHtml(match.odds)}</strong>` : ''}
+        <div class="starfall-research-bar">
+          <button type="button" data-starfall-target-farm="${escapeHtml(selected.id)}" ${selected.sighted ? '' : 'disabled'}>${escapeHtml(mark.action)}</button>
+          <span data-guide-mark></span>
+        </div>
+        ${gear}
+        <div class="starfall-research-bar">
+          ${pages > 1 ? `<button type="button" data-starfall-research="prev" ${page === 0 ? 'disabled' : ''}>Prev</button>` : ''}
+          <strong role="status" tabindex="-1">Drops · ${count}</strong>
+          ${pages > 1 ? `<button type="button" data-starfall-research="next" ${page + 1 === pages ? 'disabled' : ''}>Next</button>` : ''}
+        </div>
+        <p>${escapeHtml(summary)}</p>
+        ${reference ? `<p>${escapeHtml(reference)}. Chances per defeat, base → adjusted.</p>` : ''}
+        ${setNote ? `<p>${escapeHtml(setNote)}</p>` : ''}
+        <ul>${rows.map(({ row, amount, label, odds, match, found }) =>
+          `<li data-drop-row="${escapeHtml(row.id)}" ${match ? 'class="is-match"' : ''}>
+            <strong>${escapeHtml(label)} ${escapeHtml(amount)}</strong>
+            <span>${escapeHtml(found)} · ${escapeHtml(odds)}</span>
+          </li>`).join('')}</ul>
+        ${tactics.map(line => `<p>${escapeHtml(line)}</p>`).join('')}`;
+    }
+
+    renderResearchPanel(body, markup) {
+      // Keep the search field mounted so typing, selection and the touch
+      // keyboard survive fresh results and mark countdowns.
+      let results = body.querySelector('[data-guide-results]');
+      if (!results) {
+        body.innerHTML = `<section class="starfall-research">
+          <div class="starfall-research-bar">
+            <input type="search" maxlength="48" autocomplete="off" aria-label="Search monsters, habitats or items"
+              data-starfall-research="query" placeholder="Monster, place or drop">
+            <select aria-label="Research filter" data-starfall-research="filter">
+              ${this.getMonsterGuideFilterOptions().map(item => `<option value="${item.id}">${item.label}</option>`).join('')}
+            </select>
+          </div>
+          <div data-guide-results></div>
+        </section>`;
+        results = body.querySelector('[data-guide-results]');
+      }
+      const query = body.querySelector('[data-starfall-research="query"]');
+      if (query.value !== this.monsterGuideSearchQuery) query.value = this.monsterGuideSearchQuery;
+      body.querySelector('[data-starfall-research="filter"]').value = this.monsterGuideFilter;
+      const active = body.ownerDocument.activeElement;
+      const focused = results.contains(active) && active.dataset.starfallResearch;
+      const farm = results.contains(active) && active.hasAttribute('data-starfall-target-farm');
+      results.innerHTML = markup;
+      const replacement = focused ? results.querySelector(`[data-starfall-research="${focused}"]`) :
+        farm ? results.querySelector('[data-starfall-target-farm]') : null;
+      if (focused || farm) {
+        const el = replacement && !replacement.disabled ? replacement : results.querySelector('[role="status"]');
+        el?.focus({ preventScroll: true });
+      }
+      this.refreshResearchMark(body);
+    }
+
+    refreshResearchMark(body) {
+      const control = body.querySelector('[data-starfall-target-farm]');
+      const label = body.querySelector('[data-guide-mark]');
+      if (!label || !control) return;
+      const mark = getMonsterGuideHelper('getMonsterGuideMark')(
+        { id: control.dataset.starfallTargetFarm }, this.engine.state.targetFarm, Date.now() / 1000);
+      if (label.textContent !== mark.text) label.textContent = mark.text;
+      label.classList.toggle('is-at-risk', mark.atRisk);
+    }
+
+    updateResearchInput(target) {
+      const key = target.dataset.starfallResearch;
+      if (key === 'query') {
+        if (!this.setMonsterGuideSearchQuery(target.value)) return;
+      } else if (key === 'filter') {
+        this.monsterGuideFilter = target.value;
+        this.monsterGuideListScroll = 0;
+      } else if (key === 'monster') {
+        this.engine.selectMonsterGuideEnemy(target.value);
+        this.refreshUiChangeDerivedSnapshot(['monsterGuide']);
+      } else if (key === 'piece') {
+        this.engine.setBossGearTarget(target.dataset.boss, target.value);
+      }
+      this.renderPanel();
+      this.requestCanvasDraw({ force: true });
     }
 
     getMonsterGuideDisplayName(monster) {
@@ -31952,22 +34249,16 @@
 
     getMonsterGuideSearchHaystack(monster) {
       if (!monster) return '';
+      const rows = monster.dropInfo?.rows || [];
       return [
-        monster.id,
-        monster.name,
-        monster.family,
-        monster.role,
-        monster.behavior,
-        monster.mechanic,
-        monster.counter,
-        monster.threatTier,
-        (monster.regionTags || []).join(' '),
-        (monster.biomeTags || []).join(' '),
-        (monster.weaknesses || []).join(' '),
-        (monster.behaviorTags || []).join(' '),
-        (monster.maps || []).map((map) => map.name).join(' '),
-        (monster.drops || []).join(' '),
-        (monster.dropInfo && monster.dropInfo.rows || []).map((row) => row.label || row.displayLabel).join(' ')
+        this.getMonsterGuideDisplayName(monster), monster.family, monster.role, monster.threatTier,
+        ...(monster.regionTags || []), ...(monster.biomeTags || []),
+        ...(monster.maps || []).map(map => map.name),
+        ...(monster.identified ? [monster.id, monster.behavior, ...(monster.behaviorTags || [])] : []),
+        ...(monster.unlockState?.approximateStats
+          ? [monster.mechanic, monster.counter, ...(monster.weaknesses || [])] : []),
+        ...rows.filter(row => row.knownState !== 'hidden').map(row => row.displayLabel || row.label),
+        rows.some(row => row.tableId === 'bossSet') ? 'boss gear' : ''
       ].join(' ').toLowerCase();
     }
 
@@ -31981,8 +34272,56 @@
         if (filter === 'missing' && !(monster.dropInfo && monster.dropInfo.missingRows > 0)) return false;
         if (filter === 'bosses' && monster.category !== 'boss') return false;
         if (filter === 'mastered' && !monster.masteryComplete) return false;
-        return !query || this.getMonsterGuideSearchHaystack(monster).includes(query);
+        // An exact item lookup can point to a habitat without giving away
+        // hidden names, odds or the rest of an undiscovered list.
+        return !query || this.getMonsterGuideSearchHaystack(monster).includes(query) ||
+          monster.dropInfo?.rows?.some(row => row.label?.toLowerCase() === query);
       });
+    }
+
+    getMonsterGuideResearch(selected) {
+      const state = this.engine?.state || {};
+      const odds = this.engine?.getMonsterGuideOdds?.(selected.id);
+      const query = String(this.monsterGuideSearchQuery || '').trim().toLowerCase();
+      const page = getMonsterGuideHelper('getMonsterGuidePage')(selected, query, this.monsterGuidePage, odds);
+      if (page.reference && odds.targetFarmBonus > 0) {
+        page.reference += ` · Farm +${formatMonsterPercent(odds.targetFarmBonus)}`;
+      }
+      const mark = getMonsterGuideHelper('getMonsterGuideMark')(selected,
+        state.targetFarm || this.snapshot.targetFarm, Date.now() / 1000);
+      const maps = selected.maps || [];
+      const habitat = maps.find(map => map.id === state.mapId) || maps.find(map => !map.dungeon) || maps[0];
+      const location = [selected.role, habitat?.name || 'No listed habitat'].filter(Boolean).join(' · ');
+      return { ...page, mark, location };
+    }
+
+    getMonsterGuideLiveKey() {
+      const now = Date.now() / 1000;
+      const farm = this.engine?.state?.targetFarm || {};
+      return [this.monsterGuidePage?.key, this.monsterGuidePage?.page,
+        this.engine?.state?.monsterGuide?.selectedEnemyId, farm.enemyId, farm.streak,
+        farm.bonusUntil, now - farm.lastDefeatAt > 60, Math.floor(now), farm.bonusUntil > now].join('|');
+    }
+
+    changeMonsterGuidePage(step) {
+      const guide = this.snapshot.monsterGuide;
+      const list = this.getFilteredMonsterGuideEntries(guide?.entries);
+      const selected = list.find(entry => entry.id === guide.selectedEnemyId) || list[0];
+      if (!selected) return;
+      const { key, page, pages } = this.getMonsterGuideResearch(selected);
+      this.monsterGuidePage = { key, page: clamp(page + step, 0, pages - 1) };
+      this.clearCanvasHoverCache();
+      this.renderPanel();
+      this.requestCanvasDraw({ force: true });
+    }
+
+    getBossTargetSummary(monster, target) {
+      const reserved = this.engine.state?.pendingBossGear?.some(item => item.bossId === monster.id);
+      const location = !reserved ? target.rarity : this.engine.getWaitingBossGear().some(item => item.bossId === monster.id)
+        ? 'Inventory · Waiting rewards' : 'On the ground · Secured';
+      const progress = !target.piece ? 'All usable pieces owned' : !target.eligible ? `Clears count at Lv ${target.level}`
+        : target.guaranteed ? 'Guaranteed next clear' : `Guaranteed by clear ${target.limit} · ${target.clears} done`;
+      return { location, progress };
     }
 
     drawMonsterGuideSearchCanvas(ctx, x, y, w) {
@@ -32020,6 +34359,45 @@
         }, false);
       }
       return 30;
+    }
+
+    drawMonsterResearch(ctx, research, x, y, w) {
+      const { page, pages, rows, count, summary, reference, setNote } = research;
+      const top = 54 + (reference ? 16 : 0) + (setNote ? 16 : 0);
+      const height = top + rows.length * 21 + 6;
+      this.drawRoundRect(ctx, x, y, w, height, 7, '#fffdf6', 'rgba(16,32,51,0.16)');
+      const text = (label, dx, dy, maxWidth, color = '#354f64', weight = 700) =>
+        this.drawCanvasText(ctx, label, x + dx, y + dy, {
+          color, font: `${weight} 11px system-ui`, maxWidth, maxLines: 1, lineHeight: 13
+        });
+      text(`Drop Research · ${count}`, 10, 11, w - 165, '#102033', 900);
+      if (pages > 1) {
+        for (const step of [-1, 1]) {
+          const label = step < 0 ? 'Prev' : 'Next';
+          this.drawCanvasButton(ctx, label, x + w - (step < 0 ? 152 : 69), y + 4, 62, 26,
+            { type: 'monster-guide-page', step, tooltipTitle: step < 0 ? 'Page Up' : 'Page Down' },
+            page + step < 0 || page + step >= pages);
+        }
+      }
+      text(summary, 10, 35, w - 20);
+      if (reference) text(`${reference} · odds per defeat`, 10, 51, w - 20);
+      if (setNote) text(setNote, 10, top - 19, w - 20, '#804323');
+      rows.forEach(({ row, label, odds, found, amount, match }, index) => {
+        const line = top + index * 21;
+        this.drawRoundRect(ctx, x + 5, y + line, w - 10, 20, 3, match ? '#ffe39c' : index % 2 ? '#fff6e2' : '#f0f5f7', '');
+        text(label, 11, line + 3, w - 288, '#102033', 850);
+        text(amount, w - 273, line + 3, 52);
+        text(found, w - 216, line + 3, 76, row.obtainedCount ? '#136045' : '#354f64');
+        text(row.oddsUnlocked ? odds : 'Odds locked', w - 136, line + 3, 128, '#144769');
+        this.addCanvasRegion({
+          type: 'info', guideDropId: row.id, tooltipTitle: label, tooltipSubtitle: found,
+          tooltipLines: [row.tableLabel, `Per hit · ${amount}`, odds,
+            row.tableId === 'bossSet' ? 'Set choice and ownership affect individual pieces.' :
+              row.tableId === 'equipment' ? 'Eligible gear depends on class and enemy level.' : row.conditions].filter(Boolean),
+          x: x + 6, y: y + line, w: w - 12, h: 20
+        });
+      });
+      return height + 8;
     }
 
     drawMonsterGuideCanvas(ctx, x, y, w) {
@@ -32125,27 +34503,31 @@
         ? `Drops ${selected.dropInfo.obtainedRows || 0}/${selected.dropInfo.totalRows || 0} - Guide ${guideSummary.completionPercent || 0}%`
         : `Guide ${guideSummary.sighted || 0}/${guideSummary.totalCollectible || 0} sighted`;
       const farmTextWidth = detailW - 218;
-      const tagLine = [selected.threatTier, (selected.regionTags || [])[0], selected.category].filter(Boolean).join(' - ');
+      const research = this.getMonsterGuideResearch(selected);
+      const tagLine = research.location;
       if (farmTextWidth > 62) {
         this.drawCanvasText(ctx, collectionLine, detailX + 96, dy + 49, { color: '#5f6f7a', font: '850 10px system-ui', maxWidth: farmTextWidth, lineHeight: 11, maxLines: 1 });
         this.drawCanvasText(ctx, tagLine, detailX + 96, dy + 65, { color: '#8a6b53', font: '850 9px system-ui', maxWidth: farmTextWidth, lineHeight: 10, maxLines: 1 });
       }
-      const farm = this.snapshot.targetFarm || {};
-      const farmActive = farm.enemyId === selected.id && farm.active;
-      this.drawCanvasButton(ctx, farmActive ? `Farm ${Number(farm.streak || 0)}` : 'Target Farm', detailX + detailW - 112, dy + 48, 98, 24, { type: 'target-farm', enemyId: selected.id }, !selected.sighted);
+      const mark = research.mark;
+      this.drawCanvasButton(ctx, mark.action, detailX + detailW - 112, dy + 48, 98, 26, {
+        type: 'target-farm', enemyId: selected.id, tooltipTitle: mark.action,
+        tooltipLines: ['Defeat the target to extend its mark for 15 min.', 'After 60 s another species resets the streak.']
+      }, !selected.sighted);
       this.drawRoundRect(ctx, detailX + 96, dy + 84, detailW - 112, 6, 4, '#e1ded6', '');
       ctx.fillStyle = selected.masteryComplete ? '#ffbe55' : '#2f7dd6';
       ctx.fillRect(detailX + 96, dy + 84, (detailW - 112) * clamp(Number(selected.completionPercent || 0) / 100, 0, 1), 6);
-      dy += 130;
+      this.drawCanvasText(ctx, mark.text, detailX + 10, dy + 96, {
+        color: mark.atRisk ? '#98391c' : '#294860', font: '800 11px system-ui', maxWidth: detailW - 20, lineHeight: 13, maxLines: 1
+      });
+      dy += 124;
 
       const target = selected.sighted && this.engine && this.engine.getBossGearTarget && this.engine.getBossGearTarget(selected.id);
       if (target) {
         const piece = target.piece;
-        const mapName = (selected.maps || []).map((entry) => entry.name).filter(Boolean)[0] || target.name;
-        const progress = !piece ? 'All usable pieces owned' : !target.eligible ? `Clears count at Lv ${target.level}`
-          : target.guaranteed ? 'Guaranteed next clear' : `Guaranteed by clear ${target.limit} · ${target.clears} done`;
+        const { location, progress } = this.getBossTargetSummary(selected, target);
         this.drawRoundRect(ctx, detailX, dy, detailW, 76, 7, '#eef6ff', 'rgba(47,125,214,0.32)');
-        this.drawCanvasText(ctx, `${target.rarity} · ${mapName}`, detailX + 10, dy + 8, { color: '#324d60', font: '800 10px system-ui', maxWidth: detailW - 20, maxLines: 1, lineHeight: 12 });
+        this.drawCanvasText(ctx, location, detailX + 10, dy + 8, { color: '#324d60', font: '800 10px system-ui', maxWidth: detailW - 20, maxLines: 1, lineHeight: 12 });
         if (piece) {
           const index = target.choices.indexOf(piece);
           const count = target.choices.length;
@@ -32162,6 +34544,7 @@
         dy += 86;
       }
 
+      dy += this.drawMonsterResearch(ctx, research, detailX, dy, detailW);
       const stats = selected.stats || {};
       const aggro = selected.aggro || {};
       const unlock = selected.unlockState || {};
@@ -32180,45 +34563,6 @@
       dy += this.drawMonsterGuideInfoRow(ctx, 'Habitat', mapText || 'Unknown', !!unlock.exactStats, detailX, dy, detailW, ['Maps where this monster can appear.']);
       dy += this.drawMonsterGuideInfoRow(ctx, 'Respawn', selected.respawnClass || 'Field pack', !!unlock.exactStats, detailX, dy, detailW, ['Spawn class and route-planning hint.']);
 
-      const dropInfo = selected.dropInfo || { rows: [], visibleRows: [] };
-      const visibleRows = (dropInfo.visibleRows || dropInfo.rows || []).slice(0, 8);
-      const dropCardH = unlock.dropList ? 156 : 48;
-      this.drawRoundRect(ctx, detailX, dy, detailW, dropCardH, 7, unlock.dropList ? '#ffffff' : '#f0eee8', 'rgba(16,32,51,0.12)');
-      this.drawCanvasText(ctx, 'Drop Research', detailX + 10, dy + 8, { color: '#102033', font: '900 11px system-ui', maxWidth: detailW - 20, lineHeight: 12 });
-      const dropSummary = `${dropInfo.obtainedRows || 0}/${dropInfo.totalRows || 0} obtained - ${dropInfo.discoveredRows || 0}/${dropInfo.totalRows || 0} revealed`;
-      this.drawCanvasText(ctx, dropSummary, detailX + detailW - 10, dy + 8, { color: '#5f6f7a', font: '850 9px system-ui', align: 'right', maxWidth: Math.max(88, detailW - 140), lineHeight: 10, maxLines: 1 });
-      if (!unlock.dropList) {
-        const nextDropUnlock = selected.category === 'boss' ? 5 : 25;
-        this.drawCanvasText(ctx, `Full drop list unlocks at ${nextDropUnlock} ${selected.category === 'boss' ? 'clears' : 'kills'}; obtained items reveal early.`, detailX + 10, dy + 27, { color: '#8a6b53', font: '10px system-ui', maxWidth: detailW - 20, lineHeight: 11, maxLines: 1 });
-        dy += dropCardH + 10;
-      } else {
-        this.drawCanvasText(ctx, `${formatMonsterPercent(dropInfo.expectedDropsPerKill || 0)} expected table drops per kill`, detailX + 10, dy + 25, { color: '#5f6f7a', font: '10px system-ui', maxWidth: detailW - 20, lineHeight: 11 });
-        visibleRows.forEach((row, index) => {
-          const rowY = dy + 43 + index * 13;
-          const stateLabel = row.knownState === 'fully-researched' ? 'Researched' : row.knownState === 'obtained' ? `Owned ${row.obtainedCount}` : row.knownState === 'revealed' ? 'Revealed' : 'Hidden';
-          const oddsLabel = row.oddsUnlocked ? formatMonsterPercent(row.chancePerKill || 0) : row.rarityTier || row.rarity || 'Unknown';
-          const labelColor = row.knownState === 'hidden' ? '#8a6b53' : row.knownState === 'revealed' ? '#5f6f7a' : '#102033';
-          this.drawCanvasText(ctx, row.displayLabel || row.label || 'Unknown drop', detailX + 12, rowY, { color: labelColor, font: '850 9px system-ui', maxWidth: detailW - 156, lineHeight: 10, maxLines: 1 });
-          this.drawCanvasText(ctx, stateLabel, detailX + detailW - 92, rowY, { color: row.obtainedCount > 0 ? '#177645' : '#5f6f7a', font: '850 8px system-ui', align: 'right', maxWidth: 54, lineHeight: 9, maxLines: 1 });
-          this.drawCanvasText(ctx, oddsLabel, detailX + detailW - 10, rowY, { color: row.oddsUnlocked ? '#2f7dd6' : '#8a6b53', font: '900 8px system-ui', align: 'right', maxWidth: 72, lineHeight: 9, maxLines: 1 });
-          this.addCanvasRegion({
-            type: 'info',
-            tooltipTitle: row.displayLabel || row.label || 'Unknown drop',
-            tooltipSubtitle: `${stateLabel} - ${row.rarityTier || row.rarity || 'Common'}`,
-            tooltipLines: [
-              row.conditions || '',
-              `Quantity: ${row.quantityMin === row.quantityMax ? row.quantityMin : `${row.quantityMin}-${row.quantityMax}`}`,
-              row.oddsUnlocked ? `Exact odds: ${formatMonsterPercent(row.chancePerKill || 0)}` : row.oddsHiddenReason || 'Exact odds locked.',
-              row.obtainedCount > 0 ? `Personally obtained: ${row.obtainedCount}` : ''
-            ].filter(Boolean),
-            x: detailX + 8,
-            y: rowY - 2,
-            w: detailW - 16,
-            h: 13
-          });
-        });
-        dy += dropCardH + 10;
-      }
       if (selected.masteryComplete || selected.damageBonus) {
         dy = this.drawCanvasText(ctx, `Guide reward: ${selected.masteryComplete ? 'mastery badge earned' : `+${Math.round(selected.damageBonus * 100)}% insight damage`} for ${selectedName}.`, detailX, dy, { color: selected.masteryComplete ? '#9a5b36' : '#177645', font: '900 11px system-ui', maxWidth: detailW, lineHeight: 13 }) + 8;
       }
@@ -32231,10 +34575,43 @@
         .join(', ');
     }
 
+    rosterTraitView() {
+      const { traits = [], slots = 0, activeTraitIds = [] } = this.snapshot.roster || {};
+      const first = slots && activeTraitIds.length >= slots && traits.find(t => t.id === activeTraitIds[0]);
+      const notes = (this.snapshot.rosterSynergies?.synergies || []).filter(pair => pair.unlocked && pair.requiredTraitIds.length <= slots)
+        .map(pair => `${pair.name} · ${pair.active ? 'Active' : 'Inactive'} · ${this.getRosterTraitBonusLabel(pair)}. ${pair.requiredTraitIds.map(id => traits.find(t => t.id === id)?.name).join(' + ')}`);
+      if (first) notes.push(`The next trait you use replaces ${first.name}.`);
+      return {
+        title: `Roster Traits ${activeTraitIds.length}/${slots}`,
+        notes,
+        traits: traits.filter(t => t.unlocked).concat(traits.filter(t => !t.unlocked))
+      };
+    }
+
+    renderRosterTraits() {
+      const { title, notes, traits } = this.rosterTraitView();
+      return `
+        <section class="project-starfall-panel-block">
+          <h3>${escapeHtml(title)}</h3>
+          ${notes.map(note => `<p>${escapeHtml(note)}</p>`).join('')}
+          <div class="project-starfall-card-grid">
+            ${traits.map(trait => `
+              <article class="project-starfall-guide-card">
+                ${trait.unlocked ? `<button type="button" data-starfall-trait="${escapeHtml(trait.id)}">${trait.active ? 'Remove' : 'Use'} ${escapeHtml(trait.name)}</button>`
+                  : `<span>${escapeHtml(trait.name)} · Locked</span><small>${escapeHtml(trait.summary)}</small>`}
+                <small>${escapeHtml(this.getRosterTraitBonusLabel(trait))}</small>
+              </article>`).join('')}
+          </div>
+        </section>`;
+    }
+
     drawRosterTraitsCanvas(ctx, x, y, w) {
-      const roster = this.snapshot.roster || { traits: [], activeTraitIds: [], slots: 2 };
-      let cy = this.drawCanvasText(ctx, `Roster Traits ${roster.activeTraitIds.length}/${roster.slots}`, x, y, { color: '#102033', font: '900 13px system-ui' }) + 8;
-      (roster.traits || []).forEach((trait) => {
+      const { title, notes, traits } = this.rosterTraitView();
+      let cy = this.drawCanvasText(ctx, title, x, y, { color: '#102033', font: '900 13px system-ui' }) + 8;
+      for (const note of notes) {
+        cy = this.drawCanvasText(ctx, note, x, cy, { color: '#102033', font: 'bold 12px system-ui', maxWidth: w, lineHeight: 15 }) + 6;
+      }
+      traits.forEach((trait) => {
         const fill = trait.active ? '#eef6ff' : trait.unlocked ? '#ffffff' : '#f0eee8';
         this.drawRoundRect(ctx, x, cy, w, 54, 7, fill, 'rgba(16,32,51,0.14)');
         this.drawCanvasText(ctx, trait.name, x + 10, cy + 7, { color: '#102033', font: '850 12px system-ui', maxWidth: w - 96, lineHeight: 13 });
@@ -32254,7 +34631,6 @@
         this.drawCanvasButton(ctx, trait.active ? 'Remove' : 'Use', x + w - 76, cy + 14, 64, 26, { type: 'roster-trait', traitId: trait.id }, !trait.unlocked);
         cy += 62;
       });
-      if (!(roster.traits || []).length) cy = this.drawCanvasText(ctx, 'No roster traits configured.', x, cy, { color: '#5f6f7a', font: '12px system-ui' }) + 8;
       return cy - y;
     }
 
@@ -32325,21 +34701,15 @@
       }
       cy += 4;
       cy = this.drawCanvasText(ctx, 'Quest Chain', x, cy, { color: '#102033', font: '900 13px system-ui' }) + 8;
-      (progress.quests || []).forEach((quest) => {
+      this.getJournalQuests(progress).forEach((quest) => {
         this.drawRoundRect(ctx, x, cy, w, 52, 7, quest.claimable ? '#fff7d8' : quest.complete ? '#eff9ef' : quest.active ? '#eef6ff' : '#ffffff', 'rgba(16,32,51,0.14)');
-        const statusText = quest.claimable
-          ? `Claim from ${quest.npcName || 'quest NPC'}`
-          : quest.complete
-            ? 'Claimed'
-            : quest.active
-              ? 'Active'
-              : quest.available
-                ? `Available from ${quest.npcName || 'quest NPC'}`
-                : quest.lockedReason || quest.summary;
+        const statusText = this.getJournalStatus(quest);
         this.drawCanvasText(ctx, quest.title, x + 10, cy + 7, { color: '#102033', font: '850 12px system-ui', maxWidth: w - 20, lineHeight: 13 });
         this.drawCanvasText(ctx, statusText, x + 10, cy + 25, { color: quest.claimable || quest.complete ? '#177645' : quest.available ? '#8a6b00' : '#5f6f7a', font: '10px system-ui', maxWidth: w - 20, lineHeight: 11 });
         this.addCanvasRegion({
-          type: 'info',
+          type: quest.available || quest.claimable || quest.active ? 'quest-guide' : 'info',
+          guideType: 'quest',
+          guideId: quest.id,
           questId: quest.id,
           tooltipTitle: quest.title,
           tooltipSubtitle: statusText,
@@ -32417,10 +34787,12 @@
           tooltipSubtitle: meta,
           tooltipLines: [
             dungeon.summary || dungeon.description || '',
-            dungeon.levelRequirement ? `Level ${dungeon.levelRequirement}+` : '',
-            dungeon.requiresAdvancedClass ? 'Requires an advanced class.' : '',
-            dungeon.complete ? `Clears: ${formatAbbreviatedInteger(dungeon.completionCount)}` : '',
-            ...(dungeon.objectives || []).slice(0, 4).map((objective) => `${objective.complete ? 'Done' : `${formatAbbreviatedInteger(objective.progress ?? objective.value)}/${formatAbbreviatedInteger(objective.goal)}`} ${objective.name || objective.label}`)
+            [
+              dungeon.levelRequirement ? `Level ${dungeon.levelRequirement}+` : '',
+              dungeon.requiresAdvancedClass ? 'Requires an advanced class.' : '',
+              dungeon.complete && dungeon.lockedReason ? `Clears: ${formatAbbreviatedInteger(dungeon.completionCount)}` : ''
+            ].filter(Boolean).join(' · '),
+            ...this.getDungeonGoalLines(dungeon)
           ].filter(Boolean),
           x,
           y: cy,
@@ -32439,42 +34811,7 @@
       const permanent = snapshot.permanentStats || {};
       const permanentLabel = compactStats(permanent, 3);
       cy = this.drawCanvasText(ctx, `Claimable ${snapshot.claimableCount || 0}${permanentLabel ? ` - Permanent: ${permanentLabel}` : ''}`, x, cy, { color: '#5f6f7a', font: '11px system-ui', maxWidth: w, lineHeight: 13 }) + 8;
-      const sourceItems = (snapshot.accomplishments || []).filter(Boolean).map((accomplishment, index) => ({ accomplishment, index }));
-      const getCategoryRank = (accomplishment) => {
-        const accomplishmentCategoryRankHelper = getQuestHelper('getAccomplishmentCategoryRank');
-        if (accomplishmentCategoryRankHelper) {
-          return accomplishmentCategoryRankHelper(accomplishment, { categoryOrder: ACCOMPLISHMENT_CATEGORY_ORDER });
-        }
-        const index = ACCOMPLISHMENT_CATEGORY_ORDER.indexOf(accomplishment.category || '');
-        return index < 0 ? ACCOMPLISHMENT_CATEGORY_ORDER.length : index;
-      };
-      const getTierRank = (accomplishment) => {
-        const accomplishmentTierRankHelper = getQuestHelper('getAccomplishmentTierRank');
-        if (accomplishmentTierRankHelper) {
-          return accomplishmentTierRankHelper(accomplishment, { tierOrder: ACCOMPLISHMENT_TIER_ORDER });
-        }
-        const index = ACCOMPLISHMENT_TIER_ORDER.indexOf(accomplishment.tier || '');
-        return index < 0 ? ACCOMPLISHMENT_TIER_ORDER.length : index;
-      };
-      const sortItems = (items) => {
-        const sortAccomplishmentItemsHelper = getQuestHelper('sortAccomplishmentItems');
-        if (sortAccomplishmentItemsHelper) {
-          return sortAccomplishmentItemsHelper(items, {
-            categoryOrder: ACCOMPLISHMENT_CATEGORY_ORDER,
-            tierOrder: ACCOMPLISHMENT_TIER_ORDER
-          });
-        }
-        return items.slice().sort((a, b) => {
-          const categoryDelta = getCategoryRank(a.accomplishment) - getCategoryRank(b.accomplishment);
-          if (categoryDelta) return categoryDelta;
-          const claimedDelta = Number(!!a.accomplishment.claimed) - Number(!!b.accomplishment.claimed);
-          if (claimedDelta) return claimedDelta;
-          const tierDelta = getTierRank(a.accomplishment) - getTierRank(b.accomplishment);
-          return tierDelta || a.index - b.index;
-        });
-      };
-      const claimableItems = sortItems(sourceItems.filter((entry) => entry.accomplishment.claimable));
-      const remainingItems = sortItems(sourceItems.filter((entry) => !entry.accomplishment.claimable));
+      const { claimableItems, remainingItems } = this.getAccomplishmentGroups(snapshot);
       const drawHeader = (label, count) => {
         const text = count != null ? `${label} (${formatAbbreviatedInteger(count)})` : label;
         cy = this.drawCanvasText(ctx, text, x, cy, { color: '#102033', font: '900 11px system-ui', maxWidth: w, lineHeight: 13 }) + 5;
@@ -32504,7 +34841,8 @@
         const barW = Math.max(40, w - 104);
         this.drawRoundRect(ctx, x + 10, cy + 40, barW, 6, 3, '#edf1f4', 'rgba(16,32,51,0.08)');
         if (progressRatio > 0) this.drawRoundRect(ctx, x + 10, cy + 40, Math.max(4, Math.round(barW * progressRatio)), 6, 3, accomplishment.complete ? '#4eb36b' : '#5f9ee6', 'rgba(16,32,51,0.04)');
-        this.drawCanvasText(ctx, this.formatRewardSummary(accomplishment.rewards), x + 10, cy + 52, { color: '#8a6b53', font: '10px system-ui', maxWidth: w - 104, maxLines: 2, lineHeight: 11 });
+        const block = accomplishment.claimable && this.engine?.getProgressRewardInventoryBlockReason?.(accomplishment.rewards);
+        this.drawCanvasText(ctx, block || this.formatRewardSummary(accomplishment.rewards), x + 10, cy + 52, { color: '#8a6b53', font: '10px system-ui', maxWidth: w - 104, maxLines: 2, lineHeight: 11 });
         this.addCanvasRegion({
           type: 'info',
           accomplishmentId: accomplishment.id,
@@ -32520,9 +34858,13 @@
           w,
           h: rowH
         });
-        this.drawCanvasButton(ctx, accomplishment.claimed ? 'Claimed' : 'Claim', x + w - 76, cy + 22, 64, 26, { type: 'claim-accomplishment', accomplishmentId: accomplishment.id }, !accomplishment.claimable);
+        this.drawCanvasButton(ctx, accomplishment.claimed ? 'Claimed' : 'Claim', x + w - 76, cy + 22, 64, 26, { type: 'claim-accomplishment', accomplishmentId: accomplishment.id }, !accomplishment.claimable || !!block);
         cy += rowH + 8;
       };
+      if (claimableItems.length > 1) {
+        this.drawCanvasButton(ctx, 'Review rewards', x, cy, 152, 34, { type: 'review-accomplishments' });
+        cy += 42;
+      }
       if (claimableItems.length) {
         drawHeader('Ready to Claim', claimableItems.length);
         claimableItems.forEach((entry) => drawRow(entry.accomplishment));
@@ -32537,7 +34879,7 @@
         }
         drawRow(accomplishment);
       });
-      if (!sourceItems.length) cy = this.drawCanvasText(ctx, 'No accomplishments configured.', x, cy, { color: '#5f6f7a', font: '12px system-ui' }) + 8;
+      if (!claimableItems.length && !remainingItems.length) cy = this.drawCanvasText(ctx, 'No accomplishments configured.', x, cy, { color: '#5f6f7a', font: '12px system-ui' }) + 8;
       return cy - y;
     }
 
@@ -32552,7 +34894,7 @@
         control('Quick setup', x + w - 136, 136, 'suggest');
         return 40;
       }
-      const title = editing ? 'Choose a slot for ' + editing.label : 'Suggested shortcuts';
+      const title = editing ? 'Choose a slot for ' + editing.label : this.suggestedSkillTitle();
       this.drawCanvasText(ctx, title, x + 4, y + 10, {
         font: '800 16px system-ui', color: '#20394e', maxWidth: w - (editing ? 104 : 224), maxLines: 1
       });
@@ -32568,10 +34910,14 @@
         this.drawCanvasText(ctx, String(i + 1), left + 9, y + 56, {
           color: reserved ? '#59482e' : '#ffd88b', font: '900 15px system-ui'
         });
-        if (!empty && width >= 140) this.drawSkillIcon(ctx, getSkillById(entry.skillId), left + 24, y + 51, 28);
-        const offset = !empty && width >= 140 ? 58 : 25;
+        if (!preview && !empty && width >= 140) this.drawSkillIcon(ctx, getSkillById(entry.skillId), left + 24, y + 51, 28);
+        const offset = !preview && !empty && width >= 140 ? 58 : 25;
+        const timing = !empty && preview && this.skillCastLabel(getSkillById(entry.skillId), undefined, true);
         this.drawCanvasText(ctx, label, left + offset, y + 50, {
-          color: reserved ? '#59482e' : '#f5faff', font: '700 13px system-ui', maxWidth: width - offset - 6, maxLines: 2, lineHeight: 15
+          color: reserved ? '#59482e' : '#f5faff', font: '700 13px system-ui', maxWidth: width - offset - 6, maxLines: timing ? 1 : 2, lineHeight: 15
+        });
+        if (timing) this.drawCanvasText(ctx, timing, left + 24, y + 69, {
+          color: '#deedf8', font: '650 11px system-ui', maxWidth: width - 28, maxLines: 1
         });
         if (editing && !reserved) this.addCanvasRegion({ type: 'skill-bar', command: 'slot:' + i, x: left, y: y + 43, w: width, h: 44 });
       });
@@ -32594,12 +34940,15 @@
         const tx = x + index * (tabW + tabGap);
         const selected = owner === activeOwner;
         this.drawRoundRect(ctx, tx, y, tabW, tabH, 6, selected ? '#102033' : '#fbfaf6', 'rgba(16,32,51,0.16)');
-        const sp = owner === player.classId ? player.baseSkillPoints : player.advancedSkillPoints;
-        const label = (ownerData ? ownerData.name : owner) + '   ·   ' + Number(sp || 0) + ' SP';
+        const label = (ownerData ? ownerData.name : owner) + ' · ' + getSkillTrainingLabel(this.snapshot, owner);
         this.drawCanvasText(ctx, label, tx + tabW / 2, y + 6, { color: selected ? '#ffffff' : '#102033', font: '800 15px system-ui', align: 'center', maxWidth: tabW - 8, maxLines: 1, lineHeight: 16 });
         this.addCanvasRegion({ type: 'skill-tab', owner, x: tx, y, w: tabW, h: tabH });
       });
-      return tabH + 5 + this.drawSkillBarCanvas(ctx, x, y + tabH + 5, w);
+      const note = getSharedTrainingNote(this.snapshot);
+      const top = note ? this.drawCanvasText(ctx, note, x, y + tabH + 5, {
+        color: '#465765', font: '650 12px system-ui', maxWidth: w, lineHeight: 15
+      }) + 5 : y + tabH + 5;
+      return top - y + this.drawSkillBarCanvas(ctx, x, top, w);
     }
 
     drawSkillModifierChoicesCanvas(ctx, x, y, w, ownerId) {
@@ -32607,13 +34956,13 @@
         .filter((modifier) => modifier.skillOwner === ownerId && (modifier.paid || modifier.unlocked));
       if (!modifiers.length) return 0;
       const splinters = Math.max(0, Number(this.snapshot.state.materials && this.snapshot.state.materials.riftSplinter || 0));
-      const rowH = w < 360 ? 136 : 104;
+      const rowH = w < 360 ? 160 : 126;
       const rowGap = 5;
       const headerH = 51;
       const panelH = headerH + modifiers.length * rowH + Math.max(0, modifiers.length - 1) * rowGap + 9;
       this.drawRoundRect(ctx, x, y, w, panelH, 8, '#f5f0ff', 'rgba(116,78,170,0.32)');
       this.drawCanvasText(ctx, 'Rift imprints', x + 10, y + 8, { color: '#684198', font: '800 15px system-ui', maxWidth: w - 90, maxLines: 1, lineHeight: 17 });
-      this.drawCanvasText(ctx, 'Choose a skill effect in a safe zone.', x + 10, y + 27, { color: '#3d5262', font: '550 13px system-ui', maxWidth: w - 90, maxLines: 1, lineHeight: 16 });
+      this.drawCanvasText(ctx, 'Switch paths for free in town.', x + 10, y + 27, { color: '#3d5262', font: '550 13px system-ui', maxWidth: w - 90, maxLines: 1, lineHeight: 16 });
       this.drawCanvasText(ctx, `${splinters} RFT`, x + w - 12, y + 10, { color: '#684198', font: '800 15px system-ui', align: 'right', maxWidth: 72, maxLines: 1, lineHeight: 17 });
       let rowY = y + headerH;
       modifiers.forEach((modifier) => {
@@ -32621,12 +34970,14 @@
         const buttonX = x + w - buttonW - 8;
         const textW = Math.max(120, buttonX - x - 20);
         const costAmount = Number(modifier.cost && modifier.cost.amount || 0);
-        const buttonLabel = modifier.active ? 'Equipped' : modifier.unlocked ? 'Equip' : modifier.canUnlock ? `Shape ${costAmount}` : `${costAmount} RFT`;
+        const buttonLabel = modifier.active ? 'Equipped' : modifier.unlocked ? 'Equip' : modifier.canUnlock ? `Review ${costAmount}` : `${costAmount} RFT`;
         const disabled = modifier.active || (!modifier.unlocked && !modifier.canUnlock) || (modifier.unlocked && !modifier.canSelect);
         this.drawRoundRect(ctx, x + 7, rowY, w - 14, rowH, 6, modifier.active ? '#eef6ff' : 'rgba(255,255,255,0.82)', modifier.active ? 'rgba(47,125,214,0.48)' : 'rgba(16,32,51,0.12)');
         this.drawCanvasText(ctx, modifier.paid ? 'RIFT PATH' : 'CORE PATH', x + 15, rowY + 7, { color: modifier.paid ? '#684198' : '#2f7dd6', font: '750 11px system-ui', maxWidth: textW, maxLines: 1, lineHeight: 14 });
         this.drawCanvasText(ctx, `${modifier.name} - ${modifier.skillName}`, x + 15, rowY + 23, { color: '#102033', font: '750 15px system-ui', maxWidth: textW, maxLines: 1, lineHeight: 18 });
         this.drawCanvasText(ctx, modifier.summary, x + 15, rowY + 46, { color: '#3d5262', font: '550 13px system-ui', maxWidth: textW, maxLines: 2, lineHeight: 16 });
+        this.drawCanvasText(ctx, this.skillCastLabel(getSkillById(modifier.skillId), modifier), x + 15, rowY + 80,
+          { color: '#174c65', font: '750 13px system-ui', maxWidth: w - 30, maxLines: 2, lineHeight: 15 });
         if (modifier.lockedReason) this.drawCanvasText(ctx, modifier.lockedReason, x + 15, rowY + rowH - 21, { color: '#8a5d27', font: '650 12px system-ui', maxWidth: textW, maxLines: 1, lineHeight: 14 });
         const region = modifier.unlocked
           ? { type: 'skill-modifier-select', modifierId: modifier.id }
@@ -32709,15 +35060,16 @@
         color, font: weight + ' 15px system-ui', maxWidth: inner, lineHeight: 20, maxLines: lines
       });
       let at = line(this.getSkillSnapshotParts(skill).join('  ·  '), y + 79, '#235975', 750, 3);
-      at = line(skill.description || skill.type, at + 12, '#283f4d', 500, 6);
-      if (state.unlocked && !state.maxed) {
+      at = line(state.mastery ? getMasteryDescription(state.mastery, this.snapshot.stats) : skill.description || skill.type, at + 6, '#283f4d', 500, 6);
+      if (state.unlocked && !state.maxed && !state.mastery?.capped) {
         const next = Math.min(skill.maxRank, state.rank + 1);
-        at = line(`Next: ${getSkillPrimaryEffectSummary(this.snapshot, skill, next)}`, at + 14, '#176049', 750, 3);
+        at = line(`Next: ${this.getSkillSnapshotParts(skill, next).join(' · ')}`, at + 6, '#176049', 750, 3);
       }
       const status = this.getSkillCardStatus(skill);
       line(state.trainable ? 'Cost · ' + status : status, actions - 44, state.unlocked ? '#1d5749' : '#884327', 650, 2);
-      this.drawCanvasButton(ctx, state.maxed ? 'Maxed' : 'Level Up', x + pad, actions, buttonW, 36,
-        { type: 'skill-rank', skillId: skill.id }, !state.trainable);
+      const trainLabel = state.mastery?.refund ? 'Review return' : state.mastery?.capped ? 'Capped' : state.maxed ? 'Maxed' : 'Level Up';
+      this.drawCanvasButton(ctx, trainLabel, x + pad, actions, buttonW, 36,
+        { type: 'skill-rank', skillId: skill.id }, !state.trainable && !state.mastery?.refund);
       if (slot) this.drawCanvasButton(ctx, slot, x + pad + buttonW + 8, actions, buttonW, 36,
         { type: 'skill-bar', command: skill.id }, false, { fill: '#235975' });
     }
@@ -32737,7 +35089,7 @@
       this.drawCanvasText(ctx, 'Pet Assist', x + 10, y + 9, { color: '#102033', font: '900 12px system-ui', maxWidth: w - 20, lineHeight: 14 });
       if (!pet.unlocked) {
         this.drawCanvasText(ctx, `Locked - Pet Whistle x${Math.max(0, unlockCount)}`, x + 10, y + 28, { color: '#5f6f7a', font: '800 10px system-ui', maxWidth: w - 112, lineHeight: 12, maxLines: 2 });
-        this.drawCanvasButton(ctx, 'Use', x + w - 84, y + 22, 72, 28, { type: 'use-consumable', itemId: 'pet_whistle' }, unlockCount <= 0);
+        this.drawCanvasButton(ctx, 'Use', x + w - 84, y + 22, 72, 28, { type: 'pet-unlock' }, unlockCount <= 0);
         return h;
       }
       this.drawCanvasText(ctx, `Loot ${Number(pet.lootRange || 440)}px - pet walks to settled drops`, x + 10, y + 27, { color: '#5f6f7a', font: '800 9px system-ui', maxWidth: w - 20, lineHeight: 11, maxLines: 1 });
@@ -32756,8 +35108,8 @@
         this.drawCanvasText(ctx, `${label}: ${item.name || 'None'} x${count}`, x + 10, ty + 6, { color: '#102033', font: '850 9px system-ui', maxWidth: w - 98, lineHeight: 11, maxLines: 1 });
         this.drawCanvasButton(ctx, 'Change', x + w - 82, ty, 72, 22, { type: 'pet-potion', kind }, !(options || []).length);
       };
-      drawPotion('hp', 'HP potion', pet.hpPotionId, pet.hpPotionOptions, y + 76);
-      drawPotion('mp', 'MP potion', pet.mpPotionId, pet.mpPotionOptions, y + 102);
+      drawPotion('hp', pet.hpPotionId === pet.mpPotionId ? 'Shared HP' : 'HP potion', pet.hpPotionId, pet.hpPotionOptions, y + 76);
+      drawPotion('mp', pet.hpPotionId === pet.mpPotionId ? 'Shared MP' : 'MP potion', pet.mpPotionId, pet.mpPotionOptions, y + 102);
       const drawThreshold = (kind, label, value, ty) => {
         const step = Number(pet.thresholdStep || 5);
         this.drawCanvasText(ctx, `${label} ${Math.round(Number(value || 0))}%`, x + 10, ty + 5, { color: '#102033', font: '850 10px system-ui', maxWidth: w - 90, lineHeight: 12, maxLines: 1 });
@@ -32864,34 +35216,18 @@
         ctx.fill();
         ctx.restore();
       }
-      this.addCanvasRegion({ type: 'inventory-slot', tabId: normalizeInventoryTab(tabId), slotIndex, locked: !!locked, x, y, w, h });
+      if (!locked) this.addCanvasRegion({ type: 'inventory-slot', tabId: normalizeInventoryTab(tabId), slotIndex, locked: false, x, y, w, h });
     }
 
-    drawInventoryCapacityCanvas(ctx, x, y, w, tabId, itemCount) {
-      const tab = normalizeInventoryTab(tabId);
-      const unlocked = getInventorySectionCount(this.snapshot, tab);
-      const capacity = unlocked * INVENTORY_SECTION_SIZE;
-      const couponId = getInventorySectionCouponId(tab);
-      const couponCount = Math.max(0, Math.floor(Number(this.snapshot.state.consumables && this.snapshot.state.consumables[couponId]) || 0));
+    drawInventoryCapacityCanvas(ctx, x, y, w, tab) {
       const offer = getInventorySlotPurchaseOffer(this.snapshot, tab);
-      const brokerActive = isInventorySlotBrokerActive(this.snapshot);
-      const player = this.snapshot.state && this.snapshot.state.player || {};
-      const canBuySlots = brokerActive && offer.available && Number(player.currency || 0) >= Number(offer.cost || 0);
-      const buyLabel = !brokerActive ? 'Visit Broker' : offer.available ? `Buy +${offer.slotsAdded || INVENTORY_SECTION_SIZE} ${formatIntegerWithCommas(offer.cost)}` : 'Max Slots';
-      const h = 54;
-      const buttonW = 104;
-      const buyButtonW = 140;
-      this.drawRoundRect(ctx, x, y, w, h, 7, '#fbfaf6', 'rgba(16,32,51,0.12)');
-      this.drawCanvasText(ctx, `Slots ${Math.max(0, Number(itemCount) || 0)}/${capacity}`, x + 9, y + 8, {
-        color: '#5f6f7a',
-        font: '900 10px system-ui',
-        maxWidth: Math.max(40, w - 18),
-        lineHeight: 11,
-        maxLines: 1
+      const max = getInventorySectionCount(this.snapshot, tab) >= INVENTORY_MAX_SECTIONS;
+      this.drawCanvasText(ctx, this.getInventorySpace(tab).label, x + 2, y, {
+        color: '#173247', font: '800 11px system-ui', maxWidth: w - 4, lineHeight: 13, maxLines: 1
       });
-      this.drawCanvasButton(ctx, `Coupon +${INVENTORY_SECTION_SIZE} (${couponCount})`, x + 8, y + 26, buttonW, 22, { type: 'inventory-section-unlock', tabId: tab, priority: 70 }, !(unlocked < INVENTORY_MAX_SECTIONS && couponCount > 0));
-      this.drawCanvasButton(ctx, buyLabel, x + w - buyButtonW - 8, y + 26, buyButtonW, 22, { type: 'inventory-slot-purchase', tabId: tab, priority: 70 }, !canBuySlots);
-      return h;
+      this.drawCanvasButton(ctx, max ? 'Max slots' : `Review +${offer.slotsAdded || INVENTORY_SECTION_SIZE} slots`,
+        x, y + 17, w, 26, { type: 'inventory-slot-purchase', tabId: tab, priority: 70 }, max);
+      return 49;
     }
 
     drawInventorySlotGridCanvas(ctx, x, y, w, tabId, items, drawItem) {
@@ -32953,10 +35289,21 @@
     drawInventoryCanvas(ctx, x, y, w) {
       let cy = y;
       const activeTab = normalizeInventoryTab(this.snapshot.state.session && this.snapshot.state.session.inventoryTab);
+      const count = this.getWaitingRewardCount();
+      if (count) {
+        this.drawCanvasButton(ctx, `Waiting rewards · ${count}`, x, cy, w, 36, { type: 'waiting-rewards', priority: 80 }, false, { active: true });
+        cy += 42;
+      }
       cy += this.drawInventoryTabsCanvas(ctx, x, cy, w, activeTab) + 10;
+      cy += this.drawInventoryCapacityCanvas(ctx, x, cy, w, activeTab);
       if (activeTab === 'usable') return cy + this.drawConsumablesCanvas(ctx, x, cy, w) - y;
       if (activeTab === 'etc') return cy + this.drawEtcCanvas(ctx, x, cy, w) - y;
       if (activeTab === 'cards') return cy + this.drawCardsInventoryCanvas(ctx, x, cy, w) - y;
+      const compare = this.getBagComparisonLabel();
+      if (compare) {
+        this.drawCanvasButton(ctx, compare, x, cy, w, 32, { type: 'compare-gear', source: 'inventory' }, false);
+        cy += 38;
+      }
       const equipmentSlots = this.getInventorySlotEntries('equipment');
       cy += this.drawInventorySlotGridCanvas(ctx, x, cy, w, 'equipment', equipmentSlots, (item, ix, iy, cellW, cellH, slotIndex) => {
         this.drawInventoryTileCanvas(ctx, item, ix, iy, cellW, cellH, slotIndex);
@@ -33205,7 +35552,7 @@
       const gap = 6;
       const bulkLabel = this.getInventorySellButtonLabel(sell);
       this.drawCanvasButton(ctx, 'Settings', x, y, settingsW, 28, { type: 'inventory-sell-settings-toggle', label: 'Sell Settings', tooltip: INVENTORY_SELL_RULE_TOOLTIPS.bulk }, false);
-      this.drawCanvasButton(ctx, bulkLabel, x + settingsW + gap, y, Math.max(60, w - settingsW - gap), 28, { type: 'bulk-sell-weak', label: 'Bulk Sell', tooltip: INVENTORY_SELL_RULE_TOOLTIPS.bulk }, !sell.count);
+      this.drawCanvasButton(ctx, bulkLabel, x + settingsW + gap, y, Math.max(60, w - settingsW - gap), 28, { type: 'bulk-sell-weak', label: 'Review matches', tooltip: INVENTORY_SELL_RULE_TOOLTIPS.bulk }, !sell.count);
       return 28;
     }
 
@@ -33597,7 +35944,6 @@
       } else {
         this.addCanvasRegion({ type: 'card-item', uid: card && card.uid, slotIndex, x, y, w, h });
       }
-      if (settings.allowEquip !== false && card && card.uid) this.addCanvasRegion({ type: 'card-equip', uid: card.uid, slotIndex, x, y, w, h });
     }
 
     drawCardsInventoryCanvas(ctx, x, y, w) {
@@ -33626,13 +35972,16 @@
 	      const slots = activeDeck.slots || [];
 	      const decks = Array.isArray(cards.decks) && cards.decks.length ? cards.decks : [activeDeck];
 	      const activeCount = slots.filter((slot) => slot && slot.card).length;
-	      let cy = this.drawCanvasText(ctx, `${activeDeck.name || 'Card Deck'} ${activeCount}/${Number(cards.slotCount || 6)} active`, x, y + 2, {
+	      const total = (cards.collection || cards.inventory || []).length;
+        if (total) this.drawCanvasButton(ctx, `Browse all (${total})`, x + w - 98, y, 98, 24, { type: 'card-picker' }, false);
+        let cy = this.drawCanvasText(ctx, `${activeDeck.name || 'Card Deck'} ${activeCount}/${Number(cards.slotCount || 6)} active`, x, y + 2, {
 	        color: '#5f6f7a',
 	        font: '900 10px system-ui',
-	        maxWidth: w,
+	        maxWidth: total ? w - 104 : w,
 	        lineHeight: 12,
 	        maxLines: 2
 	      }) + 8;
+        if (total) cy = Math.max(cy, y + 30);
 	      const deckGap = 5;
 	      const deckButtonW = Math.floor((w - deckGap * Math.max(0, decks.length - 1)) / Math.max(1, decks.length));
 	      decks.forEach((deck, index) => {
@@ -33669,7 +36018,7 @@
 	        const sx = x + (index % columns) * (cellW + gap);
 	        const sy = cy + Math.floor(index / columns) * (cellH + gap);
 	        if (slot && slot.card) {
-	          this.drawCardTileCanvas(ctx, slot.card, sx, sy, cellW, cellH, index, { allowEquip: false, regionType: 'card-deck-slot' });
+	          this.drawCardTileCanvas(ctx, slot.card, sx, sy, cellW, cellH, index, { regionType: 'card-deck-slot' });
 	          this.drawCanvasButton(ctx, 'X', sx + cellW - 24, sy + 6, 18, 18, {
 	            type: 'card-unequip',
 	            slotIndex: index,
@@ -33819,10 +36168,24 @@
       if (!vendor) {
         return this.drawCanvasText(ctx, 'Talk to a shopkeeper inside a town shop.', x, y, { color: '#5f6f7a', font: '13px system-ui', maxWidth: w, lineHeight: 16 }) - y;
       }
-      let cy = this.drawCanvasText(ctx, `${vendor.name} - Tier ${Number(vendor.tier || 1)}. Coins: ${formatAbbreviatedInteger(player.currency)}. Gear slots: ${formatAbbreviatedInteger(inventory.length)}/${formatAbbreviatedInteger(slotLimit)}.`, x, y, { color: '#5f6f7a', font: '13px system-ui', maxWidth: w, lineHeight: 16 }) + 8;
+      let cy = this.drawCanvasText(ctx, `${vendor.name} - Tier ${Number(vendor.tier || 1)}. Coins: ${Number(player.currency).toLocaleString('en-US')}. Gear slots: ${formatAbbreviatedInteger(inventory.length)}/${formatAbbreviatedInteger(slotLimit)}.`, x, y, { color: '#5f6f7a', font: '13px system-ui', maxWidth: w, lineHeight: 16 }) + 8;
+      if (entries.some(entry => entry.kind === 'equipment')) {
+        this.drawCanvasButton(ctx, 'Compare gear', x, cy, w, 32, { type: 'compare-gear', source: 'shop' }, false);
+        cy += 38;
+      }
+      if (vendor.typeId === 'supply') {
+        this.drawCanvasButton(ctx, 'Refill supplies', x, cy, w, 34, { type: 'shop-refill' }, false);
+        cy += 42;
+        for (const option of this.getShopPetOptions(entries)) {
+          const half = Math.floor(w / 2);
+          this.drawCanvasText(ctx, option.label, x, cy + 5, { color: '#102033', font: '800 11px system-ui', maxWidth: half - 4, maxLines: 2, lineHeight: 12 });
+          this.drawCanvasButton(ctx, option.action, x + half, cy, half, 28, { type: 'shop-pet', kind: option.kind, itemId: option.id }, option.disabled);
+          cy += 34;
+        }
+      }
       entries.forEach((entry) => {
         if (entry.kind === 'equipment' && entry.item) {
-          cy = this.drawItemCardCanvas(ctx, entry.item, x, cy, w, { type: 'shop-buy-entry', entryId: entry.id || entry.itemId }, entry.disabled, `${entry.cost} coins${entry.disabledReason ? ` - ${entry.disabledReason}` : ''}`) + 8;
+          cy = this.drawItemCardCanvas(ctx, entry.item, x, cy, w, { type: 'shop-buy-entry', entryId: entry.id || entry.itemId }, entry.disabled, `${Number(entry.cost).toLocaleString('en-US')} coins${entry.disabledReason ? ` - ${entry.disabledReason}` : ''}`) + 8;
           return;
         }
         const rowH = 58;
@@ -33835,14 +36198,14 @@
           this.drawIconBadge(ctx, entry.kind === 'bundle' ? 'B' : 'S', x + 12, cy + 12, 34, '#eef6ff', 'rgba(47,125,214,0.22)');
         }
         this.drawCanvasText(ctx, `${entry.name || item.name || 'Shop Item'}${entry.quantity > 1 ? ` x${entry.quantity}` : ''}`, x + 58, cy + 8, { color: '#102033', font: '900 11px system-ui', maxWidth: w - 132, lineHeight: 12, maxLines: 1 });
-        this.drawCanvasText(ctx, `${entry.summary || item.summary || item.description || entry.kind} - ${formatAbbreviatedInteger(entry.cost)} coins`, x + 58, cy + 26, { color: '#5f6f7a', font: '800 9px system-ui', maxWidth: w - 132, lineHeight: 11, maxLines: 2 });
+        this.drawCanvasText(ctx, `${Number(entry.cost).toLocaleString('en-US')} coins · ${entry.disabledReason || entry.summary || item.summary || item.effect || item.description || entry.kind}`, x + 58, cy + 26, { color: '#5f6f7a', font: '800 9px system-ui', maxWidth: w - 132, lineHeight: 11, maxLines: 2 });
         this.drawCanvasButton(ctx, 'Buy', x + w - 66, cy + 17, 56, 24, { type: 'shop-buy-entry', entryId: entry.id }, entry.disabled);
         cy += rowH + 8;
       });
       cy += 4;
       const buttonW = Math.floor((w - 8) / 2);
-      this.drawCanvasButton(ctx, `Weak ${sell.weak ? sell.weak.count : 0}`, x, cy, buttonW, 28, { type: 'shop-sell-bulk', mode: 'weak' }, !(sell.weak && sell.weak.count));
-      this.drawCanvasButton(ctx, `Class ${sell.nonClass ? sell.nonClass.count : 0}`, x + buttonW + 8, cy, buttonW, 28, { type: 'shop-sell-bulk', mode: 'nonClass' }, !(sell.nonClass && sell.nonClass.count));
+      this.drawCanvasButton(ctx, `Review weak gear (${sell.weak ? sell.weak.count : 0})`, x, cy, buttonW, 28, { type: 'shop-sell-bulk', mode: 'weak' }, !(sell.weak && sell.weak.count));
+      this.drawCanvasButton(ctx, `Review other classes (${sell.nonClass ? sell.nonClass.count : 0})`, x + buttonW + 8, cy, buttonW, 28, { type: 'shop-sell-bulk', mode: 'nonClass' }, !(sell.nonClass && sell.nonClass.count));
       cy += 36;
       const sellItems = (sell.items || []).slice(0, 6);
       if (!sellItems.length) {
@@ -33855,7 +36218,7 @@
         this.drawItemIcon(ctx, item, x + 8, cy + 6, 38);
         this.drawCanvasText(ctx, item.name, x + 54, cy + 7, { color: '#102033', font: '900 10px system-ui', maxWidth: w - 118, lineHeight: 11, maxLines: 1 });
         this.drawCanvasText(ctx, `${item.rarity || 'Common'} - PWR ${getItemStrength(item)} - ${formatAbbreviatedInteger(item.sellValue)} coins`, x + 54, cy + 24, { color: '#5f6f7a', font: '800 9px system-ui', maxWidth: w - 118, lineHeight: 10, maxLines: 1 });
-        this.drawCanvasButton(ctx, 'Sell', x + w - 58, cy + 13, 50, 22, { type: 'shop-sell-item', uid: item.uid }, false);
+        this.drawCanvasButton(ctx, 'Review', x + w - 58, cy + 13, 50, 22, { type: 'shop-sell-item', uid: item.uid }, false);
         cy += rowH + 6;
       });
       return cy - y;
@@ -34036,6 +36399,7 @@
     }
 
 	    drawCanvasUpgradePrompt(ctx, width, height) {
+      if (this.reviewDialog?.dataset.review === 'forge') return;
 	      const item = this.getUpgradePromptItem();
 	      if (!item && !this.upgradePromptOpen) {
 	        this.upgradePromptUid = '';
@@ -34055,7 +36419,7 @@
       const headerH = 36;
       this.addCanvasRegion({ type: 'upgrade-prompt-shell', x, y, w: boxW, h: boxH });
       this.drawCanvasUiWindowFrame(ctx, x, y, boxW, boxH, headerH, { radius: 10, gems: true });
-      this.drawCanvasText(ctx, 'Upgrade Gear', x + 14, y + 10, { color: '#ffffff', font: '900 13px system-ui', maxWidth: boxW - 58, lineHeight: 15 });
+      this.drawCanvasText(ctx, 'Upgrade Gear · Tab for controls', x + 14, y + 10, { color: '#ffffff', font: '900 13px system-ui', maxWidth: boxW - 58, lineHeight: 15 });
       this.addCanvasRegion({ type: 'upgrade-prompt-header', x, y, w: boxW - 42, h: headerH });
       this.drawCanvasButton(ctx, 'X', x + boxW - 34, y + 7, 22, 22, { type: 'upgrade-prompt-close' }, false);
       const dropY = y + headerH + 8;
@@ -34113,7 +36477,7 @@
       cy += 30;
       cy = this.drawUpgradeAidesCanvas(ctx, this.getUpgradeAideOptions(item), x + 16, cy, boxW - 32) + 10;
 	      this.drawUpgradeRequirementBadgesCanvas(ctx, requirements, x + 16, cy, boxW - 144);
-	      this.drawCanvasButton(ctx, preview.highRisk ? 'Confirm risk' : 'Upgrade', x + boxW - 116, cy, 100, 30, { type: 'upgrade-prompt-confirm', uid: item.uid }, !canUpgrade);
+	      this.drawCanvasButton(ctx, preview.highRisk ? 'Review risk' : 'Upgrade', x + boxW - 116, cy, 100, 30, { type: 'upgrade-prompt-confirm', uid: item.uid }, !canUpgrade);
       this.drawCanvasText(ctx, upgradeConsequence(preview), x + 16, cy + 36, {
         color: preview.highRisk ? '#a52331' : '#324d60', font: '800 10px system-ui',
         maxWidth: boxW - 32, lineHeight: 11, maxLines: 2
@@ -34445,7 +36809,7 @@
 	          this.drawRoundRect(ctx, tx + 8, rowY + 5, 20, 20, 10, 'rgba(137,93,39,0.08)', 'rgba(137,93,39,0.2)');
 	          this.drawCanvasText(ctx, rowData ? getPotentialStatAbbreviation(rowData.stat) : '--', tx + 18, rowY + 10, { color: '#8a5d27', font: '950 7px system-ui', align: 'center', maxWidth: 16, lineHeight: 8 });
 	          const labelW = Math.max(48, tw - 144);
-	          this.drawCanvasText(ctx, rowData ? formatStatName(rowData.stat) : 'No line', tx + 36, rowY + 9, { color: '#1c2631', font: '850 10px system-ui', maxWidth: labelW, maxLines: 1, lineHeight: 11 });
+	          this.drawCanvasText(ctx, rowData ? this.attunementStatName(rowData.stat) : 'No line', tx + 36, rowY + 9, { color: '#1c2631', font: '850 10px system-ui', maxWidth: labelW, maxLines: 1, lineHeight: 11 });
 		          const value = rowData ? formatStatTotalValue(rowData.stat, rowData.value) : '-';
 		          const valueX = tx + tw - 68;
 		          this.drawCanvasText(ctx, value, valueX, rowY + 8, { color: isNext && !isRegular ? '#8856c5' : '#1c2631', font: '950 10px system-ui', align: 'right', maxWidth: 58, maxLines: 1, lineHeight: 11 });
@@ -34562,9 +36926,10 @@
 		      const lineInfo = getPotentialLineUpgradeInfo(item, this.snapshot);
 		      const lineChanceLabel = lineInfo.chance > 0 ? formatChance(lineInfo.chance * 100) : '-';
 		      const shardCount = Math.max(0, Math.floor(Number(this.snapshot.state.materials && this.snapshot.state.materials.cubeFragment || 0) || 0));
-		      const shardCraftName = isLineCatalyst ? 'Line Catalyst' : isEcho ? 'Echo Prism' : 'Attune Prism';
-		      const shardHint = `${formatAbbreviatedInteger(shardCount)} Prism Shards -> 1 ${shardCraftName}`;
-		      const shardFooterHint = `${formatAbbreviatedInteger(shardCount)} shards -> 1 ${shardCraftName}`;
+      const recipe = this.getShardCraftRecipeConfig(isLineCatalyst ? 'line_catalyst' : isEcho ? 'preservation' : 'potential');
+      const shardFooterHint = `Prism Shards owned ${shardCount} · Craft 1 for ${recipe.cost}`;
+      const shardHint = isEcho ? 'Spend 1 to preview. Keep or replace all.' :
+        lineInfo.hasPotential ? 'Spend 1 to replace all active lines now.' : 'Spend 1 for the first active line.';
 		      const chromeHelper = getAttunementPotentialHelper('drawCanvasAttunementPromptChrome');
 	      if (chromeHelper) {
 	        chromeHelper(ctx, x, y, boxW, boxH, mode, item ? `${item.rarity || 'Common'} ${item.name} +${item.upgrade || 0}` : 'Select gear from inventory or equipment', {
@@ -34674,7 +37039,7 @@
 		            drawCanvasText: (targetCtx, text, textX, textY, textOptions) => this.drawCanvasText(targetCtx, text, textX, textY, textOptions),
 		            getPotentialRollRank,
 		            getPotentialStatAbbreviation,
-		            formatStatName,
+		            formatStatName: key => this.attunementStatName(key),
 		            formatStatValue,
 		            formatAbbreviatedInteger
 		          });
@@ -34711,7 +37076,7 @@
 		            }
 		            this.drawRoundRect(ctx, px + 8, rowY + 5, 20, 20, 10, 'rgba(137,93,39,0.08)', 'rgba(137,93,39,0.2)');
 		            this.drawCanvasText(ctx, getPotentialStatAbbreviation(row.stat), px + 18, rowY + 10, { color: '#8a5d27', font: '950 7px system-ui', align: 'center', maxWidth: 16, lineHeight: 8 });
-		            this.drawCanvasText(ctx, formatStatName(row.stat), px + 36, rowY + 9, { color: '#1c2631', font: '850 10px system-ui', maxWidth: Math.max(52, pw - 142), maxLines: 1, lineHeight: 11 });
+		            this.drawCanvasText(ctx, this.attunementStatName(row.stat), px + 36, rowY + 9, { color: '#1c2631', font: '850 10px system-ui', maxWidth: Math.max(52, pw - 142), maxLines: 1, lineHeight: 11 });
 		            this.drawCanvasText(ctx, formatStatValue(row.stat, row.value), px + pw - 68, rowY + 8, { color: '#1c2631', font: '950 10px system-ui', align: 'right', maxWidth: 58, maxLines: 1, lineHeight: 11 });
 		            this.drawRoundRect(ctx, px + pw - 58, rowY + 7, 30, 16, 3, rank.fill, 'rgba(137,93,39,0.26)');
 		            this.drawCanvasText(ctx, rank.label, px + pw - 43, rowY + 10, { color: rank.color, font: '950 9px system-ui', align: 'center', maxWidth: 22, maxLines: 1, lineHeight: 10 });
@@ -34811,7 +37176,7 @@
 		            drawCanvasText: (targetCtx, text, textX, textY, textOptions) => this.drawCanvasText(targetCtx, text, textX, textY, textOptions),
 		            getPotentialRollRank,
 		            getPotentialStatAbbreviation,
-		            formatStatName,
+		            formatStatName: key => this.attunementStatName(key),
 		            formatStatValue
 		          });
 		        } else {
@@ -34846,7 +37211,7 @@
 		              }
 		              this.drawRoundRect(ctx, linePanelX + 8, rowY + Math.max(3, Math.floor((rowH - 20) / 2)), 20, 20, 10, 'rgba(47,122,93,0.1)', 'rgba(47,122,93,0.22)');
 		              this.drawCanvasText(ctx, getPotentialStatAbbreviation(row.stat), linePanelX + 18, rowY + Math.max(7, Math.floor((rowH - 8) / 2)), { color: '#2f7a5d', font: '950 7px system-ui', align: 'center', maxWidth: 16, lineHeight: 8 });
-		              this.drawCanvasText(ctx, formatStatName(row.stat), linePanelX + 36, rowY + Math.max(7, Math.floor((rowH - 10) / 2)), { color: '#1c2631', font: '850 10px system-ui', maxWidth: Math.max(52, linePanelW - 142), maxLines: 1, lineHeight: 11 });
+		              this.drawCanvasText(ctx, this.attunementStatName(row.stat), linePanelX + 36, rowY + Math.max(7, Math.floor((rowH - 10) / 2)), { color: '#1c2631', font: '850 10px system-ui', maxWidth: Math.max(52, linePanelW - 142), maxLines: 1, lineHeight: 11 });
 		              this.drawCanvasText(ctx, formatStatValue(row.stat, row.value), linePanelX + linePanelW - 68, rowY + Math.max(6, Math.floor((rowH - 10) / 2)), { color: '#1c2631', font: '950 10px system-ui', align: 'right', maxWidth: 58, maxLines: 1, lineHeight: 11 });
 		              this.drawRoundRect(ctx, linePanelX + linePanelW - 58, rowY + Math.max(5, Math.floor((rowH - 16) / 2)), 30, 16, 3, rank.fill, 'rgba(47,122,93,0.26)');
 		              this.drawCanvasText(ctx, rank.label, linePanelX + linePanelW - 43, rowY + Math.max(8, Math.floor((rowH - 9) / 2)), { color: rank.color, font: '950 9px system-ui', align: 'center', maxWidth: 22, maxLines: 1, lineHeight: 10 });
@@ -34902,7 +37267,7 @@
 		          this.drawCanvasText(ctx, 'Not Added', sidePanelX + 30 + oddsW, oddsY + 9, { color: '#9a4d3a', font: '950 9px system-ui', maxWidth: oddsW - 16, maxLines: 1, lineHeight: 10 });
 		          this.drawCanvasText(ctx, formatChance(failChance * 100), sidePanelX + 30 + oddsW, oddsY + 28, { color: '#1c2631', font: '950 15px system-ui', maxWidth: oddsW - 16, maxLines: 1, lineHeight: 16 });
 		          this.drawCanvasText(ctx, lineInfo.lineCount > 1 ? 'Failure does not add a line and hides one active line.' : 'Failure does not add a line.', sidePanelX + 12, detailY, { color: '#65727c', font: '850 10px system-ui', maxWidth: sidePanelW - 24, maxLines: 2, lineHeight: 12 });
-		          this.drawCanvasText(ctx, `Line Catalysts ${lineInfo.catalystCount}; ${shardFooterHint}`, sidePanelX + 12, footerY, { color: '#65727c', font: '850 10px system-ui', maxWidth: sidePanelW - 24, maxLines: 1, lineHeight: 11 });
+		          this.drawCanvasText(ctx, `Catalysts ${lineInfo.catalystCount} · ${shardFooterHint}`, sidePanelX + 12, footerY, { color: '#65727c', font: '850 10px system-ui', maxWidth: sidePanelW - 24, maxLines: 2, lineHeight: 11 });
 		        }
 		        const lineActionBarHelper = getAttunementPotentialHelper('drawCanvasAttunementReadyLineActionBar');
 		        if (lineActionBarHelper) {
@@ -35256,7 +37621,7 @@
 	          potentialHelpOpen: this.potentialHelpOpen,
 	          potentialPromptUid: this.potentialPromptUid,
 	          getPotentialPromptItem: (uid) => this.getPotentialPromptItem(uid),
-	          getPotentialHelpRows: (targetItem) => getPotentialHelpRows(targetItem),
+	          getPotentialHelpRows: (targetItem) => getPotentialHelpRows(targetItem, key => this.attunementStatName(key)),
 	          getPotentialTierRollSummary: (targetItem) => getPotentialTierRollSummary(targetItem),
 	          getPotentialHelpBox: (targetWidth, targetHeight) => this.getPotentialHelpBox(targetWidth, targetHeight),
 	          getPotentialHelpWindow: () => this.potentialHelpWindow,
@@ -35271,7 +37636,7 @@
 	      }
 	      if (!this.potentialHelpOpen) return;
 	      const item = this.getPotentialPromptItem(this.potentialPromptUid);
-	      const rows = getPotentialHelpRows(item);
+	      const rows = getPotentialHelpRows(item, key => this.attunementStatName(key));
 	      const box = this.getPotentialHelpBox(width, height);
 	      const x = box.x;
 	      const y = box.y;
@@ -35567,14 +37932,14 @@
       if (requirementBlocked) this.drawClassBlockedHaze(ctx, x, y, w, h, 7);
       this.drawItemClassBadgeCanvas(ctx, item, x, y, w, classBlocked);
       this.drawCanvasText(ctx, `${item.rarity || 'Common'} ${item.name} +${item.upgrade || 0}`, x + 64, y + 9, { color: '#102033', font: '850 13px system-ui', maxWidth: w - 210, lineHeight: 14 });
-      this.drawCanvasText(ctx, `${this.getSlotMeta(item.slot).label} - Lv ${item.level} - ${getItemClassRequirementLabel(item)} - ${compactStats(getEffectiveStats(item), 2)}`, x + 64, y + 28, { color: '#5f6f7a', font: '11px system-ui', maxWidth: w - 210, lineHeight: 13 });
+      this.drawCanvasText(ctx, `${this.getSlotMeta(item.slot).label} - Lv ${item.level} - ${getItemClassRequirementLabel(item)} - ${compactStats(getEffectiveStats(item), 8)}`, x + 64, y + 28, { color: '#5f6f7a', font: '11px system-ui', maxWidth: w - 210, lineHeight: 13 });
       const delta = compare.strengthDelta;
       const deltaColor = delta > 0 ? '#177645' : delta < 0 ? '#b83232' : '#5f6f7a';
       this.drawCanvasText(ctx, `PWR ${getItemStrength(item)} (${delta >= 0 ? '+' : ''}${delta})`, x + w - 138, y + 11, { color: deltaColor, font: '900 12px system-ui' });
       const statDelta = compare.stats.slice(0, 3).map((entry) => `${entry.label} ${entry.delta >= 0 ? '+' : ''}${entry.delta}`).join('  ');
       this.drawCanvasText(ctx, statDelta || 'No stat change', x + 64, y + 46, { color: deltaColor, font: '11px system-ui', maxWidth: w - 180, lineHeight: 13 });
       if (footer) this.drawCanvasText(ctx, footer, x + 64, y + 61, { color: '#5f6f7a', font: '10px system-ui', maxWidth: w - 180, lineHeight: 11 });
-      this.drawCanvasButton(ctx, region.type === 'equip-item' ? 'Equip' : region.type === 'buy-item' ? 'Buy' : 'Upgrade', x + w - 88, y + 40, 76, 28, region, disabled);
+      this.drawCanvasButton(ctx, region.type === 'equip-item' ? 'Equip' : region.type === 'buy-item' || region.type === 'shop-buy-entry' ? 'Buy' : 'Upgrade', x + w - 88, y + 40, 76, 28, region, disabled);
       return y + h;
     }
 
@@ -35592,13 +37957,17 @@
       (reward.items || []).forEach((entry) => {
         const item = getEquipmentTemplate(entry.itemId || entry.id);
         const quantity = Math.max(1, Math.floor(Number(entry.quantity || entry.amount || 1) || 1));
-        parts.push(`${quantity > 1 ? `${quantity} ` : ''}${item ? item.name : formatStatName(entry.itemId || entry.id)}`);
+        const rarity = entry.rarity || item?.rarity;
+        const name = item?.name || formatStatName(entry.itemId || entry.id);
+        const gear = [rarity, name].filter(Boolean).join(' ') + (entry.upgrade ? ` +${entry.upgrade}` : '');
+        const requires = item ? ` (${getItemClassBadgeLabel(item)} · Lv ${item.level || 1})` : '';
+        parts.push(`${quantity > 1 ? `${quantity} ` : ''}${gear}${requires}`);
       });
       (Array.isArray(reward.timedBuffs) ? reward.timedBuffs : Object.entries(reward.timedBuffs || {}).map(([buffId, duration]) => ({ buffId, duration }))).forEach((buff) => {
         const label = String(buff.buffId || '').replace(/([A-Z])/g, ' $1').replace(/^./, (letter) => letter.toUpperCase());
         parts.push(`${label} ${Math.round(Number(buff.duration || buff.seconds || 0))}s`);
       });
-      const permanent = compactStats(reward.permanentStats || {}, 3);
+      const permanent = compactStats(reward.permanentStats || {}, Infinity);
       if (permanent) parts.push(`Permanent ${permanent}`);
       if (reward.cosmeticId) {
         const cosmetic = (Data.COSMETICS || []).find((candidate) => candidate.id === reward.cosmeticId);
@@ -35646,7 +38015,7 @@
     drawDailyLoginCanvas(ctx, x, y, w) {
       const daily = this.snapshot.dailyLogin || { cycleRewards: [], milestones: [] };
       let cy = y;
-      const topH = 118;
+      const topH = 139;
       this.drawCanvasUiPanel(ctx, x, cy, w, topH, { fill: daily.claimable ? '#fff8e8' : '#fbfaf6', stroke: daily.claimable ? 'rgba(216,165,49,0.48)' : 'rgba(16,32,51,0.14)', radius: 8, inner: false });
       this.drawIconBadge(ctx, daily.claimable ? 'DAY' : 'OK', x + 12, cy + 14, 44, daily.claimable ? '#fff1bf' : '#e7f8e5');
       this.drawCanvasText(ctx, daily.claimable ? 'Daily reward ready' : daily.claimedToday ? 'Daily reward claimed' : 'Daily rewards', x + 68, cy + 13, { color: '#102033', font: '950 16px system-ui', maxWidth: w - 178, lineHeight: 17, maxLines: 1 });
@@ -35654,10 +38023,10 @@
         ? `Day ${Number(daily.cycleDay || 1)}/${Number(daily.cycleLength || 7)} - ${daily.currentReward && daily.currentReward.name || 'Reward'}`
         : daily.disabledReason || `Next claim: ${daily.nextClaimDateKey || 'tomorrow'}`;
       this.drawCanvasText(ctx, status, x + 68, cy + 38, { color: daily.claimable ? '#8a6b00' : '#5f6f7a', font: '850 11px system-ui', maxWidth: w - 178, lineHeight: 12, maxLines: 2 });
-      this.drawCanvasText(ctx, daily.claimRewardSummary || daily.currentReward && daily.currentReward.rewardSummary || '', x + 68, cy + 67, { color: '#5f6f7a', font: '10px system-ui', maxWidth: w - 178, lineHeight: 11, maxLines: 2 });
+      this.drawCanvasText(ctx, (daily.claimable ? '' : `Next · Day ${Number(daily.cycleDay || 1)} · `) + (daily.claimRewardSummary || ''), x + 68, cy + 67, { color: '#5f6f7a', font: '10px system-ui', maxWidth: w - 178, lineHeight: 11, maxLines: 2 });
       this.drawCanvasButton(ctx, daily.claimedToday ? 'Claimed' : 'Claim', x + w - 94, cy + 41, 78, 30, { type: 'daily-login-claim' }, !daily.claimable);
-      const totals = `${Number(daily.totalClaimedDays || 0)} total days - streak ${Number(daily.streak || 0)}`;
-      this.drawCanvasText(ctx, totals, x + 12, cy + 94, { color: '#5f6f7a', font: '850 10px system-ui', maxWidth: w - 24, lineHeight: 11, maxLines: 1 });
+      this.drawCanvasText(ctx, this.dailyProgress(daily), x + 12, cy + 94, { color: '#29455a', font: '850 10px system-ui', maxWidth: w - 24, lineHeight: 11 });
+      this.drawCanvasText(ctx, this.dailyRule(), x + 12, cy + 109, { color: '#29455a', font: '10px system-ui', maxWidth: w - 24, lineHeight: 11 });
       cy += topH + 14;
 
       cy = this.drawCanvasText(ctx, 'Seven-Day Loop', x, cy, { color: '#102033', font: '900 13px system-ui' }) + 8;
@@ -35679,16 +38048,14 @@
       (daily.milestones || []).forEach((milestone) => {
         cy += this.drawDailyLoginMilestoneCanvas(ctx, milestone, x, cy, w) + 8;
       });
-      if (daily.accountWideDeferred) {
-        cy = this.drawCanvasText(ctx, 'Prototype scope: daily rewards are saved per character until account-wide Starfall rewards exist.', x, cy + 2, { color: '#8a6b53', font: '9px system-ui', maxWidth: w, lineHeight: 11, maxLines: 2 }) + 8;
-      }
       return cy - y + 8;
     }
 
     drawCashShopItemCanvas(ctx, item, x, y, w, balance) {
       const h = item.category === 'buffs' ? 76 : 64;
       const owned = item.kind === 'cosmetic' && item.owned;
-      const disabled = !!item.lockedReason || item.equipped || (!owned && Number(balance || 0) < Number(item.price || 0));
+      const disabled = !!item.lockedReason || (!owned && Number(balance || 0) < Number(item.price || 0));
+      const action = this.exchangeAction(item);
       const fill = item.equipped ? '#eef6ff' : item.earnableInGame ? '#f8fbef' : CANVAS_UI_THEME.parchment;
       const asset = getCashShopItemAsset(item);
       this.drawCanvasUiPanel(ctx, x, y, w, h, { fill, radius: 7 });
@@ -35709,7 +38076,7 @@
         item.weeklyLimit ? `Limit ${item.purchaseCount || 0}/${item.weeklyLimit}` : '',
         item.lockedReason || ''
       ].filter(Boolean).join(' - ');
-      const summary = tags || item.summary || '';
+      const summary = (item.equipped ? 'Selected · ' : '') + (item.lockedReason || tags || action.summary || '');
       this.drawCanvasText(ctx, summary, x + 54, y + 29, {
         color: item.lockedReason ? '#9a5b36' : item.earnableInGame ? '#177645' : '#5f6f7a',
         font: '10px system-ui',
@@ -35727,8 +38094,10 @@
           maxLines: 1
         });
       }
-      const buttonLabel = item.equipped ? 'On' : owned ? 'Equip' : `${item.price || 0}`;
-      this.drawCanvasButton(ctx, buttonLabel, x + w - 76, y + Math.floor((h - 26) / 2), 64, 26, { type: 'cash-shop-buy', itemId: item.id }, disabled);
+      const region = owned
+        ? { type: item.equipped ? 'cosmetic-clear' : 'cosmetic-equip', cosmeticId: item.cosmeticId }
+        : { type: 'cash-shop-buy', itemId: item.id };
+      this.drawCanvasButton(ctx, action.label || String(item.price || 0), x + w - 76, y + Math.floor((h - 26) / 2), 64, 26, region, disabled);
       return y + h;
     }
 
@@ -35761,7 +38130,7 @@
         { title: 'Featured', items: items.filter((item) => item.featured) },
         { title: 'Cosmetics & Effects', items: items.filter((item) => item.kind === 'cosmetic' && !item.featured) },
         { title: 'Earnable Buffs', items: items.filter((item) => item.category === 'buffs' && !item.featured) },
-        { title: 'Owned', items: items.filter((item) => item.kind === 'cosmetic' && item.owned) }
+        { title: 'Earned', items: cashShop.earned || [] }
       ];
       groups.forEach((group) => {
         if (!group.items.length) return;
@@ -35836,7 +38205,7 @@
       this.drawRoundRect(ctx, x, cy, w, rewardH, 8, '#fff8df', 'rgba(166,122,30,0.28)');
       this.drawCanvasText(ctx, 'EQUAL WEEKLY CACHE', x + 12, cy + 9, { color: '#8a6525', font: '900 9px system-ui' });
       this.drawCanvasText(ctx, this.formatRewardSummary(reward), x + 12, cy + 25, { color: '#102033', font: '900 11px system-ui', maxWidth: w - 24, lineHeight: 12, maxLines: 2 });
-      this.drawCanvasText(ctx, firstClear || 'Every path pays the same - choose for playstyle, not power.', x + 12, cy + rewardH - 17, { color: '#6e6759', font: '9px system-ui', maxWidth: w - 24, lineHeight: 10, maxLines: 1 });
+      this.drawCanvasText(ctx, firstClear || 'Every route pays the same. Choose the one you enjoy.', x + 12, cy + rewardH - 17, { color: '#6e6759', font: '9px system-ui', maxWidth: w - 24, lineHeight: 10, maxLines: 1 });
       cy += rewardH + 8;
       cy += this.drawFractureStabilizationCanvas(ctx, season, referenceDirective, x, cy, w) + 10;
 
@@ -35846,7 +38215,7 @@
         this.drawCanvasText(ctx, 'ACTIVE DIRECTIVE', x + 12, cy + 9, { color: '#2f6da6', font: '900 9px system-ui' });
         this.drawCanvasText(ctx, selected.name || 'Fracture Directive', x + 12, cy + 25, { color: '#102033', font: '900 13px system-ui', maxWidth: w - 24, lineHeight: 14, maxLines: 1 });
         this.drawCanvasText(ctx, selected.summary || '', x + 12, cy + 44, { color: '#5f6f7a', font: '10px system-ui', maxWidth: w - 24, lineHeight: 11, maxLines: 2 });
-        this.drawCanvasText(ctx, `${this.getFractureDirectivePlaystyleLabel(selected.playstyle)} / ${formatDirectiveDuration(selected)} / progress saved`, x + 12, cy + 67, { color: '#315e82', font: '900 9px system-ui', maxWidth: w - 24, lineHeight: 10, maxLines: 1 });
+        this.drawCanvasText(ctx, `${directiveLockLabel(season)}`, x + 12, cy + 67, { color: '#315e82', font: '900 9px system-ui', maxWidth: w - 24, lineHeight: 10, maxLines: 1 });
         cy += activeH + 10;
         this.drawCanvasText(ctx, 'WEEKLY OBJECTIVES', x, cy, { color: '#102033', font: '900 11px system-ui' });
         this.drawCanvasText(ctx, `${completeCount}/${objectiveCount} COMPLETE`, x + w, cy, { color: season.complete ? '#177645' : '#5f6f7a', font: '900 9px system-ui', align: 'right' });
@@ -35855,31 +38224,41 @@
         const claimH = 54;
         this.drawRoundRect(ctx, x, cy, w, claimH, 8, season.complete && !season.rewardClaimed ? '#eff9ef' : '#fbfaf6', 'rgba(16,32,51,0.14)');
         this.drawCanvasText(ctx, season.rewardClaimed ? 'Cache secured' : season.complete ? 'Operation complete' : 'Finish every objective', x + 12, cy + 10, { color: '#102033', font: '900 11px system-ui', maxWidth: w - 142, lineHeight: 12, maxLines: 1 });
-        this.drawCanvasText(ctx, season.resetLabel || 'Weekly cycle', x + 12, cy + 31, { color: '#5f6f7a', font: '9px system-ui', maxWidth: w - 142, lineHeight: 10, maxLines: 1 });
-        this.drawCanvasButton(ctx, season.rewardClaimed ? 'Claimed' : season.complete ? 'Claim Cache' : `${completeCount}/${objectiveCount} Done`, x + w - 118, cy + 13, 106, 28, { type: 'season-claim' }, !season.complete || season.rewardClaimed);
+        this.drawCanvasText(ctx, season.claimBlockReason || season.resetLabel || 'Weekly cycle', x + 12, cy + 31, { color: '#5f6f7a', font: '9px system-ui', maxWidth: w - 142, lineHeight: 10, maxLines: 1 });
+        this.drawCanvasButton(ctx, season.rewardClaimed ? 'Claimed' : season.complete ? 'Claim Cache' : `${completeCount}/${objectiveCount} Done`, x + w - 118, cy + 13, 106, 28, { type: 'season-claim' }, !season.complete || season.rewardClaimed || !!season.claimBlockReason);
         cy += claimH;
-      } else if (choices.length) {
-        this.drawCanvasText(ctx, 'CHOOSE YOUR OPERATION', x, cy, { color: '#102033', font: '900 12px system-ui' });
-        this.drawCanvasText(ctx, 'One route locks when progress begins.', x + w, cy + 1, { color: '#5f6f7a', font: '9px system-ui', align: 'right', maxWidth: w * 0.52, lineHeight: 10, maxLines: 1 });
-        cy += 22;
-        choices.forEach((choice) => {
+      }
+      const offers = getDirectiveAlternatives(season);
+      if (offers.length) {
+        if (selected) cy += 12;
+        this.drawCanvasText(ctx, selected ? 'CHANGE ROUTE' : 'CHOOSE YOUR OPERATION', x, cy, { color: '#102033', font: '900 12px system-ui' });
+        cy = this.drawCanvasText(ctx, 'First credit locks your choice until the weekly reset.', x, cy + 18, {
+          color: '#465765', font: '11px system-ui', maxWidth: w, lineHeight: 13
+        }) + 9;
+        for (const choice of offers) {
           const disabled = choice.canSelect === false;
-          const cardH = 96;
-          this.drawRoundRect(ctx, x, cy, w, cardH, 8, disabled ? '#f1f1ec' : '#ffffff', disabled ? 'rgba(16,32,51,0.1)' : 'rgba(47,125,214,0.24)');
-          this.drawCanvasText(ctx, this.getFractureDirectivePlaystyleLabel(choice.playstyle).toUpperCase(), x + 12, cy + 9, { color: disabled ? '#7f898d' : '#2f6da6', font: '900 8px system-ui', maxWidth: w - 120, lineHeight: 9, maxLines: 1 });
-          this.drawCanvasText(ctx, formatDirectiveDuration(choice), x + w - 12, cy + 9, { color: '#7f6a3a', font: '900 9px system-ui', align: 'right' });
-          this.drawCanvasText(ctx, choice.name || 'Fracture Directive', x + 12, cy + 24, { color: '#102033', font: '900 12px system-ui', maxWidth: w - 122, lineHeight: 13, maxLines: 1 });
-          this.drawCanvasText(ctx, choice.lockedReason || choice.summary || '', x + 12, cy + 42, { color: choice.lockedReason ? '#9a5b36' : '#5f6f7a', font: '9px system-ui', maxWidth: w - 128, lineHeight: 11, maxLines: 2 });
-          const firstObjective = (choice.objectives || [])[0];
-          this.drawCanvasText(ctx, firstObjective && firstObjective.label || `${(choice.objectives || []).length} operation objective${(choice.objectives || []).length === 1 ? '' : 's'}`, x + 12, cy + 76, { color: '#6f7d86', font: '8px system-ui', maxWidth: w - 128, lineHeight: 9, maxLines: 1 });
-          this.drawCanvasButton(ctx, disabled ? 'Locked' : 'Accept', x + w - 104, cy + 39, 92, 40, { type: 'directive-select', directiveId: choice.id }, disabled);
+          const objectives = choice.objectives || [];
+          const cardH = 88 + objectives.length * 17;
+          this.drawRoundRect(ctx, x, cy, w, cardH, 8, disabled ? '#f1f1ec' : '#ffffff', 'rgba(16,32,51,0.16)');
+          this.drawCanvasText(ctx, this.getFractureDirectivePlaystyleLabel(choice.playstyle), x + 12, cy + 8, { color: '#315e82', font: '800 10px system-ui' });
+          this.drawCanvasText(ctx, choice.name, x + 12, cy + 23, { color: '#102033', font: '900 12px system-ui', maxWidth: w - 122, lineHeight: 13 });
+          this.drawCanvasText(ctx, choice.lockedReason || formatDirectiveSteps(choice), x + 12, cy + 41, {
+            color: disabled ? '#884624' : '#465765', font: '10px system-ui', maxWidth: w - 122, lineHeight: 12
+          });
+          objectives.forEach((objective, index) => {
+            this.drawCanvasText(ctx, objective.label, x + 12, cy + 76 + index * 17, {
+              color: '#253f54', font: '650 11px system-ui', maxWidth: w - 24, lineHeight: 13
+            });
+          });
+          this.drawCanvasButton(ctx, disabled ? 'Locked' : selected ? 'Switch' : 'Accept', x + w - 104, cy + 14, 92, 44, { type: 'directive-select', directiveId: choice.id }, disabled);
           cy += cardH + 8;
-        });
-      } else {
+        }
+      } else if (!selected) {
         this.drawCanvasText(ctx, activeSeason.name || 'Weekly Operation', x, cy, { color: '#102033', font: '900 13px system-ui' });
         cy += 21;
         cy += this.drawObjectiveRowsCanvas(ctx, season.objectives || [], x, cy, w) + 8;
-        this.drawCanvasButton(ctx, season.rewardClaimed ? 'Claimed' : 'Claim Cache', x + w - 112, cy, 112, 28, { type: 'season-claim' }, !season.complete || season.rewardClaimed);
+        if (season.claimBlockReason) this.drawCanvasText(ctx, season.claimBlockReason, x, cy + 7, { color: '#9a5b36', font: '10px system-ui', maxWidth: w - 118 });
+        this.drawCanvasButton(ctx, season.rewardClaimed ? 'Claimed' : 'Claim Cache', x + w - 112, cy, 112, 28, { type: 'season-claim' }, !season.complete || season.rewardClaimed || !!season.claimBlockReason);
         cy += 36;
       }
       return cy - y;
@@ -35919,21 +38298,7 @@
       cy = this.drawCanvasText(ctx, 'Specializations, market stock, and cosmetics', x, cy, { color: '#102033', font: '900 13px system-ui', maxWidth: w, lineHeight: 14, maxLines: 1 }) + 10;
       cy = this.drawCanvasText(ctx, `Coins: ${formatAbbreviatedInteger(player.currency)}`, x, cy, { color: '#5f6f7a', font: '12px system-ui', maxWidth: w, lineHeight: 14 }) + 10;
 
-      const specializations = this.snapshot.specializations || {};
-      cy = this.drawCanvasText(ctx, 'Level 60 Specialization', x, cy, { color: '#102033', font: '900 13px system-ui' }) + 8;
-      const visibleSpecs = (specializations.specializations || []).filter((specialization) => specialization.available || specialization.selected);
-      if (!visibleSpecs.length) {
-        cy = this.drawCanvasText(ctx, 'Choose an advanced class to preview specializations.', x, cy, { color: '#5f6f7a', font: '12px system-ui', maxWidth: w, lineHeight: 14 }) + 10;
-      }
-      visibleSpecs.forEach((specialization) => {
-        const disabled = !!specialization.lockedReason || specialization.selected;
-        this.drawRoundRect(ctx, x, cy, w, 62, 7, specialization.selected ? '#eff9ef' : '#ffffff', 'rgba(16,32,51,0.14)');
-        this.drawCanvasText(ctx, specialization.name, x + 10, cy + 7, { color: '#102033', font: '850 12px system-ui', maxWidth: w - 96, lineHeight: 13 });
-        const detail = specialization.lockedReason || compactStats(specialization.statBonuses || {}, 3);
-        this.drawCanvasText(ctx, detail, x + 10, cy + 25, { color: specialization.lockedReason ? '#9a5b36' : '#5f6f7a', font: '10px system-ui', maxWidth: w - 96, lineHeight: 11 });
-        this.drawCanvasButton(ctx, specialization.selected ? 'Active' : 'Choose', x + w - 76, cy + 17, 64, 28, { type: 'specialization', specializationId: specialization.id }, disabled);
-        cy += 70;
-      });
+      cy += this.drawSpecializationsCanvas(ctx, x, cy, w, this.getSpecializationOffers());
 
       cy += 4;
       cy = this.drawCanvasText(ctx, 'Market', x, cy, { color: '#102033', font: '900 13px system-ui' }) + 8;
@@ -35941,8 +38306,8 @@
         const disabled = !!listing.lockedReason || player.currency < Number(listing.cost || 0);
         this.drawRoundRect(ctx, x, cy, w, 58, 7, listing.purchased ? '#eff9ef' : '#ffffff', 'rgba(16,32,51,0.14)');
         this.drawCanvasText(ctx, listing.name, x + 10, cy + 7, { color: '#102033', font: '850 12px system-ui', maxWidth: w - 102, lineHeight: 13 });
-        const reward = listing.lockedReason || `${listing.cost || 0} coins - ${this.formatRewardSummary(listing.reward)}`;
-        this.drawCanvasText(ctx, reward, x + 10, cy + 27, { color: listing.lockedReason ? '#177645' : '#5f6f7a', font: '10px system-ui', maxWidth: w - 102, lineHeight: 11 });
+        const reward = listing.lockedReason || `${listing.cost || 0} coins - ${this.formatRewardSummary(listing.reward)} ${this.getMarketNote(listing)}`;
+        this.drawCanvasText(ctx, reward, x + 10, cy + 27, { color: listing.purchased ? '#177645' : listing.lockedReason ? '#9a5b36' : '#5f6f7a', font: '10px system-ui', maxWidth: w - 102, lineHeight: 11 });
         this.drawCanvasButton(ctx, listing.purchased ? 'Owned' : 'Buy', x + w - 76, cy + 15, 64, 26, { type: 'market-buy', listingId: listing.id }, disabled);
         cy += 66;
       });
@@ -35950,11 +38315,11 @@
       cy += 4;
       cy = this.drawCanvasText(ctx, 'Cosmetics', x, cy, { color: '#102033', font: '900 13px system-ui' }) + 8;
       (this.snapshot.cosmetics && this.snapshot.cosmetics.cosmetics || []).filter((cosmetic) => !cosmetic.cashShopOnly).forEach((cosmetic) => {
-        const disabled = cosmetic.equipped || ((cosmetic.seasonReward || cosmetic.masteryReward) && !cosmetic.unlocked) || (!cosmetic.unlocked && player.currency < Number(cosmetic.cost || 0));
+        const disabled = cosmetic.equipped || ((cosmetic.visualNotice || cosmetic.dailyReward || cosmetic.seasonReward || cosmetic.masteryReward) && !cosmetic.unlocked) || (!cosmetic.unlocked && player.currency < Number(cosmetic.cost || 0));
         this.drawRoundRect(ctx, x, cy, w, 50, 7, cosmetic.equipped ? '#eef6ff' : '#ffffff', 'rgba(16,32,51,0.14)');
         this.drawIconBadge(ctx, cosmetic.icon || 'COS', x + 8, cy + 10, 30, '#eef6ff');
         this.drawCanvasText(ctx, cosmetic.name, x + 48, cy + 7, { color: '#102033', font: '850 12px system-ui', maxWidth: w - 138, lineHeight: 13 });
-        const meta = cosmetic.unlocked ? (cosmetic.equipped ? 'Equipped' : 'Unlocked') : cosmetic.masteryReward ? 'Flawless challenge' : cosmetic.seasonReward ? 'Season reward' : `${cosmetic.cost || 0} coins`;
+        const meta = cosmetic.visualNotice || (cosmetic.unlocked ? (cosmetic.equipped ? 'Equipped' : 'Unlocked') : cosmetic.dailyReward ? 'Daily Login' : cosmetic.masteryReward ? 'Flawless challenge' : cosmetic.seasonReward ? 'Season reward' : `${cosmetic.cost || 0} coins`);
         this.drawCanvasText(ctx, meta, x + 48, cy + 27, { color: cosmetic.unlocked ? '#177645' : '#5f6f7a', font: '10px system-ui', maxWidth: w - 138, lineHeight: 11 });
         const region = cosmetic.unlocked
           ? { type: 'cosmetic-equip', cosmeticId: cosmetic.id }
@@ -35976,20 +38341,27 @@
         const firstClearReward = season.firstCompletionRewardAvailable && season.activeSeason.firstCompletionRewards
           ? ` · First clear: ${this.formatRewardSummary(season.activeSeason.firstCompletionRewards)}`
           : '';
-        this.drawCanvasText(ctx, `Weekly reward: ${this.formatRewardSummary(season.activeSeason.rewards)}${firstClearReward}`, x, cy + 7, { color: '#5f6f7a', font: '10px system-ui', maxWidth: w - 94, lineHeight: 12 });
-        this.drawCanvasButton(ctx, season.rewardClaimed ? 'Claimed' : 'Claim', x + w - 76, cy, 64, 26, { type: 'season-claim' }, !season.complete || season.rewardClaimed);
+        this.drawCanvasText(ctx, season.claimBlockReason || `Weekly reward: ${this.formatRewardSummary(season.activeSeason.rewards)}${firstClearReward}`, x, cy + 7, { color: '#5f6f7a', font: '10px system-ui', maxWidth: w - 94, lineHeight: 12 });
+        this.drawCanvasButton(ctx, season.rewardClaimed ? 'Claimed' : 'Claim', x + w - 76, cy, 64, 26, { type: 'season-claim' }, !season.complete || season.rewardClaimed || !!season.claimBlockReason);
         cy += 38;
       }
       return cy - y;
     }
 
     drawLogCanvas(ctx, x, y, w) {
+      const entries = this.snapshot.state.log;
+      const style = { color: '#5f6f7a', font: '12px system-ui', maxWidth: w - 20, lineHeight: 14 };
       let cy = y;
-      (this.snapshot.state.log || ['No session events yet.']).forEach((entry) => {
-        this.drawRoundRect(ctx, x, cy, w, 34, 7, '#ffffff', 'rgba(16,32,51,0.14)');
-        this.drawCanvasText(ctx, entry, x + 10, cy + 9, { color: '#5f6f7a', font: '12px system-ui', maxWidth: w - 20, lineHeight: 14 });
-        cy += 42;
-      });
+      for (const entry of entries?.length ? entries : ['No session events yet.']) {
+        const parts = String(entry).split('\n');
+        const lines = parts.reduce((sum, part) =>
+          sum + this.getCanvasTooltipLineCount(ctx, part, style.font, style.maxWidth), 0);
+        const height = 20 + lines * style.lineHeight;
+        this.drawRoundRect(ctx, x, cy, w, height, 7, '#ffffff', 'rgba(16,32,51,0.14)');
+        let lineY = cy + 9;
+        for (const part of parts) lineY = this.drawCanvasText(ctx, part, x + 10, lineY, style);
+        cy += height + 8;
+      }
       return cy - y;
     }
 
@@ -37340,7 +39712,7 @@
       if (this.keybindDraft) this.drawCanvasText(ctx, 'Close to save or discard', x + w, y, {
         color: '#774918', font: '750 12px system-ui', align: 'right'
       });
-      cy = this.drawCanvasText(ctx, 'Movement defaults to the arrow keys and WASD. Drag movement, Jump, combat, panels, and skills onto the keyboard to rebind them.', x, cy, { color: '#5f6f7a', font: '10px system-ui', maxWidth: w, lineHeight: 12 }) + 8;
+      cy = this.drawCanvasText(ctx, 'Movement defaults to the arrow keys and WASD. Drag an action here or press Tab to review and change keys.', x, cy, { color: '#5f6f7a', font: '10px system-ui', maxWidth: w, lineHeight: 12 }) + 8;
       const keyboardHeight = this.drawKeyboardCanvas(ctx, x, cy, w);
       cy += keyboardHeight + 14;
       cy = this.drawCanvasText(ctx, 'Unassigned Buttons', x, cy, { color: '#102033', font: '900 13px system-ui' }) + 6;
@@ -37406,7 +39778,7 @@
       const canvasKeyboardLayoutMetadataHelper = getKeybindingCanvasLayoutHelper('getCanvasKeyboardLayoutMetadata');
       const layout = canvasKeyboardLayoutMetadataHelper
         ? canvasKeyboardLayoutMetadataHelper(KEYBOARD_ROWS, { x, y, w }, {
-          isAssignableKeyCode,
+          isAssignableKeyCode: isBindingTarget,
           getKeyOwner: (code) => this.getEditorKeyOwner(code),
           getBindableAction: (actionId) => this.getBindableAction(actionId)
         })
@@ -37420,7 +39792,7 @@
             let cx = x + (row.offset || 0) * unit;
             row.keys.forEach((key) => {
               const kw = Math.max(unit, unit * (key.units || 1));
-              const disabled = !isAssignableKeyCode(key.code);
+              const disabled = !isBindingTarget(key.code);
               const ownerId = this.getEditorKeyOwner(key.code);
               const action = ownerId ? this.getBindableAction(ownerId) : null;
               const iconSize = action && action.type === 'item' ? 20 : 16;
@@ -37471,6 +39843,13 @@
     }
 
     handleCanvasPointerDown(event) {
+      // Buttons on the drawn panels require a single matching primary press.
+      // Movement, jump and skill pads own their separate simultaneous pointers.
+      if (event.button > 0 || event.isPrimary === false || this.canvasPressId != null) {
+        if (this.canvasPressId != null) this.handleCanvasPointerCancel();
+        return;
+      }
+      this.canvasPressId = event.pointerId;
       this.pendingWorldTap = null;
       if (this.isStartScreenOpen || this.isCharacterSelectOpen || (this.mapTransition && this.mapTransition.active)) {
         this.canvasDownRegion = null;
@@ -37836,6 +40215,10 @@
     }
 
     handleCanvasPointerMove(event) {
+      if (this.canvasPressId != null) {
+        if (event.pointerId !== this.canvasPressId) return;
+        if (event.buttons & ~1) return this.handleCanvasPointerCancel(event);
+      }
       const point = this.getCanvasPoint(event);
       this.canvasPointer = point;
       if (this.canvasDrag) {
@@ -38077,6 +40460,11 @@
     }
 
     handleCanvasPointerUp(event) {
+      if (event.pointerId != null && event.pointerId !== this.canvasPressId) return;
+      if (event.button > 0 || event.isPrimary === false || this.mapTransition?.active || this.reviewDialog) {
+        return this.handleCanvasPointerCancel(event);
+      }
+      this.canvasPressId = null;
       const tap = this.pendingWorldTap;
       this.pendingWorldTap = null;
       if (tap && tap.pointerId === event.pointerId && event.pointerType === 'touch' && !this.isGameInputBlocked() &&
@@ -38201,7 +40589,9 @@
       if (this.canvasBindDrag) {
         const bindDrag = this.canvasBindDrag;
         if (bindDrag.moved) {
-          const target = this.findCanvasRegion(point, (region) => region.type === 'key-target');
+          // A locked key is a rejected target. Only a drop in empty space
+          // should use the editor's drag-away gesture to clear a binding.
+          const target = this.findCanvasRegion(point, (region) => region.type === 'key-target' || region.type === 'disabled-key');
           const canvasBindDragDropMetadataHelper = getKeybindingDragDropHelper('getCanvasBindDragDropMetadata');
           const metadata = canvasBindDragDropMetadataHelper
             ? canvasBindDragDropMetadataHelper(bindDrag, target)
@@ -38271,6 +40661,10 @@
             this.canvasSkillClick = null;
           }
         }
+        // A subsequent browser click bubbles through the DOM outside-click
+        // handler. A simple click, same-key drop or rejected swap must not
+        // leave a source selected for removal there.
+        if (bindDrag.sourceCode && this.selectedBindSourceCode) this.clearSelectedBindAction();
         this.canvasBindDrag = null;
         this.requestCanvasDraw();
         return;
@@ -38436,7 +40830,10 @@
             };
         if (inventoryClickAction.shouldClearCanvasInventoryClick) this.canvasInventoryClick = null;
         if (inventoryClickAction.shouldActivateInventory) this.activateInventorySelection(inventoryClickAction.activation);
-        if (inventoryClickAction.shouldRememberCanvasInventoryClick) this.canvasInventoryClick = inventoryClickAction.click;
+        if (inventoryClickAction.shouldRememberCanvasInventoryClick) {
+          this.canvasInventoryClick = inventoryClickAction.click;
+          if (activation.type === 'card') this.engine.selectCard(activation.id);
+        }
         if (inventoryClickAction.shouldPreventDefault && event.preventDefault) event.preventDefault();
         if (inventoryClickAction.shouldReturnEarly) return;
       }
@@ -38500,8 +40897,11 @@
       }
     }
 
-    handleCanvasPointerCancel() {
+    handleCanvasPointerCancel(event) {
+      if (event?.pointerId != null && event.pointerId !== this.canvasPressId) return;
+      this.canvasPressId = null;
       this.pendingWorldTap = null;
+      if (this.canvasBindDrag?.sourceCode) this.clearSelectedBindAction();
       const canvasPointerCancelDragCleanupActionHelper = getCanvasRegionHelper('getCanvasPointerCancelDragCleanupAction');
       const pointerCancelDragCleanupAction = canvasPointerCancelDragCleanupActionHelper
         ? canvasPointerCancelDragCleanupActionHelper()
@@ -38583,7 +40983,8 @@
       }
     }
 
-    handleCanvasPointerLeave() {
+    handleCanvasPointerLeave(event) {
+      if (this.canvasPressId != null && event?.pointerId !== this.canvasPressId) return;
       const canvasPointerLeaveActionHelper = getCanvasHoverHelper('getCanvasPointerLeaveAction');
       const pointerLeaveAction = canvasPointerLeaveActionHelper
         ? canvasPointerLeaveActionHelper()
@@ -38880,6 +41281,12 @@
 
     executeCanvasRegion(region) {
       if (!region) return;
+      if (region.type === 'review-accomplishments') return this.reviewAccomplishments();
+      if (region.type === 'monster-guide-page') {
+        this.monsterGuideSearchFocused = false;
+        this.changeMonsterGuidePage(region.step);
+        return;
+      }
       const monsterGuideRegionActionHelper = getMonsterGuideHelper('getMonsterGuideRegionAction');
       if (monsterGuideRegionActionHelper) {
         const monsterGuideRegionAction = monsterGuideRegionActionHelper(region, {
@@ -38925,6 +41332,10 @@
       }
       if (region.type === 'menu-action' && ['mainMenu', 'channelsMenu', 'moreMenu'].includes(region.action)) {
         this.handleAction(region.action);
+        return;
+      }
+      if (region.type === 'character-equipment-open') {
+        this.openPanel('equipment');
         return;
       }
       const commandMenuRegionActionHelper = getPanelInteractionHelper('getCommandMenuRegionAction');
@@ -39020,14 +41431,14 @@
         const questPanelRegionAction = promptQuestPanelRegionActionHelper(region);
         if (questPanelRegionAction && questPanelRegionAction.phase === 'prompt') {
           if (questPanelRegionAction.type === 'setQuestGuideTarget') {
-            if (this.engine.setQuestGuideTarget) this.engine.setQuestGuideTarget(questPanelRegionAction.guideType, questPanelRegionAction.guideId);
+            if (this.engine.setQuestGuideTarget) this.engine.setQuestGuideTarget(questPanelRegionAction.guideType, questPanelRegionAction.guideId, { toggle: true });
           } else if (questPanelRegionAction.type === 'openQuestNpcPrompt') {
             this.openQuestNpcPrompt(questPanelRegionAction.npcId, questPanelRegionAction.questId, questPanelRegionAction.action);
           } else if (questPanelRegionAction.type === 'declineQuestPrompt') this.declineQuestPrompt();
           else if (questPanelRegionAction.type === 'confirmQuestPrompt') this.confirmQuestPrompt();
         }
       } else {
-        if (region.type === 'quest-guide' && this.engine.setQuestGuideTarget) this.engine.setQuestGuideTarget(region.guideType, region.guideId);
+        if (region.type === 'quest-guide' && this.engine.setQuestGuideTarget) this.engine.setQuestGuideTarget(region.guideType, region.guideId, { toggle: true });
         if (region.type === 'quest-npc-accept-icon' || region.type === 'quest-npc-reward-icon' || region.type === 'quest-npc-talk-icon' || region.type === 'quest-npc-active-icon') this.openQuestNpcPrompt(region.npcId, region.questId, region.action);
         if (region.type === 'quest-prompt-close') this.declineQuestPrompt();
         if (region.type === 'quest-prompt-accept' || region.type === 'quest-prompt-claim') this.confirmQuestPrompt();
@@ -39421,12 +41832,8 @@
           : region.type === 'season-claim'
             ? { handled: true, type: 'claimSeasonReward' }
             : { handled: false, type: '' };
-      if (fractureOpsPanelAction && fractureOpsPanelAction.handled) {
-        if (fractureOpsPanelAction.type === 'selectSeasonDirective' && this.engine.selectSeasonDirective) this.engine.selectSeasonDirective(fractureOpsPanelAction.directiveId);
-        else if (fractureOpsPanelAction.type === 'claimSeasonReward' && this.engine.claimSeasonReward) this.engine.claimSeasonReward();
-        if (this.engine.getSeasonSnapshot) this.snapshot.season = this.engine.getSeasonSnapshot();
-        return;
-      }
+      if (fractureOpsPanelAction?.handled) return this.handleWeeklyAction(fractureOpsPanelAction);
+      if (region.type === 'cosmetic-clear') return this.engine.clearCosmetic(region.cosmeticId);
       const cashShopPanelRegionActionHelper = getShopPanelHelper('getShopPanelRegionAction');
       if (cashShopPanelRegionActionHelper) {
         const cashShopRegionAction = cashShopPanelRegionActionHelper(region);
@@ -39507,13 +41914,13 @@
         if (skillPanelRegionAction && skillPanelRegionAction.type === 'rankSkill') {
           this.rankAndBindSkill(skillPanelRegionAction.skillId);
         } else if (skillPanelRegionAction && skillPanelRegionAction.type === 'unlockSkillModifier' && this.engine.unlockSkillModifier) {
-          this.engine.unlockSkillModifier(skillPanelRegionAction.modifierId);
+          this.reviewRiftImprint(skillPanelRegionAction.modifierId);
         } else if (skillPanelRegionAction && skillPanelRegionAction.type === 'selectSkillModifier' && this.engine.selectSkillModifier) {
           this.engine.selectSkillModifier(skillPanelRegionAction.modifierId);
         }
       } else {
         if (region.type === 'skill-rank') this.rankAndBindSkill(region.skillId);
-        if (region.type === 'skill-modifier-unlock' && this.engine.unlockSkillModifier) this.engine.unlockSkillModifier(region.modifierId);
+        if (region.type === 'skill-modifier-unlock' && this.engine.unlockSkillModifier) this.reviewRiftImprint(region.modifierId);
         if (region.type === 'skill-modifier-select' && this.engine.selectSkillModifier) this.engine.selectSkillModifier(region.modifierId);
       }
       const statUpgradeRegionActionHelper = getStatHelper('getStatUpgradeRegionAction');
@@ -39521,13 +41928,13 @@
         const statUpgradeRegionAction = statUpgradeRegionActionHelper(region);
         if (statUpgradeRegionAction && statUpgradeRegionAction.handled) {
           if (statUpgradeRegionAction.type === 'upgradeStat') {
-            if (this.engine.spendStatUpgrade) this.engine.spendStatUpgrade(statUpgradeRegionAction.statId, statUpgradeRegionAction.amount);
+            this.reviewStatUpgrade(statUpgradeRegionAction.statId, statUpgradeRegionAction.amount);
           } else if (statUpgradeRegionAction.type === 'resetStats') {
             this.openStatResetConfirmation();
           }
         }
       } else {
-        if (region.type === 'stat-upgrade' && this.engine.spendStatUpgrade) this.engine.spendStatUpgrade(region.statId, region.amount);
+        if (region.type === 'stat-upgrade') this.reviewStatUpgrade(region.statId, region.amount);
         if (region.type === 'stat-reset') this.openStatResetConfirmation();
       }
       const equipmentPanelTabRegionActionHelper = getEquipmentLayoutHelper('getEquipmentPanelTabRegionAction');
@@ -39538,6 +41945,12 @@
         }
       } else {
 	      if (region.type === 'equipment-tab' && this.engine.setEquipmentTab) this.engine.setEquipmentTab(region.tabId);
+      }
+      if (region.type === 'card-picker') {
+        this.keyboardPanel = 'equipment';
+        this.syncTouchPanel();
+        this.elements?.touchSheet?.querySelector('[data-starfall-card-picker]')?.focus();
+        return;
       }
       const cardPanelRegionActionHelper = getCardPanelHelper('getCardPanelRegionAction');
       if (cardPanelRegionActionHelper) {
@@ -39573,6 +41986,8 @@
       } else {
         if (region.type === 'equip-item' || region.type === 'inventory-item' || region.type === 'storage-item') return;
       }
+      if (region.type === 'compare-gear') return this.compareGear(region.source);
+      if (region.type === 'waiting-rewards') return this.reviewEarnedMaterials();
       const inventoryPanelRegionActionHelper = getInventoryConfigHelper('getInventoryPanelRegionAction');
       if (inventoryPanelRegionActionHelper) {
         const inventoryPanelRegionAction = inventoryPanelRegionActionHelper(region);
@@ -39595,7 +42010,7 @@
             this.openInventorySectionUnlockPrompt(inventoryPanelRegionAction.tabId);
             return;
           } else if (inventoryPanelRegionAction.type === 'purchaseSlots') {
-            if (this.engine.purchaseInventorySlots) this.engine.purchaseInventorySlots(inventoryPanelRegionAction.tabId);
+            this.openInventorySectionUnlockPrompt(inventoryPanelRegionAction.tabId);
           } else if (inventoryPanelRegionAction.type === 'toggleSellSettings') {
             this.inventorySellSettingsOpen = !this.inventorySellSettingsOpen;
             this.queueUiRefresh({ domains: ['session', 'inventory'], panel: true, draw: true });
@@ -39636,7 +42051,7 @@
           this.openInventorySectionUnlockPrompt(region.tabId);
           return;
         }
-        if (region.type === 'inventory-slot-purchase' && this.engine.purchaseInventorySlots) this.engine.purchaseInventorySlots(region.tabId);
+        if (region.type === 'inventory-slot-purchase') this.openInventorySectionUnlockPrompt(region.tabId);
         if (region.type === 'inventory-sell-settings-toggle') {
           this.inventorySellSettingsOpen = !this.inventorySellSettingsOpen;
           this.queueUiRefresh({ domains: ['session', 'inventory'], panel: true, draw: true });
@@ -39654,6 +42069,10 @@
           this.queueUiRefresh({ domains: ['inventory'], panel: true, draw: true });
         }
       }
+      if (region.type === 'pet-unlock') {
+        if (!this.engine.state.pet?.unlocked) this.activateConsumableItem('pet_whistle');
+        return;
+      }
       const petPanelRegionActionHelper = getPetPanelHelper('getPetPanelRegionAction');
       if (petPanelRegionActionHelper) {
         const petPanelRegionAction = petPanelRegionActionHelper(region);
@@ -39663,7 +42082,7 @@
           } else if (petPanelRegionAction.type === 'adjustThreshold') {
             if (this.engine.adjustPetThreshold) this.engine.adjustPetThreshold(petPanelRegionAction.kind, petPanelRegionAction.delta);
           } else if (petPanelRegionAction.type === 'cyclePotion') {
-            if (this.engine.cyclePetPotion) this.engine.cyclePetPotion(petPanelRegionAction.kind);
+            this.showPetPicker(petPanelRegionAction.kind);
           } else if (petPanelRegionAction.type === 'toggleLootFilter') {
             if (this.engine.togglePetLootFilter) this.engine.togglePetLootFilter(petPanelRegionAction.filterId);
           } else if (petPanelRegionAction.type === 'cycleMinEquipmentRarity' && this.engine.cyclePetMinEquipmentRarity) {
@@ -39673,7 +42092,7 @@
       } else {
         if (region.type === 'pet-toggle' && this.engine.togglePetSetting) this.engine.togglePetSetting(region.settingId);
         if (region.type === 'pet-threshold' && this.engine.adjustPetThreshold) this.engine.adjustPetThreshold(region.kind, region.delta);
-        if (region.type === 'pet-potion' && this.engine.cyclePetPotion) this.engine.cyclePetPotion(region.kind);
+        if (region.type === 'pet-potion') this.showPetPicker(region.kind);
         if (region.type === 'pet-loot-filter' && this.engine.togglePetLootFilter) this.engine.togglePetLootFilter(region.filterId);
         if (region.type === 'pet-min-rarity' && this.engine.cyclePetMinEquipmentRarity) this.engine.cyclePetMinEquipmentRarity();
       }
@@ -39683,17 +42102,17 @@
           if (inventoryItemRegionAction.type === 'toggleLock') {
             if (this.engine.toggleItemLock) this.engine.toggleItemLock(inventoryItemRegionAction.uid);
           } else if (inventoryItemRegionAction.type === 'bulkSell') {
-            if (this.engine.bulkSellInventoryItems) this.engine.bulkSellInventoryItems();
-            else if (this.engine.bulkSellWeakInventoryItems) this.engine.bulkSellWeakInventoryItems();
+            this.reviewGearSale('rules');
           }
         }
       } else {
         if (region.type === 'toggle-item-lock' && this.engine.toggleItemLock) this.engine.toggleItemLock(region.uid);
         if (region.type === 'bulk-sell-weak') {
-          if (this.engine.bulkSellInventoryItems) this.engine.bulkSellInventoryItems();
-          else if (this.engine.bulkSellWeakInventoryItems) this.engine.bulkSellWeakInventoryItems();
+          this.reviewGearSale('rules');
         }
       }
+      if (region.type === 'shop-pet') return this.engine.setPetPotion(region.kind, region.itemId);
+      if (region.type === 'shop-refill') return this.reviewRefill();
       const shopPanelRegionActionHelper = getShopPanelHelper('getShopPanelRegionAction');
       if (shopPanelRegionActionHelper) {
         const shopPanelRegionAction = shopPanelRegionActionHelper(region);
@@ -39701,17 +42120,17 @@
           if (shopPanelRegionAction.type === 'buyVendorEntry') {
             if (this.engine.buyShopVendorEntry) this.engine.buyShopVendorEntry(shopPanelRegionAction.entryId);
           } else if (shopPanelRegionAction.type === 'sellItem') {
-            if (this.engine.sellShopInventoryItem) this.engine.sellShopInventoryItem(shopPanelRegionAction.uid);
+            this.reviewGearSale('single', shopPanelRegionAction.uid);
           } else if (shopPanelRegionAction.type === 'sellBulk') {
-            if (this.engine.sellShopInventoryItems) this.engine.sellShopInventoryItems(shopPanelRegionAction.mode);
+            this.reviewGearSale(shopPanelRegionAction.mode);
           } else if (shopPanelRegionAction.type === 'buyItem') {
             this.engine.buyItem(shopPanelRegionAction.itemId);
           }
         }
       } else {
         if (region.type === 'shop-buy-entry' && this.engine.buyShopVendorEntry) this.engine.buyShopVendorEntry(region.entryId);
-        if (region.type === 'shop-sell-item' && this.engine.sellShopInventoryItem) this.engine.sellShopInventoryItem(region.uid);
-        if (region.type === 'shop-sell-bulk' && this.engine.sellShopInventoryItems) this.engine.sellShopInventoryItems(region.mode);
+        if (region.type === 'shop-sell-item') this.reviewGearSale('single', region.uid);
+        if (region.type === 'shop-sell-bulk') this.reviewGearSale(region.mode);
         if (region.type === 'buy-item') this.engine.buyItem(region.itemId);
       }
       if (upgradeStationRegionActionHelper) {
@@ -39898,48 +42317,34 @@
       const payload = message && typeof message === 'object' ? message : { message };
       const text = String(payload.message || payload.text || '').trim();
       if (!text) return;
-      if (this.elements.toast) {
-        this.elements.toast.textContent = text;
-        this.elements.toast.hidden = true;
-      }
-      const now = Date.now() / 1000;
-      const getCanvasToastQueueUpdateHelper = getHudToastRewardHelper('getCanvasToastQueueUpdate');
-      if (getCanvasToastQueueUpdateHelper) {
-        const update = getCanvasToastQueueUpdateHelper(this.canvasToasts || [], payload, now, {
-          rewardPlacement: REWARD_TOAST_PLACEMENT,
-          rewardDuration: REWARD_TOAST_DURATION_SECONDS,
-          topDuration: 2.6,
-          maxNormalToasts: 1,
-          maxRewardToasts: 40
-        });
-        if (!update) return;
-        this.canvasToasts = update.toasts;
-        this.requestCanvasDraw();
-        clearTimeout(this.toastTimer);
-        this.toastTimer = setTimeout(() => {
-          this.canvasToasts = (this.canvasToasts || []).filter((toast) => Number(toast.expiresAt || 0) > Date.now() / 1000);
-          this.requestCanvasDraw();
-        }, Math.max(0, Math.ceil((update.expiresAt - now) * 1000) + 40));
+      const host = this.elements.toast;
+      if (host && payload.kind === 'specialization') {
+        host.innerHTML = `<button type="button" data-starfall-expedition="review-class">${escapeHtml(text)}</button>`;
+        host.hidden = false;
+        const button = host.firstElementChild;
+        setTimeout(() => {
+          if (host.firstElementChild !== button) return;
+          if (document.activeElement === button) button.addEventListener('blur', () => { host.hidden = true; }, { once: true });
+          else host.hidden = true;
+        }, 8500);
         return;
       }
-      const requestedPlacement = String(payload.placement || '').toLowerCase();
-      const placement = requestedPlacement === 'center'
-        ? 'center'
-        : requestedPlacement === REWARD_TOAST_PLACEMENT ? REWARD_TOAST_PLACEMENT : 'top';
-      const expiresAt = now + (placement === REWARD_TOAST_PLACEMENT ? REWARD_TOAST_DURATION_SECONDS : 2.6);
-      const nextToasts = (this.canvasToasts || [])
-        .filter((toast) => Number(toast.expiresAt || 0) > now)
-        .concat({ message: text, placement, kind: String(payload.kind || ''), createdAt: now, expiresAt });
-      this.canvasToasts = nextToasts
-        .filter((toast) => toast.placement !== REWARD_TOAST_PLACEMENT)
-        .slice(-3)
-        .concat(nextToasts.filter((toast) => toast.placement === REWARD_TOAST_PLACEMENT).slice(-40));
+      const now = Date.now() / 1000;
+      const update = getCanvasToastQueueUpdateHelper(this.canvasToasts || [], payload, now, {
+        rewardPlacement: REWARD_TOAST_PLACEMENT,
+        rewardDuration: REWARD_TOAST_DURATION_SECONDS,
+        topDuration: 2.6,
+        maxNormalToasts: 1,
+        maxRewardToasts: 40
+      });
+      if (!update) return;
+      this.canvasToasts = update.toasts;
       this.requestCanvasDraw();
       clearTimeout(this.toastTimer);
       this.toastTimer = setTimeout(() => {
         this.canvasToasts = (this.canvasToasts || []).filter((toast) => Number(toast.expiresAt || 0) > Date.now() / 1000);
         this.requestCanvasDraw();
-      }, Math.max(0, Math.ceil((expiresAt - now) * 1000) + 40));
+      }, Math.max(0, Math.ceil((update.expiresAt - now) * 1000) + 40));
     }
 
     showRewardPopup(reward) {
@@ -39948,35 +42353,13 @@
       const text = String(payload.text || '').trim();
       if (!title && !text) return;
       const now = Date.now() / 1000;
-      const getCanvasRewardPopupQueueUpdateHelper = getHudToastRewardHelper('getCanvasRewardPopupQueueUpdate');
-      if (getCanvasRewardPopupQueueUpdateHelper) {
-        const update = getCanvasRewardPopupQueueUpdateHelper(this.canvasRewardPopups || [], payload, now, {
-          duration: 3.4,
-          rankUpDuration: 4.2,
-          maxPopups: 2
-        });
-        if (!update) return;
-        this.canvasRewardPopups = update.popups;
-        this.requestCanvasDraw();
-        setTimeout(() => {
-          this.canvasRewardPopups = (this.canvasRewardPopups || []).filter((item) => Number(item.expiresAt || 0) > Date.now() / 1000);
-          this.requestCanvasDraw();
-        }, 3500);
-        return;
-      }
-      this.canvasRewardPopups = (this.canvasRewardPopups || [])
-        .filter((item) => Number(item.expiresAt || 0) > now)
-        .concat({
-          title,
-          text,
-          kind: String(payload.kind || ''),
-          parts: Array.isArray(payload.parts) ? payload.parts.slice(0, 4) : [],
-          beforeTier: payload.beforeTier || '',
-          afterTier: payload.afterTier || '',
-          createdAt: now,
-          expiresAt: now + (payload.kind === 'attunementRankUp' ? 4.2 : 3.4)
-        })
-        .slice(-2);
+      const update = getCanvasRewardPopupQueueUpdateHelper(this.canvasRewardPopups || [], payload, now, {
+        duration: 3.4,
+        rankUpDuration: 4.2,
+        maxPopups: 2
+      });
+      if (!update) return;
+      this.canvasRewardPopups = update.popups;
       this.requestCanvasDraw();
       setTimeout(() => {
         this.canvasRewardPopups = (this.canvasRewardPopups || []).filter((item) => Number(item.expiresAt || 0) > Date.now() / 1000);

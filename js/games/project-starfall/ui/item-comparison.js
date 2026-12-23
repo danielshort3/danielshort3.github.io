@@ -83,7 +83,7 @@
     const value = Number(delta) || 0;
     if (value > 0) return { tone: 'up', symbol: '▲', label: `Increase ${formatSigned(value)}` };
     if (value < 0) return { tone: 'down', symbol: '▼', label: `Decrease ${formatSigned(value)}` };
-    return { tone: 'even', symbol: '→', label: 'No change' };
+    return { tone: 'even', symbol: '→', label: 'Equal rating' };
   }
 
   function getInventoryComparisonPair(snapshot, item, options) {

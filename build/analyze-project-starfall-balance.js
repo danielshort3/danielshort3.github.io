@@ -111,6 +111,7 @@ function printTextReport(report) {
       .map((entry) => `${entry.classId} ${entry.medianPotionCostEarningsPercent}%/${entry.medianDamageTakenPerHour} dmg`)
       .join(', ');
     process.stdout.write('\nField survivability and potion pressure\n');
+    process.stdout.write(`${survival.assumptions}\n`);
     process.stdout.write(`Maps ${survival.mapCount}, median potion cost ${survival.medianPotionCostEarningsPercent}%, max potion cost ${survival.maxPotionCostEarningsPercent}%, max death risk ${survival.maxDeathRiskPerHour}/h, issues ${survival.issueCount}\n`);
     process.stdout.write(`${classes}\n`);
   }

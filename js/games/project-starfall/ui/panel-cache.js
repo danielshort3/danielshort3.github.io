@@ -309,6 +309,7 @@
       return [
         revisionKey(),
         source.monsterGuide && source.monsterGuide.selectedEnemyId || '',
+        settings.monsterGuideLiveKey || '',
         settings.monsterGuideSearchQuery || '',
         settings.monsterGuideFilter || 'all',
         settings.monsterGuideSearchFocused ? 1 : 0,
@@ -319,7 +320,7 @@
       return [revisionKey(), session.questTab || 'quests'].join('|');
     }
     if (id === 'partyPanel') {
-      return [revisionKey(), source.party && source.party.commandId || ''].join('|');
+      return [revisionKey(), source.party && source.party.commandId || '', settings.partyStatus || ''].join('|');
     }
     if (id === 'shop') {
       return [
@@ -341,6 +342,7 @@
         Object.keys(settings.upgradeAideSelections || {}).sort().join(',')
       ].join('|');
     }
+    if (id === 'beta' && settings.fractureStatus) return [revisionKey(), settings.fractureStatus].join('|');
     if (id === 'cashShop' || id === 'beta' || id === 'guide') {
       return String(revisionKey());
     }
@@ -388,6 +390,7 @@
       Number(source.pity || 0),
       Number(source.activeDropCount || 0),
       source.dropDisabledReason || '',
+      source.portion?.id, source.portion?.total, source.portion?.count,
       (source.balls || []).map((ball) => `${ball.id}:${ball.count}`).join(','),
       (source.pendingDrops || []).map((drop) => `${drop.id}:${drop.slotIndex}`).join(','),
       (source.prizeTray || []).map((entry) => `${entry.id}:${entry.claimable ? 1 : 0}`).join(','),

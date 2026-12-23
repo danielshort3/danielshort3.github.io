@@ -62,6 +62,113 @@ iceFrictionResults.slice(1).forEach((value) => {
 assert(iceFrictionResults[0] > normalFrictionResults[0] * 3,
   'ice should remain materially more momentum-preserving than normal ground');
 
+// No speakers or real-time clock needed. Exercise the actual audio methods
+// separately from the contact checks that record requested cue names.
+{
+  const engine = createProjectStarfallEngine(null, data);
+  const previous = global.window;
+  const timers = new Map();
+  let seq = 0;
+  const tone = () => ({
+    setValueAtTime() {},
+    exponentialRampToValueAtTime() {}
+  });
+  const starts = [];
+  class Context {
+    constructor() {
+      this.currentTime = 0;
+      this.state = 'running';
+    }
+    createGain() { return { gain: tone(), connect() {} }; }
+    createOscillator() {
+      return {
+        frequency: tone(),
+        connect() {},
+        start(time) { starts.push(time); },
+        stop() {}
+      };
+    }
+    close() { this.state = 'closed'; return Promise.resolve(); }
+  }
+  const host = {
+    AudioContext: Context,
+    setTimeout(fn) { timers.set(++seq, fn); return seq; },
+    clearTimeout(id) { timers.delete(id); },
+    requestAnimationFrame() { return 1; },
+    cancelAnimationFrame() {}
+  };
+  try {
+    const settings = (values) => engine.applyUserSettings({
+      ...engine.getUserSettings(),
+      audio: { ...engine.getUserSettings().audio, ...values }
+    }, { silent: true });
+    let attempts = 0;
+    global.window = {
+      ...host,
+      AudioContext: class {
+        constructor() { attempts++; throw new Error('unavailable'); }
+      }
+    };
+    assert.strictEqual(engine.playAudioCue('skill'), false);
+    assert.strictEqual(attempts, 0, 'do not request audio by default');
+    settings({ musicEnabled: true, sfxEnabled: true });
+    engine.start();
+    assert(engine.running, 'an unavailable output must not block gameplay');
+    assert.strictEqual(engine.playAudioCue('skill'), false);
+    assert.strictEqual(engine.playAudioCue('attack'), false);
+    assert.strictEqual(attempts, 1, 'do not retry a failed constructor per cue');
+    assert.strictEqual(engine.musicTimer, 0);
+    global.window = host;
+    settings({ musicEnabled: false, sfxEnabled: false });
+    settings({ sfxEnabled: true });
+    assert(engine.ensureAudioContext() instanceof Context, 'opting into audio again can retry');
+    assert(engine.playAudioCue('skill'), 'allow the very first cue at time zero');
+    engine.audioContext.currentTime = 0.02;
+    assert(!engine.playAudioCue('skill'), 'a second cue within 35 ms is still throttled');
+    assert(engine.playAudioCue('level'), 'different cues have independent clocks');
+    engine.audioContext.currentTime = 0.035;
+    assert(engine.playAudioCue('skill'));
+    assert.deepStrictEqual(starts, [0, 0.02, 0.035]);
+    settings({ musicEnabled: true, musicVolume: 0.23 });
+    const step = timers.get(engine.musicTimer);
+    timers.delete(engine.musicTimer);
+    step();
+    settings({ sfxEnabled: false });
+    assert.strictEqual(engine.audioMaster.gain.value, 0, 'mute already scheduled effects');
+    assert.strictEqual(engine.musicMaster.gain.value, 0.23);
+    assert(!engine.playAudioCue('level'));
+    engine.setSfxVolume(0.82, { silent: true });
+    assert.strictEqual(engine.audioMaster.gain.value, 0, 'changing volume while muted stays silent');
+    settings({ musicEnabled: false, sfxEnabled: true });
+    assert(engine.playAudioCue('uiConfirm'));
+    assert.strictEqual(engine.audioMaster.gain.value, 0.82);
+    assert.strictEqual(engine.musicMaster.gain.value, 0, 'other cues cannot restore a muted channel');
+    assert.strictEqual(timers.size, 0);
+    engine.setMusicVolume(0.44, { silent: true });
+    assert.strictEqual(engine.musicMaster.gain.value, 0);
+    settings({ musicEnabled: true });
+    assert.strictEqual(engine.musicMaster.gain.value, 0.44);
+    engine.stop();
+    assert.strictEqual(engine.musicMaster.gain.value, 0, 'stop silences the last sustained note');
+    assert.strictEqual(timers.size, 0);
+    engine.start();
+    engine.start();
+    assert.strictEqual(engine.musicMaster.gain.value, 0.44);
+    assert.strictEqual(timers.size, 1, 'character re-entry resumes exactly one loop');
+    const context = engine.audioContext;
+    engine.stop();
+    engine.destroyAudio();
+    engine.destroyAudio();
+    assert.strictEqual(context.state, 'closed');
+    assert.strictEqual(engine.audioContext, null);
+    assert.strictEqual(timers.size, 0);
+    assert.strictEqual(engine.playAudioCue('level'), false, 'a late event cannot recreate the context');
+  } finally {
+    if (previous === undefined) delete global.window;
+    else global.window = previous;
+  }
+}
+
 function createEngine(classId) {
   const engine = createProjectStarfallEngine(null, data);
   Object.assign(engine.state.player, {
@@ -300,6 +407,47 @@ assert(coyoteEngine.state.player.vy < 0,
 assert.strictEqual(coyoteEngine.playerFeel.coyoteUntil, 0,
   'a coyote jump should consume the window exactly once');
 
+// A late frame advances up to one motion step. The grace period on the
+// ledge must lose the same amount of time as that step, including a long stall.
+function jumpAfterLedgeFrame(gapMs, delayFrames) {
+  const savedNow = Date.now;
+  let clock = 1000;
+  Date.now = () => 1730000000000 + clock;
+  try {
+    const engine = createEngine('fighter');
+    assert(engine.changeMap('emberjawLair', { silent: true }));
+    engine.enemies = [];
+    const ledge = engine.runtime.platforms[9];
+    assert(engine.placePlayerOnRuntimePlatform(ledge.index, ledge.x + ledge.w - 46));
+    const player = engine.state.player;
+    engine.draw = () => {};
+    engine.scheduleNextFrame = () => {};
+    engine.getTargetFrameIntervalMs = () => 0;
+    engine.running = true;
+    engine.lastFrame = clock;
+    const advance = (ms) => {
+      clock += ms;
+      engine.frame(clock);
+    };
+    engine.setInput('right', true);
+    for (let i = 0; i < 60 && player.grounded; i += 1) advance(16);
+    assert(!player.grounded && engine.playerFeel.coyoteUntil > Date.now() / 1000);
+    engine.setInput('right', false);
+    for (let i = 0; i < delayFrames; i += 1) advance(16);
+    engine.setInput('jump', true);
+    engine.setInput('jump', false);
+    advance(gapMs);
+    return player.vy < 0;
+  } finally {
+    Date.now = savedNow;
+  }
+}
+
+for (const gapMs of [16, 160, 480]) {
+  assert(jumpAfterLedgeFrame(gapMs, 0), `a ${gapMs} ms frame must keep the fresh jump`);
+  assert(!jumpAfterLedgeFrame(gapMs, 9), 'a stall must not restore expired coyote time');
+}
+
 const expiredCoyoteEngine = createEngine('fighter');
 Object.assign(expiredCoyoteEngine.state.player, {
   y: 520,
@@ -363,5 +511,89 @@ assertNear(camera120.y, camera60.y, 1e-8,
   'vertical camera response should match at 60Hz and 120Hz over equal wall time');
 assertNear(camera240.y, camera60.y, 1e-8,
   'vertical camera response should match at 60Hz and 240Hz over equal wall time');
+
+// A fast air dash can cross a rising one-way slope by more than ten
+// pixels between frames. Repeat the same jump with the live world geometry.
+function grappleLanding(hz, alternating) {
+  const engine = createEngine('archer');
+  const player = engine.state.player;
+  Object.assign(player, { advancedClassId: 'trapper', level: 45 });
+  Object.assign(engine.state.skills, { archer_quick_shot: 3, archer_roll_shot: 5, trapper_snare_trap: 3, trapper_grapple_dash: 5 });
+  engine.invalidateStatsCache();
+  engine.changeMap('ashglassPass', { silent: true });
+  const start = engine.runtime.platforms.find(p => p.id === 'ashglass_pass_solid_lane_04');
+  Object.assign(player, {
+    x: 2630, y: start.y - player.h, grounded: true, groundedPlatformId: start.id,
+    groundedPlatformIndex: start.index, facing: 1, vx: 0, vy: 0, mp: engine.getStats().maxMp
+  });
+  engine.setInput('jump', true);
+  for (let i = 0; i < hz / 10; i++) engine.updatePlayer(1 / hz);
+  engine.setInput('jump', false);
+  const mp = player.mp;
+  assert(engine.useSkill('trapper_grapple_dash'));
+  assert.strictEqual(mp - player.mp, 17);
+  for (let i = 0; i < 1.5 * hz; i++) {
+    engine.updatePlayer((alternating ? i % 2 ? 1.4 : 0.6 : 1) / hz);
+    if (!player.grounded) assert.strictEqual(player.airMobilitySkillId, 'trapper_grapple_dash');
+  }
+  assert(player.grounded && !player.airDashMomentumUntilGround && !player.airMobilitySkillId);
+  assert.strictEqual(player.groundedPlatformId, 'ashglass_pass_slope_04');
+  return player.x;
+}
+
+// The short ledge is entirely in the previous spatial bucket. Even though
+// the ramp ends higher, the descending feet intersect the ledge first.
+function crossedLedge(drop) {
+  const engine = createEngine('fighter');
+  const ramp = { id: 'ramp', index: 0, x: 170, w: 120, shape: 'slope', y: 160, y2: 88 };
+  const ledge = { id: 'ledge', index: 1, x: 215, w: 20, y: 100, dropThrough: true };
+  engine.runtime.platforms = [ramp, ledge, ...Array.from({ length: 46 }, (_, index) => (
+    { id: 'far' + index, index: index + 2, x: 1000, w: 10, y: 102 }
+  ))];
+  const actor = { x: 270, w: 10, y: 100, h: 10, previousY: 80, vy: 220 };
+  if (drop) engine.beginDropThrough(actor, 1, ledge);
+  const fraction = engine.resolvePlatforms(actor, { previousX: 170, curve: 1 });
+  assert(fraction > 0 && fraction < 1 && actor.grounded);
+  assertNear(actor.x, 170 + 100 * fraction, 1e-8, 'horizontal contact');
+  assertNear(actor.y + actor.h, 90 + 19 * fraction + fraction ** 2, 1e-8, 'vertical contact');
+  return actor.groundedPlatformId;
+}
+assert.strictEqual(crossedLedge(false), 'ledge');
+assert.strictEqual(crossedLedge(true), 'ramp');
+
+const sloped = { x: 0, w: 100, y: 120, y2: 80, shape: 'slope' };
+const contact = (from, to, previousBottom, bottom) => movement.getPlatformLandingResolution({
+  bodyW: 10, centerX: to, previousBottom, bottom, sweep: { previousX: from - 5, curve: 1 }
+}, sloped);
+assert(!contact(50, 50, 105, 110), 'never pull feet up from under a one-way slope');
+assert(!contact(15, 85, 100, 98), 'rising feet must pass through the ramp');
+assert(contact(85, 15, 80, 120), 'a descending player can land moving left');
+assert(!contact(105, 105, 76, 86), 'a grazing edge with no horizontal overlap is not support');
+assert(contact(104, 104, 76, 86), 'the overlapping foot can land on the ramp end');
+
+// At Ashglass x=1914 the foot also overlaps a ramp end. Walking left
+// after the dash must keep the bridge at every rate.
+for (const hz of [30, 60, 120, 240]) {
+  const engine = createEngine('fighter');
+  const player = engine.state.player;
+  engine.changeMap('ashglassPass', { silent: true });
+  Object.assign(player, {
+    x: 1894, y: 880 - player.h, previousY: 878 - player.h, vy: 120,
+    grounded: false, airDashMomentumUntilGround: true
+  });
+  engine.resolvePlatforms(player, { previousX: 1894 + 1150 / hz, curve: 800 / (hz * hz) });
+  assert.strictEqual(player.groundedPlatformId, 'ashglass_pass_solid_lane_04');
+  engine.setInput('left', true);
+  for (let frame = 0; frame < hz; frame++) engine.updatePlayer(1 / hz);
+  assert.strictEqual(player.groundedPlatformId, 'ashglass_pass_hunting_bridge_1');
+  assert.strictEqual(player.y + player.h, 880);
+}
+
+const grappleX = grappleLanding(30, false);
+for (const hz of [60, 120, 240]) {
+  for (const alternating of [false, true]) {
+    assertNear(grappleLanding(hz, alternating), grappleX, 0.1, 'dash touches and brakes at the same point');
+  }
+}
 
 console.log('Project Starfall player-feel tests passed.');

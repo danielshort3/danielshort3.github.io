@@ -68,7 +68,7 @@
       id: 'greenroot_echo_breach',
       seasonId: FRACTURE_DIRECTIVE_SEASON_ID,
       name: 'Bramble Echo Breach',
-      summary: 'Break repeated Brambleking echoes so the relay can learn and seal the crown resonance.',
+      summary: 'Hunt Brambleking to seal the echo. Ordinary defeats in Bramble Depths count.',
       playstyle: 'bossBreach',
       areaId: 'greenroot',
       routeId: 'forest',
@@ -77,7 +77,7 @@
       mapIds: GREENROOT_ATLAS_ROUTE,
       requiredMapIds: Object.freeze(['brambleDepths']),
       objectives: Object.freeze([
-        Object.freeze({ id: 'directive_greenroot_bramble_breach', type: 'defeatBoss', bossId: 'brambleking', count: 7, label: 'Defeat 7 Brambleking echoes' })
+        Object.freeze({ id: 'directive_greenroot_bramble_breach', type: 'defeatBoss', bossId: 'brambleking', count: 7, label: 'Defeat Brambleking 7 times' })
       ]),
       rewards: FRACTURE_DIRECTIVE_REWARDS,
       stabilization: GREENROOT_STABILIZATION
@@ -86,7 +86,7 @@
       id: 'greenroot_expedition_relay',
       seasonId: FRACTURE_DIRECTIVE_SEASON_ID,
       name: 'Bramble Depths Relay',
-      summary: 'Escort five calibration runs through Bramble Depths and reopen its fractured expedition lane.',
+      summary: 'Calibrate the relay with five Bramble Depths clears. Each run counts once.',
       playstyle: 'dungeonExpedition',
       areaId: 'greenroot',
       routeId: 'forest',
@@ -101,13 +101,13 @@
       rewards: FRACTURE_DIRECTIVE_REWARDS,
       stabilization: GREENROOT_STABILIZATION
     }),
-    expedition('rustcoil_salvage', 'Rustcoil Salvage', 'Clear both patrols, then raid Gearworks Vault. Each patrol and vault clear saves separately.',
+    expedition('rustcoil_salvage', 'Rustcoil Salvage', 'Clear both patrols and raid Gearworks Vault. Each objective saves separately.',
       'salvage', 'rustcoil', 'ruins', 35, 76.5, [
         { type: 'defeat', mapId: 'rustcoilRuins', count: 45, label: 'Defeat 45 enemies in Rustcoil Ruins' },
         { type: 'defeat', mapId: 'orebackQuarry', count: 45, label: 'Defeat 45 enemies in Oreback Quarry' },
         { type: 'dungeonComplete', mapId: 'gearworksVault', dungeonId: 'gearworks_vault', count: 3, label: 'Clear Gearworks Vault 3 times' }
       ]),
-    expedition('cinder_forge', 'Cinder Forge', 'Hunt the Hollow patrol, then bring down the golem in Emberjaw Lair.',
+    expedition('cinder_forge', 'Cinder Forge', 'Hunt the Hollow patrol and bring down the golem in Emberjaw Lair.',
       'forgeHunt', 'cinder', 'cinder', 35, 74, [
         { type: 'defeat', mapId: 'cinderHollow', count: 40, label: 'Defeat 40 enemies in Cinder Hollow' },
         { type: 'defeatBoss', mapId: 'emberjawLair', bossId: 'emberjawGolem', count: 6, label: 'Defeat the Emberjaw Golem 6 times' }

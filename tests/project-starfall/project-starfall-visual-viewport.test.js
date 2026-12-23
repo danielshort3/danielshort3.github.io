@@ -218,6 +218,64 @@ for (const [index, item, inset] of [
   Object.assign(player, { x: x - player.w - 28, y: ground - player.h });
   assert.strictEqual(field.findReachableLoot(100, { drops: [drop] }), drop, 'ordinary pickup retains a generous reach');
 }
+
+for (const [kind, radius] of [['equipment', 22], ['card', 22], ['material', 29], ['currency', 29]]) {
+  const drop = { x: 100, y: 100, item: { kind } };
+  const overlaps = (offset) => field.lootDrawBoxOverlapsBox(drop, { x: 100 + offset, y: 100, w: 1, h: 1 });
+  assert(overlaps(radius - 1) && !overlaps(radius + 1), 'keep the pickup width for ' + kind);
+}
+
+// Ash Crawler over the left edge of the upper lane. At 30 Hz the old
+// gravity step caught the ledge, at 60 Hz this same drop cleared it.
+const ledge = createProjectStarfallEngine(null, Data);
+assert(ledge.chooseClass('fighter'));
+assert(ledge.changeMap('ashglassPass', { silent: true }));
+function testDropAtLedge(center, floor) {
+  const player = ledge.state.player;
+  Object.assign(player, { x: center - player.w / 2, y: 520 - player.h });
+  ledge.snapCameraToPlayer();
+  const launch = ledge.createLootDrop({ uid: 'at_edge', kind: 'material', id: 'ash_carapace' });
+  Object.assign(launch, { x: center, y: 493.32, landY: 592, launchY: 493.32, vx: -60.1, vy: -312 });
+  let reference;
+  for (const intervals of [[1 / 60], [1 / 30], [1 / 120], [1 / 240], [0.01, 1 / 30 - 0.01]]) {
+    const drop = { ...launch };
+    ledge.state.lootDrops = [drop];
+    let tick = 0;
+    while (drop.airborne && tick < 480) {
+      ledge.updateLootDrops(intervals[tick % intervals.length]);
+      tick += 1;
+    }
+    assert(!drop.airborne && drop.bounces === 1);
+    assert.strictEqual(drop.y, floor, 'refresh rate cannot change which platform gets the drop');
+    const end = [drop.x, drop.y, !!ledge.findReachableLoot()];
+    reference ||= end;
+    assert.deepStrictEqual(end, reference);
+    assert.strictEqual(end[2], floor === 502);
+  }
+  return launch;
+}
+const inFlight = testDropAtLedge(1159, 592);
+testDropAtLedge(1167, 502);
+ledge.state.lootDrops = [inFlight];
+// A rapid descent ends at the surface, even on the last fractional step.
+const descending = { ...inFlight, uid: 'descending', x: 1100, y: 591, vx: 0, vy: 360 };
+ledge.state.lootDrops.push(descending);
+const initialBox = ledge.lootDrawBox(inFlight);
+ledge.updateLootDrops(1 / 240);
+const nextBox = ledge.lootDrawBox(inFlight);
+assert(nextBox.x < initialBox.x && nextBox.y < initialBox.y, 'the icon moves even between physics steps');
+assert.deepStrictEqual(ledge.getLootRenderSnapshots(1600, 900)[0].box, nextBox);
+assert(!ledge.findReachableLoot(), 'a fractional pose cannot be picked up early');
+const resume = createProjectStarfallEngine(null, Data);
+assert(resume.restore(JSON.parse(JSON.stringify(ledge.serialize()))));
+const resumedDrop = resume.state.lootDrops[0];
+assert.deepStrictEqual(resume.lootDrawBox(resumedDrop), nextBox);
+const firstPose = ledge.lootDrawBox(descending);
+ledge.updateLootDrops(1 / 240);
+assert(ledge.lootDrawBox(descending).y > firstPose.y, 'a fast drop should still move before the collision step');
+resume.updateLootDrops(3 / 240);
+assert(Math.abs(resumedDrop.x - (1159 - 60.1 / 60)) < 1e-8, 'a resumed toss keeps its fractional time');
+
 for (const [id, windup, commitment] of [['slimelet', 0.42, 0.2], ['briarStag', 0.75, 0.2], ['brambleking', 1, 0.3]]) {
   const enemyData = Data.ENEMIES.find((enemy) => enemy.id === id);
   const actor = { data: enemyData, pendingAttack: { windup }, telegraph: windup, animationStartedAt: Date.now() / 1000, animationDuration: windup };

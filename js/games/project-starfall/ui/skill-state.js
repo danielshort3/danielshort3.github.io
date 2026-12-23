@@ -142,7 +142,8 @@
     const poolPoints = Number(snapshot.state.player[poolId] || 0);
     const passive = isPassiveSkill(skill);
     const usable = unlocked && rank > 0 && !passive;
-    const trainable = unlocked && !maxed && poolPoints > 0;
+    const mastery = snapshot.skillTraining?.bySkill[skill.id];
+    const trainable = unlocked && !maxed && !mastery?.capped && poolPoints > 0;
     const missing = getMissingPrerequisiteLabels(snapshot, skill);
     const stateLabel = !unlocked
       ? 'Locked'
@@ -164,8 +165,9 @@
       passive,
       usable,
       trainable,
+      mastery,
       missing,
-      stateLabel
+      stateLabel: mastery?.capped ? 'Capped' : stateLabel
     };
   }
 

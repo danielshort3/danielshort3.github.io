@@ -107,7 +107,44 @@ Pixi's world-only canvas is clipped to the same playfield plus solid-band bounda
 
 The [browser verification record](../../output/starfall-overhaul-validation/browser-validation.json) links the local game evidence. Final full-run retries encountered Windows `UNKNOWN` write errors in unrelated generated site files. The failed digest stage and remaining public-copy/preview-validation stages subsequently completed individually, and the final `dc3be71b` game bundle was verified in the browser. Source/public asset parity remains 824 of 824.
 
-Reproduction checks:
+## Checking the historical references
+
+The reviewed [coverage record](../../asset-sources/project-starfall/overhaul-v1/coverage.json) at `495436c1207bac8f6f4ce01d875496e547cfdf3c` is a point in time. The CLI writes its run to `output/starfall-overhaul/coverage.json`, including failures. Compare the timestamp, SHA-256 of `baseline.json` and the digest of the sorted active path and file-hash pairs. Retain the candidate revision, local source differences and the icon report's ledger hash with each comparison. Keep generated reports and reference images outside the public build.
+
+The archive checks require 31 independent images from that revision. The icon ledger uses 30 of them. A checkout without the images will fail with missing references. A changed reference means its bytes disagree with the recorded hash. Both are distinct from an active asset failure. For the full check, use an empty output directory in a **separate disposable checkout** with the approved history available locally. Keep the candidate's own baseline and ledger untouched. From that checkout's root this example stages only matching inputs, refuses overwrites and performs no remote fetch.
+
+```powershell
+@'
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
+const base = './asset-sources/project-starfall/overhaul-v1/';
+const refs = require(base + 'baseline.json').protectedSessionFiles;
+const icons = require(base + 'icons/ledger.json').protectedSessionImages;
+const revision = '495436c1207bac8f6f4ce01d875496e547cfdf3c';
+const prefix = path.resolve('output/starfall-animation-samples') + path.sep;
+const matches = refs.map(({ path: name, sha256 }) => {
+  const file = path.resolve(name);
+  if (!file.startsWith(prefix) || fs.existsSync(file)) throw Error(name);
+  const data = execFileSync('git', ['--no-lazy-fetch', 'cat-file', 'blob', revision + ':' + name],
+    { maxBuffer: 16 * 1024 * 1024 });
+  if (createHash('sha256').update(data).digest('hex') !== sha256) throw Error(name);
+  return { name, file, sha256, data };
+});
+for (const [name, hash] of Object.entries(icons)) {
+  if (!matches.some(m => m.name === name && m.sha256 === hash)) throw Error(name);
+}
+for (const { file, data } of matches) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, data, { flag: 'wx' });
+}
+'@ | node
+```
+
+Run the icon verifier and coverage audit in the same checkout. The final verifier requires a ledger entry for each raster. The importer can still report pending batches during preparation. `--public` checks the locally built public files against the candidate sources. The separate `npm.cmd run validate:starfall:maps` check follows the actual field, boss and shop doors from Crossing, reports preview and admin maps separately and checks the live dungeon and trial backgrounds. Exercise instance transitions in both renderers too.
+
+## Reproduction checks
 
 ```powershell
 node build/verify-project-starfall-overhaul-icons.js

@@ -149,7 +149,7 @@
     if (blockerType === 'gear-picker-shell') return type.startsWith('gear-picker');
     if (blockerType === 'quest-prompt-shell') return type.startsWith('quest-prompt');
     if (blockerType === 'upgrade-prompt-shell') return type.startsWith('upgrade-prompt') || type === 'upgrade-aide-toggle' || type === 'gear-picker-open';
-    if (blockerType === 'potential-prompt-shell') return type.startsWith('potential-prompt') || type === 'potential-choice' || type === 'potential-repeat' || type === 'potential-line-upgrade' || type === 'potential-auto-toggle' || type === 'potential-auto-close' || type === 'potential-auto-stat-cycle' || type === 'potential-auto-tier-cycle' || type === 'potential-auto-repeat' || type === 'potential-auto-run' || type === 'gear-picker-open';
+    if (blockerType === 'potential-prompt-shell') return type === 'potential-help-open' || type.startsWith('potential-prompt') || type === 'potential-choice' || type === 'potential-repeat' || type === 'potential-line-upgrade' || type === 'potential-auto-toggle' || type === 'potential-auto-close' || type === 'potential-auto-stat-cycle' || type === 'potential-auto-tier-cycle' || type === 'potential-auto-repeat' || type === 'potential-auto-run' || type === 'gear-picker-open';
     if (blockerType === 'potential-help-shell') return type.startsWith('potential-help');
     if (blockerType === 'shard-craft-shell') return type.startsWith('shard-craft') || type === 'combine-cube-fragments' || type === 'combine-preservation-cube-fragments';
     if (blockerType === 'drop-quantity-shell') return type.startsWith('drop-quantity');

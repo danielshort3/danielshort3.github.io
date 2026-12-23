@@ -88,6 +88,7 @@
     let hardResetBusy = loaded.status === 'reset-pending';
     let hardResetRequest = false;
     let pendingCatchup = loaded.offline && loaded.offline.pendingSeconds || 0;
+    let pendingReturn = loaded.offline?.elapsedSeconds >= 60 ? { ...loaded.offline, epoch:onboardingEpoch } : null;
     let notices = [];
     let lastGoal = view.goal.title;
     let disposed = false;
@@ -216,7 +217,16 @@
       pendingCatchup = summary && summary.pendingSeconds || 0;
       if (summary && summary.events && summary.events.length) announce(summary.events.slice(-2).join(' '));
       if (summary && summary.pendingSeconds > 1) announce('Catching up remaining guild activity. Progress earned during your absence is being processed.');
-      if (summary && summary.seconds >= 60) renderReturnSummary(summary.summary, summary.seconds, summary.gained);
+      if (pendingReturn?.epoch === onboardingEpoch && pendingReturn.pendingSeconds > 1 && summary.summary) {
+        const previous = pendingReturn.summary;
+        const combined = { ...summary.summary, openingBalances:previous.openingBalances };
+        for (const key of ['completed', 'changes', 'spending']) combined[key] = previous[key].concat(combined[key]).slice(-6);
+        combined.discoveries += previous.discoveries;
+        const gains = Object.fromEntries(Object.entries(combined.openingBalances).map(([id, amount]) => [id, core.Numbers.sub(state.resources[id], amount)]));
+        pendingReturn = { epoch:onboardingEpoch, seconds:pendingReturn.seconds + summary.seconds, pendingSeconds:pendingCatchup, gains, summary:combined };
+      } else if (summary.seconds + pendingCatchup >= 60) {
+        pendingReturn = { epoch:onboardingEpoch, seconds:summary.seconds, pendingSeconds:pendingCatchup, gains:summary.gained, summary:summary.summary };
+      }
     }
     function openRoom(id) {
       if (!view.unlocks.includes(id)) return;
@@ -1187,6 +1197,15 @@
           debt:billingSnapshot.hydrated ? billingSnapshot.debt || 0 : null
         }
       });
+      if (pendingReturn && !hardResetBusy && pendingCatchup <= 1) {
+        // A discovery announcement can save and re-render synchronously.
+        const report = pendingReturn;
+        pendingReturn = null;
+        if (report.epoch !== onboardingEpoch) return;
+        if (expeditionUI) {
+          if (!expeditionUI.showReturn(report)) pendingReturn = report;
+        } else renderReturnSummary(report.summary, report.seconds, report.gains);
+      }
     }
 
     function setSheetFooter(primary, secondary) {
@@ -1703,9 +1722,7 @@
       });
       scene.destroy();
     }
-    if (!expeditionUI && loaded.offline && loaded.offline.seconds >= 60) renderReturnSummary(loaded.offline.summary, loaded.offline.seconds, loaded.offline.gains);
     render();
-    if (expeditionUI && !hardResetBusy) expeditionUI.showReturn(loaded.offline);
     if (hardResetBusy) {
       const journal = store.pendingReset(), preference = updatePolicy && updatePolicy.read();
       const pending = preference?.ok && preference.state.pending;
@@ -1720,10 +1737,10 @@
     if (billing && root.WayfarersPlayBilling) billingAction('refresh');
     if (loaded.status === 'new') save();
     if (loaded.message) { storageNotice(loaded.message); announce(loaded.message); }
-    if (loaded.offline && loaded.offline.seconds >= 60) {
+    if (!expeditionUI && loaded.offline && loaded.offline.seconds >= 60) {
       const seconds = loaded.offline.seconds;
       const time = seconds >= 3600 ? (seconds / 3600).toFixed(1) + ' hours' : Math.floor(seconds / 60) + ' minutes';
-      const gains = Object.keys(loaded.offline.gains || {}).map(id => '+' + core.format(loaded.offline.gains[id]) + ' ' + id).slice(0, 4).join(', ');
+      const gains = Object.keys(loaded.offline.gains || {}).filter(id => core.Numbers.cmp(loaded.offline.gains[id], 0) > 0).map(id => '+' + core.format(loaded.offline.gains[id]) + ' ' + id).join(', ');
       announce('Welcome back. ' + time + ' of guild progress processed. Resource increases after any automatic spending: ' + (gains || 'none') + '.' + (loaded.offline.pendingSeconds > 1 ? ' Catching up remaining guild activity.' : ''));
     }
     root.WayfarersUI = {

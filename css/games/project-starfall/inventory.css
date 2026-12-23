@@ -211,6 +211,31 @@
   }
 
   .project-starfall-inventory-board.is-equipment-tab.has-sell-settings,
+  .starfall-storage {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    padding: 6px;
+    min-width: 0;
+  }
+
+  .starfall-storage h3 {
+    font-size: 1rem;
+    margin: 6px 0 0;
+  }
+
+  .project-starfall-touch-sheet.is-live .starfall-storage button {
+    min-height: 44px;
+    padding: 6px;
+    font-size: 0.94rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .starfall-storage > button {
+    text-align: left;
+  }
+
   .project-starfall-storage-board {
     grid-template-rows: auto auto auto minmax(0, 1fr);
   }

@@ -45,7 +45,7 @@
     upgrade: Object.freeze({ x: 96, y: 54, w: 430, h: 430 }),
     plinko: Object.freeze({ x: 64, y: 30, w: 890, h: 560 }),
     worldmap: Object.freeze({ x: 50, y: 22, w: 980, h: 640 }),
-    monsters: Object.freeze({ x: 112, y: 38, w: 520, h: 560 }),
+    monsters: Object.freeze({ x: 112, y: 38, w: 744, h: 560 }),
     skills: Object.freeze({ x: 282, y: 61, w: 716, h: 584 }),
     quests: Object.freeze({ x: 132, y: 34, w: 430, h: 530 }),
     character: Object.freeze({ x: 122, y: 48, w: 560, h: 500 })

@@ -18,6 +18,14 @@
     background: #fbfaf6;
   }
 
+  .project-starfall-touch-sheet .project-starfall-party-roster {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  }
+
+  .project-starfall-touch-sheet.is-live[data-panel="partyPanel"] button {
+    min-height: 44px;
+  }
+
   .project-starfall-party-member.is-player {
     background: #eef6ff;
   }

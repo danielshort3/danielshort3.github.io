@@ -172,16 +172,19 @@
 
   function getChannelPositionLandingSearchPlan(player, previousPlayer, worldWidth) {
     const previous = previousPlayer || player || {};
+    const half = player.w / 2;
+    const x = Number.isFinite(previous.x) ? previous.x : 140;
+    const y = Number.isFinite(previous.y) ? previous.y : 250;
     return {
-      centerX: clamp(Number(previous.x || player.x || 140) + Number(player.w || 0) / 2, 32, Math.max(32, worldWidth - 32)),
-      floorY: Number(previous.y || player.y || 250) + Number(player.h || 0) + 18
+      centerX: clamp(x + half, 10 + half, worldWidth - half - 10),
+      floorY: y + player.h
     };
   }
 
   function getChannelPositionPlacementStatePlan(player, previousPlayer, landingSurface, platform, worldWidth, worldHeight, landingSearch) {
     const previous = previousPlayer || player || {};
     const search = landingSearch || getChannelPositionLandingSearchPlan(player, previousPlayer, worldWidth);
-    const placedX = clamp((landingSurface ? landingSurface.x : search.centerX) - player.w / 2, 16, worldWidth - player.w - 16);
+    const placedX = clamp((landingSurface ? landingSurface.x : search.centerX) - player.w / 2, 10, worldWidth - player.w - 10);
     const placedY = platform ? getPlatformSurfaceY(platform, placedX + player.w / 2) - player.h : clamp(Number(previous.y || 250), 80, worldHeight - player.h - 20);
     return {
       x: placedX,
@@ -449,7 +452,7 @@
     const mobilityStep = getMobilityStepPlan(mobility, delta, grounded);
     const activeVx = mobility.direction * mobility.speed;
     return {
-      xDelta: mobility.direction * mobilityStep.step,
+      xDelta: mobilityStep.preserveMomentum ? activeVx * delta : mobility.direction * mobilityStep.step,
       vx: mobilityStep.complete && !mobilityStep.preserveMomentum ? 0 : activeVx,
       remaining: mobilityStep.remaining,
       complete: mobilityStep.complete,
@@ -864,8 +867,46 @@
     };
   }
 
+  // During an air dash, horizontal speed is constant and the feet follow
+  // gravity. Solve for contact in the current frame (0..1). Outside a
+  // slope's endpoints the overlapping foot still rests at the end height.
+  function getDashLanding(metrics, platform) {
+    const { sweep, bodyW, centerX, previousBottom, bottom } = metrics;
+    const start = sweep.previousX + bodyW / 2;
+    const dx = centerX - start;
+    const edge = platform.x + platform.w;
+    const left = platform.x - bodyW / 2;
+    const right = edge + bodyW / 2;
+    if (Math.max(start, centerX) <= left || Math.min(start, centerX) >= right) return null;
+    const curve = sweep.curve;
+    const rise = bottom - previousBottom - curve;
+    let first = Infinity;
+    const test = (from, to, height, gradient = 0) => {
+      // Feet minus surface is a quadratic. Only its increasing root
+      // crosses from above, and only a descending player may land.
+      const b = rise - dx * gradient;
+      const c = previousBottom - height - (start - from) * gradient;
+      const discriminant = b * b - 4 * curve * c;
+      if (discriminant <= 0) return;
+      const t = (Math.sqrt(discriminant) - b) / (2 * curve);
+      if (t < -1e-9 || t > 1 + 1e-9 || t >= first || rise + 2 * curve * t < -1e-9) return;
+      const x = start + t * dx;
+      if (x <= left || x >= right || x < from - 1e-9 || x > to + 1e-9) return;
+      first = clamp(t, 0, 1);
+    };
+    if (platform.shape === 'slope' && platform.w > 0 && Number.isFinite(platform.y2)) {
+      test(left, platform.x, platform.y);
+      test(platform.x, edge, platform.y, (platform.y2 - platform.y) / platform.w);
+      test(edge, right, platform.y2);
+    } else test(left, right, platform.y);
+    if (!Number.isFinite(first)) return null;
+    const x = start + dx * first;
+    return { canLand: true, fraction: first, centered: x >= platform.x && x <= edge, surfaceY: getPlatformSurfaceY(platform, x) };
+  }
+
   function getPlatformLandingResolution(metrics, platform) {
     if (!metrics || !platform) return null;
+    if (metrics.sweep) return getDashLanding(metrics, platform);
     const bodyX = Number(metrics.bodyX || 0);
     const bodyY = Number(metrics.bodyY || 0);
     const bodyW = Number(metrics.bodyW || 0);

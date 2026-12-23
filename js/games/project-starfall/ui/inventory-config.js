@@ -94,12 +94,12 @@
 
   const STORAGE_TAB_OPTIONS = createStorageTabOptions(INVENTORY_TAB_OPTIONS);
   const INVENTORY_SELL_RULE_TOOLTIPS = Object.freeze({
-    autoSell: 'When enabled, matching newly looted equipment is sold immediately on pickup by you or your pet.',
+    autoSell: 'When enabled, matching newly looted equipment is sold immediately on pickup by you or your pet. Keeps locks, boss targets, first set copies, higher-level gear, ties and better base rolls hidden by upgrades.',
     matchWeak: 'Matches unlocked equipment with power impact less than or equal to your currently equipped item in that slot.',
     matchNonClass: 'Matches unlocked equipment your current base or advanced class cannot use.',
     rarity: 'Matches unlocked equipment of this rarity for Bulk Sell and Auto Sell.',
     reset: 'Restore the default Sell Rules.',
-    bulk: 'Sell unlocked inventory gear matching the enabled filters. Equipped and locked gear are never sold.'
+    bulk: 'Review gear matching any enabled filter. Equipped and locked gear are never sold. Confirm only the checked items.'
   });
 
   function normalizeInventoryTab(value) {
@@ -298,7 +298,8 @@
     const unlockedCapacity = Math.max(0, Math.floor(Number(capacity || 0) || 0));
     const previewCapacity = getInventoryPreviewCapacity();
     const populatedSlots = Math.min(previewCapacity, getLastPopulatedSlotIndex(entries) + 1);
-    return Math.max(previewCapacity, unlockedCapacity, populatedSlots);
+    // Keep occupied legacy positions visible without making the intervening spaces writable.
+    return Math.min(previewCapacity, Math.max(unlockedCapacity, populatedSlots));
   }
 
   function getFirstAvailableSlotIndex(entries, capacity) {

@@ -134,6 +134,7 @@
     const media = createLibraryMedia(item, categoryId);
     if (shortcut) return renderShortcut(listItem, link, media, item.title);
     link.append(media, createLibraryCopy(item), createLibraryArrow(categoryId));
+    appendGamePreview(link, item);
     listItem.append(link);
     return listItem;
   }

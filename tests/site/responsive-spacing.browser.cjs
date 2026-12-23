@@ -89,12 +89,17 @@ function assertLibraryColumns(metrics, route) {
     assert.equal(list.columns, expected, `${route} fits ${expected} tracks in ${list.width}px.`);
     assert(list.cards.every(card => Math.abs(card.width - Math.min(list.width, tileWidth)) <= 1),
       `${route} gives every card the shared width, including incomplete rows.`);
-    // Compact tool cards keep their 112px minimum or fit the summary plus bottom padding and border.
-    assert(list.cards.every(card => {
-      const height = compactTools ? Math.max(112, card.summaryBottom + 13) : 168;
-      return Math.abs(card.height - height) <= 1;
-    }),
-      `${route} uses ${compactTools ? 'compact' : 'standard'} card heights at ${viewportWidth}px.`);
+    if (route === '/games') {
+      assert(list.cards.every(card => card.height > 168 && Math.abs(card.height - list.cards[0].height) <= 1),
+        'Game rows align across the directory with room for the 16:9 previews.');
+    } else {
+      // Compact tool cards keep their 112px minimum or fit the summary plus bottom padding and border.
+      assert(list.cards.every(card => {
+        const height = compactTools ? Math.max(112, card.summaryBottom + 13) : 168;
+        return Math.abs(card.height - height) <= 1;
+      }),
+        `${route} uses ${compactTools ? 'compact' : 'standard'} card heights at ${viewportWidth}px.`);
+    }
     assert(list.cards.every((card) => card.x >= -1 && card.right <= metrics.viewport.width + 1),
       `${route} keeps every card within the screen.`);
     const firstRow = list.cards.filter((card) => Math.abs(card.y - list.cards[0].y) <= 1);

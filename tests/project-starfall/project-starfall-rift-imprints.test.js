@@ -6,6 +6,7 @@ const path = require('path');
 const data = require('../../js/games/project-starfall/project-starfall-data.js');
 const modifierSystem = require('../../js/games/project-starfall/engine/skill-modifiers.js');
 const skillUi = require('../../js/games/project-starfall/ui/skill-state.js');
+const { ProjectStarfallUi } = require('../../js/games/project-starfall/project-starfall-ui.js');
 const { getDomClickTarget } = require('../../js/games/project-starfall/ui/input.js');
 const { RIFT_FIRST_CLEAR_REWARD } = require('../../js/games/project-starfall/engine/map-mechanics.js');
 const { createProjectStarfallEngine } = require('../../js/games/project-starfall/project-starfall-engine.js');
@@ -54,6 +55,51 @@ function createAdvancedEngine(classId) {
   return engine;
 }
 
+for (const [id, { signatureSkill, baseline, rift }] of choicesByClass) {
+  const engine = createAdvancedEngine(id);
+  const { state } = engine;
+  const ui = Object.create(ProjectStarfallUi.prototype);
+  state.skills[signatureSkill.id] = 20;
+  ui.engine = engine;
+  ui.snapshot = engine.snapshot();
+  ui.showToast = () => {};
+  let review;
+  ui.openReviewDialog = options => { review = options; return true; };
+  state.materials.riftSplinter = 23;
+  assert(!ui.reviewRiftImprint(rift.id));
+  assert(!engine.unlockSkillModifier(rift.id));
+  assert.strictEqual(state.materials.riftSplinter, 23);
+  state.materials.riftSplinter = 33;
+  assert(ui.reviewRiftImprint(rift.id));
+  assert.strictEqual(review.confirmLabel, 'Spend 24 Splinters');
+  assert.match(review.message, /33 → 9/);
+  for (const [index, path] of [baseline, rift].entries()) {
+    const { label } = review.rows[index];
+    assert(label.includes(path.name) && label.includes(path.summary));
+    const price = engine.getSkillCastPreview(signatureSkill, 20, path);
+    assert(label.includes('MP ' + price.mpCost) && label.includes('CD ' + Number(price.cooldown.toFixed(3)) + 's'));
+  }
+  assert.strictEqual(state.materials.riftSplinter, 33, 'opening a review costs nothing');
+  state.materials.riftSplinter = 32;
+  review.onConfirm();
+  assert.strictEqual(state.materials.riftSplinter, 32, 'a different remaining balance requires a new review');
+  assert(ui.reviewRiftImprint(rift.id));
+  ui.rosterIssue = 'conflict';
+  review.onConfirm();
+  assert.strictEqual(state.materials.riftSplinter, 32, 'no purchase after losing the save slot');
+  ui.rosterIssue = '';
+  assert(ui.reviewRiftImprint(rift.id));
+  review.onConfirm();
+  review.onConfirm();
+  assert.strictEqual(state.materials.riftSplinter, 8);
+  assert.strictEqual(engine.getSkillModifierForSkill(signatureSkill).id, rift.id);
+  const restored = createProjectStarfallEngine(null, data);
+  assert(restored.restore(engine.serialize()));
+  assert.strictEqual(restored.getSkillModifierForSkill(signatureSkill).id, rift.id);
+  assert(restored.selectSkillModifier(baseline.id));
+  assert(restored.selectSkillModifier(rift.id));
+  assert.strictEqual(restored.state.materials.riftSplinter, 8);
+}
 const guardianChoice = choicesByClass.get('guardian');
 const purchaseEngine = createAdvancedEngine('guardian');
 purchaseEngine.state.materials.riftSplinter = 23;
@@ -217,6 +263,68 @@ advancedClassIds.forEach((classId) => {
   assert(Math.abs(bestDelta) <= 0.100001,
     `${classId} Rift path best-case runtime throughput should remain within 10% of baseline (actual ${(bestDelta * 100).toFixed(2)}%)`);
 });
+
+function checkCastPreviews() {
+  const engine = createAdvancedEngine('stormMage');
+  const { state } = engine;
+  const ui = Object.create(ProjectStarfallUi.prototype);
+  ui.engine = engine;
+  ui.snapshot = engine.snapshot();
+  const stats = { ...engine.getStats(), cooldownRecoveryPercent: 22, mobilityCooldownPercent: 12 };
+  engine.getStats = () => stats;
+  const { signatureSkill: bolt, rift } = choicesByClass.get('stormMage');
+  state.skills[bolt.id] = 0;
+  state.skillModifiers = modifierSystem.createSkillModifierState(null, { data });
+  const before = JSON.stringify(state);
+  assert.match(ui.getSkillSnapshotParts(bolt, 1).join(' '), /4 lines.*MP 5/);
+  assert.match(ui.skillCastLabel(bolt, rift), /MP 6.*3 lines/);
+  const free = engine.getSkillCastPreview({ ...bolt, resourceCost: 0 }, 1);
+  assert.strictEqual(free.mpCost, 0);
+  assert.strictEqual(JSON.stringify(state), before, 'A preview cannot unlock an imprint, train or cast');
+  let checked = 0;
+  for (const skill of data.SKILLS.filter(skill => skill.resourceCost)) {
+    const modifiers = data.SKILL_MODIFIERS.filter(m => m.skillId === skill.id);
+    const party = data.ADVANCED_CLASSES[skill.owner]?.partySkillId === skill.id;
+    for (const modifier of modifiers.length ? modifiers : [null]) {
+      for (let rank = 1; rank <= skill.maxRank; rank++) {
+        for (const reduction of [0, 1, 2, 5, 10, 20, 35]) {
+          stats.resourceCostReductionPercent = reduction;
+          const cost = engine.getRuntimeSkillResourceCost(skill, rank, modifier, stats);
+          const timing = engine.getSkillCastPreview(skill, rank, modifier);
+          assert.strictEqual(timing.mpCost, cost);
+          assert.strictEqual(timing.cooldown, Math.max(party ? 20 : 0.25, engine.getSkillCooldownDuration(skill, modifier, stats)));
+          const label = ui.getSkillSnapshotParts(skill, rank, modifier).join(' · ');
+          assert(label.includes('MP ' + cost + ' · CD '), skill.id + ' ' + label);
+          if (timing.lines > 1) assert(label.includes(timing.lines + ' lines'));
+          checked++;
+        }
+      }
+    }
+  }
+  assert.strictEqual(checked, 6965);
+  stats.resourceCostReductionPercent = 5;
+  const release = data.SKILLS.find(skill => skill.id === 'mage_energy_release');
+  assert.strictEqual(engine.getSkillCastPreview(release, 5).mpCost, 53);
+  state.mapId = 'endlessRift';
+  state.rift.mutationIds = ['volatile'];
+  const priorRift = state.rift;
+  assert.strictEqual(engine.getSkillCastPreview(release, 5).mpCost, 57);
+  assert.strictEqual(state.rift, priorRift);
+  state.mapId = 'starfallCrossing';
+  stats.resourceCostReductionPercent = 0;
+  const rune = choicesByClass.get('runeMage');
+  const mark = rune.signatureSkill;
+  const paid = engine.getSkillCastPreview(mark, 20, rune.rift);
+  assert.strictEqual(paid.mpCost, 4);
+  assert.strictEqual(engine.getSkillCastPreview(mark, 20, rune.baseline).mpCost, 3);
+  const player = state.player;
+  engine.effects.push({ type: 'field', runeField: true, ttl: 2, r: 220, x: player.x, y: player.y + player.h });
+  assert(engine.getSkillCastPreview(mark, 20, rune.rift).cooldown < paid.cooldown);
+  engine.effects.length = 0;
+  assert.strictEqual(engine.getSkillCastPreview(mark, 20, rune.rift).cooldown, paid.cooldown);
+}
+
+checkCastPreviews();
 
 function measureSummedRuntimeLines(modifier) {
   const choice = choicesByClass.get('stormMage');

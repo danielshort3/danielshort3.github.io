@@ -1218,9 +1218,6 @@
       chainPulses: clonePlain(settings.chainPulses || []),
       petRuntime: cloneValue(settings.petRuntime, createPetRuntime()),
       camera: cloneValue(settings.camera, { x: 0, y: 0 }),
-      input: Object.assign({}, settings.input || {}),
-      heldSkillIds: Array.from(settings.heldSkillIds || []),
-      heldSkillRetryAt: Object.assign({}, settings.heldSkillRetryAt || {}),
       nextHeldLootAt: Number(settings.nextHeldLootAt || 0),
       bossIntroSummary: cloneValue(settings.bossIntroSummary, null),
       bossClearSummary: cloneValue(settings.bossClearSummary, null)
@@ -1247,9 +1244,6 @@
       chainPulses: clonePlain(captured.chainPulses || []),
       petRuntime: captured.petRuntime ? clonePlain(captured.petRuntime) : createPetRuntime(),
       camera: captured.camera ? clonePlain(captured.camera) : { x: 0, y: 0 },
-      input: Object.assign({ left: false, right: false, up: false, jump: false, down: false, sprint: false, attack: false, loot: false }, captured.input || {}),
-      heldSkillIds: new Set(captured.heldSkillIds || []),
-      heldSkillRetryAt: Object.assign({}, captured.heldSkillRetryAt || {}),
       nextHeldLootAt: Number(captured.nextHeldLootAt || 0),
       bossIntroSummary: captured.bossIntroSummary ? clonePlain(captured.bossIntroSummary) : null,
       bossClearSummary: captured.bossClearSummary ? clonePlain(captured.bossClearSummary) : null

@@ -946,16 +946,76 @@ body.stormbreak-page {
 }
 
 .zone-thumb--cyclops {
-  background-position: 45% 4%;
-  background-size: 250%;
-  filter: saturate(0.7) brightness(1.25) hue-rotate(4deg);
+  background-image: url("../../img/games/stormbreak/cyclops-cliffs.webp");
+  background-position: 82% 4%;
+  background-size: 300%;
 }
 
 .zone-thumb--elysium {
-  background-position: 70% 12%;
-  background-size: 280%;
-  filter: saturate(0.6) brightness(1.5) hue-rotate(38deg);
+  background-image: url("../../img/games/stormbreak/elysian-fields.webp");
+  background-position: 60% 0;
+  background-size: 240%;
 }
+
+.stormbreak-game .sb-expand {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  margin-left: auto;
+  color: var(--sb-ink);
+  background: var(--sb-surface-raised);
+  border: 1px solid var(--sb-line);
+  border-radius: 6px;
+}
+.sb-expand svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 2; }
+.sb-expand[aria-pressed="true"] svg { transform: scale(0.76); }
+.stormbreak-game:fullscreen,
+.sb-theater .stormbreak-game {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+dialog.sb-theater {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--sb-ink);
+  background: var(--sb-night);
+}
+.sb-blessings {
+  grid-column: 1 / -1;
+  background: #121f35;
+  border-bottom: 1px solid var(--sb-line);
+}
+.sb-blessings summary {
+  padding: 14px;
+  min-height: 48px;
+  font-size: 0.89rem;
+  font-weight: 750;
+  cursor: pointer;
+  color: var(--sb-ink);
+}
+.sb-blessings summary span { margin-left: 6px; color: #ffaddd; font-size: 0.8rem; }
+.sb-blessings p { color: var(--sb-muted-strong); font-size: 0.83rem; margin: 0 14px 12px; }
+.sb-blessings button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 10px 14px;
+  gap: 4px 10px;
+  background: var(--sb-surface);
+  border-top: 1px solid var(--sb-line) !important;
+}
+.sb-blessings button:is(:enabled:hover, [aria-pressed="true"]) { background: #234258; }
+.sb-blessings strong { font-size: 0.9rem; color: var(--sb-ink); }
+.sb-blessings button span { grid-column: 1; color: var(--sb-muted-strong); font-size: 0.79rem; }
+.sb-blessings b { grid-column: 2; grid-row: 1 / 3; align-self: center; color: #ffaddd; font-size: 0.77rem; }
+.sb-blessings [aria-pressed="true"] b { color: var(--sb-green); }
 
 .zone-copy {
   display: grid;
