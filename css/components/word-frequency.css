@@ -17,7 +17,7 @@
     margin:0;
     max-width:62ch;
     color:var(--text-muted);
-    font-size:1.08rem;
+    font-size:var(--type-body);
     line-height:1.75;
   }
   .wordfreq-steps{
@@ -30,7 +30,7 @@
     align-items:flex-start;
     gap:12px;
     padding:14px 16px;
-    border-radius:14px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--primary) 18%, transparent);
     background:color-mix(in srgb,var(--surface) 92%, #000 8%);
     box-shadow:0 12px 28px rgba(0,0,0,.26);
@@ -38,7 +38,7 @@
   .wordfreq-step-number{
     width:36px;
     height:36px;
-    border-radius:12px;
+    border-radius:var(--radius-card);
     display:inline-flex;
     align-items:center;
     justify-content:center;
@@ -51,13 +51,13 @@
   }
   .wordfreq-step h3{
     margin:0 0 4px;
-    font-size:1.05rem;
+    font-size:var(--type-card-title);
     letter-spacing:.01em;
   }
   .wordfreq-step p{
     margin:0;
     color:var(--text-muted);
-    font-size:.98rem;
+    font-size:var(--type-body);
     line-height:1.6;
   }
 
@@ -72,7 +72,7 @@
       color-mix(in srgb,var(--surface) 92%, #050b12 8%) 0%,
       color-mix(in srgb,var(--surface) 84%, #050b12 16%) 100%);
     border:1px solid color-mix(in srgb,var(--primary) 22%, transparent);
-    border-radius:18px;
+    border-radius:var(--radius-card);
     padding:clamp(1.4rem,2.4vw,1.9rem);
     box-shadow:0 18px 36px rgba(0,0,0,.32);
   }
@@ -84,7 +84,7 @@
   .wordfreq-subtitle{
     margin:0 0 16px;
     color:var(--text-muted);
-    font-size:1rem;
+    font-size:var(--type-card-title);
   }
 
   .wordfreq-form{
@@ -118,8 +118,8 @@
   .wordfreq-field-btn{
     min-height:34px;
     padding:6px 12px;
-    border-radius:10px;
-    font-size:.9rem;
+    border-radius:var(--radius-control);
+    font-size:var(--type-button);
   }
 
   .wordfreq-field-btn:disabled{
@@ -131,7 +131,7 @@
     margin:0;
     min-height:1.2em;
     color:var(--text-muted);
-    font-size:.9rem;
+    font-size:var(--type-card-text);
     line-height:1.4;
   }
   .wordfreq-input-status[data-tone="success"]{color:var(--success);}
@@ -142,7 +142,7 @@
     box-sizing:border-box;
     width:100%;
     min-height:320px;
-    border-radius:16px;
+    border-radius:var(--radius-control);
     border:1px solid color-mix(in srgb,var(--primary) 26%, transparent);
     background:color-mix(in srgb,var(--surface) 94%, #02070d 6%);
     color:color-mix(in srgb,var(--text-light) 96%, #ffffff 4%);
@@ -176,7 +176,7 @@
   .wordfreq-input-row{
     display:flex;
     align-items:center;
-    border-radius:12px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--primary) 24%, transparent);
     background:color-mix(in srgb,var(--surface) 95%, #03080f 5%);
     overflow:hidden;
@@ -196,7 +196,7 @@
   .wordfreq-input-addon{
     padding:0 12px;
     color:var(--text-muted);
-    font-size:.95rem;
+    font-size:var(--type-body);
     border-left:1px solid color-mix(in srgb,var(--primary) 18%, transparent);
   }
 
@@ -212,7 +212,7 @@
   }
 
   .wordfreq-settings{
-    border-radius:16px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--primary) 18%, transparent);
     background:color-mix(in srgb,var(--surface) 94%, #03080f 6%);
     padding:12px 14px;
@@ -253,7 +253,7 @@
     gap:8px;
     align-content:start;
     padding:10px 12px;
-    border-radius:12px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--primary) 16%, transparent);
     background:color-mix(in srgb,var(--surface) 96%, #02070d 4%);
   }
@@ -262,7 +262,7 @@
   .wordfreq-text{
     width:100%;
     height:38px;
-    border-radius:10px;
+    border-radius:var(--radius-control);
     border:1px solid color-mix(in srgb,var(--primary) 18%, transparent);
     background:color-mix(in srgb,var(--surface) 92%, #02070d 8%);
     color:color-mix(in srgb,var(--text-light) 96%, #ffffff 4%);
@@ -287,7 +287,7 @@
     align-items:flex-start;
     gap:8px;
     color:var(--text-muted);
-    font-size:.95rem;
+    font-size:var(--type-body);
     line-height:1.4;
   }
 
@@ -299,14 +299,14 @@
   .wordfreq-settings-note{
     margin:10px 0 0;
     color:var(--text-muted);
-    font-size:.92rem;
+    font-size:var(--type-card-text);
     line-height:1.55;
   }
 
   .wordfreq-note{
     margin:4px 0 0;
     color:var(--text-muted);
-    font-size:.95rem;
+    font-size:var(--type-body);
   }
 
   .wordfreq-results-card{
@@ -345,7 +345,7 @@
 
   .wordfreq-copy-status{
     color:var(--text-muted);
-    font-size:.95rem;
+    font-size:var(--type-body);
     min-height:1.1em;
   }
   .wordfreq-copy-status[data-tone="success"]{color:var(--success);}
@@ -355,7 +355,7 @@
   .wordfreq-empty{
     margin:0;
     color:var(--text-muted);
-    font-size:.98rem;
+    font-size:var(--type-body);
   }
 
   .wordfreq-results{
@@ -372,7 +372,7 @@
     align-items:center;
     gap:10px;
     padding:14px 14px 12px;
-    border-radius:14px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--primary) 18%, transparent);
     background:color-mix(in srgb,var(--surface) 96%, #03080f 4%);
     break-inside:avoid;
@@ -397,11 +397,11 @@
   .wordfreq-rank{
     width:40px;
     height:40px;
-    border-radius:14px;
+    border-radius:var(--radius-card);
     display:inline-flex;
     align-items:center;
     justify-content:center;
-    font-size:1rem;
+    font-size:var(--type-body);
     font-weight:700;
     color:color-mix(in srgb,#ffffff 94%, var(--bg) 6%);
     background:linear-gradient(135deg,
@@ -422,7 +422,7 @@
     background:transparent;
     color:inherit;
     font:inherit;
-    font-size:1.02rem;
+    font-size:var(--type-body);
     font-weight:700;
     padding:0;
     cursor:pointer;
@@ -438,7 +438,7 @@
   .wordfreq-count,
   .wordfreq-score{
     color:var(--text-muted);
-    font-size:.92rem;
+    font-size:var(--type-card-text);
     font-weight:500;
   }
 
@@ -462,7 +462,7 @@
   }
 
   .wordfreq-occurrence-panel{
-    border-radius:14px;
+    border-radius:var(--radius-frame);
     border:1px solid color-mix(in srgb,var(--primary) 16%, transparent);
     background:color-mix(in srgb,var(--surface) 94%, #02070d 6%);
     padding:12px 14px;
@@ -472,13 +472,13 @@
 
   .wordfreq-occurrence-panel h3{
     margin:0;
-    font-size:1rem;
+    font-size:var(--type-card-title);
   }
 
   .wordfreq-occurrence-summary{
     margin:0;
     color:var(--text-muted);
-    font-size:.94rem;
+    font-size:var(--type-body);
   }
 
   .wordfreq-occurrence-list{
@@ -493,7 +493,7 @@
   .wordfreq-occurrence-list li{
     background:color-mix(in srgb,var(--surface) 96%, #03080f 4%);
     border:1px solid color-mix(in srgb,var(--primary) 14%, transparent);
-    border-radius:10px;
+    border-radius:var(--radius-card);
     padding:8px 10px;
   }
 
@@ -505,7 +505,7 @@
   }
 
   .wordfreq-fulltext-panel{
-    border-radius:14px;
+    border-radius:var(--radius-frame);
     border:1px solid color-mix(in srgb,var(--primary) 16%, transparent);
     background:color-mix(in srgb,var(--surface) 94%, #02070d 6%);
     padding:12px 14px;
@@ -515,18 +515,18 @@
 
   .wordfreq-fulltext-panel h3{
     margin:0;
-    font-size:1rem;
+    font-size:var(--type-card-title);
   }
 
   .wordfreq-fulltext-summary{
     margin:0;
     color:var(--text-muted);
-    font-size:.94rem;
+    font-size:var(--type-body);
   }
 
   .wordfreq-fulltext{
     margin:0;
-    border-radius:12px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--primary) 14%, transparent);
     background:color-mix(in srgb,var(--surface) 96%, #03080f 4%);
     padding:12px 14px;
@@ -572,7 +572,7 @@
   .wordfreq-footnote{
     margin:0;
     color:var(--text-muted);
-    font-size:.9rem;
+    font-size:var(--type-card-text);
   }
 
   @media (max-width: 860px){
@@ -601,32 +601,32 @@
 
 @layer overrides {
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace-grid { grid-template-columns: minmax(340px, .9fr) minmax(0, 1.1fr); }
-  body[data-page="word-frequency"][data-tools-layout] .tool-workspace :is(.wordfreq-subtitle, .wordfreq-note, .wordfreq-settings-note, .wordfreq-summary, .wordfreq-copy-status, .wordfreq-occurrence-summary, .wordfreq-fulltext-summary) { color: var(--workspace-muted); font-size: 13px; line-height: 1.5; }
-  body[data-page="word-frequency"][data-tools-layout] .tool-workspace :is(.wordfreq-label, .wordfreq-check) { color: var(--workspace-ink); font-size: 14px; letter-spacing: 0; text-transform: none; }
+  body[data-page="word-frequency"][data-tools-layout] .tool-workspace :is(.wordfreq-subtitle, .wordfreq-note, .wordfreq-settings-note, .wordfreq-summary, .wordfreq-copy-status, .wordfreq-occurrence-summary, .wordfreq-fulltext-summary) { color: var(--workspace-muted); font-size: var(--type-caption); line-height: 1.5; }
+  body[data-page="word-frequency"][data-tools-layout] .tool-workspace :is(.wordfreq-label, .wordfreq-check) { color: var(--workspace-ink); font-size: var(--type-card-text); letter-spacing: 0; text-transform: none; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-subtitle { margin: 6px 0 0; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace :is(.tool-workspace-panel, .wordfreq-setting) { min-width: 0; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .tool-workspace-panel { display: grid; gap: 16px; }
-  body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-textarea { width: 100%; min-height: clamp(220px, calc(100dvh - 670px), 330px); font-family: inherit; font-size: 15px; line-height: 1.65; }
+  body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-textarea { width: 100%; min-height: clamp(220px, calc(100dvh - 670px), 330px); font-family: inherit; font-size: var(--type-body); line-height: 1.65; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-input-status:empty { display: none; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-input-head { margin: 0; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-number { max-width: none; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace :is(.wordfreq-setting, .wordfreq-number) { display: grid; gap: 7px; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-input-row { width: 100%; border: 1px solid var(--workspace-border); border-radius: 5px; background: #fff; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-input-row input { width: 100%; border: 0; padding: 9px 12px; }
-  body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-input-addon { padding: 8px 12px; background: var(--workspace-pale); color: var(--workspace-muted); border: 0; font-size: 13px; }
+  body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-input-addon { padding: 8px 12px; background: var(--workspace-pale); color: var(--workspace-muted); border: 0; font-size: var(--type-card-text); }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace :is(.wordfreq-select, .wordfreq-text) { width: 100%; padding: 9px 12px; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-check { display: flex; gap: 10px; align-items: baseline; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .tool-workspace-header .tool-workspace-actions { margin: 0; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-results { display: block; columns: auto; margin: 0; padding: 0; list-style: none; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace :is(.wordfreq-table-heading, .wordfreq-row) { display: grid; grid-template-columns: 34px minmax(0, 1.1fr) 48px minmax(72px, 1fr); gap: 12px; align-items: center; margin: 0; padding: 12px; border: 0; border-bottom: 1px solid var(--workspace-border); border-radius: 0; background: #fff; color: var(--workspace-ink); box-shadow: none; }
-  body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-table-heading { padding-block: 10px; font-size: 12px; font-weight: 600; background: var(--workspace-pale); border-radius: 5px 5px 0 0; }
+  body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-table-heading { padding-block: 10px; font-size: var(--type-caption); font-weight: 600; background: var(--workspace-pale); border-radius: 5px 5px 0 0; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-row.is-selected { background: #eef8f8; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace :is(.wordfreq-meta, .wordfreq-wordwrap) { display: contents; }
-  body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-rank { display: block; width: auto; height: auto; border-radius: 0; font-size: 13px; font-weight: 500; color: var(--workspace-ink); background: none; box-shadow: none; }
-  body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-term-btn { min-width: 0; overflow-wrap: anywhere; font-size: 14px; font-weight: 600; color: var(--workspace-ink); }
-  body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-count { font-size: 13px; color: var(--workspace-ink); }
+  body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-rank { display: block; width: auto; height: auto; border-radius: 0; font-size: var(--type-card-text); font-weight: 500; color: var(--workspace-ink); background: none; box-shadow: none; }
+  body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-term-btn { min-width: 0; overflow-wrap: anywhere; font-size: var(--type-button); font-weight: 700; color: var(--workspace-ink); }
+  body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-count { font-size: var(--type-caption); color: var(--workspace-ink); }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-metric { display: grid; gap: 5px; min-width: 0; }
-  body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-score { font-size: 11px; color: var(--workspace-muted); }
+  body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-score { font-size: var(--type-caption); color: var(--workspace-muted); }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-bar { height: 6px; background: #edf1f4; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-bar span { background: var(--workspace-accent); box-shadow: none; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace :is(.wordfreq-occurrence-panel, .wordfreq-fulltext-panel) { border: 0; border-radius: 0; background: #fff; padding: 0; min-height: 220px; align-content: start; }
@@ -642,7 +642,7 @@
   }
   @media (max-width: 1050px) { body[data-page="word-frequency"][data-tools-layout] .tool-workspace-grid { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 600px) {
-    body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-textarea { min-height: 260px; font-size: 16px; }
+    body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-textarea { min-height: 260px; font-size: var(--type-body); }
     body[data-page="word-frequency"][data-tools-layout] .tool-workspace :is(.wordfreq-table-heading, .wordfreq-row) { grid-template-columns: 25px minmax(0, 1fr) 40px minmax(40px, .6fr); gap: 8px; padding-inline: 6px; }
   }
 }
@@ -650,12 +650,12 @@
 @layer overrides {
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-input-content { display: grid; gap: 14px; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-input-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
-  body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-input-head > label { font-size: 18px; font-weight: 700; }
+  body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-input-head > label { font-size: var(--type-lead); font-weight: 700; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-field-actions { width: auto; gap: 8px; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-disclosure { min-width: 0; margin-top: 16px; border-top: 1px solid var(--workspace-border); }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-disclosure > summary { min-height: 44px; padding: 12px 0; box-sizing: border-box; color: var(--workspace-ink); font-weight: 600; cursor: pointer; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-disclosure > summary:focus-visible { outline: 2px solid var(--workspace-accent); outline-offset: 3px; }
-  body[data-page="word-frequency"][data-tools-layout] .tool-workspace .tool-workspace-share { border-color: transparent; padding-inline: 0; font-size: 12px; }
+  body[data-page="word-frequency"][data-tools-layout] .tool-workspace .tool-workspace-share { border-color: transparent; padding-inline: 0; font-size: var(--type-caption); }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-summary:empty { display: none; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-search { width: 100%; padding: 8px 12px; margin: 8px 0 12px; }
   body[data-page="word-frequency"][data-tools-layout] .tool-workspace .wordfreq-input-card .btn-primary { flex: 1; }

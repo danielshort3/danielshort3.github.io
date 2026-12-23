@@ -669,7 +669,7 @@ function runPersonalAccordionShellTests({ assert }) {
     shellCss.includes('--personal-mobile-rail-size: 48px;') &&
     shellCss.includes('grid-template-rows: var(--personal-mobile-rail-size) minmax(0, 1fr);') &&
     shellCss.includes('.personal-accordion__rail[hidden] {\n    display: none !important;') &&
-    shellCss.includes('.personal-accordion__rail-label {\n      font-size: .76rem;') &&
+    shellCss.includes('.personal-accordion__rail-label {\n      font-size: var(--type-caption);') &&
     shellCss.includes('.personal-accordion__context {') &&
     shellCss.includes('color: var(--panel-color);'),
   'Mobile shell should expose one horizontal active rail above a restrained 60px route toolbar');

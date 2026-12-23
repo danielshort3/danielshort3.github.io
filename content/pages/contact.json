@@ -43,11 +43,11 @@
     {
       "id": "contact-1",
       "type": "legacy-html",
-      "label": "Let's Connect",
+      "label": "Say hello",
       "enabled": true,
       "variant": "default",
       "props": {
-        "html": "<section class=\"hero hero--default alt-band\" data-page-masthead>\n    <div class=\"wrapper\">\n      <a href=\"/#contact\" aria-label=\"Back to categories\" data-page-masthead-parent><img src=\"/img/ui/site-icons/section-arrow-contact-left.webp\" alt=\"\" aria-hidden=\"true\" width=\"20\" height=\"20\" decoding=\"async\"><span>Back to categories</span></a>\n      <div data-page-masthead-intro>\n        <div data-page-masthead-copy>\n          <h1>Let's Connect</h1>\n          <p class=\"hero-tagline\">Send a note about a project, tool, idea, or question. I’ll reply when I can.</p>\n        </div>\n      </div>\n    </div>\n  </section>"
+        "html": "<section class=\"hero hero--default alt-band\" data-page-masthead>\n    <div class=\"wrapper\">\n      <a href=\"/#contact\" aria-label=\"Back to categories\" data-page-masthead-parent><img src=\"/img/ui/site-icons/section-arrow-contact-left.webp\" alt=\"\" aria-hidden=\"true\" width=\"20\" height=\"20\" decoding=\"async\"><span>Back to categories</span></a>\n      <div data-page-masthead-intro>\n        <div data-page-masthead-copy>\n          <h1>Say hello</h1>\n          <p class=\"hero-tagline\">Send a note about a project, tool, idea, or question. I’ll reply when I can.</p>\n        </div>\n      </div>\n    </div>\n  </section>"
       }
     },
     {

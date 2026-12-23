@@ -1172,7 +1172,7 @@ try {
   let hashedCss;
 
   section('Page shells and required meta', () => {
-    checkFileContains('index.html', '<title>Daniel Short | Data Analytics, ML Projects &amp; Web Tools</title>');
+    checkFileContains('index.html', '<title>Daniel Short | Projects, Tools &amp; Games</title>');
     checkFileContains('index.html', '<link rel="canonical" href="https://www.danielshort.me/">');
     checkFileContains('index.html', '<section class="home-accordion"');
 
@@ -1275,7 +1275,7 @@ try {
       const title = extractTitle(file, html);
       assert(!title.includes(' - '), `${file} title should not use dash separator`);
       if (file === 'index.html') {
-        assert(title === 'Daniel Short | Data Analytics, ML Projects &amp; Web Tools',
+        assert(title === 'Daniel Short | Projects, Tools &amp; Games',
           'index.html title should identify the owner and the indexed site topics');
       } else {
         assert(title.includes(' | '), `${file} title should use pipe separator`);
@@ -38915,7 +38915,7 @@ try {
       'chatbot CSS should include panel and mobile behavior');
     assert(css.includes('.site-chatbot__input-shell') &&
       css.includes('.site-chatbot__input-shell:focus-within') &&
-      css.includes('outline: 3px solid rgba(21, 101, 192, 0.16);') &&
+      css.includes('outline: 3px solid var(--focus, #005fed);') &&
       css.includes('gap: 0;') &&
       css.includes('align-items: stretch;') &&
       css.includes('--site-chatbot-input-height: 64px;') &&
@@ -41052,7 +41052,7 @@ try {
       /--modal-backdrop\s*:\s*rgba\(9\s*,\s*31\s*,\s*59\s*,\s*\.58\)\s*;/.test(varsCss) &&
         /--modal-backdrop-filter\s*:\s*blur\(4px\)\s*;/.test(varsCss) &&
         /--modal-surface\s*:\s*var\(--surface\)\s*;/.test(varsCss) &&
-        /--modal-border\s*:\s*var\(--border-1\)\s*;/.test(varsCss) &&
+        /--modal-border\s*:\s*var\(--surface-border\)\s*;/.test(varsCss) &&
         /--modal-radius\s*:\s*var\(--radius-dialog\)\s*;/.test(varsCss) &&
         /--modal-radius-mobile\s*:\s*var\(--radius-dialog\)\s*;/.test(varsCss) &&
         /--radius-dialog\s*:\s*var\(--radius-12\)\s*;/.test(varsCss) &&

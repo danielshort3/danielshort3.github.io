@@ -3,8 +3,8 @@
   .contact-card{
     position:relative;
     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
-    padding:48px 32px;text-align:center;background:var(--surface);border:1px solid var(--border-subtle);
-    border-radius:14px;color:var(--primary);font-family:'Inter';font-weight:600;
+    padding:48px 32px;text-align:center;background:var(--surface);border:1px solid var(--surface-border);
+    border-radius:var(--radius-card);color:var(--primary);font-family:'Inter';font-weight:600;
     transition:transform .25s,background .25s,color .25s,box-shadow .25s,border-color .25s
   }
   .contact-card svg{
@@ -41,7 +41,7 @@
     right:16px;
     padding:4px 10px;
     border-radius:999px;
-    font-size:.72rem;
+    font-size:var(--type-caption);
     letter-spacing:.08em;
     text-transform:uppercase;
     font-weight:600;
@@ -92,7 +92,7 @@
   .contact-options-heading .section-subtitle{
     margin:0;
     color:var(--text-muted);
-    font-size:1rem;
+    font-size:var(--type-card-title);
   }
   body[data-page="contact"] #contact-options .contact-big{
     grid-template-columns:repeat(3,minmax(0,1fr));
@@ -110,7 +110,7 @@
     justify-content:center;
     gap:8px 18px;
     margin-top:2px;
-    font-size:.9rem;
+    font-size:var(--type-card-text);
   }
   .contact-professional-links a{
     box-sizing:border-box;
@@ -139,7 +139,7 @@
     }
     .contact-card{
       padding:22px 16px;
-      border-radius:12px;
+      border-radius:var(--radius-card);
       box-shadow:none;
     }
     .contact-card-badge{

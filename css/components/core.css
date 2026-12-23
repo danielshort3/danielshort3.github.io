@@ -16,7 +16,7 @@
     position:relative;
     background:var(--interactive-bg);
     border:1px solid var(--interactive-border);
-    border-radius:20px;
+    border-radius:var(--radius-card);
     padding:28px 28px 26px;
     text-align:left;
     color:var(--interactive-text);
@@ -54,7 +54,7 @@
     margin:0;
     font-family:'Inter';
     font-weight:600;
-    font-size:1.06rem;
+    font-size:var(--type-body);
     letter-spacing:.02em;
   }
   .icon-info small{
@@ -79,7 +79,7 @@
     margin:10px auto 0;
     max-width:70ch;
     color:var(--text-muted);
-    font-size:1.02rem;
+    font-size:var(--type-card-title);
     line-height:1.7;
     text-align:center;
   }
@@ -88,7 +88,7 @@
     display:inline-flex;
     align-items:center;
     gap:6px;
-    font-size:0.9rem;
+    font-size:var(--type-card-text);
     padding:6px 14px;
     border-radius:999px;
     background:color-mix(in srgb,var(--surface) 85%, #000 15%);
@@ -106,7 +106,7 @@
       inset:16px 28px auto 28px;
     }
     .icon-info p{
-      font-size:1.02rem;
+      font-size:var(--type-body);
     }
     .icon-info small{
       line-height:1.5;

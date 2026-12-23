@@ -113,14 +113,14 @@
     .title {
       margin: 0;
       font-family: Inter, system-ui, sans-serif;
-      font-weight: 600;
-      font-size: clamp(1.2rem, 2.4vw, 1.45rem);
+      font-weight: 700;
+      font-size: var(--type-section-title);
     }
 
     .subtitle {
       margin: 0;
       color: var(--muted);
-      font-size: 0.9rem;
+      font-size: var(--type-card-text);
       max-width: 64ch;
     }
 
@@ -135,7 +135,7 @@
       padding: 6px 12px;
       border-radius: 999px;
       border: 1px solid var(--surface-accent);
-      font-size: 0.72rem;
+      font-size: var(--type-caption);
       text-transform: none;
       letter-spacing: normal;
       color: var(--muted);
@@ -148,8 +148,8 @@
       background: color-mix(in srgb, var(--primary) 16%, transparent);
       color: var(--brand-deep-blue, #0046b8);
       padding: 6px 14px;
-      font-size: 0.72rem;
-      font-weight: 600;
+      font-size: var(--type-caption);
+      font-weight: 700;
       letter-spacing: 0.04em;
       cursor: pointer;
       transition: transform 0.2s ease, box-shadow 0.2s ease;
@@ -172,7 +172,7 @@
       gap: 6px;
       padding: 6px 12px;
       border-radius: 999px;
-      font-size: 0.68rem;
+      font-size: var(--type-caption);
       letter-spacing: normal;
       text-transform: none;
       border: 1px solid var(--surface-accent);
@@ -213,12 +213,12 @@
 
     .status-meta {
       color: var(--muted);
-      font-size: 0.78rem;
+      font-size: var(--type-caption);
     }
 
     .status-note {
       margin-left: auto;
-      font-size: 0.72rem;
+      font-size: var(--type-caption);
       color: color-mix(in srgb, var(--muted) 75%, #ffffff 25%);
     }
 
@@ -267,7 +267,7 @@
       border-radius: 999px;
       border: 1px solid var(--surface-accent);
       padding: 4px 10px;
-      font-size: 0.7rem;
+      font-size: var(--type-caption);
       text-transform: none;
       letter-spacing: normal;
       color: var(--muted);
@@ -301,18 +301,18 @@
 
     .kpi-label {
       color: var(--muted);
-      font-size: 0.78rem;
+      font-size: var(--type-caption);
     }
 
     .kpi-value {
-      font-size: clamp(1.3rem, 2.4vw, 1.8rem);
-      font-weight: 600;
+      font-size: var(--type-section-title);
+      font-weight: 700;
       color: var(--text);
       overflow-wrap: anywhere;
     }
 
     .kpi-sub {
-      font-size: 0.78rem;
+      font-size: var(--type-caption);
       color: var(--muted);
       line-height: 1.4;
     }
@@ -336,19 +336,19 @@
     }
 
     .stat-label {
-      font-size: 0.72rem;
+      font-size: var(--type-caption);
       text-transform: none;
       letter-spacing: normal;
       color: var(--muted);
     }
 
     .stat-value {
-      font-size: 1.15rem;
+      font-size: var(--type-lead);
       font-weight: 600;
     }
 
     .stat-sub {
-      font-size: 0.74rem;
+      font-size: var(--type-caption);
       color: var(--muted);
     }
 
@@ -368,19 +368,19 @@
     }
 
     .insight-title {
-      font-size: 0.74rem;
+      font-size: var(--type-caption);
       text-transform: none;
       letter-spacing: normal;
       color: var(--muted);
     }
 
     .insight-value {
-      font-size: 0.9rem;
+      font-size: var(--type-card-text);
       font-weight: 600;
     }
 
     .insight-meta {
-      font-size: 0.72rem;
+      font-size: var(--type-caption);
       color: var(--muted);
     }
 
@@ -397,8 +397,8 @@
       color: var(--muted);
       padding: 6px 12px;
       border-radius: 999px;
-      font-size: 0.7rem;
-      font-weight: 600;
+      font-size: var(--type-caption);
+      font-weight: 700;
       cursor: pointer;
     }
 
@@ -422,7 +422,7 @@
     }
 
     .chart-meta {
-      font-size: 0.76rem;
+      font-size: var(--type-caption);
       color: var(--muted);
     }
 
@@ -435,7 +435,7 @@
     .filter-grid label {
       display: grid;
       gap: 6px;
-      font-size: 0.72rem;
+      font-size: var(--type-caption);
       text-transform: none;
       letter-spacing: normal;
       color: var(--muted);
@@ -443,22 +443,22 @@
 
     .filter-grid input,
     .filter-grid select {
-      border-radius: 10px;
+      border-radius: var(--radius-control);
       border: 1px solid var(--surface-accent);
       background: var(--surface);
       color: var(--text);
       padding: 8px 10px;
-      font-size: 0.8rem;
+      font-size: var(--type-caption);
     }
 
     .filter-grid input:focus,
     .filter-grid select:focus {
-      outline: 2px solid color-mix(in srgb, var(--primary) 60%, #ffffff 40%);
+      outline: 2px solid var(--primary);
       outline-offset: 2px;
     }
 
     .filter-note {
-      font-size: 0.72rem;
+      font-size: var(--type-caption);
       color: var(--muted);
     }
 
@@ -485,12 +485,12 @@
       justify-content: space-between;
       align-items: center;
       gap: 12px;
-      font-size: 0.82rem;
+      font-size: var(--type-card-text);
       font-weight: 600;
     }
 
     .breakdown-meta {
-      font-size: 0.72rem;
+      font-size: var(--type-caption);
       color: var(--muted);
     }
 
@@ -522,12 +522,12 @@
       display: flex;
       justify-content: space-between;
       gap: 12px;
-      font-size: 0.82rem;
+      font-size: var(--type-card-text);
       font-weight: 600;
     }
 
     .record-meta {
-      font-size: 0.72rem;
+      font-size: var(--type-caption);
       color: var(--muted);
     }
 
@@ -537,7 +537,7 @@
       border: 1px dashed var(--surface-accent);
       color: var(--muted);
       text-align: center;
-      font-size: 0.8rem;
+      font-size: var(--type-caption);
     }
 
     @media (max-width: 980px) {
@@ -604,7 +604,7 @@
       .empty-package-workspace .insight-grid { grid-template-columns: 1fr; }
     }
   </style>
-  <script defer src="dist/site-consent.bfcf5950.js"></script>
+  <script defer src="dist/site-consent.62130076.js"></script>
   <script>
     if (window.self !== window.top) {
       document.documentElement.setAttribute("data-embedded", "true");

@@ -7,7 +7,7 @@
   "privacy": "System status history is available to administrators only.",
   "inputs": ["Status view and history date"],
   "outputs": ["AWS connection, local service, tool, project, and game status history"],
-  "summary": "Connection and website checks",
+  "summary": "Check connections and website health.",
   "visibility": "admin",
   "hidden": true,
   "order": 3,

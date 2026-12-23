@@ -985,7 +985,7 @@ function renderHomeAccordion(section) {
     '  <div class="site-frame__welcome home-accordion__welcome" data-site-home-welcome>',
     welcome.eyebrow ? `    <p class="site-frame__welcome-eyebrow">${escapeHtml(welcome.eyebrow)}</p>` : '',
     `    <h1 class="site-frame__welcome-title">${welcomeTitle}</h1>`,
-    `    <p class="site-frame__welcome-summary">${escapeHtml(welcome.summary || 'I’m a business analyst in western Colorado. I build reporting tools, test machine learning models and make games for fun.')}</p>`,
+    `    <p class="site-frame__welcome-summary">${escapeHtml(welcome.summary || 'I’m a business analyst in western Colorado. I build reporting tools, test machine learning models, and make games for fun.')}</p>`,
     welcome.detail ? `    <p class="site-frame__welcome-detail">${escapeHtml(welcome.detail)}</p>` : '',
     '    <div class="site-frame__welcome-actions">',
     browseLink ? `      <a class="site-frame__welcome-browse" href="${escapeHtml(normalizeHref(browseLink.href))}">${escapeHtml(browseLink.label)} <span aria-hidden="true">${sectionArrowImage('projects')}</span></a>` : '',

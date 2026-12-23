@@ -16,7 +16,7 @@ html[data-project-demo-theme="brand"] .demo-size-dashboard .demo-scope-controls 
   padding: 0;
   border: 0;
   background: transparent;
-  font-size: .8125rem;
+  font-size: var(--type-caption);
   line-height: 1.5;
   white-space: normal;
 }
@@ -49,7 +49,7 @@ html[data-project-demo-theme="brand"] .demo-size-dashboard :is(.panel, .analysis
   padding: 20px;
   background: #ffffff;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-card);
   box-shadow: none;
 }
 
@@ -92,7 +92,7 @@ html[data-project-demo-theme="brand"] .covid-workspace .demo-size-dashboard .sel
 
 html[data-project-demo-theme="brand"] .covid-workspace .demo-size-dashboard .date-display {
   padding-block: 10px;
-  font-size: .875rem;
+  font-size: var(--type-card-text);
   font-variant-numeric: tabular-nums;
 }
 
@@ -119,11 +119,11 @@ html[data-project-demo-theme="brand"] .pizza-workspace .demo-size-dashboard .res
 }
 
 html[data-project-demo-theme="brand"] .pizza-workspace .demo-size-dashboard #tip-amount {
-  font-size: clamp(2rem, 4vw, 2.75rem);
+  font-size: var(--type-display-mobile);
 }
 
 html[data-project-demo-theme="brand"] .pizza-workspace .demo-size-dashboard #tip-percent {
-  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-size: var(--type-page-title);
 }
 
 html[data-project-demo-theme="brand"] .pizza-workspace .demo-size-dashboard :is(#scenario-form, .map-panel) {

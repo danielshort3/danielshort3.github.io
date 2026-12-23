@@ -1,7 +1,7 @@
 /* A quiet ocean inside the shared light site shell. */
 @layer components {
   .ocean-wave-page .ocean-wave-hero { padding: 12px 0 18px; background: transparent; border: 0; box-shadow: none; }
-  .ocean-wave-page .ocean-wave-hero h1 { font-size: clamp(1.4rem, 2.2vw, 1.85rem); font-weight: 550; letter-spacing: -.035em; }
+  .ocean-wave-page .ocean-wave-hero h1 { font-size: var(--type-page-title); font-weight: 550; letter-spacing: -.035em; }
   .ocean-wave-section { min-width: 0; padding: 0; }
   .ocean-wave-stage {
     --ocean-ink: #f4f8fa;
@@ -252,7 +252,7 @@
 }
 #ocean-wave-header [data-page-masthead-intro] { grid-column: 2; width: auto; text-align: center; }
 #ocean-wave-header h1 { font-size: 26px; font-weight: 550; line-height: 1.2; letter-spacing: -.035em; }
-#ocean-wave-header .ocean-wave-lead { max-width: 46ch; margin: 4px auto 0; color: #405b7b; font-size: 14px; line-height: 1.4; }
+#ocean-wave-header .ocean-wave-lead { max-width: 46ch; margin: 4px auto 0; color: var(--brand-slate, #475569); font-size: 14px; line-height: 1.4; }
 #ocean-wave-header [data-page-masthead-parent] { margin: 0; }
 #ocean-wave-settings h2 { color: #f4f8fa; font-size: 16px; font-weight: 550; line-height: 1.4; }
 #ocean-wave-settings .ocean-wave-caption { color: #cee4f0; }

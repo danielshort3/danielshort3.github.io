@@ -210,7 +210,7 @@ for (const width of [1440, 390, 320]) {
       // next category replaces the document. Keep this geometry check focused
       // on the two layouts, with the normal keyboard navigation path.
       await page.mouse.move(0, 0);
-      await panel.getByRole('link', { name: `View all ${category}` }).press('Enter');
+      await panel.getByRole('link', { name: `Browse all ${category}` }).press('Enter');
       await settle(page);
       await expectSharedTiles(page.locator('.home-library__card:visible'), width, new URL(page.url()).pathname);
     }

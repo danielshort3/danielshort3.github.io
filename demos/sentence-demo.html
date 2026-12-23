@@ -76,12 +76,12 @@
       margin: 0;
       font-family: Inter, Inter, system-ui, sans-serif;
       font-weight: 600;
-      font-size: clamp(1.1rem, 2.2vw, 1.35rem);
+      font-size: var(--type-group-title);
       line-height: 1.35;
     }
     .subtitle {
       color: var(--muted);
-      font-size: .9rem;
+      font-size: var(--type-card-text);
       margin: 0;
       max-width: 60ch;
     }
@@ -99,7 +99,7 @@
       border: 1px solid var(--border);
       padding: 6px 12px;
       border-radius: 999px;
-      font-size: .7rem;
+      font-size: var(--type-caption);
       letter-spacing: .12em;
       text-transform: uppercase;
       color: var(--muted);
@@ -125,7 +125,7 @@
       border-color: color-mix(in srgb, var(--warning, #f3b550) 65%, var(--border) 35%);
     }
     .health-meta {
-      font-size: .82rem;
+      font-size: var(--type-caption);
       color: var(--muted);
     }
     .health-actions {
@@ -140,11 +140,11 @@
       min-width: 126px;
       min-height: 44px;
       padding: 10px 14px;
-      border-radius: 10px;
+      border-radius: var(--radius-control);
       border: 1px solid var(--border);
       background: var(--surface-2);
       color: var(--text);
-      font-weight: 600;
+      font-weight: 700;
       cursor: pointer;
     }
     .btn-secondary:disabled {
@@ -168,7 +168,7 @@
     }
     .example-queries .btn-secondary {
       min-width: 0;
-      font-size: .85rem;
+      font-size: var(--type-button);
       font-weight: 500;
     }
     .search-settings {
@@ -187,7 +187,7 @@
       gap: 16px;
     }
     label {
-      font-size: .85rem;
+      font-size: var(--type-card-text);
       color: var(--muted);
       display: block;
       margin-bottom: 6px;
@@ -199,9 +199,9 @@
       background: var(--surface-2);
       color: var(--text);
       border: 1px solid var(--border);
-      border-radius: 10px;
+      border-radius: var(--radius-control);
       padding: 12px 14px;
-      font-size: 1rem;
+      font-size: var(--type-body);
       outline: none;
     }
     input::placeholder {
@@ -219,7 +219,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: .85rem;
+      font-size: var(--type-card-text);
       color: var(--muted);
     }
     input[type="range"] {
@@ -263,10 +263,10 @@
       gap: 8px;
       min-width: 160px;
       padding: 12px 18px;
-      border-radius: 10px;
+      border-radius: var(--radius-control);
       border: 1px solid color-mix(in srgb, var(--accent) 85%, #fff 15%);
       color: var(--brand-midnight, #091f3b);
-      font-weight: 600;
+      font-weight: 700;
       letter-spacing: .01em;
       background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 95%, #fff 5%), color-mix(in srgb, var(--accent) 75%, #000 25%));
       cursor: pointer;
@@ -289,14 +289,14 @@
       gap: 10px;
     }
     .small {
-      font-size: .85rem;
+      font-size: var(--type-caption);
       color: var(--muted);
     }
     .meta {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: .85rem;
+      font-size: var(--type-caption);
       color: var(--muted);
     }
     .percent {
@@ -318,12 +318,12 @@
     }
     .sentence {
       line-height: 1.6;
-      font-size: 1rem;
+      font-size: var(--type-body);
     }
     pre {
       margin: 0;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-      font-size: .85rem;
+      font-size: var(--type-card-text);
       white-space: pre-wrap;
       color: var(--muted);
     }
@@ -342,10 +342,10 @@
         justify-content: flex-start;
       }
       h1 {
-        font-size: 1.05rem;
+        font-size: var(--type-page-title);
       }
       .muted {
-        font-size: .82rem;
+        font-size: var(--type-card-text);
       }
       .actions {
         flex-direction: column;
@@ -374,11 +374,11 @@
         padding: 12px;
       }
       .pill {
-        font-size: .78rem;
+        font-size: var(--type-caption);
       }
     }
   </style>
-  <script defer src="dist/site-consent.bfcf5950.js"></script>
+  <script defer src="dist/site-consent.62130076.js"></script>
   <script>
     if (window.self !== window.top) {
       document.documentElement.setAttribute('data-embedded', 'true');

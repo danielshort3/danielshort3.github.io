@@ -20,7 +20,7 @@
     ],
     "links": [
       {
-        "title": "View all projects",
+        "title": "Browse all projects",
         "subtitle": "Browse the complete project library",
         "href": "portfolio"
       }
@@ -33,7 +33,7 @@
     "featuredPerCategory": 1,
     "links": [
       {
-        "title": "View all tools",
+        "title": "Browse all tools",
         "subtitle": "Browse the complete tool directory",
         "href": "tools"
       }
@@ -45,7 +45,7 @@
     "header": "Browser Games",
     "links": [
       {
-        "title": "View all games",
+        "title": "Browse all games",
         "subtitle": "Open the games directory",
         "href": "games"
       }

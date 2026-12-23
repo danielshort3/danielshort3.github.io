@@ -67,7 +67,7 @@ async function assertClosed(page, label, expectedHash = '') {
     `${label} reuses one visible welcome after the frame mounts.`);
   assert.equal((await page.locator('.site-frame__welcome-title').innerText()).replace(/\s+/g, ' ').trim(), 'Daniel Short',
     `${label} preserves the name without punctuation through home transitions.`);
-  assert.equal(await page.locator('.site-frame__welcome-summary').innerText(), 'I’m a business analyst in western Colorado. I build reporting tools, test machine learning models and make games for fun.',
+  assert.equal(await page.locator('.site-frame__welcome-summary').innerText(), 'I’m a business analyst in western Colorado. I build reporting tools, test machine learning models, and make games for fun.',
     `${label} preserves the selected single-sentence introduction.`);
   assert.equal(await page.locator('.site-frame__welcome p').count(), 1,
     `${label} keeps the introduction free of an eyebrow or extra paragraph.`);

@@ -17,9 +17,7 @@
     --focus-ring: 2px solid var(--site-dialog-accent);
     --cta-blue: var(--site-dialog-accent);
     --cta-blue-border: var(--site-dialog-accent);
-    --cta-blue-gradient: var(--site-dialog-accent);
     --cta-blue-hover: color-mix(in srgb, var(--site-dialog-accent) 85%, #000000);
-    --cta-blue-gradient-hover: var(--cta-blue-hover);
     --cta-blue-shadow: none;
     --cta-blue-shadow-hover: none;
     font-family: var(--font-sans);

@@ -151,7 +151,7 @@ module.exports = function runHeaderBreadcrumbsTests({ assert }) {
   setPage({ path: '/portfolio/retailStore', audience: 'analytics', category: 'projects', heading: 'Store-Level Loss & Sales ETL' });
   emit('site:route-change');
   expect(['Home', 'Projects', 'Store-Level Loss & Sales ETL'], ['/', '/portfolio']);
-  setPage({ path: '/contact', audience: 'analytics', category: 'contact', heading: "Let's Connect" });
+  setPage({ path: '/contact', audience: 'analytics', category: 'contact', heading: "Say hello" });
   emit('site:route-change');
   expect(['Home', 'Contact'], ['/']);
   setPage({ path: '/search', audience: 'analytics', query: '?audience=analytics&q=private-query', heading: 'Search' });
@@ -170,7 +170,7 @@ module.exports = function runHeaderBreadcrumbsTests({ assert }) {
   }
 
   const committed = JSON.stringify(crumbs());
-  setPage({ path: '/contact', category: 'contact', heading: "Let's Connect" });
+  setPage({ path: '/contact', category: 'contact', heading: "Say hello" });
   emit('site:navigation-start');
   emit('site:route-mounted');
   emit('site:route-navigation-error');

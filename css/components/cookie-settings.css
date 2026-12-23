@@ -30,14 +30,14 @@
     max-width:calc(100vw - 88px);
     font-family:var(--font-sans, 'Inter', system-ui, sans-serif);
     font-weight:700;
-    font-size:12px;
+    font-size:var(--type-caption, .75rem);
     line-height:1.2;
     letter-spacing:0;
     color:var(--brand-midnight, var(--text-light));
     background:#fff;
     border:1px solid color-mix(in srgb, var(--brand-midnight, #091f3b) 12%, transparent);
     padding:8px 12px;
-    border-radius:10px;
+    border-radius:var(--radius-card, 10px);
     box-shadow:var(--shadow-md);
     opacity:0;
     transform:translate(-4px, -50%);
@@ -62,7 +62,7 @@
   .cookie-settings__toggle.btn-icon-featured{
     width:52px;
     height:52px;
-    border-radius:10px;
+    border-radius:var(--radius-control, 8px);
     background:var(--cta-blue, var(--brand-signal-blue, var(--primary)));
     color:var(--cta-blue-text, #fff);
     border-color:var(--cta-blue, var(--brand-signal-blue, var(--primary)));

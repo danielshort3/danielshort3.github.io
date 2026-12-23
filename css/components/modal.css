@@ -24,7 +24,7 @@
     background:var(--modal-surface);
     color:var(--text-1);
     padding:24px 32px;
-    font-size:1rem;line-height:1.7;
+    font-size:var(--type-body);line-height:1.7;
     border:1px solid var(--modal-border);
     border-radius:var(--modal-radius);
     box-shadow:var(--modal-shadow);
@@ -69,8 +69,8 @@
   .modal-title{
     margin:0;
     font-family:var(--font-sans);
-    font-weight:650;
-    font-size:clamp(1.35rem, 2.5vw, 1.75rem);
+    font-weight:700;
+    font-size:var(--type-section-title);
     line-height:1.2;
     letter-spacing:-.02em;
     color:var(--text-1)
@@ -87,13 +87,13 @@
   }
   .modal-half{flex:1 1 260px;text-align:center;position:relative;padding:12px 0}
   .header-label{
-    margin:0 0 10px;font-weight:600;font-size:.95rem;color:var(--primary);
+    margin:0 0 10px;font-weight:600;font-size:var(--type-label);color:var(--primary);
     text-transform:uppercase;letter-spacing:.6px
   }
   .tool-badges,.icon-row{display:flex;justify-content:center;flex-wrap:wrap;gap:10px}
   .badge{
     background:color-mix(in srgb,var(--primary) 15%,transparent);color:var(--primary);
-    padding:4px 10px;border-radius:6px;font-size:.85rem;font-weight:500
+    padding:4px 10px;border-radius:6px;font-size:var(--type-caption);font-weight:500
   }
   .icon-row .icon{width:38px;height:38px}
 
@@ -112,11 +112,11 @@
     overflow-wrap: anywhere;
     word-break: break-word;
     hyphens: auto;
-    font-size:1rem;line-height:1.75;color:var(--text-light)
+    font-size:var(--type-body);line-height:1.75;color:var(--text-light)
   }
   .modal-text p{margin:0 0 .85em}
   .modal-text ul{margin:.5em 0 1em}
-  .modal-text h4{color:var(--primary);margin-top:1em;margin-bottom:.5em;font-size:1.2rem}
+  .modal-text h4{color:var(--primary);margin-top:1em;margin-bottom:.5em;font-size:var(--type-group-title)}
   .modal-text ul{padding-left:20px}
   .modal-subtitle{margin-top:8px;color:var(--text-muted)}
   .modal-image{
@@ -129,7 +129,7 @@
     min-width:320px;
     display:grid;
     place-items:center;
-    border-radius:12px;
+    border-radius:var(--radius-frame);
     overflow:hidden;
     background:color-mix(in srgb,var(--surface) 92%, #05080c 8%);
     box-shadow:0 6px 24px rgba(0,0,0,.4);
@@ -165,7 +165,7 @@
     width:38px;
     height:38px;
     padding:0;
-    border-radius:10px;
+    border-radius:var(--radius-control);
     border:1px solid color-mix(in srgb,var(--primary) 30%, transparent);
     background:color-mix(in srgb,var(--surface) 92%, #02060c 8%);
     color:var(--text-light);
@@ -204,7 +204,7 @@
     max-width:var(--viewer-max-width);
     max-height:var(--viewer-max-height);
     padding:clamp(12px,3vw,20px);
-    border-radius:18px;
+    border-radius:var(--radius-card);
     background:var(--surface);
     border:1px solid color-mix(in srgb,var(--primary) 24%, transparent);
     box-shadow:0 28px 56px rgba(0,0,0,.5);
@@ -234,7 +234,7 @@
     max-height:100%;
     width:100%;
     height:100%;
-    border-radius:14px;
+    border-radius:var(--radius-card);
     box-shadow:0 20px 48px rgba(0,0,0,.45);
     background:var(--surface);
     object-fit:contain;
@@ -243,7 +243,7 @@
     width:100%;
     height:100%;
     border:none;
-    border-radius:14px;
+    border-radius:var(--radius-card);
     background:var(--surface);
     box-shadow:0 20px 48px rgba(0,0,0,.45);
   }
@@ -286,7 +286,7 @@
       height:auto;
       max-height:calc(100vh - 20px);
       padding:12px;
-      border-radius:14px;
+      border-radius:var(--radius-card);
     }
     .media-viewer img,
     .media-viewer video,
@@ -304,7 +304,7 @@
     position:absolute;top:16px;right:56px;
     background:transparent;color:var(--text-muted);
     border:1px solid var(--surface-accent);border-radius:8px;
-    padding:6px 10px;cursor:pointer;font-size:.85rem;
+    padding:6px 10px;cursor:pointer;font-size:var(--type-card-text);
     transition:color .2s,border-color .2s,transform .2s;
   }
   .modal-copy:hover,.modal-copy:focus-visible{
@@ -319,7 +319,7 @@
     border: 1px solid var(--surface-accent);
     padding: 6px 10px;
     border-radius: 8px;
-    font-size: .85rem;
+    font-size: var(--type-card-text);
     box-shadow: var(--shadow-sm);
     opacity: 0; pointer-events: none;
     transition: opacity var(--motion-base) var(--easing-standard);
@@ -372,14 +372,14 @@
   }
   .contact-form label{
     font-weight:600;
-    font-size:.95rem;
+    font-size:var(--type-label);
     color:var(--text-light);
   }
   .contact-form input:not([type="checkbox"]):not([type="radio"]),
   .contact-form textarea{
     width:100%;
     box-sizing:border-box;
-    border-radius:10px;
+    border-radius:var(--radius-control);
     border:1px solid color-mix(in srgb,var(--text-light) 18%, transparent);
     background:color-mix(in srgb,var(--surface) 90%, #0a0f18 10%);
     color:var(--text-light);
@@ -415,7 +415,7 @@
     box-shadow:0 0 0 1px color-mix(in srgb,var(--danger) 40%, transparent);
   }
   .contact-form .field-required{
-    font-size:.85rem;
+    font-size:var(--type-card-text);
     color:color-mix(in srgb,var(--text-light) 70%, var(--danger) 30%);
     font-weight:500;
     margin-left:6px;
@@ -423,7 +423,7 @@
   .contact-form .field-required[hidden]{ display:none; }
   .contact-form-status{
     min-height:1.5rem;
-    font-size:.95rem;
+    font-size:var(--type-body);
     color:var(--text-muted);
     min-width:0;
     overflow-wrap:anywhere;
@@ -468,13 +468,13 @@
   @keyframes modal-spin { to { transform:rotate(360deg); } }
   .contact-form-note{
     color:var(--text-muted);
-    font-size:.85rem;
+    font-size:var(--type-caption);
   }
   .contact-form-success{
     width:100%;
     box-sizing:border-box;
     padding:32px;
-    border-radius:16px;
+    border-radius:var(--radius-card);
     text-align:center;
     background:color-mix(in srgb,var(--surface) 95%, #020407 5%);
     border:1px solid color-mix(in srgb,var(--primary) 25%, transparent);
@@ -499,7 +499,7 @@
   }
   .contact-form-success h4{
     margin:8px 0;
-    font-size:1.4rem;
+    font-size:var(--type-group-title);
     color:var(--text-light);
     overflow-wrap:anywhere;
     word-break:break-word;
@@ -610,7 +610,7 @@
     align-self:flex-start;
     margin:clamp(1rem,2vh,1.6rem) auto;
     padding:clamp(12px,3vw,18px);
-    border-radius:22px;
+    border-radius:var(--radius-frame);
     border:1px solid color-mix(in srgb,var(--primary) 24%, transparent);
     background:color-mix(in srgb,var(--surface) 92%, #03060a 8%);
     box-shadow:0 28px 48px rgba(0,0,0,.35);
@@ -644,14 +644,14 @@
     animation:modal-spin 1s linear infinite;
   }
   .modal-embed-text{
-    font-size:.92rem;
+    font-size:var(--type-card-text);
     color:var(--text-muted);
   }
   .modal-embed iframe {
     width:100%;
     border:none;
     display:block;
-    border-radius:16px;
+    border-radius:var(--radius-frame);
     background:var(--surface);
     min-height:320px;
     box-shadow:0 18px 36px rgba(0,0,0,.32);
@@ -755,11 +755,11 @@
       padding:8px 56px 10px 0;
     }
     .modal-title {
-      font-size:1.25rem;
+      font-size:var(--type-section-title);
     }
     .modal-subtitle {
       margin:6px 0 0;
-      font-size:.9rem;
+      font-size:var(--type-card-text);
       line-height:1.4;
     }
     .modal-close {
@@ -784,7 +784,7 @@
   }
   .contact-form :is(.contact-field-error, .contact-form-note) {
     margin: 0;
-    font-size: .875rem;
+    font-size: var(--type-card-text);
     line-height: 1.5;
     text-align: left;
     overflow-wrap: anywhere;
@@ -795,12 +795,12 @@
   .contact-error-summary {
     padding: 16px;
     border: 2px solid #a32121;
-    border-radius: 10px;
+    border-radius: var(--radius-card);
     background: #fff;
     color: #091f3b;
     text-align: left;
   }
-  .contact-error-summary h3 { margin: 0 0 8px; font-size: 1.1rem; }
+  .contact-error-summary h3 { margin: 0 0 8px; font-size: var(--type-group-title); }
   .contact-error-summary ul { margin: 0; padding-left: 20px; }
   .contact-error-summary a { color: #a32121; text-decoration: underline; }
   .contact-error-summary[hidden], .contact-field-error[hidden] { display: none; }

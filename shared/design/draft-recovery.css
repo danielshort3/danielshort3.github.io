@@ -17,10 +17,10 @@
     min-height: 44px;
     width: max-content;
     max-width: 100%;
-    color: var(--text-muted, #405b7b);
+    color: var(--text-muted, #475569);
     font-family: inherit;
     line-height: 1.4;
-    font-size: .875rem;
+    font-size: var(--type-card-text);
   }
   .draft-recovery-slot--replacement .draft-recovery-notice {
     position: absolute;

@@ -19,7 +19,7 @@ body.theme-explorer {
   display: block;
   background: white;
   color: var(--atlas-ink);
-  font: 400 14px/1.45 Inter, system-ui, sans-serif;
+  font: 400 var(--type-card-text)/1.45 Inter, system-ui, sans-serif;
 }
 
 .theme-explorer *, .theme-explorer *::before, .theme-explorer *::after {
@@ -46,12 +46,12 @@ body.theme-explorer {
   max-width: 1200px;
   margin: 0 auto;
   border: 1px solid var(--atlas-edge);
-  border-radius: 10px;
+  border-radius: var(--radius-card);
 }
 
 .atlas-workspace { padding: 16px 19px 13px; }
 .load-status { display: flex; align-items: center; gap: 12px; min-height: 96px; }
-.load-status p, .atlas-method p { color: var(--atlas-slate); font-size: 13px; }
+.load-status p, .atlas-method p { color: var(--atlas-slate); font-size: var(--type-card-text); }
 
 .atlas-intro, .theme-heading, .atlas-transport, .map-legend, .history-summary {
   display: flex;
@@ -61,8 +61,8 @@ body.theme-explorer {
 .atlas-intro { flex-wrap: wrap; justify-content: space-between; gap: 7px 14px; }
 .atlas-intro .date-heading {
   color: var(--atlas-ink);
-  font-weight: 720;
-  font-size: clamp(21px, 2.25vw, 25px);
+  font-weight: 700;
+  font-size: var(--type-section-title);
   line-height: 1.17;
   letter-spacing: -.035em;
 }
@@ -105,7 +105,7 @@ body.theme-explorer {
 
 .theme-explorer .day-count, .theme-explorer .window-note {
   color: var(--atlas-slate);
-  font-size: 12px;
+  font-size: var(--type-caption);
   line-height: 1.45;
   font-variant-numeric: tabular-nums;
 }
@@ -128,8 +128,8 @@ body.theme-explorer {
   border-radius: 5px;
   background: transparent;
   color: var(--atlas-ink);
-  font-size: 12px;
-  font-weight: 550;
+  font-size: var(--type-caption);
+  font-weight: 600;
   line-height: 1.4;
 }
 
@@ -161,8 +161,8 @@ body.theme-explorer {
   border-radius: 7px;
   background: white;
   color: var(--atlas-ink);
-  font-size: 12px;
-  font-weight: 620;
+  font-size: var(--type-caption);
+  font-weight: 600;
   line-height: 1;
   white-space: nowrap;
 }
@@ -183,8 +183,8 @@ body.theme-explorer {
 
 #main .mobile-themes, #main .picker-close { display: none; }
 .atlas-history { min-width: 0; color: var(--atlas-slate); font-variant-numeric: tabular-nums; }
-.history-summary { justify-content: space-between; gap: 8px; font-size: 11px; }
-.history-theme { display: inline-flex; align-items: center; gap: 6px; color: var(--atlas-ink); font-weight: 660; }
+.history-summary { justify-content: space-between; gap: 8px; font-size: var(--type-caption); }
+.history-theme { display: inline-flex; align-items: center; gap: 6px; color: var(--atlas-ink); font-weight: 650; }
 .theme-dot, .legend-day, .legend-trail {
   display: inline-block;
   height: 8px;
@@ -222,14 +222,14 @@ body.theme-explorer {
 .history-track input::-moz-range-track { height: 100%; background: transparent; }
 .history-track input::-webkit-slider-thumb { width: 1px; height: 100%; appearance: none; background: transparent; }
 .history-track input::-moz-range-thumb { width: 1px; height: 100%; border: 0; background: transparent; }
-.history-years { position: relative; height: 15px; margin-top: 2px; font-size: 10px; line-height: 15px; }
+.history-years { position: relative; height: 15px; margin-top: 2px; font-size: var(--type-caption); line-height: 15px; }
 .history-years span { position: absolute; white-space: nowrap; transform: translateX(-50%); }
 .history-years span:first-child { transform: none; }
 .history-years span:last-child { transform: translateX(-100%); }
 
 .atlas-map-layout { display: grid; grid-template-columns: minmax(0,1.75fr) minmax(278px,1fr); gap: 22px; align-items: start; }
 .map-figure { min-width: 0; }
-.map-paper { position: relative; height: 350px; overflow: hidden; border: 1px solid var(--atlas-edge); border-radius: 9px; background: #f4f7fa; }
+.map-paper { position: relative; height: 350px; overflow: hidden; border: 1px solid var(--atlas-edge); border-radius: var(--radius-control); background: #f4f7fa; }
 .map-paper canvas { display: block; width: 100%; height: 100%; }
 .theme-explorer .map-empty {
   position: absolute;
@@ -241,15 +241,15 @@ body.theme-explorer {
   border-radius: 5px;
   background: rgb(255 255 255 / 94%);
   color: var(--atlas-slate);
-  font-size: 12px;
+  font-size: var(--type-caption);
 }
 
-.map-legend { flex-wrap: wrap; gap: 8px 15px; margin-top: 8px; color: var(--atlas-slate); font-size: 12px; }
+.map-legend { flex-wrap: wrap; gap: 8px 15px; margin-top: 8px; color: var(--atlas-slate); font-size: var(--type-caption); }
 .map-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .legend-trail { border: 1.3px solid #8797a8; background: transparent; }
 .theme-heading { justify-content: space-between; gap: 8px; }
-.theme-heading h2 { color: var(--atlas-ink); font-size: 17px; font-weight: 700; line-height: 1.25; letter-spacing: -.025em; }
-:is(#main, #theme-picker) .window-segment button { padding: 3px 6px; font-size: 11px; }
+.theme-heading h2 { color: var(--atlas-ink); font-size: var(--type-card-title); font-weight: 700; line-height: 1.25; letter-spacing: -.025em; }
+:is(#main, #theme-picker) .window-segment button { padding: 3px 6px; font-size: var(--type-caption); }
 .theme-explorer .window-note { margin: 5px 0 8px; }
 .theme-list { padding: 0; border-top: 1px solid var(--atlas-edge); list-style: none; }
 .theme-list li { margin: 0; padding: 0; border-bottom: 1px solid var(--atlas-rule); }
@@ -266,7 +266,7 @@ body.theme-explorer {
   background: white;
   color: var(--atlas-ink);
   text-align: start;
-  font-size: 13px;
+  font-size: var(--type-card-text);
   font-weight: 400;
   line-height: 1.2;
 }
@@ -291,14 +291,14 @@ body.theme-explorer {
   border: 0;
   background: transparent;
   color: var(--atlas-deep);
-  font-size: 12px;
-  font-weight: 550;
+  font-size: var(--type-caption);
+  font-weight: 600;
 }
 
 .atlas-method { margin-top: 11px; border-top: 1px solid var(--atlas-rule); }
-.atlas-method summary { width: fit-content; max-width: 100%; padding: 9px 0 3px; color: var(--atlas-deep); cursor: pointer; font-size: 13px; font-weight: 620; }
+.atlas-method summary { width: fit-content; max-width: 100%; padding: 9px 0 3px; color: var(--atlas-deep); cursor: pointer; font-size: var(--type-card-text); font-weight: 600; }
 .atlas-method p { max-width: 84ch; margin: 8px 0; }
-.theme-picker { width: min(400px,calc(100% - 20px)); max-height: min(92dvh,620px); padding: 14px; border: 1px solid var(--atlas-edge); border-radius: 10px; background: white; color: var(--atlas-ink); box-shadow: 0 12px 42px rgb(9 31 59 / 18%); }
+.theme-picker { width: min(400px,calc(100% - 20px)); max-height: min(92dvh,620px); padding: 14px; border: 1px solid var(--atlas-edge); border-radius: var(--radius-card); background: white; color: var(--atlas-ink); box-shadow: 0 12px 42px rgb(9 31 59 / 18%); }
 .theme-picker::backdrop { background: rgb(9 31 59 / 30%); }
 .theme-picker[open] {
   position: fixed;
@@ -328,18 +328,18 @@ body.theme-explorer {
 @media (max-width: 760px) {
   .atlas-workspace { padding: 12px; }
   .atlas-intro { align-items: start; }
-  .atlas-intro .date-heading { font-size: 21px; }
-  :is(#main, #theme-picker) .atlas-segment button { padding: 5px 6px; font-size: 11px; }
+  .atlas-intro .date-heading { font-size: var(--type-section-title); }
+  :is(#main, #theme-picker) .atlas-segment button { padding: 5px 6px; font-size: var(--type-caption); }
   .atlas-player { grid-template-columns: minmax(0,1fr) auto auto; gap: 7px 5px; margin: 10px 0 12px; padding: 9px 0; }
   #main .mobile-themes { display: inline-flex; border-color: #b3cdf9; background: #f1f6ff; color: var(--atlas-deep); }
   .atlas-history { grid-column: 1 / -1; grid-row: 2; }
-  .history-summary { display: grid; gap: 1px; font-size: 10px; }
-  .history-theme { font-size: 11px; }
+  .history-summary { display: grid; gap: 1px; font-size: var(--type-caption); }
+  .history-theme { font-size: var(--type-caption); }
   .history-track { height: 27px; }
   .atlas-map-layout { grid-template-columns: minmax(0,1fr); gap: 0; }
   .desktop-themes { display: none; }
   .map-paper { height: clamp(195px,65vw,340px); }
-  .map-legend { gap: 8px 12px; font-size: 10px; }
+  .map-legend { gap: 8px 12px; font-size: var(--type-caption); }
 }
 
 @media (max-width: 270px) {

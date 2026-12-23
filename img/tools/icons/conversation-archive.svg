@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" shape-rendering="crispEdges">
-  <title>Conversation archive</title>
+  <title>Conversation Archive</title>
   <path fill="#8fcac5" d="M82 46h122q8 0 8 8v89q0 8-8 8h-16v22l-22-22H82q-8 0-8-8V54q0-8 8-8Z"/>
   <path fill="#12334d" d="M47 77h122q8 0 8 8v90q0 8-8 8H87l-29 29v-29H47q-8 0-8-8V85q0-8 8-8Z"/>
   <path fill="#fff" d="M62 103h90v8H62zm0 23h65v8H62Z"/>

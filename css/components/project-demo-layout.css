@@ -95,7 +95,7 @@ html[data-project-demo-theme="brand"] .puzzle-workspace .puzzle-status {
   min-height: 1.5em;
   margin: 0;
   text-align: center;
-  font-size: .875rem;
+  font-size: var(--type-card-text);
   color: var(--muted);
   font-family: var(--font-sans, "Inter", system-ui, sans-serif);
 }
@@ -179,7 +179,7 @@ html[data-project-demo-theme="brand"] .chatbot-workspace > .demo-settings > summ
   display: list-item;
   padding: 12px 0;
   list-style-position: inside;
-  font-size: .875rem;
+  font-size: var(--type-card-text);
 }
 
 @media (max-width: 640px) {

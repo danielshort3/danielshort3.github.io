@@ -3,7 +3,7 @@
   body[data-audience="personal"] .site-frame[data-frame-audience="personal"] [data-site-route-body] [data-page-masthead],
   body[data-audience="personal"] .site-frame[data-frame-audience="personal"] [data-site-route-body] .project-hero[data-page-masthead] {
     --font-ui: "Inter", system-ui, sans-serif;
-    --masthead-title-size: clamp(1.75rem, 2.5vw, 2.25rem);
+    --masthead-title-size: var(--type-page-title);
     --masthead-padding-start: 28px;
     --masthead-padding-end: 22px;
     box-sizing: border-box;
@@ -123,8 +123,8 @@
   body[data-audience="personal"] .site-frame[data-frame-audience="personal"] [data-site-route-body] [data-page-masthead-copy] p {
     max-width: 76ch;
     margin: 0;
-    color: #405b7b;
-    font-size: 1rem;
+    color: var(--brand-slate, #475569);
+    font-size: var(--type-body);
     line-height: 1.5;
     opacity: 1;
     transform: none;
@@ -148,7 +148,7 @@
     background: transparent;
     box-shadow: none;
     font-family: var(--font-ui, "Inter", system-ui, sans-serif);
-    font-size: .875rem;
+    font-size: var(--type-card-text);
     font-weight: 650;
     line-height: 1.4;
     text-decoration: none;
@@ -301,7 +301,7 @@
     }
 
     body[data-audience="personal"] .site-frame[data-frame-audience="personal"] [data-site-route-body] [data-page-masthead-copy] p {
-      font-size: .9375rem;
+      font-size: var(--type-body);
     }
   }
 }
@@ -353,9 +353,9 @@ body[data-audience="personal"] .site-frame [data-personal-game-header] [data-pag
 
 body[data-audience="personal"] .site-frame [data-personal-game-header] [data-page-masthead-copy] p {
   margin: 0;
-  color: #405b7b;
+  color: var(--brand-slate, #475569);
   font-family: var(--font-ui);
-  font-size: 1rem;
+  font-size: var(--type-body);
   line-height: 1.5;
 }
 
@@ -376,7 +376,7 @@ body[data-audience="personal"] .site-frame [data-personal-game-header] .game-hea
   box-shadow: none;
   font-family: var(--font-ui);
   font-size: var(--control-font-size, .875rem);
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.4;
   letter-spacing: normal;
   white-space: normal;
@@ -407,7 +407,7 @@ body[data-audience="personal"] .site-frame [data-personal-game-header] .game-hea
 
 body[data-audience="personal"] .site-frame [data-personal-game-header] .save-status {
   min-height: 0;
-  color: #405b7b;
+  color: var(--brand-slate, #475569);
 }
 
 body[data-audience="personal"] .site-frame [data-personal-game-header] .save-status:empty {
@@ -487,7 +487,7 @@ body.personal-accordion-page[data-audience="personal"][data-personal-item="stell
 
 @media (max-width: 640px) {
   body[data-audience="personal"] .site-frame [data-personal-game-header] [data-page-masthead-copy] p {
-    font-size: .9375rem;
+    font-size: var(--type-body);
   }
 }
 

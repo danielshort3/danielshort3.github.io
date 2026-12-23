@@ -51,7 +51,7 @@
       ],
       welcome: {
         title: 'Daniel Short',
-        summary: 'I’m a business analyst in western Colorado. I build reporting tools, test machine learning models and make games for fun.',
+        summary: 'I’m a business analyst in western Colorado. I build reporting tools, test machine learning models, and make games for fun.',
         browseLink: {
           label: 'Browse all projects',
           href: '/portfolio'

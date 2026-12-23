@@ -98,13 +98,13 @@
       font-family: Inter, Inter, system-ui, sans-serif;
       font-weight: 600;
       margin: 0;
-      font-size: clamp(1.1rem, 2.2vw, 1.35rem);
+      font-size: var(--type-group-title);
     }
 
     .subtitle {
       margin: 0;
       color: var(--text-muted);
-      font-size: .9rem;
+      font-size: var(--type-card-text);
       max-width: 60ch;
     }
 
@@ -117,7 +117,7 @@
     }
 
     .grid-heading-eyebrow {
-      font-size: .72rem;
+      font-size: var(--type-caption);
       color: var(--text-muted);
       text-transform: uppercase;
       letter-spacing: .1em;
@@ -131,7 +131,7 @@
     }
 
     .grid-heading-key {
-      font-size: .9rem;
+      font-size: var(--type-card-text);
       color: var(--text-muted);
       font-weight: 600;
       letter-spacing: .02em;
@@ -150,7 +150,7 @@
       background: var(--surface);
       color: var(--text);
       font-weight: 500;
-      font-size: 1.05rem;
+      font-size: var(--type-body);
       font-family: inherit;
       box-shadow: none;
       cursor: pointer;
@@ -200,11 +200,11 @@
     .grid-actions select {
       min-width: 140px;
       padding: 10px 12px;
-      border-radius: 12px;
+      border-radius: var(--radius-control);
       border: 1px solid var(--surface-accent);
       background: var(--surface);
       color: var(--text);
-      font-size: .95rem;
+      font-size: var(--type-body);
       font-weight: 600;
     }
 
@@ -217,7 +217,7 @@
     .settings-grid label {
       display: grid;
       gap: 6px;
-      font-size: .8rem;
+      font-size: var(--type-caption);
       color: var(--text-muted);
     }
 
@@ -230,7 +230,7 @@
       border: 1px solid var(--surface-accent);
       background: var(--surface);
       color: var(--text);
-      font-size: .85rem;
+      font-size: var(--type-card-text);
     }
 
     .settings-grid input[type="range"] {
@@ -285,7 +285,7 @@
     }
 
     .settings-grid .range-value {
-      font-size: .8rem;
+      font-size: var(--type-caption);
       color: var(--text);
     }
 
@@ -298,7 +298,7 @@
     }
 
     .latent-panel label {
-      font-size: .9rem;
+      font-size: var(--type-card-text);
       color: var(--text-muted);
       display: grid;
       gap: 8px;
@@ -319,11 +319,11 @@
       border: 1px solid var(--surface-accent);
       background: var(--surface);
       color: var(--text);
-      font-size: .85rem;
+      font-size: var(--type-card-text);
     }
 
     .latent-range label {
-      font-size: .75rem;
+      font-size: var(--type-caption);
       text-transform: uppercase;
       letter-spacing: 0.04em;
       color: var(--text-muted);
@@ -339,7 +339,7 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: .95rem;
+      font-size: var(--type-body);
       color: var(--text);
     }
 
@@ -356,7 +356,7 @@
     }
 
     .status {
-      font-size: .85rem;
+      font-size: var(--type-caption);
       color: var(--text-muted);
     }
 
@@ -368,7 +368,7 @@
       border-radius: 999px;
       border: 1px solid var(--surface-accent);
       background: var(--surface-2);
-      font-size: .7rem;
+      font-size: var(--type-caption);
       letter-spacing: .12em;
       text-transform: uppercase;
       color: var(--text-muted);
@@ -438,7 +438,7 @@
       width: var(--cell-size);
       height: var(--cell-size);
       background: color-mix(in srgb, var(--surface) 80%, #000 20%);
-      border-radius: 12px;
+      border-radius: var(--radius-card);
       border: 1px solid var(--surface-accent);
       display: grid;
       place-items: center;
@@ -467,12 +467,12 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      font-size: .9rem;
+      font-size: var(--type-card-text);
       color: var(--text-muted);
     }
 
     .stat strong {
-      font-size: 1rem;
+      font-size: var(--type-card-title);
       color: var(--text);
       font-weight: 600;
     }
@@ -520,11 +520,11 @@
       }
 
       .status {
-        font-size: .75rem;
+        font-size: var(--type-caption);
       }
 
       .health-pill {
-        font-size: .62rem;
+        font-size: var(--type-caption);
         padding: 4px 8px;
       }
 
@@ -554,11 +554,11 @@
       }
 
       .latent-panel label {
-        font-size: .8rem;
+        font-size: var(--type-caption);
       }
 
       .latent-panel .value-row {
-        font-size: .85rem;
+        font-size: var(--type-card-text);
       }
 
       .btn-row .btn-secondary,
@@ -567,7 +567,7 @@
       }
     }
   </style>
-  <script defer src="dist/site-consent.bfcf5950.js"></script>
+  <script defer src="dist/site-consent.62130076.js"></script>
   <script>
     if (window.self !== window.top) {
       document.documentElement.setAttribute('data-embedded', 'true');

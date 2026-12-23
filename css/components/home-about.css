@@ -36,7 +36,7 @@
   .home-about__intro h2 {
     margin: 0;
     color: #091f3b;
-    font-size: clamp(1.875rem, 3.3cqi, 2.5rem);
+    font-size: var(--type-page-title);
     font-weight: 750;
     letter-spacing: -.035em;
     line-height: 1.15;
@@ -45,7 +45,7 @@
   .home-about__lead {
     margin: 16px 0 0;
     color: #233d5f;
-    font-size: .9375rem;
+    font-size: var(--type-body);
     line-height: 1.65;
   }
   .home-about__context { margin-top: 18px; }
@@ -57,7 +57,7 @@
   }
   .home-about__interests h3 {
     margin: 0 0 20px;
-    font-size: 1.125rem;
+    font-size: var(--type-group-title);
     font-weight: 700;
     letter-spacing: -.015em;
     line-height: 1.5;
@@ -118,7 +118,7 @@
   }
   .home-about__interest h4 {
     margin: 0;
-    font-size: .9375rem;
+    font-size: var(--type-card-title);
     font-weight: 700;
     line-height: 1.45;
     letter-spacing: -.015em;
@@ -126,13 +126,13 @@
   .home-about__interest p {
     margin: 3px 0 0;
     color: #233d5f;
-    font-size: .875rem;
+    font-size: var(--type-card-text);
     line-height: 1.55;
   }
   .home-about__interest .home-about__image-credit {
     margin-top: 6px;
     color: #52657d;
-    font-size: .75rem;
+    font-size: var(--type-caption);
     line-height: 1.4;
   }
   .home-about__image-credit a {
@@ -165,7 +165,7 @@
     min-width: 0;
     min-height: 44px;
     color: var(--brand-signal-blue, #005fed);
-    font-size: .875rem;
+    font-size: var(--type-card-text);
     line-height: 1.55;
     text-decoration: none;
   }
@@ -180,7 +180,7 @@
     margin-top: 32px;
     padding-top: 26px;
     border-top: 1px solid #d1dae5;
-    font-size: .9375rem;
+    font-size: var(--type-body);
     line-height: 1.65;
   }
   .home-about__current-icon svg {
@@ -228,7 +228,7 @@
     margin: 0 0 24px;
     padding: 0;
     list-style: none;
-    font-size: 1.25rem;
+    font-size: var(--type-group-title);
     font-weight: 750;
     letter-spacing: -.02em;
     line-height: 1.5;
@@ -283,7 +283,7 @@
     align-self: start;
     padding: 0;
     color: #334b68;
-    font-size: .875rem;
+    font-size: var(--type-card-text);
     font-weight: 400;
     letter-spacing: 0;
     line-height: 1.5;
@@ -311,9 +311,9 @@
   .home-about .home-timeline__arrow,
   .home-about .home-timeline__item--certification .home-timeline__subtitle { display: none; }
   .home-about .home-timeline__copy { display: block; overflow-wrap: normal; }
-  .home-about .home-timeline__title { font-size: .9375rem; font-weight: 700; letter-spacing: -.02em; line-height: 1.5; overflow-wrap: normal; }
+  .home-about .home-timeline__title { font-size: var(--type-card-title); font-weight: 700; letter-spacing: -.02em; line-height: 1.5; overflow-wrap: normal; }
   .site-frame[data-frame-audience="personal"] .home-about .home-timeline__title-compact { display: inline; }
-  .home-about .home-timeline__subtitle { display: block; margin-top: 4px; color: #334b68; font-size: .875rem; line-height: 1.5; }
+  .home-about .home-timeline__subtitle { display: block; margin-top: 4px; color: #334b68; font-size: var(--type-card-text); line-height: 1.5; }
 
   /* These breakpoints follow the space inside the rails, including on tablets
      where the shared shell has already changed its navigation orientation. */
@@ -337,7 +337,7 @@
       padding-bottom: var(--frame-section-gap, 24px);
       border-bottom: 1px solid #d1dae5;
     }
-    .home-about__intro h2 { font-size: clamp(1.875rem, 3.8cqi, 2.25rem); }
+    .home-about__intro h2 { font-size: var(--type-page-title); }
     .home-about__context { margin-top: 12px; }
     .home-about__lead { margin-top: 12px; max-width: 64ch; }
     .home-about__story { grid-area: story; margin-top: 0; }
@@ -351,17 +351,17 @@
     .home-about__connector { grid-area: 2 / 1; justify-self: end; align-self: start; margin-top: 4px; }
     .home-about__connector :is(svg, img) { width: 20px; height: 20px; }
     .site-frame[data-frame-audience="personal"] .home-about__project { grid-area: 2 / 2; }
-    .home-about__current { margin-top: 24px; padding-top: 20px; font-size: .875rem; }
+    .home-about__current { margin-top: 24px; padding-top: 20px; font-size: var(--type-card-text); }
     .site-frame[data-frame-audience="personal"] .home-about .home-timeline { grid-area: timeline; }
     .home-about .home-timeline > h3,
-    .home-about .home-timeline__details > summary { min-height: 28px; margin-bottom: 20px; font-size: 1.125rem; }
+    .home-about .home-timeline__details > summary { min-height: 28px; margin-bottom: 20px; font-size: var(--type-group-title); }
     .site-frame[data-frame-audience="personal"] .home-about .home-timeline__list { gap: 12px; }
     .site-frame[data-frame-audience="personal"] .home-about .home-timeline__item { grid-template-columns: minmax(0, 1fr); gap: 2px; padding-left: 22px; }
     .site-frame[data-frame-audience="personal"] .home-about .home-timeline__item::after { height: calc(100% + 12px); }
-    .site-frame[data-frame-audience="personal"] .home-about .home-timeline__date { grid-area: 1 / 1; font-size: .75rem; }
+    .site-frame[data-frame-audience="personal"] .home-about .home-timeline__date { grid-area: 1 / 1; font-size: var(--type-caption); }
     .site-frame[data-frame-audience="personal"] .home-about .home-timeline__entry { grid-area: 2 / 1; min-height: 28px; }
-    .home-about .home-timeline__title { font-size: .875rem; }
-    .home-about .home-timeline__subtitle { margin-top: 2px; font-size: .8125rem; }
+    .home-about .home-timeline__title { font-size: var(--type-card-text); }
+    .home-about .home-timeline__subtitle { margin-top: 2px; font-size: var(--type-caption); }
     .site-frame[data-frame-audience="personal"] .home-about--story-only {
       grid-template-columns: minmax(0, 1fr);
       grid-template-areas: none;
@@ -385,13 +385,13 @@
     .site-frame[data-frame-audience="personal"] .home-about { grid-template-columns: minmax(0, 1fr); min-height: 0; gap: 24px; padding: 24px var(--frame-content-gutter, 20px); }
     .home-about__profile { grid-template-columns: 86px minmax(0, 1fr); gap: 18px; align-items: start; }
     .home-about__intro { display: contents; }
-    .home-about__intro h2 { align-self: center; font-size: 1.875rem; }
+    .home-about__intro h2 { align-self: center; font-size: var(--type-page-title); }
     .home-about__context,
     .home-about__lead { grid-column: 1 / -1; margin: 0; }
     .home-about__context { margin-top: 0; }
     .home-about__story { margin-top: 24px; }
     .home-about__interests { padding-top: 22px; }
-    .home-about__interests h3 { font-size: 1.0625rem; margin-bottom: 22px; }
+    .home-about__interests h3 { font-size: var(--type-card-title); margin-bottom: 22px; }
     .home-about__connections { gap: 22px; }
     .home-about__connection { grid-template-columns: 64px minmax(0, 1fr); gap: 10px 18px; align-items: center; }
     .home-about__interest-icon { grid-area: 1 / 1; width: 64px; }
@@ -423,14 +423,14 @@
       mix-blend-mode: multiply;
     }
     .site-frame[data-frame-audience="personal"] .home-about__project { grid-area: 2 / 2; }
-    .home-about__current { margin-top: 26px; padding-top: 22px; gap: 12px; font-size: .875rem; }
+    .home-about__current { margin-top: 26px; padding-top: 22px; gap: 12px; font-size: var(--type-card-text); }
     .site-frame[data-frame-audience="personal"] .home-about .home-timeline { padding: 22px 0 0; border-left: 0; border-top: 1px solid #d1dae5; }
     .home-about .home-timeline > h3,
-    .home-about .home-timeline__details > summary { min-height: 44px; margin-bottom: 18px; font-size: 1.25rem; }
+    .home-about .home-timeline__details > summary { min-height: 44px; margin-bottom: 18px; font-size: var(--type-group-title); }
     .site-frame[data-frame-audience="personal"] .home-about .home-timeline__list { gap: 16px; }
     .site-frame[data-frame-audience="personal"] .home-about .home-timeline__item { grid-template-columns: minmax(0, 1fr); gap: 4px; padding-left: 24px; }
     .site-frame[data-frame-audience="personal"] .home-about .home-timeline__item::after { height: calc(100% + 16px); }
-    .site-frame[data-frame-audience="personal"] .home-about .home-timeline__date { grid-area: 1 / 1; font-size: .8125rem; }
+    .site-frame[data-frame-audience="personal"] .home-about .home-timeline__date { grid-area: 1 / 1; font-size: var(--type-caption); }
     .site-frame[data-frame-audience="personal"] .home-about .home-timeline__entry { grid-area: 2 / 1; min-height: 44px; }
   }
   @media print {

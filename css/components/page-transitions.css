@@ -67,10 +67,10 @@
     margin: .75rem clamp(.75rem, 2vw, 1.25rem) 0;
     padding: .7rem .9rem;
     border: 1px solid color-mix(in srgb, var(--panel-color, #005fed) 30%, #d7dee8);
-    border-radius: .65rem;
+    border-radius: var(--radius-card);
     color: #233044;
     background: #f8fafc;
-    font-size: .875rem;
+    font-size: var(--type-card-text);
   }
 
   .site-route-error__retry {

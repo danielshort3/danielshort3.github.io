@@ -29,7 +29,7 @@
   background: var(--pcz-surface);
   color: var(--pcz-fg);
   border: 1px solid var(--pcz-border-strong);
-  border-radius: 12px;
+  border-radius: var(--radius-card, 10px);
   box-shadow: var(--pcz-shadow);
 }
 
@@ -98,13 +98,11 @@ body[data-consent-banner="open"] .speed-dial {
   --pcz-accent: #091f3b;
   --pcz-link: #091f3b;
   --cta-blue: #091f3b;
-  --cta-blue-gradient: #091f3b;
   --cta-blue-hover: #1d3653;
-  --cta-blue-gradient-hover: #1d3653;
   --cta-blue-shadow: none;
   --cta-blue-shadow-hover: none;
   font-family: var(--font-sans, "Inter", "Segoe UI", Arial, sans-serif);
-  font-size: 16px;
+  font-size: var(--type-body, 1rem);
   line-height: 1.5;
   color: var(--pcz-fg);
 }
@@ -162,7 +160,7 @@ body[data-consent-banner="open"] .speed-dial {
   align-items: center;
   padding: 10px 52px 10px 14px;
   border: 1px solid var(--pcz-border);
-  border-radius: 10px;
+  border-radius: var(--radius-card, 10px);
   background: #ffffff;
   box-shadow: 0 10px 26px rgba(9, 31, 59, 0.1);
   pointer-events: auto;
@@ -176,7 +174,7 @@ body[data-consent-banner="open"] .speed-dial {
   margin: 0;
   color: var(--pcz-muted);
   max-width: 66ch;
-  font-size: 0.86rem;
+  font-size: var(--type-card-text, .875rem);
   line-height: 1.36;
 }
 
@@ -236,10 +234,10 @@ body[data-consent-banner="open"] .speed-dial {
 #pcz-modal .pcz-save-preferences {
   min-height: 44px;
   padding: 8px 12px;
-  border-radius: 10px;
+  border-radius: var(--radius-control, 8px);
   cursor: pointer;
-  font-size: 0.92rem;
-  font-weight: 600;
+  font-size: var(--type-button, .875rem);
+  font-weight: 700;
   line-height: 1.2;
   text-decoration: none;
   white-space: normal;
@@ -260,7 +258,7 @@ body[data-consent-banner="open"] .speed-dial {
 
 #pcz-modal .pcz-save-preferences {
   border-color: var(--cta-blue, var(--pcz-accent));
-  background: var(--cta-blue-gradient, var(--pcz-accent));
+  background: var(--cta-blue, var(--pcz-accent));
   color: var(--cta-blue-text, #ffffff);
   box-shadow: var(--cta-blue-shadow, 0 10px 22px rgba(0, 95, 237, 0.18));
 }
@@ -304,7 +302,7 @@ body[data-consent-banner="open"] .speed-dial {
 #pcz-modal .pcz-save-preferences:hover,
 #pcz-modal .pcz-save-preferences:focus-visible {
   border-color: var(--cta-blue-hover, var(--brand-deep-blue, var(--pcz-accent)));
-  background: var(--cta-blue-gradient-hover, var(--brand-deep-blue, var(--pcz-accent)));
+  background: var(--cta-blue-hover, var(--brand-deep-blue, var(--pcz-accent)));
   color: var(--cta-blue-text, #ffffff);
   box-shadow: var(--cta-blue-shadow-hover, 0 16px 30px rgba(0, 95, 237, 0.24));
 }
@@ -340,7 +338,7 @@ body[data-consent-banner="open"] .speed-dial {
 }
 
 #pcz-modal .pcz-panel {
-  --pcz-panel-radius: var(--modal-radius, var(--radius-16, 16px));
+  --pcz-panel-radius: var(--modal-radius, var(--radius-frame, 12px));
   position: relative;
   width: min(640px, 100%);
   max-height: calc(100svh - 36px);
@@ -385,7 +383,7 @@ body[data-consent-banner="open"] .speed-dial {
 #pcz-modal .pcz-panel-head h2 {
   margin: 0;
   color: var(--pcz-fg);
-  font-size: clamp(1.35rem, 2.5vw, 1.75rem);
+  font-size: var(--type-section-title, 1.375rem);
   line-height: 1.2;
   letter-spacing: -0.02em;
 }
@@ -398,7 +396,7 @@ body[data-consent-banner="open"] .speed-dial {
   height: 44px;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-12, 12px);
+  border-radius: var(--radius-frame, 12px);
   border-color: var(--border-1, color-mix(in srgb, var(--pcz-fg) 12%, transparent));
   background: var(--surface-accent, color-mix(in srgb, var(--pcz-fg) 4%, #ffffff 96%));
   color: var(--pcz-muted);
@@ -430,7 +428,7 @@ body[data-consent-banner="open"] .speed-dial {
 #pcz-modal .pcz-gpc-notice {
   margin: 0 0 14px;
   color: var(--pcz-muted);
-  font-size: 0.97rem;
+  font-size: var(--type-body, 1rem);
   line-height: 1.6;
   text-align: left;
 }
@@ -438,7 +436,7 @@ body[data-consent-banner="open"] .speed-dial {
 #pcz-modal .pcz-gpc-notice {
   padding: 12px 14px;
   border: 1px solid color-mix(in srgb, var(--pcz-accent) 22%, transparent);
-  border-radius: 16px;
+  border-radius: var(--radius-card, 10px);
   background: color-mix(in srgb, var(--pcz-accent) 7%, #ffffff 93%);
 }
 
@@ -452,7 +450,7 @@ body[data-consent-banner="open"] .speed-dial {
   gap: 6px;
   padding: 12px;
   border: 1px solid var(--border-1, color-mix(in srgb, var(--pcz-fg) 10%, transparent));
-  border-radius: 10px;
+  border-radius: var(--radius-card, 10px);
   background: var(--surface-accent, var(--pcz-surface-soft));
   box-shadow: none;
 }
@@ -495,9 +493,7 @@ body[data-consent-banner="open"] .speed-dial {
 }
 
 #pcz-modal .pref-toggle[aria-pressed="true"] {
-  background: var(--cta-blue-gradient, linear-gradient(180deg,
-    var(--pcz-accent) 0%,
-    var(--brand-deep-blue, #0145c8) 100%));
+  background: var(--cta-blue, var(--pcz-accent));
   color: var(--pcz-accent-ink);
   border-color: transparent;
 }
@@ -542,7 +538,7 @@ body[data-consent-banner="open"] .speed-dial {
 #pcz-modal .pref-label {
   min-width: 0;
   overflow-wrap: anywhere;
-  font-size: 1rem;
+  font-size: var(--type-body, 1rem);
   font-weight: 600;
   line-height: 1.35;
   font-family: var(--font-sans, "Inter", "Segoe UI", Arial, sans-serif);
@@ -550,7 +546,7 @@ body[data-consent-banner="open"] .speed-dial {
 
 #pcz-modal .pref-helper {
   color: var(--pcz-muted);
-  font-size: 0.82rem;
+  font-size: var(--type-caption, .75rem);
   line-height: 1.45;
   font-family: var(--font-sans, "Inter", "Segoe UI", Arial, sans-serif);
 }
@@ -565,7 +561,7 @@ body[data-consent-banner="open"] .speed-dial {
   border-radius: 999px;
   background: color-mix(in srgb, var(--pcz-accent) 10%, #ffffff 90%);
   color: inherit;
-  font-size: 0.76rem;
+  font-size: var(--type-caption, .75rem);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -583,7 +579,7 @@ body[data-consent-banner="open"] .speed-dial {
   padding: 0;
   background: transparent;
   font-family: var(--font-sans, "Inter", "Segoe UI", Arial, sans-serif);
-  font-size: .875rem;
+  font-size: var(--type-card-text, .875rem);
   letter-spacing: normal;
   text-transform: none;
 }
@@ -593,7 +589,7 @@ body[data-consent-banner="open"] .speed-dial {
   flex: 0 0 34px;
   height: 20px;
   border: 1px solid #718198;
-  border-radius: 12px;
+  border-radius: var(--radius-card, 10px);
   background: #718198;
 }
 
@@ -622,7 +618,7 @@ body[data-consent-banner="open"] .speed-dial {
   min-width: 88px;
   background: color-mix(in srgb, var(--pcz-accent) 12%, #ffffff 88%);
   color: var(--brand-deep-blue, var(--pcz-fg));
-  font-size: 0.82rem;
+  font-size: var(--type-card-text, .875rem);
   letter-spacing: 0.01em;
   text-transform: none;
 }
@@ -631,7 +627,7 @@ body[data-consent-banner="open"] .speed-dial {
   margin: 0;
   padding: 0 8px;
   color: var(--pcz-muted);
-  font-size: 0.92rem;
+  font-size: var(--type-card-text, .875rem);
   line-height: 1.55;
   font-family: var(--font-sans, "Inter", "Segoe UI", Arial, sans-serif);
 }
@@ -665,7 +661,7 @@ body[data-consent-banner="open"] .speed-dial {
     align-items: start;
     gap: 8px;
     padding: 10px 46px 10px 12px;
-    border-radius: 10px;
+    border-radius: var(--radius-card, 10px);
     box-shadow: 0 10px 24px rgba(9, 31, 59, 0.12);
   }
 
@@ -697,7 +693,7 @@ body[data-consent-banner="open"] .speed-dial {
 
   #pcz-banner .pcz-body {
     max-width: none;
-    font-size: 0.8rem;
+    font-size: var(--type-caption, .75rem);
     line-height: 1.32;
   }
 
@@ -712,7 +708,7 @@ body[data-consent-banner="open"] .speed-dial {
     width: 100%;
     min-height: 44px;
     padding: 6px 8px;
-    font-size: 0.8rem;
+    font-size: var(--type-caption, .75rem);
     justify-content: center;
     text-align: center;
   }
@@ -733,7 +729,7 @@ body[data-consent-banner="open"] .speed-dial {
   }
 
   #pcz-modal .pcz-panel {
-    --pcz-panel-radius: var(--modal-radius-mobile, var(--radius-12, 12px));
+    --pcz-panel-radius: var(--modal-radius-mobile, var(--radius-frame, 12px));
     width: 100%;
     max-height: calc(100svh - max(16px, env(safe-area-inset-top)) - max(16px, env(safe-area-inset-bottom)));
     gap: 12px;
@@ -743,7 +739,7 @@ body[data-consent-banner="open"] .speed-dial {
 
   #pcz-modal .pref-option {
     padding: 8px;
-    border-radius: 10px;
+    border-radius: var(--radius-card, 10px);
     box-shadow: none;
   }
 
@@ -755,7 +751,7 @@ body[data-consent-banner="open"] .speed-dial {
   #pcz-modal .pref-status-row {
     min-height: 44px;
     padding: 6px 8px;
-    border-radius: 10px;
+    border-radius: var(--radius-control, 8px);
   }
 }
 

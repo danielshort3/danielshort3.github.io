@@ -11,9 +11,9 @@
     --copilot-risk: var(--brand-risk, #b4483f);
     --copilot-surface: var(--surface, #ffffff);
     --copilot-border: rgba(9, 31, 59, 0.14);
-    --copilot-radius-sm: 0.65rem;
-    --copilot-radius: 1rem;
-    --copilot-radius-lg: 1.5rem;
+    --copilot-radius-sm: var(--radius-control);
+    --copilot-radius: var(--radius-card);
+    --copilot-radius-lg: var(--radius-frame);
     --copilot-shadow: 0 18px 45px rgba(9, 31, 59, 0.1);
     color: var(--copilot-ink);
     background: var(--copilot-canvas);
@@ -53,7 +53,7 @@
     margin: 0 0 0.8rem;
     color: var(--copilot-blue);
     font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
-    font-size: 0.76rem;
+    font-size: var(--type-caption);
     font-weight: 750;
     letter-spacing: 0.12em;
     line-height: 1.4;
@@ -64,7 +64,7 @@
     max-width: 14ch;
     margin: 0;
     color: var(--copilot-ink);
-    font-size: clamp(2.6rem, 5.5vw, 4.9rem);
+    font-size: var(--type-page-title);
     letter-spacing: -0.045em;
     line-height: 0.99;
     text-wrap: balance;
@@ -74,7 +74,7 @@
     max-width: 46rem;
     margin: 1.5rem 0 0;
     color: var(--copilot-slate);
-    font-size: clamp(1.05rem, 1.7vw, 1.28rem);
+    font-size: var(--type-lead);
     line-height: 1.68;
   }
 
@@ -117,7 +117,7 @@
     background: rgba(255, 255, 255, 0.68);
     border: 1px solid rgba(18, 104, 196, 0.18);
     border-radius: 999px;
-    font-size: 0.82rem;
+    font-size: var(--type-card-text);
     font-weight: 700;
   }
 
@@ -171,7 +171,7 @@
 
   .copilot-page .copilot-boundary-list dt {
     color: rgba(255, 255, 255, 0.68);
-    font-size: 0.82rem;
+    font-size: var(--type-card-text);
     font-weight: 700;
   }
 
@@ -185,7 +185,7 @@
     z-index: 1;
     margin: 1.1rem 0 0;
     color: rgba(255, 255, 255, 0.72);
-    font-size: 0.82rem;
+    font-size: var(--type-caption);
     line-height: 1.6;
   }
 
@@ -210,7 +210,7 @@
   .copilot-page .copilot-support-card h2 {
     margin: 0;
     color: var(--copilot-ink);
-    font-size: clamp(1.9rem, 3.8vw, 3.1rem);
+    font-size: var(--type-section-title);
     letter-spacing: -0.035em;
     line-height: 1.08;
     text-wrap: balance;
@@ -268,7 +268,7 @@
     margin-bottom: 1.5rem;
     color: var(--copilot-blue);
     font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
-    font-size: 0.8rem;
+    font-size: var(--type-caption);
     font-weight: 800;
     letter-spacing: 0.12em;
   }
@@ -279,7 +279,7 @@
   .copilot-page .copilot-policy-callout h3 {
     margin: 0;
     color: var(--copilot-ink);
-    font-size: 1.1rem;
+    font-size: var(--type-group-title);
     line-height: 1.35;
   }
 
@@ -460,13 +460,13 @@
 
   .copilot-page .copilot-policy-hero h1 {
     max-width: 18ch;
-    font-size: clamp(2.35rem, 5vw, 4.25rem);
+    font-size: var(--type-page-title);
   }
 
   .copilot-page .copilot-policy-date {
     margin: 1.5rem 0 0;
     color: var(--copilot-blue-dark);
-    font-size: 0.92rem;
+    font-size: var(--type-card-text);
   }
 
   .copilot-page .copilot-policy-layout {
@@ -494,7 +494,7 @@
     padding: 0.48rem 0;
     color: var(--copilot-slate);
     border-top: 1px solid rgba(9, 31, 59, 0.08);
-    font-size: 0.84rem;
+    font-size: var(--type-card-text);
     line-height: 1.35;
     text-decoration: none;
   }
@@ -521,7 +521,7 @@
   .copilot-page .copilot-policy-card h2 {
     margin: 0;
     color: var(--copilot-ink);
-    font-size: clamp(1.45rem, 3vw, 2rem);
+    font-size: var(--type-section-title);
     letter-spacing: -0.025em;
     line-height: 1.15;
   }
@@ -560,7 +560,7 @@
 
   .copilot-page .copilot-definition-list dt {
     color: var(--copilot-ink);
-    font-weight: 760;
+    font-weight: 750;
     line-height: 1.45;
   }
 
@@ -606,7 +606,7 @@
 
   .copilot-page a:focus-visible,
   .copilot-page button:focus-visible {
-    outline: 3px solid rgba(18, 104, 196, 0.52);
+    outline: 3px solid var(--focus, #005fed);
     outline-offset: 3px;
   }
 
@@ -659,13 +659,13 @@
 
     .copilot-page .copilot-hero h1 {
       max-width: none;
-      font-size: clamp(2rem, 10vw, 2.75rem);
+      font-size: var(--type-page-title);
       overflow-wrap: anywhere;
     }
 
     .copilot-page .copilot-hero .hero-tagline {
       margin-top: 1rem;
-      font-size: 1rem;
+      font-size: var(--type-body);
       line-height: 1.5;
     }
 
