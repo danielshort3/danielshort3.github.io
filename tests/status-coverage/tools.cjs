@@ -1215,11 +1215,11 @@ async function utm({ context, page, base, item }) {
   await page.getByPlaceholder('spring_sale', { exact: true }).fill('fixture');
   await page.getByRole('button', { name: 'Generate links', exact: true }).click();
   await status(page, '.utmtool-workspace-status', 'Complete');
-  await page.getByRole('button', { name: 'Copy all', exact: true }).click();
+  await page.getByRole('button', { name: 'Copy 1 link', exact: true }).click();
   const copied = new URL(await page.evaluate(() => window.fixtureClipboard));
   assert.equal(copied.searchParams.get('utm_source'), 'newsletter');
   assert.equal(copied.searchParams.get('utm_campaign'), 'fixture');
-  await expect(page.getByRole('button', { name: 'Export CSV', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Export CSV (1)', exact: true })).toBeEnabled();
   return local('The generated URL included the expected UTM fields and enabled CSV export.');
 }
 
