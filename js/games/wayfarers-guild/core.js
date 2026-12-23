@@ -1166,6 +1166,9 @@
       nextChoices: [goal.title].concat(unlocked(state, 'cartography') && !state.guild.chapterProject.choice ? ['Choose a regional supply, atlas, or waystation project'] : []).slice(0, 2),
       spending: state.guild.audit.filter(entry => entry.at > prior.at).slice(-6)
     };
+    // Retain the starting wallet only while a return spans catch-up batches.
+    // Individual gains clamp at zero, so adding them would miss later spending.
+    if (remaining > 1) summary.openingBalances = before;
     return { seconds: processed, pendingSeconds: Math.max(0, remaining), gained: Object.fromEntries(C.RESOURCES.map(resource => [resource.id, N.sub(state.resources[resource.id], before[resource.id])])), events, summary };
   }
   function advanceTo(state, now) { return typeof now === 'number' && Number.isFinite(now) && now >= 0 && now <= MAX_TIME ? advance(state, Math.max(0, (now - state.lastUpdate) / 1000)) : { seconds: 0, gained: {}, events: [] }; }

@@ -5,7 +5,7 @@
   const $ = id => document.getElementById(id);
   const state = {
     session: null, models: [], model: null, defaultModel: null,
-    directory: '', messages: [], cursor: null, attachments: [], pending: null,
+    directory: '', messages: [], cursor: null, attachments: [], pending: null, edit: null,
     busy: false, sending: false, switching: false, connected: false, generation: 0, filePath: '',
     permissionSignature: '', refreshing: null, refreshAgain: false, launchID: ''
   };
@@ -148,7 +148,7 @@
   function updateControls() {
     const local = state.model?.providerID === 'strata';
     const locked = state.sending || state.switching;
-    $('send-button').disabled = !state.connected || locked || state.busy ||
+    $('send-button').disabled = !state.connected || locked || state.busy || !$('permissions').hidden ||
       !local || (!$('prompt-input').value.trim() && !state.attachments.length);
     $('stop-button').hidden = !state.busy;
     $('new-chat-button').disabled = locked;
@@ -178,13 +178,13 @@
     return button;
   }
   const workspace = window.createWorkspace({ state, api, $, element, openDialog, notify, sessionPath, projectName });
-  const panel = window.createChatPanel({ $, state, workspace, notify, openDialog, resizePrompt, renderAttachments, scheduleModelStatus });
+  const panel = window.createChatPanel({ $, state, workspace, notify, openDialog, resizePrompt, renderAttachments, scheduleModelStatus, clearError, post, sessionPath });
 
   const chats = window.createSessionChats({ $, state, api, sessionPath, launchID, element, panel, openDialog, selectChat });
   const replies = window.createReplyStream({ paint: paintReply });
 
-  function changeChat(info, draftID) {
-    chats.leave();
+  function changeChat(info, draftID, branch = false) {
+    chats.leave(branch ? info.id : null);
     replies.reset();
     state.generation++;
     state.session = info;
@@ -335,11 +335,9 @@
       for (const name of attachments) content.append(element('small', name, 'attachment-label'));
       article.replaceChildren();
       article.append(content);
-      if (text) {
-        const edit = $('edit-message').content.firstElementChild.cloneNode(true);
-        edit.addEventListener('click', () => panel.edit(text, attachments.length > 0));
-        article.append(edit);
-      }
+      const edit = $('edit-message').content.firstElementChild.cloneNode(true);
+      edit.addEventListener('click', () => panel.edit(message.id));
+      article.append(edit);
     }
     // An event can beat the snapshot containing its question. Preserve the
     // live tail while inserting newly saved turns in chronological order.
@@ -365,6 +363,7 @@
       container.prepend(previous);
     }
     if (!state.cursor) previous?.remove();
+    panel.syncEdits();
     if (atBottom) scroll.scrollTop = scroll.scrollHeight;
   }
   // OpenCode returns a cursor even on the final non-empty page. A short
@@ -481,10 +480,29 @@
     };
     stream.onerror = () => { replies.reset(); connected(false); };
   }
+  async function createBranch(edit) {
+    // The prompt may be outside the most recent page after switching chats.
+    // Its ID was captured from a user turn. The PC verifies the fork boundary.
+    if (edit.sessionID !== state.session?.id || !edit.before) {
+      throw new Error('The original prompt is unavailable. Cancel the edit and reopen the chat.');
+    }
+    const { data } = await post(sessionPath(edit.sessionID, '/fork'), {
+      before: edit.before, requestID: edit.requestID
+    });
+    // A failed or mismatched fork must never fall back to appending to the original.
+    if (typeof data?.id !== 'string' || !/^ses[A-Za-z0-9_-]{1,200}$/.test(data.id) ||
+        data.id === edit.sessionID || data.parentID || data.time?.archived ||
+        data.location?.directory !== state.directory || data.fork?.sessionID !== edit.sessionID ||
+        data.fork.boundary?.type !== 'before' || data.fork.boundary.messageID !== edit.before) {
+      throw new Error('Could not verify the new branch. Your edit is still in the message box.');
+    }
+    return data;
+  }
   async function send(event) {
     event?.preventDefault();
     const text = $('prompt-input').value.trim();
-    if (state.sending || state.switching || state.busy || !state.connected || state.model?.providerID !== 'strata' || (!text && !state.attachments.length)) return;
+    if (state.sending || state.switching || state.busy || !$('permissions').hidden || !state.connected ||
+        state.model?.providerID !== 'strata' || (!text && !state.attachments.length)) return;
     state.sending = true;
     panel.bottom();
     clearError();
@@ -498,9 +516,16 @@
       };
     }
     const pending = state.pending;
-    const generation = state.generation;
+    let generation = state.generation;
     try {
-      if (!state.session) {
+      if (state.edit) {
+        const branch = await createBranch(state.edit);
+        if (generation !== state.generation) return;
+        // Switch only after verification. Further retries belong to this branch.
+        pending.sessionID = branch.id;
+        changeChat(branch, null, true);
+        generation = state.generation;
+      } else if (!state.session) {
         const result = await post('/api/session', {
           id: pending.sessionID, model: ref(state.model),
           location: { directory: state.directory }
@@ -521,7 +546,6 @@
       state.attachments = [];
       renderAttachments();
       $('prompt-input').value = '';
-      panel.finishEdit(true);
       resizePrompt();
       state.busy = true;
       await refreshSession();
@@ -545,6 +569,7 @@
   }
   function renderAttachments() {
     $('attachments').replaceChildren(...state.attachments.map(file => row(file.name, 'Remove attachment', () => {
+      if (state.sending || state.switching) return;
       state.attachments = state.attachments.filter(item => item !== file);
       state.pending = null;
       renderAttachments();
@@ -554,6 +579,7 @@
   }
   async function attachFiles() {
     const generation = state.generation;
+    const attachments = state.attachments;
     const files = [...$('attachment-input').files];
     $('attachment-input').value = '';
     try {
@@ -567,7 +593,7 @@
         reader.onerror = () => reject(new Error('Could not read ' + file.name));
         reader.readAsDataURL(file);
       })));
-      if (generation !== state.generation) return;
+      if (generation !== state.generation || state.attachments !== attachments || state.sending || state.switching) return;
       state.attachments.push(...added);
       state.pending = null;
       renderAttachments();
@@ -632,7 +658,6 @@
     draftSuggestion(composerInput.placeholder, false);
   }
   let lineBreak = false;
-  composerInput.addEventListener('click', acceptFollowUp);
   composerInput.addEventListener('keydown', event => {
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
     lineBreak = event.key === 'Enter' && event.shiftKey;
@@ -673,11 +698,18 @@
   $('retry-button').addEventListener('click', async () => {
     clearError();
     if (!state.models.length) { boot(); return; }
+    const generation = state.generation;
+    const pending = state.pending;
     try {
-      if (!state.connected) { await api('/api/model'); connected(true); connectEvents(); }
-      if (state.pending) await send();
+      if (!state.connected) {
+        await api('/api/model');
+        if (generation !== state.generation || state.pending !== pending) return;
+        connected(true);
+        connectEvents();
+      }
+      if (pending) await send();
       else await refreshSession();
-    } catch (error) { showError(error); }
+    } catch (error) { if (generation === state.generation && state.pending === pending) showError(error); }
   });
   for (const button of document.querySelectorAll('[data-dialog-close]')) {
     button.addEventListener('click', () => closeDialog(button.dataset.dialogClose));

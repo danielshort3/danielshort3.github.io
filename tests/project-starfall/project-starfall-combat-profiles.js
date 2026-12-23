@@ -3,6 +3,8 @@
 // Test-only inputs. No controller is bundled in the game.
 const skills = require('../../js/games/project-starfall/engine/skills.js');
 
+const { DAMAGE_FLOOR_BASE_PERCENT, DAMAGE_FLOOR_MAX_PERCENT } = require('../../js/games/project-starfall/engine/combat-formulas.js');
+
 const COMBAT_SEEDS = Object.freeze([0x51a7f411, 0x1c0ffee, 0x6d2b79f5, 0x3cab42, 0x125aa34, 0x3e271a, 0x6092171, 0x9e3779b9, 0x82da8b, 0x551204]);
 const COMBAT_PROFILES = Object.freeze({
   skillProfile: ['beginner', 'competent', 'optimized', 'first-ready'],
@@ -26,17 +28,27 @@ function getCombatProfile(options = {}) {
   return result;
 }
 
-function rankCombatBuild(data, engine, rotation) {
+function rankCombatBuild(data, engine, rotation, rankProfile = 'tiers-v1') {
   const { player } = engine.state;
   const accessible = skills.getClassSkills(engine.state, { data });
   const byId = new Map(accessible.map((skill) => [skill.id, skill]));
+  // The historical late-field comparison bought 15 base mastery ranks.
+  // Preserve that split, then either leave the excess advanced points in
+  // the real pool (bank) or allow later priorities to spend them (spend).
+  // No synthetic rank or refund. Both paths still go through rankSkill.
+  const mastery = skill => skill.passiveStats?.damageFloor > 0 && Object.keys(skill.passiveStats).length === 1;
+  const base = accessible.find(skill => mastery(skill) && skill.owner === player.classId);
+  const cap = DAMAGE_FLOOR_MAX_PERCENT - DAMAGE_FLOOR_BASE_PERCENT;
+  let reserved = 0;
   // Reserve the scarce base points for the chosen branch before filling passives.
   // Discover alternatives through the same prerequisite tests as rankSkill.
   function invest(id, goal, path = []) {
     const skill = byId.get(id);
     if (!skill || path.includes(id) || engine.state.skills[id] >= goal) return;
     const pool = skills.getSkillPoolId(engine.state, skill);
-    if (player[pool] <= 0) return;
+    const advanced = pool === 'advancedSkillPoints';
+    const canInvest = () => player[pool] > (advanced ? reserved : 0);
+    if (!canInvest()) return;
     if (!skills.skillUnlocked(engine.state, skill)) {
       for (const requirement of skill.prerequisites) {
         if (skills.prerequisiteMet(engine.state, requirement) || skills.skillUnlocked(engine.state, skill)) continue;
@@ -46,7 +58,16 @@ function rankCombatBuild(data, engine, rotation) {
         invest(choice, requirement.rank || 1, path.concat(id));
       }
     }
-    while (player[pool] > 0 && engine.state.skills[id] < Math.min(goal, skill.maxRank) && skills.skillUnlocked(engine.state, skill)) {
+    let target = Math.min(goal, skill.maxRank);
+    if (rankProfile !== 'tiers-v1' && advanced && base && mastery(skill)) {
+      const room = cap - Math.min(15, base.maxRank) * base.passiveStats.damageFloor;
+      const limit = Math.max(0, Math.ceil(room / skill.passiveStats.damageFloor));
+      if (rankProfile === 'bank-v1' && skills.skillUnlocked(engine.state, skill)) {
+        reserved = Math.max(reserved, Math.min(player[pool], target - limit));
+      }
+      target = Math.min(target, limit);
+    }
+    while (canInvest() && engine.state.skills[id] < target && skills.skillUnlocked(engine.state, skill)) {
       if (!engine.rankSkill(id)) break;
     }
   }
@@ -86,7 +107,7 @@ function shouldCast(engine, loadout, id, target, dx, dy) {
   const hp = player.hp / engine.getStats().maxHp;
   const resource = player.resource;
   const optimized = skillProfile === 'optimized';
-  const boss = !!target.isEncounterBoss;
+  const boss = engine.isBossSkillTarget(target);
   const targetHp = target.hp / target.maxHp;
   const marked = target.marked > 0;
   switch (id) {

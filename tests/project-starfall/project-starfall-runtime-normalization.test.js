@@ -29,6 +29,16 @@ assert.strictEqual(engine.state.player.mobility, null, 'exhausted mobility is st
 assert.deepStrictEqual(engine.state.player.activeSkillObjects, [], 'expired skill objects are still removed');
 assert.strictEqual(engine.state.party.members[0].airRouteTargetX, undefined, 'party runtime field normalization keeps existing movement semantics');
 assert.strictEqual(engine.state.progress, progress);
+const live = engine.state.party.members[0];
+live.airRouteTargetX = 410;
+engine.state.party.members.push({ id: 'new-member', classId: 'mage', airRouteTargetX: 500 });
+engine.ensureRuntimeState();
+assert.strictEqual(engine.state.party.members[0], live);
+assert.strictEqual(live.airRouteTargetX, 410, 'a live actor keeps its current jump');
+assert.strictEqual(engine.state.party.members[1].airRouteTargetX, undefined, 'only the replacement is normalized');
+const prepared = engine.state.party.members[1];
+engine.ensureRuntimeState();
+assert.strictEqual(engine.state.party.members[1], prepared, 'shape checks are idempotent');
 
 const previousState = engine.state;
 engine.state = JSON.parse(JSON.stringify(previousState));

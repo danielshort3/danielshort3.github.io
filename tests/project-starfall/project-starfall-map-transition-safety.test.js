@@ -89,4 +89,73 @@ assert(bossEntryTransitions.includes('prewarm:true'),
 assert(bossEntryTransitions.includes('preload:boss-entry:eclipseThrone'),
   'boss entry should queue its background, environment, and actor assets');
 
-console.log('Project Starfall map-transition safety regression checks passed.');
+async function checkTravelTransaction() {
+  const { ProjectStarfallUi } = require('../../js/games/project-starfall/project-starfall-ui.js');
+  const game = createProjectStarfallEngine(null, data);
+  assert(game.chooseClass('fighter'));
+  const ui = Object.assign(Object.create(ProjectStarfallUi.prototype), {
+    isInitialLoadComplete: true, elements: {}, engine: game,
+    transitionDelay: () => Promise.resolve(), clearHoldInputs() {}, requestCanvasDraw() {},
+    recordControlOnboardingEvent() {}, mapTransition: { sequence: 0 }
+  });
+  assert(!ui.startDungeonTransition('bramble_depths'), 'refused travel must leave combat running');
+  assert(!ui.mapTransition.active && !game.combatPaused);
+  let finish;
+  let progress = 0;
+  ui.setLoaderProgress = () => { progress++; };
+  game.preloadMapAssets = (id, options) => new Promise(resolve => {
+    finish = () => { options.onProgress({ percent: 99 }); resolve({ failed: 0 }); };
+  });
+  let count = 0;
+  const cross = () => ui.runMapTransition('greenrootMeadow', 'Verge', () => { count++; return true; });
+  const cancelled = cross();
+  assert(game.combatPaused && ui.mapTransition.active);
+  await new Promise(resolve => setImmediate(resolve));
+  const late = finish;
+  assert.strictEqual(await cross(), false);
+  ui.mapTransition.cancel();
+  assert.strictEqual(await cancelled, false);
+  assert(!ui.mapTransition.active);
+  const stale = cross();
+  await new Promise(resolve => setImmediate(resolve));
+  const before = progress;
+  late();
+  assert.strictEqual(progress, before, 'late callback should not overwrite a new crossing');
+  const original = game.state.player;
+  game.state.player = { ...original };
+  finish();
+  assert.strictEqual(await stale, false, 'replacing the hero should invalidate the old request');
+  assert.strictEqual(count, 0);
+  const success = cross();
+  await new Promise(resolve => setImmediate(resolve));
+  finish();
+  assert.strictEqual(await success, true);
+  assert.strictEqual(count, 1);
+
+  // Blocked optional art must not consume a return scroll or open a dungeon.
+  game.state.player.level = 76;
+  game.state.player.advancedClassId = 'guardian';
+  game.state.consumables.town_return_scroll = 1;
+  game.state.mapId = 'greenrootMeadow';
+  for (const request of [
+    () => ui.startConsumableTravelTransition(data.CONSUMABLE_ITEMS.find(x => x.id === 'town_return_scroll')),
+    () => ui.startDungeonTransition('bramble_depths')
+  ]) {
+    assert(request());
+    await new Promise(resolve => setImmediate(resolve));
+    ui.mapTransition.cancel();
+    await new Promise(resolve => setImmediate(resolve));
+    finish();
+    assert(!ui.mapTransition.active);
+    assert.strictEqual(game.state.mapId, 'greenrootMeadow');
+    assert.strictEqual(game.state.consumables.town_return_scroll, 1);
+    assert(!game.state.dungeons.currentRun);
+  }
+}
+
+checkTravelTransaction().then(() => {
+  console.log('Project Starfall map-transition safety regression checks passed.');
+}).catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

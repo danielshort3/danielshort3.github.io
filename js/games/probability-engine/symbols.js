@@ -15,7 +15,7 @@ const SYMBOLS = {
   coal: {
     id: "coal",
     name: "Coal",
-    glyph: "CL",
+    effect: "Gains 35% per adjacent Gear.",
     value: 2,
     rarity: "Common",
     tags: ["Miner", "Ore"]
@@ -23,7 +23,7 @@ const SYMBOLS = {
   coin: {
     id: "coin",
     name: "Coin",
-    glyph: "CN",
+    effect: "Gains 45% per adjacent Magnet.",
     value: 3,
     rarity: "Common",
     tags: ["Currency"]
@@ -31,7 +31,7 @@ const SYMBOLS = {
   sheep: {
     id: "sheep",
     name: "Sheep",
-    glyph: "SP",
+    effect: "Gains 32% near a Farmer. A Wolf can consume it.",
     value: 4,
     rarity: "Common",
     tags: ["Consumable", "Animal"]
@@ -39,7 +39,7 @@ const SYMBOLS = {
   sprout: {
     id: "sprout",
     name: "Sprout",
-    glyph: "SR",
+    effect: "A neighboring Farmer can harvest this for 9.",
     value: 2,
     rarity: "Common",
     tags: ["Consumable", "Plant"]
@@ -47,7 +47,7 @@ const SYMBOLS = {
   gear: {
     id: "gear",
     name: "Gear",
-    glyph: "GR",
+    effect: "Boosts neighboring Coal by 35%.",
     value: 5,
     rarity: "Common",
     tags: ["Machine", "Metal"]
@@ -55,7 +55,7 @@ const SYMBOLS = {
   battery: {
     id: "battery",
     name: "Battery",
-    glyph: "BT",
+    effect: "Boosts neighboring Reactors by 60%.",
     value: 6,
     rarity: "Rare",
     tags: ["Energy"]
@@ -63,7 +63,7 @@ const SYMBOLS = {
   wolf: {
     id: "wolf",
     name: "Wolf",
-    glyph: "WF",
+    effect: "Consumes neighboring Sheep for 12 each.",
     value: 7,
     rarity: "Rare",
     tags: ["Predator"]
@@ -71,7 +71,7 @@ const SYMBOLS = {
   magnet: {
     id: "magnet",
     name: "Magnet",
-    glyph: "MG",
+    effect: "Boosts adjacent Coins by 45% and Diamonds by 70%.",
     value: 8,
     rarity: "Rare",
     tags: ["Multiplier", "Metal"]
@@ -79,7 +79,7 @@ const SYMBOLS = {
   farmer: {
     id: "farmer",
     name: "Farmer",
-    glyph: "FM",
+    effect: "Harvests Sprouts for 9 and boosts Sheep by 32%.",
     value: 7,
     rarity: "Rare",
     tags: ["Support"]
@@ -87,7 +87,7 @@ const SYMBOLS = {
   bomb: {
     id: "bomb",
     name: "Bomb",
-    glyph: "BM",
+    effect: "Clears eligible neighbors for 1.5× their value plus 3 each.",
     value: 5,
     rarity: "Rare",
     tags: ["Consumable", "Blast"]
@@ -95,7 +95,7 @@ const SYMBOLS = {
   diamond: {
     id: "diamond",
     name: "Diamond",
-    glyph: "DM",
+    effect: "Gains 70% per adjacent Magnet.",
     value: 18,
     rarity: "Epic",
     tags: ["Gem"]
@@ -103,7 +103,7 @@ const SYMBOLS = {
   reactor: {
     id: "reactor",
     name: "Reactor",
-    glyph: "RC",
+    effect: "Gains 60% per adjacent Battery.",
     value: 16,
     rarity: "Epic",
     tags: ["Multiplier", "Energy"]
@@ -111,7 +111,7 @@ const SYMBOLS = {
   chronos: {
     id: "chronos",
     name: "Chronos",
-    glyph: "CH",
+    effect: "Gains 28% per neighboring multiplier.",
     value: 14,
     rarity: "Epic",
     tags: ["Time"]
@@ -119,7 +119,7 @@ const SYMBOLS = {
   oracle: {
     id: "oracle",
     name: "Oracle",
-    glyph: "OR",
+    effect: "Gains 25% per adjacent Epic or Legendary symbol.",
     value: 24,
     rarity: "Legendary",
     tags: ["Legendary", "Multiplier"]
@@ -127,7 +127,7 @@ const SYMBOLS = {
   singularity: {
     id: "singularity",
     name: "Singularity",
-    glyph: "SG",
+    effect: "Consumes neighboring Common symbols for 20 each.",
     value: 30,
     rarity: "Legendary",
     tags: ["Legendary", "Predator"]

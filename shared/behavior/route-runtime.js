@@ -82,7 +82,13 @@
       }
     };
 
-    return Object.freeze({ add, run });
+    const remove = (callback) => {
+      if (cleaned) return;
+      const index = callbacks.lastIndexOf(callback);
+      if (index >= 0) callbacks.splice(index, 1);
+    };
+
+    return Object.freeze({ add, remove, run });
   };
 
   const normalizedScriptUrl = (value) => {
@@ -180,38 +186,65 @@
       const listenerEntries = new WeakMap();
       const captureValue = (options) => typeof options === 'boolean' ? options : Boolean(options?.capture);
 
+      // Keep live entries on their EventTarget. A route may open and remove
+      // hundreds of dialogs before unmounting. Its cleanup stack must not
+      // keep those targets, callbacks or captured application state alive.
+      const finalizers = typeof WeakRef === 'function' && typeof FinalizationRegistry === 'function'
+        ? new FinalizationRegistry(dispose => dispose()) : null;
+      const cleanupFor = (bag, ref) => {
+        const dispose = () => {
+          bag.remove(dispose);
+          const entry = ref.deref();
+          if (!entry || entry.removed) return;
+          entry.removed = true;
+          finalizers?.unregister(entry);
+          const { target, type, wrapped, capture, scope, signal } = entry;
+          const entries = listenerEntries.get(target);
+          const index = entries?.indexOf(entry) ?? -1;
+          if (index >= 0) entries.splice(index, 1);
+          scope.beforeUnloadListeners.delete(entry);
+          if (signal) originalRemove.call(signal, 'abort', dispose);
+          originalRemove.call(target, type, wrapped, { capture });
+        };
+        return dispose;
+      };
+
       prototype.addEventListener = function addScopedEventListener(type, listener, options) {
         const scope = scopeForCurrentExecution();
         if (!scope || !listener) return originalAdd.call(this, type, listener, options);
+        const signal = options?.signal;
+        if (signal?.aborted) return;
 
         const readyEvent = (this === document && type === 'DOMContentLoaded' && document.readyState !== 'loading') ||
           (this === window && type === 'load' && document.readyState === 'complete');
         const callback = typeof listener === 'function'
           ? listener
           : (...args) => listener.handleEvent?.(...args);
-        const wrapped = (...args) => callInScope(scope, callback, this, args);
         if (readyEvent) {
           Promise.resolve().then(() => {
-            if (!scope.closed) wrapped(new Event(type));
+            if (!scope.closed && !signal?.aborted) callInScope(scope, callback, this, [new Event(type)]);
           });
           return;
         }
 
-        let entries = listenerEntries.get(this);
-        if (!entries) {
-          entries = [];
-          listenerEntries.set(this, entries);
-        }
-        const entry = { type, listener, wrapped, capture: captureValue(options), options, scope };
+        const capture = captureValue(options);
+        const entries = listenerEntries.get(this) || [];
+        if (entries.some(entry => entry.type === type && entry.listener === listener && entry.capture === capture)) return;
+        const once = !!options?.once;
+        const entry = { target: this, type, listener, capture, scope, signal };
+        entry.wrapped = (...args) => {
+          if (once) entry.dispose();
+          return callInScope(scope, callback, this, args);
+        };
+        originalAdd.call(this, type, entry.wrapped, options);
         entries.push(entry);
+        listenerEntries.set(this, entries);
         if (this === window && type === 'beforeunload') scope.beforeUnloadListeners.add(entry);
-        originalAdd.call(this, type, wrapped, options);
-        scope.cleanup.add(() => {
-          originalRemove.call(this, type, wrapped, options);
-          scope.beforeUnloadListeners.delete(entry);
-          const index = entries.indexOf(entry);
-          if (index >= 0) entries.splice(index, 1);
-        });
+
+        const ref = typeof WeakRef === 'function' ? new WeakRef(entry) : { deref: () => entry };
+        entry.dispose = scope.cleanup.add(cleanupFor(scope.cleanup, ref));
+        finalizers?.register(entry, entry.dispose, entry);
+        if (signal) originalAdd.call(signal, 'abort', entry.dispose, { once: true });
       };
 
       prototype.removeEventListener = function removeScopedEventListener(type, listener, options) {
@@ -221,8 +254,7 @@
           candidate.type === type && candidate.listener === listener && candidate.capture === capture
         ));
         if (!entry) return originalRemove.call(this, type, listener, options);
-        originalRemove.call(this, type, entry.wrapped, entry.options);
-        entries.splice(entries.indexOf(entry), 1);
+        entry.dispose();
       };
     }
 

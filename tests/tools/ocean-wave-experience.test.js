@@ -94,7 +94,7 @@ const makeHarness = ({ audioAvailable = true, nativeFullscreen = false, rejectFu
   const ids = [
     'stage', 'canvas', 'fullscreen', 'sound', 'settings-toggle', 'settings-close', 'settings',
     'volume', 'volume-value', 'scene-name', 'status', 'toggle', 'reset', 'wind', 'height', 'light', 'quality', 'controls',
-    'timer', 'timer-status', 'rest-screen', 'resume'
+    'timer', 'timer-status', 'rest-screen', 'resume', 'hide'
   ];
   const elements = Object.fromEntries(ids.map(id => [id, new Element(id.includes('toggle') || ['fullscreen', 'sound', 'reset'].includes(id) ? 'button' : 'div')]));
   for (const [id, element] of Object.entries(elements)) {
@@ -115,6 +115,10 @@ const makeHarness = ({ audioAvailable = true, nativeFullscreen = false, rejectFu
   elements.wind.value = '2.4';
   elements.height.value = '0.65';
   elements.stage.dataset.oceanShore = '0.3';
+  elements.stage.dataset.oceanPan = '-0.65';
+  elements.stage.dataset.oceanWash = '0.8';
+  elements.stage.dataset.oceanRain = '0.5';
+  elements.stage.dataset.oceanSubmerged = 'true';
   elements.stage.append(...Object.values(elements).filter(element => element !== elements.stage));
   const hud = new Element();
   hud.append(elements.fullscreen, elements.sound, elements['settings-toggle'], elements.toggle);
@@ -134,6 +138,7 @@ const makeHarness = ({ audioAvailable = true, nativeFullscreen = false, rejectFu
   const cleanups = [];
   const contexts = [];
   const audioConditions = [];
+  const audioFades = [];
   const window = new Element('window');
   let nowMs = 1000;
   const saved = new Map();
@@ -189,7 +194,7 @@ const makeHarness = ({ audioAvailable = true, nativeFullscreen = false, rejectFu
       },
       setVisible(value) { visible = value; if (audio) { if (enabled && visible) audio.resume(); else audio.suspend(); } },
       setConditions(value) { audioConditions.push(value); },
-      setVolume() {}, setScene() {}, setFade() {}, dispose() { audio?.close(); },
+      setVolume() {}, setScene() {}, setFade(value) { audioFades.push(value); }, dispose() { audio?.close(); },
     };
   } };
   let finishFullscreen;
@@ -216,7 +221,7 @@ const makeHarness = ({ audioAvailable = true, nativeFullscreen = false, rejectFu
     await flush();
   };
   return {
-    document, window, elements, contexts, timers, cleanups, fire, saved, audioConditions,
+    document, window, elements, contexts, timers, cleanups, fire, saved, audioConditions, audioFades,
     advance: milliseconds => { nowMs += milliseconds; },
     finishFullscreen: async () => { finishFullscreen?.(); await flush(); },
     click: id => fire(elements[id], 'click'),
@@ -237,8 +242,10 @@ const run = async () => {
   {
     const app = makeHarness();
     assert.equal(app.contexts.length, 0, 'Opening the ocean must not create an audio context or autoplay sound.');
-    assert.equal(JSON.stringify(app.audioConditions[0]), JSON.stringify({ wind: '2.4', waveHeight: '0.65', shore: '0.3' }), 'Initial conditions survive simulation setup before the experience listener is mounted.');
-    const conditions = { wind: 12, waveHeight: 2.3, shore: 0.8 };
+    assert.deepEqual({ ...app.audioConditions[0] }, {
+      wind: '2.4', waveHeight: '0.65', shore: '0.3', pan: '-0.65', wash: '0.8', rain: '0.5', submerged: true,
+    }, 'A shared rainy dive must reach the mixer even when the view was restored before subscription.');
+    const conditions = { wind: 12, waveHeight: 2.3, shore: 0.8, pan: 0.4, wash: 0.2, rain: 0, submerged: false };
     await app.fire(app.elements.stage, 'ocean:conditions', { detail: conditions });
     assert.equal(app.audioConditions.at(-1), conditions, 'Live sea and camera conditions reach the audio mixer.');
     assert.equal(app.contexts.length, 0, 'Condition events cannot opt the user into sound.');
@@ -254,8 +261,37 @@ const run = async () => {
     assert.equal(app.audioConditions.length, count, 'Route cleanup removes the condition listener.');
   }
 
+  for (const fullscreen of [false, true]) {
+    const app = makeHarness({ nativeFullscreen: fullscreen });
+    const { stage, settings, canvas } = app.elements;
+    if (fullscreen) await app.click('fullscreen');
+    for (const action of ['tap', 'Escape']) {
+      await app.click('settings-toggle');
+      await app.click('hide');
+      assert.equal(settings.hidden, true);
+      assert.equal(app.elements['settings-toggle'].getAttribute('aria-expanded'), 'false');
+      assert.equal(app.document.activeElement, stage, 'Hiding controls must move focus out of the hidden settings.');
+      assert.ok(stage.classList.contains('is-immersive'));
+      await app.fire(stage, 'pointermove');
+      assert.ok(stage.classList.contains('is-immersive'), 'Incidental pointer motion must not interrupt a clean view.');
+      if (action === 'tap') await app.fire(stage, 'pointerdown', { target: canvas });
+      else await app.fire(stage, 'keydown', { key: 'Escape' });
+      assert.ok(!stage.classList.contains('is-immersive'));
+      assert.equal(app.document.fullscreenElement, fullscreen ? stage : null, 'Revealing controls preserves fullscreen.');
+    }
+    if (fullscreen) {
+      await app.fire(stage, 'keydown', { key: 'Escape' });
+      assert.equal(app.document.fullscreenElement, null, 'The next Escape exits fullscreen.');
+    }
+    await app.cleanup();
+    await app.click('hide');
+    assert.ok(!stage.classList.contains('is-immersive'), 'An unmounted game no longer responds to Hide.');
+  }
+
   for (const options of [{}, { nativeFullscreen: true }, { rejectFullscreen: true }]) {
     const app = makeHarness(options);
+    let resizes = 0;
+    app.window.addEventListener('resize', () => { resizes++; });
     await app.click('fullscreen');
     assert.equal(app.elements.fullscreen.getAttribute('aria-pressed'), 'true', 'Fullscreen must work with native API, absent API, and denied native requests.');
     if (options.nativeFullscreen) assert.equal(app.document.fullscreenElement, app.elements.stage);
@@ -263,6 +299,7 @@ const run = async () => {
     assert.equal(app.elements.fullscreen.getAttribute('aria-pressed'), 'false', 'The fullscreen control must exit immersion.');
     assert.equal(app.document.fullscreenElement, null);
     assert.equal(app.document.body.style.overflow, '', 'Exiting full screen must restore page scrolling.');
+    assert.equal(resizes, 2, 'Fullscreen switches request one render resize per transition.');
     await app.cleanup();
   }
 
@@ -390,9 +427,16 @@ const run = async () => {
     app.elements.timer.value = '15';
     await app.fire(app.elements.timer, 'change');
     assert.equal(app.elements['timer-status'].hidden, false);
-    app.advance(870000);
+    for (let tick = 0; tick < 60; tick++) {
+      app.advance(1000);
+      await app.runTimers();
+    }
+    assert.deepEqual(app.audioFades, [1], 'The timer leaves the audio gain alone until its final minute.');
+    assert.equal(app.elements['timer-status'].textContent, '14 min · Cancel');
+    app.advance(810000);
     await app.runTimers();
     assert.equal(app.elements.stage.style['--ocean-rest-fade'], '0.5');
+    assert.deepEqual(app.audioFades, [1, 0.5]);
     app.advance(30000);
     await app.runTimers();
     assert.equal(rests, 1, 'The timer must stop the animation through its public event.');

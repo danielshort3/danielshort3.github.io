@@ -1827,6 +1827,53 @@
       transition: opacity 0.24s ease, transform 0.24s ease;
     }
 
+    .mission-shell:is(:fullscreen, .is-expanded) {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      box-sizing: border-box;
+      width: 100vw !important;
+      height: 100dvh !important;
+      max-height: none;
+      min-height: 0 !important;
+      margin: 0 !important;
+      background: #05090f;
+      overflow: auto;
+    }
+
+    .route-boss, .daily-best, .drill-link span {
+      color: #7de5f9;
+      font-weight: 700;
+    }
+
+    .drill-link {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 10px 12px;
+      min-height: 44px;
+      color: #e9f5ff;
+      background: #112342;
+      border: 1px solid #48708b;
+      border-radius: 10px;
+      font: inherit;
+      font-size: 0.85rem;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .drill-link:is(:hover, :focus-visible) {
+      border-color: #7de5f9;
+      background: #183358;
+    }
+
+    .daily-best {
+      margin: 0;
+      font-size: 0.88rem;
+    }
+
     .touch-controls {
       position: absolute;
       inset: 0;
@@ -2485,6 +2532,39 @@
       z-index: 4;
     }
 
+    @media (max-width: 940px) {
+      .arena-tips {
+        top: 108px;
+        max-width: calc(100% - 32px);
+      }
+
+      .arena-tips .tip-card {
+        font-size: 0.76rem;
+        padding: 7px 9px;
+        border-radius: 9px;
+        box-shadow: none;
+      }
+
+      .arena-frame .arena-controls {
+        gap: 4px;
+        right: max(7px, env(safe-area-inset-right));
+        top: max(7px, env(safe-area-inset-top));
+      }
+
+      body.is-playing .arena-frame .arena-vitals {
+        width: min(200px, calc(100% - 160px));
+        min-width: 0;
+        left: max(7px, env(safe-area-inset-left));
+        top: max(7px, env(safe-area-inset-top));
+      }
+
+      body .arena-frame .arena-overlay.is-visible {
+        align-items: safe center;
+        overflow-y: auto;
+        padding-block: 58px 12px;
+      }
+    }
+
     .tip-card {
       padding: 12px 14px;
       border-radius: 18px;
@@ -2587,6 +2667,72 @@
     .arena-overlay.is-visible {
       opacity: 1;
       pointer-events: auto;
+    }
+
+    .arena-overlay.is-visible ~ .arena-status-icons {
+      display: none;
+    }
+
+    body.is-touch-controls-active.is-hud-focused .arena-controls:not(:hover):not(:focus-within) {
+      opacity: 0.9;
+      transform: none;
+    }
+
+    @media (pointer: coarse) and (max-width: 720px) {
+      body.is-touch-controls-active .arena-frame .arena-hud {
+        bottom: calc(164px + env(safe-area-inset-bottom));
+      }
+
+      body.is-touch-controls-active .arena-frame .arena-objective {
+        bottom: calc(201px + env(safe-area-inset-bottom));
+        max-width: calc(100% - 120px);
+      }
+
+      body.is-touch-controls-active .arena-frame .arena-minimap {
+        bottom: calc(164px + env(safe-area-inset-bottom));
+      }
+
+      .touch-action-bar {
+        width: calc(100% - 12px);
+        gap: 4px;
+      }
+
+      .touch-action-bar [data-touch-action="help"],
+      .arena-hud .hud-pill-group-meta,
+      .arena-hud .hud-pill-group-primary > :last-child {
+        display: none;
+      }
+
+      .arena-frame .hud-pill {
+        padding: 4px 7px;
+        font-size: 0.72rem;
+      }
+
+      body.is-touch-controls-active .arena-frame .arena-status-icons {
+        top: 56px;
+        max-width: 145px;
+      }
+    }
+
+    @media (pointer: coarse) and (max-height: 520px) {
+      body.is-touch-controls-active .arena-frame .arena-objective {
+        top: 8px;
+        bottom: auto;
+        left: 50%;
+        transform: translateX(-50%);
+        min-width: 0;
+        max-width: 34%;
+      }
+
+      body.is-touch-controls-active .arena-frame :is(.arena-hud, .arena-minimap, .arena-status-icons) {
+        display: none;
+      }
+
+      .arena-frame .touch-action-bar {
+        bottom: calc(10px + env(safe-area-inset-bottom));
+        width: min(324px, calc(100% - 242px));
+        gap: 4px;
+      }
     }
 
     .overlay-card {

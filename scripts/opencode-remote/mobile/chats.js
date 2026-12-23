@@ -12,10 +12,19 @@
     // A blank chat has no ID on the PC until its first send. Keep unsent text
     // and attachments in this document only, including drafts in blank chats.
     const current = () => state.session?.id || localID;
-    function leave() {
+    function leave(branchID) {
       const id = current();
       if (!id) return;
-      const draft = panel.captureDraft();
+      let draft = panel.captureDraft();
+      if (branchID) {
+        // Move only the revision to the fork, including its pending message ID.
+        // The source keeps whatever was in the composer before Edit.
+        const { edit, ...revision } = draft;
+        if (drafts.has(branchID)) throw new Error('This branch already has a draft. Open it from Chats to continue.');
+        drafts.set(branchID, revision);
+        prompts.set(branchID, snippet(revision.text || revision.files[0]?.name));
+        draft = edit.original;
+      }
       if (draft.text || draft.files.length || draft.edit) drafts.set(id, draft);
       else drafts.delete(id);
       localID = null;
@@ -55,12 +64,14 @@
       const prompt = prompts.get(id);
       const time = info?.time || {};
       const running = time.busy && (!time.idle || time.busy > time.idle);
-      const label = chatTitle(info) || prompt || snippet(draft?.text) || draft?.files[0]?.name ||
+      const label = (info?.fork && prompt) || chatTitle(info) || prompt || snippet(draft?.text) || draft?.files[0]?.name ||
         (active && !state.messages.length ? 'New chat' : 'Chat ' + (index + 1));
       const button = element('button', undefined, 'choice-row');
       button.type = 'button';
       button.title = label;
       const line = element('span', undefined, 'chat-list__line');
+      const original = state.session?.fork?.sessionID === id;
+      if (original || info?.fork) line.append(element('span', original ? 'Original' : 'Branch', 'chat-list__relation'));
       line.append(element('span', label, 'choice-row__title'));
       if (active) {
         button.setAttribute('aria-current', 'true');
@@ -68,7 +79,7 @@
       }
       button.append(line);
       const details = [];
-      if (hasDraft) details.push('Draft');
+      if (hasDraft) details.push(draft.edit ? 'Editing' : 'Draft');
       if (running) details.push('Running');
       if (Number.isFinite(time.created)) details.push(clock.format(time.created));
       if (prompt && !prompt.startsWith(label)) details.push(prompt);

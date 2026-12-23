@@ -2,7 +2,7 @@
   'use strict';
 
   const Data = global.ProjectStarfallData || {};
-  const CHARACTER_ROSTER_KEY = 'projectStarfallCharacterRoster.v1';
+  const CHARACTER_ROSTER_KEY = 'projectStarfallCharacterRoster.v2';
   const CHARACTER_SLOT_COUNT = 8;
   const CHARACTER_SELECT_PAGE_SIZE = 4;
   const DOM_CHARACTER_CREATE_CONFIRM_ATTRIBUTES = Object.freeze([
@@ -27,6 +27,18 @@
     beastArcher: ['Companion', 'Mark prey for your companion and recover health.']
   });
 
+  const INHERITED_TIPS = Object.freeze({
+    guardian: 'Guard turns absorbed hits into Stored Impact.',
+    berserker: 'Use Power Break before Blood Cleave to cut defense.',
+    duelist: 'Momentum Burst spends Tempo for range and damage.',
+    fireMage: 'Spell Mark strengthens your next Fireball hit.',
+    runeMage: 'Rune Mark draws Energy Release to that target.',
+    stormMage: 'At 40 Charge, Energy Release can arc beyond its blast.',
+    sniper: 'Marked Shot adds damage to Aimed Shot.',
+    trapper: 'Fire Piercing Arrow through a line of snared foes.',
+    beastArcher: 'Focused Volley favors your companion’s marked prey.'
+  });
+
   function getClassPreview(classId, options) {
     const data = options && options.data || Data;
     const definition = data.BASE_CLASSES?.[classId] || data.ADVANCED_CLASSES?.[classId];
@@ -34,7 +46,8 @@
     const [style, tip] = CLASS_PLAYSTYLES[classId] || [definition.roleProfile?.primary, definition.description];
     const starter = (data.SKILLS || []).find((skill) => skill.owner === classId &&
       (skill.defaultRank != null ? skill.defaultRank > 0 : !skill.prerequisites?.length));
-    return { style, tip, starter };
+    const mobility = (data.SKILLS || []).find(skill => skill.owner === classId && skill.movementEffect);
+    return { style, tip, starter, mobility: mobility?.name, inherited: INHERITED_TIPS[classId] };
   }
 
   function getCharacterLooks(options) {

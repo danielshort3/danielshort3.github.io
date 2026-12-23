@@ -100,6 +100,8 @@
     if (getCosmeticUnlockedIds(cosmetics).includes(cosmetic.id)) {
       return { ok: false, alreadyOwned: true, equipId: cosmetic.id };
     }
+    if (cosmetic.dailyReward) return { ok: false, toast: 'Earn this through Daily Login.' };
+    if (cosmetic.visualNotice) return { ok: false, toast: cosmetic.visualNotice };
     const cost = Math.max(0, Number(cosmetic.cost || 0));
     if (currency < cost) return { ok: false, cost, toast: 'Not enough coins.' };
     const equippedBySlot = getCosmeticEquippedBySlot(cosmetics);

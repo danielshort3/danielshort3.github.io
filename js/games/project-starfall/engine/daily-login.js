@@ -135,6 +135,7 @@
       lastClaimedAt: Math.max(0, Number(state.lastClaimedAt || 0) || 0),
       totalClaimedDays,
       streak: Math.max(0, Math.floor(Number(state.streak || 0) || 0)),
+      nextStreak: source.nextStreak,
       cycleIndex: currentCycleIndex,
       cycleDay: currentCycleIndex + 1,
       cycleLength: Math.max(1, rewards.length || 1),
@@ -151,8 +152,8 @@
       })),
       cycleRewards: rewards.map((reward, index) => Object.assign({}, reward, {
         index,
-        active: index === currentCycleIndex,
-        claimedInCycle: index < currentCycleIndex && !source.claimable,
+        active: index === currentCycleIndex && !!source.claimable,
+        claimedInCycle: index < currentCycleIndex,
         rewardSummary: formatRewardSummary(reward.reward || {})
       })),
       milestones: milestones.map((milestone) => {

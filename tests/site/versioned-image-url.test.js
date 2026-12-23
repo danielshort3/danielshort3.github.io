@@ -121,7 +121,9 @@ for (const game of publishedGames) {
   assert.strictEqual(item.iconImage, versionedImageUrl(`/${game.iconImage}`));
   assert.strictEqual(item.image, `/img/home-previews/games/${game.id}.webp`, 'game preview artwork remains available independently of library icons');
   const rendered = renderPersonalLibraryMain({ category: 'games', items: [item] });
-  assert(rendered.includes(`src="${item.iconImage}"`) && !rendered.includes(`src="${item.image}"`), 'standalone game library loads the icon instead of the preview');
+  assert(rendered.includes(`src="${item.iconImage}"`) &&
+    rendered.includes(`class="home-library__game-preview" src="${item.image}" alt="" width="640" height="360" loading="lazy"`),
+  'standalone game cards keep the icon and lazily display their 16:9 preview');
 }
 const homeGames = content.audiencesByKey.personal.page.sections
   .find(section => section.type === 'home-accordion').props.categories

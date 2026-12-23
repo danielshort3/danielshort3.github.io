@@ -11,8 +11,9 @@
 .chat-list .choice-row { padding: 11px 12px; }
 .chat-list .choice-row:focus-visible { outline-offset: -2px; }
 .chat-list__line { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.chat-list__relation { flex: none; padding: 2px 6px; border-radius: 5px; background: #edf2f5; color: #405468; font-size: 12px; font-weight: 600; }
 .chat-list__current { flex: none; color: var(--teal-dark); font-size: 12px; font-weight: 600; }
-.chat-list .choice-row__title { font-size: 15px; }
+.chat-list .choice-row__title { flex: 1; font-size: 15px; }
 .chat-list .choice-row__title, .chat-list .choice-row__detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 600px) {
   #chats-dialog { width: 100%; }

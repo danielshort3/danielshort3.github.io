@@ -1,10 +1,5 @@
 @layer components {
   @media (max-width: 980px) and (min-width: 721px) {
-    .project-starfall-character-summary {
-      top: 78px;
-      width: min(560px, calc(100% - 48px));
-    }
-
     .project-starfall-character-command-strip {
       top: 33%;
       bottom: auto;
@@ -54,42 +49,6 @@
 
     .project-starfall-shell {
       padding: 12px 0 30px;
-    }
-
-    .project-starfall-class-select {
-      overflow: auto;
-    }
-
-    .project-starfall-character-select {
-      --starfall-select-platform-stage-y: 68%;
-      --starfall-select-slot-platform-y: 124px;
-      --starfall-select-platform-y: var(--starfall-select-slot-platform-y);
-      --starfall-select-slot-h: 226px;
-      min-height: 760px;
-      overflow: visible;
-    }
-
-    .project-starfall-character-header {
-      top: 10px;
-      left: 10px;
-      max-width: 184px;
-      padding: 8px 10px;
-    }
-
-    .project-starfall-character-header h2 {
-      font-size: 1rem;
-    }
-
-    .project-starfall-character-summary {
-      top: 72px;
-      grid-template-columns: 1fr;
-      width: min(420px, calc(100% - 20px));
-      min-height: 0;
-      padding: 11px 12px;
-    }
-
-    .project-starfall-character-summary-actions {
-      min-width: 0;
     }
 
     .project-starfall-character-command-strip {
@@ -145,27 +104,6 @@
 
     .project-starfall-character-create-modal .project-starfall-character-choice-group {
       grid-template-columns: 1fr;
-    }
-
-    .project-starfall-character-scene {
-      width: min(620px, calc(100% - 16px));
-    }
-
-    .project-starfall-character-stage-row {
-      grid-template-columns: 34px minmax(0, 1fr) 34px;
-      gap: 8px;
-    }
-
-    .project-starfall-character-page-button {
-      width: 34px;
-      height: 58px;
-      font-size: 1.55rem;
-    }
-
-    .project-starfall-character-shelves {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      align-content: start;
-      gap: 10px;
     }
 
     .project-starfall-hud,
@@ -550,6 +488,8 @@
 
   .project-starfall-page .site-frame:has(.project-starfall-stage-panel.is-playing) {
     z-index: 2147482900;
+    /* Animating an ancestor transform pins the fixed game to the site masthead. */
+    --site-frame-geometry-duration: 0ms;
   }
 
   .project-starfall-stage-panel.is-playing {
@@ -657,6 +597,13 @@
     touch-action: manipulation;
   }
 
+  .project-starfall-touch-quest [data-quest-switch] {
+    display: block;
+    width: 100%;
+    padding: 6px 8px;
+    margin-bottom: 5px;
+    overflow-wrap: anywhere;
+  }
   .project-starfall-touch-quest [data-quest-confirm] {
     background: #205973;
     color: white;
@@ -700,7 +647,12 @@
     }
 
     .project-starfall-stage-panel.is-playing .project-starfall-canvas-wrap {
-      width: min(100%, calc((var(--sf-height) - var(--sf-pad) - 140px) * 1280 / 806));
+      /* A percentage can leave WebKit's grid row at the old width
+         after a resize, putting the larger canvas over HP and MP. */
+      width: min(
+        calc(100dvw - env(safe-area-inset-left) - env(safe-area-inset-right)),
+        calc((var(--sf-height) - var(--sf-pad) - var(--sf-hud-room, 140px)) * 1280 / 806)
+      );
       aspect-ratio: var(--starfall-logical-stage-ratio);
       height: auto;
       grid-area: 1 / 1;
@@ -710,6 +662,17 @@
       grid-area: 3 / 1;
       padding-inline: var(--sf-inset);
       padding-bottom: max(10px, 1.8dvh);
+    }
+
+    /* The scene narrows under the open menu. Keep recovery actions
+       in the viewport, outside the clipped canvas. */
+    .project-starfall-stage-panel.is-playing .project-starfall-save-notice {
+      position: fixed;
+      top: max(4px, env(safe-area-inset-top));
+      left: max(6px, env(safe-area-inset-left));
+      right: max(6px, env(safe-area-inset-right));
+      padding: 3px 5px 3px 7px;
+      gap: 6px;
     }
 
     .is-playing .project-starfall-touch-control-heading strong {
@@ -789,6 +752,16 @@
       margin: 0;
       padding: 8px;
       background: #081625;
+    }
+
+    .is-playing .project-starfall-command-deck-item {
+      scroll-margin-block: max(58px, 3.6rem) 4px;
+    }
+
+    .is-playing .project-starfall-command-deck-item span {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      text-wrap: balance;
     }
 
     .is-playing .project-starfall-command-deck-header {
@@ -936,80 +909,7 @@
       color: #102033;
     }
 
-    .project-starfall-touch-sheet .project-starfall-equipment-layout {
-      width: 100%;
-      grid-template-columns: minmax(0, 1fr);
-    }
 
-    .project-starfall-touch-sheet .project-starfall-equipment-side h3 {
-      display: none;
-    }
-
-    .project-starfall-touch-sheet .project-starfall-equipment-icon-grid {
-      --project-starfall-equipment-cell: clamp(44px, calc((100cqw - 36px) / 5), 90px);
-      justify-content: center;
-      grid-auto-rows: max(76px, var(--project-starfall-equipment-cell));
-      gap: 4px;
-      padding: 6px;
-    }
-
-    .project-starfall-touch-sheet .project-starfall-equipment-slot-tile .project-starfall-gear-copy :is(span, strong) {
-      font-size: 11px;
-      color: #253c50;
-      text-transform: none;
-    }
-
-    .project-starfall-touch-sheet .project-starfall-destination {
-      display: grid;
-      gap: 6px;
-      font-weight: 700;
-      color: #172e45;
-    }
-
-    .project-starfall-touch-sheet .project-starfall-destination select {
-      color: #102033;
-      background: #fffbef;
-      border: 1px solid #988662;
-      border-radius: 6px;
-      padding-inline: 10px;
-      width: 100%;
-      font-size: 16px;
-    }
-
-    /* The select above owns touch interaction. Atlas pins only mark the
-       selected destination, current position and connecting routes. */
-    .project-starfall-touch-sheet .project-starfall-worldmap-node {
-      min-width: 0;
-      min-height: 0;
-      width: 8px;
-      height: 8px;
-      padding: 0;
-      background: none;
-      border: 0;
-      box-shadow: none;
-    }
-
-    .project-starfall-touch-sheet .project-starfall-worldmap-node-pin {
-      width: 8px;
-      height: 8px;
-      font-size: 0;
-    }
-
-    .project-starfall-touch-sheet .project-starfall-worldmap-node:is(.is-current, [aria-pressed="true"]) .project-starfall-worldmap-node-pin {
-      width: 16px;
-      height: 16px;
-      background: #ffdb73;
-      border: 3px solid #11263c;
-      box-shadow: 0 0 0 2px #fff6d2;
-    }
-
-    .project-starfall-touch-sheet .project-starfall-worldmap-node-label {
-      display: none;
-    }
-
-    .project-starfall-touch-sheet .project-starfall-worldmap-graph {
-      min-height: 0;
-    }
   }
 
   @media (min-width: 374px) and (min-height: 732px) and (orientation: portrait),
@@ -1058,11 +958,49 @@
       z-index: 3;
       background: #081625;
     }
+
+    /* Short portrait layouts can lose both meters when a combat or Rift
+       message occupies the space above Jump. Keep the two values together
+       even before the call so the target and both bars stay put. */
+    @media (min-aspect-ratio: 4/7) {
+      .project-starfall-stage-panel.is-playing {
+        --sf-hud-room: min(166px, calc(var(--sf-height) - var(--sf-pad) - 80px));
+      }
+
+      .is-playing .project-starfall-hud .project-starfall-meter-group {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding-block: 2px;
+      }
+
+      .is-playing .project-starfall-meter {
+        grid-template-columns: auto minmax(0, 1fr);
+        gap: 4px;
+      }
+
+      .is-playing .project-starfall-meter-group > :nth-child(n+3) {
+        grid-column: 1 / -1;
+      }
+    }
   }
 
   /* Use the space to either side of the playfield. Keep the center of the
      overlay transparent to taps on the world, map and canvas windows. */
   @media (max-width: 700px) and (orientation: landscape), (pointer: coarse) and (orientation: landscape) {
+    /* The list sits against the right edge. Leave its heading and
+       the recovery action available at the same time. */
+    .is-playing:has(.project-starfall-command-deck:not([hidden]), > .project-starfall-touch-sheet.is-live:not([hidden])) .project-starfall-save-notice {
+      right: calc(var(--sf-window-width) + max(6px, env(safe-area-inset-right)) + 4px);
+    }
+
+    @media (max-width: 515px) {
+      .project-starfall-stage-panel.is-playing .project-starfall-save-notice {
+        flex-direction: column;
+        gap: 2px;
+        padding: 2px 3px;
+        line-height: 1.2;
+      }
+    }
+
     .project-starfall-stage-panel.is-playing {
       --sf-pad: clamp(144px, min(21vw, 46dvh), 216px);
       --sf-inset: clamp(6px, 1.25vw, 20px);
@@ -1151,6 +1089,33 @@
         width: 100%;
       }
     }
+
+    /* At 375px, HP and MP have only 59px between the pads. Allow
+       two lines per value without shifting Menu as the totals change. */
+    @media (max-width: 420px) {
+      .is-playing .project-starfall-meter-group {
+        inset-inline: 0;
+        padding: 2px;
+        gap: 2px;
+      }
+
+      .is-playing .project-starfall-meter {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0;
+        text-align: center;
+        line-height: 1.25;
+      }
+
+      .is-playing .project-starfall-meter-track {
+        height: 30px;
+      }
+
+      .is-playing .project-starfall-meter-value {
+        white-space: normal;
+        max-width: 100%;
+        text-wrap: balance;
+      }
+    }
   }
 
   /* Keep skill actions in reach while reading details or browsing the list. */
@@ -1176,6 +1141,78 @@
   .starfall-skill-pages .project-starfall-skill-header { margin-bottom: 8px; }
   .starfall-skill-pages .project-starfall-skill-header > button { padding-inline: 8px; }
 
+  .is-playing [data-starfall-rift-live][hidden],
+  .is-playing [data-starfall-rift-live]:not([hidden]) + .project-starfall-touch-control-heading {
+    display: none;
+  }
+
+  .is-playing [data-starfall-rift-live]:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+    min-width: 0;
+    margin: 0;
+    padding: 3px;
+    background: #081625;
+    pointer-events: none;
+  }
+
+  .is-playing [data-starfall-rift-live] > span {
+    display: block;
+    padding: 0;
+    border: none;
+    margin: 0;
+    background: none;
+    box-shadow: none;
+    color: #ffe08a;
+    font-size: 13px;
+    font-weight: 800;
+    line-height: 1.2;
+    text-align: center;
+    white-space: normal;
+    text-wrap: balance;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .is-playing [data-starfall-rift-live] > span:last-child { color: #b9efff; }
+  .is-playing [data-starfall-rift-live].is-warning > span:last-child { color: #ffb39e; }
+
+  @media (orientation: landscape) {
+    .is-playing [data-starfall-rift-live]:not([hidden]) {
+      position: absolute;
+      bottom: calc(var(--sf-strip) + 32px + env(safe-area-inset-bottom));
+      left: calc(var(--sf-pad) + var(--sf-inset) + env(safe-area-inset-left) + 4px);
+      right: calc(var(--sf-pad) + var(--sf-inset) + env(safe-area-inset-right) + 4px);
+    }
+  }
+
+  /* In a short landscape field, a tall call can cover both the hero
+     and HP. Use the space below the minimap, or beside an open list. */
+  @media (orientation: landscape) and (max-width: 700px) {
+    .is-playing [data-starfall-rift-live]:not([hidden]) {
+      position: fixed;
+      inset: calc(env(safe-area-inset-top) + 18dvh) max(6px, env(safe-area-inset-right)) auto max(6px, env(safe-area-inset-left));
+    }
+
+    .is-playing:has(.project-starfall-command-deck:not([hidden]), > .project-starfall-touch-sheet.is-live:not([hidden])) [data-starfall-rift-live]:not([hidden]) {
+      top: max(4px, env(safe-area-inset-top));
+      right: calc(var(--sf-window-width) + max(6px, env(safe-area-inset-right)) + 1px);
+      left: max(1px, env(safe-area-inset-left));
+      padding-inline: 0;
+    }
+
+    .is-playing [data-starfall-rift-live] > span {
+      overflow-wrap: anywhere;
+    }
+  }
+
+  @media (orientation: landscape) and (max-width: 410px) {
+    .is-playing:has(.project-starfall-command-deck:not([hidden]), > .project-starfall-touch-sheet.is-live:not([hidden])) [data-starfall-rift-live] > span {
+      font-size: 12px;
+      line-height: 1.1;
+    }
+  }
+
   /* Give both class tabs the full row when the points text needs more room. */
   @media (max-width: 700px), (pointer: coarse) {
     .starfall-skill-pages .project-starfall-skill-header:has([data-starfall-skill-tab]:nth-child(2)) {
@@ -1193,6 +1230,10 @@
     padding: 8px 10px;
     background: #f7ebd4;
     border-top: 1px solid #c6aa80;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-skill-buttons:has([data-starfall-use-skill]:nth-child(3)) {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 0.8fr);
   }
 
   .project-starfall-touch-sheet .project-starfall-skill-buttons button {
@@ -1313,6 +1354,616 @@
     .starfall-skill-choices { max-height: 134px; }
   }
 
+  .is-playing .project-starfall-hud:has(> .project-starfall-command-deck.is-keyboard:not([hidden])) {
+    display: contents;
+    white-space: normal;
+  }
+
+  .is-playing .project-starfall-command-deck.is-keyboard h3 {
+    color: #ffda85;
+    font-size: 13px;
+    margin: 0;
+  }
+
+  .is-playing .project-starfall-command-deck.is-keyboard button {
+    min-height: 44px;
+    font-size: 14px;
+  }
+
+  .is-playing .project-starfall-command-deck.is-refresh {
+    animation: none;
+  }
+
+  .project-starfall-touch-sheet .starfall-controls {
+    display: grid;
+    gap: 6px;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 8px;
+  }
+
+  .starfall-controls label {
+    display: grid;
+    gap: 4px;
+    font-weight: 700;
+  }
+
+  .project-starfall-touch-sheet .starfall-controls select {
+    min-width: 0;
+    color: #102033;
+    background: #fffbef;
+    border: 1px solid #988662;
+    border-radius: 6px;
+    padding: 6px;
+    font-size: 16px;
+  }
+
+  .starfall-controls p {
+    margin: 0;
+    line-height: 1.4;
+  }
+
+  .project-starfall-touch-sheet.is-live .starfall-controls :is(button, select),
+  .project-starfall-touch-sheet.is-live .project-starfall-settings-panel :is(button, label, input:not([type="checkbox"])) {
+    min-height: 44px;
+  }
+
+  .is-playing .project-starfall-touch-sheet [data-starfall-close] {
+    min-height: 44px;
+    border: 1px solid #6d91a7;
+    border-radius: 6px;
+    background: #173952;
+    color: #fff8e9;
+    min-width: 44px;
+  }
+
+  /* After a destination change, anchoring to the old map can move a
+     scrolled action between touch release and the generated click. */
+  .project-starfall-touch-sheet[data-panel="worldmap"] .project-starfall-panel-body {
+    overflow-anchor: none;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-destination {
+    display: grid;
+    gap: 6px;
+    font-weight: 700;
+    color: #172e45;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-destination select {
+    color: #102033;
+    background: #fffbef;
+    border: 1px solid #988662;
+    border-radius: 6px;
+    padding-inline: 10px;
+    width: 100%;
+    font-size: 16px;
+  }
+
+  /* The select above owns touch interaction. Atlas pins only mark the
+     selected destination, current position and connecting routes. */
+  .project-starfall-touch-sheet .project-starfall-worldmap-node {
+    min-width: 0;
+    min-height: 0;
+    width: 8px;
+    height: 8px;
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-worldmap-node-pin {
+    width: 8px;
+    height: 8px;
+    font-size: 0;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-worldmap-node:is(.is-current, [aria-pressed="true"]) .project-starfall-worldmap-node-pin {
+    width: 16px;
+    height: 16px;
+    background: #ffdb73;
+    border: 3px solid #11263c;
+    box-shadow: 0 0 0 2px #fff6d2;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-worldmap-node-label {
+    display: none;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-worldmap-graph {
+    min-height: 0;
+  }
+  .project-starfall-touch-sheet .project-starfall-worldmap-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .project-starfall-touch-sheet.is-live :is(.starfall-journal button, .project-starfall-worldmap-panel button:not([inert] *), .project-starfall-destination select) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  .project-starfall-touch-sheet .starfall-journal {
+    display: grid;
+    align-content: start;
+    gap: 8px;
+    padding: 5px;
+    overflow-wrap: anywhere;
+    color: #142e48;
+  }
+
+  .starfall-journal [role="tablist"] {
+    display: grid;
+    grid-template-columns: 1fr 1.3fr;
+    gap: 4px;
+  }
+
+  .starfall-journal article {
+    display: grid;
+    gap: 5px;
+    padding: 10px;
+    background: #fff;
+    border: 1px solid #d4c4a2;
+    border-radius: 8px;
+  }
+
+  .project-starfall-touch-sheet .starfall-journal article :is(h3, p) {
+    margin: 0;
+    color: #183857;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  .project-starfall-touch-sheet .starfall-journal article h3 {
+    font-size: 16px;
+    color: #102338;
+  }
+
+  .project-starfall-touch-sheet.is-live [data-starfall-journal] {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 13px;
+    font-weight: 800;
+    padding: 3px;
+    background: #163d5a;
+    border: 1px solid #102338;
+    border-radius: 6px;
+    color: white;
+  }
+
+  .project-starfall-touch-sheet.is-live [data-starfall-journal][aria-selected="true"] {
+    color: #102338;
+    background: #ffda85;
+    border-bottom-width: 4px;
+  }
+
+  .project-starfall-touch-sheet.is-live :is(button, select, input):focus-visible {
+    outline: 3px solid #ffe194;
+    outline-offset: -4px;
+    box-shadow: inset 0 0 0 6px #1f567c;
+  }
+
+  .is-playing .project-starfall-command-deck.is-keyboard:not([hidden]) {
+    display: grid;
+    visibility: visible;
+    pointer-events: auto;
+    position: fixed;
+    z-index: 1100;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: min(620px, calc(100vw - 24px));
+    max-height: calc(100dvh - 24px);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .is-playing :is(.project-starfall-command-deck, .project-starfall-touch-sheet) :focus-visible {
+    outline: 3px solid #ffcf5e;
+    outline-offset: -4px;
+    box-shadow: inset 0 0 0 5px #152f47;
+  }
+
+  .project-starfall-touch-sheet .starfall-research {
+    padding: 8px;
+    min-width: 0;
+    color: #18344a;
+    font-size: 14px;
+    line-height: 1.35;
+  }
+
+  .starfall-research :is([data-guide-results], .starfall-research-target),
+  .project-starfall-touch-sheet .starfall-research {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .project-starfall-touch-sheet .starfall-research :is(p, strong, label, span, small) {
+    color: inherit;
+    font-size: 14px;
+    line-height: 1.35;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .starfall-research-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .starfall-research-bar > input {
+    flex: 1;
+  }
+
+  .starfall-research-bar > select {
+    width: 36%;
+  }
+
+  .starfall-research label > select {
+    display: block;
+    width: 100%;
+  }
+
+  .starfall-research-target {
+    padding: 8px;
+    background: #e8f4fa;
+    border-radius: 6px;
+  }
+
+  .project-starfall-touch-sheet .starfall-research :is(input, button, select) {
+    min-height: 44px;
+    min-width: 44px;
+    max-width: 100%;
+    font: 600 16px system-ui;
+    border: 1px solid #72899b;
+    border-radius: 7px;
+    padding: 6px;
+    color: #132f49;
+    background: #fffefa;
+  }
+
+  .project-starfall-touch-sheet .starfall-research button {
+    flex: none;
+    background: #143852;
+    color: #fff6d7;
+    font-size: 14px;
+  }
+
+  .project-starfall-touch-sheet .starfall-research button:disabled {
+    color: #47596a;
+    background: #d8dfe4;
+  }
+
+  .project-starfall-touch-sheet .starfall-research .is-at-risk {
+    color: #8d2814;
+    font-weight: 700;
+  }
+
+  .starfall-research ul {
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  .starfall-research li {
+    display: grid;
+    gap: 2px;
+    padding: 6px;
+    border-bottom: 1px solid #c6ba9f;
+  }
+
+  .starfall-research .starfall-research-match,
+  .starfall-research li.is-match {
+    background: #ffe39c;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-pet-slots {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .project-starfall-touch-sheet.is-live :is(.project-starfall-pet-panel, .project-starfall-pet-threshold) button {
+    min-height: 44px;
+    height: auto;
+    white-space: normal;
+    line-height: 1.25;
+  }
+
+  .project-starfall-touch-sheet[data-panel="shop"] .project-starfall-card-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .project-starfall-touch-sheet.is-live button.project-starfall-gear-card[data-starfall-shop-buy-entry] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px 8px;
+    align-items: center;
+    padding: 10px;
+    background: #153148;
+    color: #fff8e9;
+    opacity: 1;
+    white-space: normal;
+    height: auto;
+  }
+
+  .project-starfall-touch-sheet.is-live button.project-starfall-gear-card[data-starfall-shop-buy-entry]:disabled {
+    background: #405668;
+  }
+
+  .project-starfall-touch-sheet.is-live button.project-starfall-gear-card[data-starfall-shop-buy-entry] :is(small, strong, .project-starfall-strength) {
+    display: block;
+    font-size: 14px;
+    line-height: 1.4;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    color: #fff8e9;
+  }
+
+  .project-starfall-touch-sheet button[data-starfall-shop-buy-entry] .project-starfall-strength {
+    grid-column: 1 / -1;
+  }
+
+  .project-starfall-touch-sheet[data-panel="beta"] .project-starfall-panel-block {
+    padding: 8px;
+    display: grid;
+    gap: 6px;
+    border-bottom: 1px solid #ccbd9f;
+  }
+
+  .project-starfall-touch-sheet[data-panel="beta"] .project-starfall-panel-block :is(h3, h4, p, strong) {
+    margin: 0;
+    line-height: 1.35;
+    color: #203950;
+    font-size: 15px;
+  }
+
+  .project-starfall-touch-sheet[data-panel="beta"] .project-starfall-panel-block strong {
+    color: #803c18;
+  }
+
+  .project-starfall-touch-sheet[data-panel="beta"] [data-starfall-expedition] {
+    min-height: 44px;
+  }
+
+  .project-starfall-touch-sheet[data-panel="beta"] [data-starfall-expedition]:disabled {
+    opacity: 1;
+    color: #fff;
+    background: #475a68;
+  }
+
+  .project-starfall-touch-sheet.is-live .project-starfall-fracture-hero h2 {
+    color: #fff8e9;
+  }
+
+  .project-starfall-touch-sheet.is-live .project-starfall-fracture-hero p {
+    color: #e1f3ff;
+  }
+
+  .project-starfall-touch-sheet[data-panel="daily"] .project-starfall-panel-body {
+    line-height: 1.4;
+  }
+
+  .project-starfall-touch-sheet[data-panel="daily"] .project-starfall-panel-body :is(p, h3) {
+    margin: 8px;
+    font-size: 15px;
+    color: #213c51;
+  }
+
+  .project-starfall-touch-sheet[data-panel="daily"] .project-starfall-gear-card-main :is(strong, small) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 14px;
+    color: #203950;
+  }
+
+  .project-starfall-touch-sheet.is-live [data-starfall-daily-login-claim] {
+    min-height: 44px;
+    width: 100%;
+    font-size: 15px;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-equipment-layout {
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .project-starfall-touch-sheet .project-starfall-equipment-side h3 {
+    display: none;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-equipment-icon-grid {
+    --project-starfall-equipment-cell: clamp(44px, calc((100cqw - 36px) / 5), 90px);
+    justify-content: center;
+    grid-auto-rows: max(86px, var(--project-starfall-equipment-cell));
+    gap: 4px;
+    padding: 6px;
+  }
+
+  .project-starfall-touch-sheet.is-live .project-starfall-equipment-slot-tile {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 2px 0;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-equipment-slot-tile .project-starfall-gear-icon {
+    max-width: calc(100% - 6px);
+    max-height: calc(100% - 6px);
+  }
+
+  .project-starfall-touch-sheet .project-starfall-equipment-slot-tile .project-starfall-gear-copy :is(span, strong) {
+    font-size: clamp(10px, 3.4cqw, 12px);
+    line-height: 1.1;
+    color: #253c50;
+    text-transform: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-card-loadout-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .project-starfall-touch-sheet.is-live .project-starfall-card-slot {
+    min-height: 0;
+  }
+
+  .project-starfall-touch-sheet.is-live .project-starfall-star-card-wallet :is(small, strong) {
+    font-size: 12px;
+    white-space: normal;
+  }
+
+  .project-starfall-touch-sheet.is-live .project-starfall-card-picker {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 800;
+  }
+
+  .project-starfall-touch-sheet.is-live [data-starfall-card-picker] {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-card-deck-tabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .project-starfall-touch-sheet.is-live .project-starfall-equipment-layout button {
+    min-height: 44px;
+    font-size: 13px;
+  }
+
+  .project-starfall-touch-sheet.is-live .project-starfall-card-face .project-starfall-card-copy :is(strong, small, .project-starfall-card-rarity) {
+    color: #f3f8ff;
+    font-size: 13px;
+  }
+
+  /* Keep action feedback beside the open sheet, clear of scrolling items,
+     movement controls and health. The canvas scales down on these screens. */
+  .project-starfall-stage-panel > [data-starfall-panel-feedback] {
+    position: absolute;
+    z-index: 8;
+    pointer-events: none;
+    top: max(44px, min(7vw, 11%), env(safe-area-inset-top));
+    left: calc((100% - clamp(276px, 48vw, 354px)) / 2);
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: min(384px, calc(100% - clamp(276px, 48vw, 354px) - 28px));
+    overflow-wrap: anywhere;
+    text-align: center;
+    text-wrap: balance;
+    font: 700 14px/1.35 system-ui;
+    color: #fff8e9;
+  }
+
+  .project-starfall-stage-panel:not(:has(> .project-starfall-touch-sheet.is-live:not([hidden]))) > [data-starfall-panel-feedback] {
+    left: 50%;
+    max-width: min(510px, calc(100% - 20px));
+  }
+
+  .project-starfall-stage-panel > [data-starfall-panel-feedback]:not(:empty) {
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid #65849a;
+    background: #102338;
+    box-shadow: 0 3px 8px #0005;
+  }
+
+  @media (orientation: portrait) and (max-width: 700px), (orientation: portrait) and (pointer: coarse) {
+    .project-starfall-stage-panel > [data-starfall-panel-feedback] {
+      left: 50%;
+      max-width: min(384px, calc(100% - 20px));
+    }
+
+    /* Keep the notice above the hero even while a sheet is open. */
+    .project-starfall-stage-panel.is-playing > [data-starfall-panel-feedback]:not(:empty) {
+      top: max(3px, env(safe-area-inset-top));
+      padding-block: 3px;
+      line-height: 1.2;
+    }
+  }
+
+  @media (orientation: landscape) and (max-width: 700px) {
+    .project-starfall-stage-panel.is-playing > [data-starfall-panel-feedback]:not(:empty) {
+      padding: 3px 5px;
+      font-size: 13px;
+      line-height: 1.15;
+    }
+
+    .is-playing:has(> [data-starfall-panel-feedback]:not(:empty)) [data-starfall-rift-live]:not([hidden]) {
+      top: max(3px, env(safe-area-inset-top));
+    }
+
+    .is-playing:has([data-starfall-rift-live]:not([hidden])) > [data-starfall-panel-feedback]:not(:empty) {
+      top: calc(61px + env(safe-area-inset-top));
+    }
+
+    /* Keep both messages in the free column beside the sheet. */
+    .project-starfall-stage-panel.is-playing:has(> .project-starfall-touch-sheet.is-live:not([hidden])) > [data-starfall-panel-feedback]:not(:empty) {
+      top: max(4px, env(safe-area-inset-top));
+      left: calc((100% - var(--sf-window-width) - 6px) / 2);
+      max-width: calc(100% - var(--sf-window-width) - 8px);
+      font-size: 12px;
+      line-height: 1.06;
+      padding: 1px 0;
+      font-weight: 600;
+    }
+
+    .project-starfall-stage-panel.is-playing:has(> .project-starfall-touch-sheet.is-live:not([hidden])):has([data-starfall-rift-live]:not([hidden])) > [data-starfall-panel-feedback]:not(:empty) {
+      top: calc(77px + env(safe-area-inset-top));
+    }
+  }
+
+  .is-playing [data-starfall-bag-notice] {
+    display: none;
+  }
+
+  @media (orientation: landscape) and (max-width: 459px) {
+    /* Let the call wrap first. The full live region still serves readers. */
+    .is-playing:has([data-starfall-rift-live]:not([hidden]) > [data-starfall-bag-notice]:not(:empty)) > [data-starfall-panel-feedback] {
+      clip-path: inset(50%);
+    }
+
+    .is-playing [data-starfall-rift-live]:not([hidden]) > [data-starfall-bag-notice]:not(:empty) {
+      position: absolute;
+      inset: calc(100% + 2px) -1px auto;
+      display: block;
+      padding: 0;
+      border: 1px solid #65849a;
+      border-radius: 6px;
+      background: #102338;
+      color: #fff8e9;
+      font: 600 12px/1 system-ui;
+      white-space: pre-line;
+      text-align: center;
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+    }
+
+    .project-starfall-stage-panel.is-playing:has(> .project-starfall-touch-sheet.is-live:not([hidden])):has([data-starfall-rift-live]:not([hidden])) > [data-starfall-panel-feedback]:not(:empty) {
+      /* Work up from the pad when the timer wraps. */
+      top: auto;
+      bottom: calc(var(--sf-pad) + 11px + env(safe-area-inset-bottom));
+    }
+
+    .project-starfall-stage-panel.is-playing:has(> .project-starfall-touch-sheet.is-live:not([hidden])):has(> [data-starfall-panel-feedback]:not(:empty)) [data-starfall-rift-live]:not([hidden]) {
+      /* Leave the character visible below the timer and both pet thresholds. */
+      top: max(1px, env(safe-area-inset-top));
+      padding-block: 0;
+    }
+
+    .project-starfall-stage-panel.is-playing:has(> .project-starfall-touch-sheet.is-live:not([hidden])):has(> [data-starfall-panel-feedback]:not(:empty)) [data-starfall-rift-live] > span {
+      font-family: system-ui;
+      font-size: 12px;
+      line-height: 1;
+      font-weight: 700;
+    }
+  }
+
   /* Leave both movement pads and health visible. */
   .project-starfall-touch-sheet.is-live {
     pointer-events: none;
@@ -1389,10 +2040,17 @@
   }
 
   .starfall-skill-pages .project-starfall-bar-editor .project-starfall-bar-slots {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: stretch;
     margin-top: 3px;
     gap: 3px;
+  }
+
+  .starfall-skill-pages .project-starfall-bar-slots > span {
+    border: 1px solid #bcaa8b;
+    border-radius: 6px;
+    background: #fffaf0;
+    text-align: center;
   }
 
   .starfall-skill-pages .project-starfall-bar-slots :is(button, span) {
@@ -1402,6 +2060,11 @@
   }
 
   @media (max-height: 440px), (orientation: portrait) and (max-height: 655px) {
+    /* The close control and shortcut picker each need their own row. */
+    .starfall-skill-pages .project-starfall-bar-editor .project-starfall-bar-slots:has(button) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+
     .project-starfall-touch-sheet .starfall-skill-choices {
       /* A nested scroller can trap the only space available for a swipe. */
       max-height: none;
@@ -1432,10 +2095,126 @@
     gap: 3px;
   }
 
+  .project-starfall-touch-sheet.is-live .project-starfall-character-tabs.project-starfall-segmented {
+    grid-template-columns: 1.3fr .8fr 1fr .8fr;
+  }
+
+  .project-starfall-touch-sheet.is-live .project-starfall-character-tabs button {
+    min-height: 44px;
+    width: auto;
+    padding: 2px;
+    font-size: 13px;
+  }
+
   .project-starfall-touch-sheet.is-live [data-starfall-inventory-tab] {
     padding: 3px;
     font-size: 13px;
     min-height: 44px;
+  }
+
+  .project-starfall-touch-sheet.is-live .starfall-bag-tabs:not(.is-broker) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 3px;
+  }
+
+  .project-starfall-touch-sheet.is-live .starfall-bag-tabs .project-starfall-segmented {
+    grid-template-columns: minmax(44px, 1fr) minmax(53px, 1.12fr) minmax(44px, .88fr) minmax(48px, 1fr);
+  }
+
+  .project-starfall-touch-sheet.is-live [data-starfall-inventory-slot-purchase] {
+    min-height: 44px;
+  }
+
+  .project-starfall-touch-sheet.is-live .starfall-bag-tabs:not(.is-broker) [data-starfall-inventory-slot-purchase] {
+    min-width: 54px;
+    padding: 1px 2px;
+    line-height: 1.2;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* A live bag has room for one list row on a short phone. Keep the
+     exchange available from its fixed header while browsing any stack. */
+  .project-starfall-touch-sheet.is-live [data-starfall-card-tools] {
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+
+  .project-starfall-touch-sheet.is-live [data-starfall-card-tools][aria-expanded="true"] {
+    background: #fff3cf;
+    color: #102338;
+  }
+
+  @container (max-width: 336px) {
+    .project-starfall-modal-header:has([data-starfall-card-tools]) #starfall-touch-title {
+      display: none;
+    }
+  }
+
+  .project-starfall-touch-sheet.is-live:has([data-starfall-card-tools][aria-expanded="false"]) #starfall-card-tools {
+    display: none;
+  }
+
+  .project-starfall-touch-sheet.is-live [data-starfall-card-upgrade-all] {
+    width: 100%;
+    margin-bottom: 4px;
+  }
+
+  .project-starfall-touch-sheet.is-live .project-starfall-inventory-grid.project-starfall-card-inventory-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 3px;
+  }
+
+  .project-starfall-touch-sheet.is-live .project-starfall-card-inventory-grid > .project-starfall-inventory-tile {
+    aspect-ratio: auto;
+    min-height: 0;
+    padding: 2px;
+  }
+
+  .project-starfall-touch-sheet.is-live .project-starfall-card-inventory-grid > .project-starfall-inventory-empty-slot {
+    min-height: 44px;
+  }
+
+  .project-starfall-touch-sheet.is-live button.project-starfall-card-stack {
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    grid-template-rows: auto;
+    align-items: center;
+    min-height: 46px;
+    padding: 3px 5px;
+    text-align: left;
+  }
+
+  .project-starfall-touch-sheet.is-live .project-starfall-card-stack-icon {
+    width: 38px;
+    height: 38px;
+  }
+
+  .project-starfall-touch-sheet.is-live .project-starfall-card-stack-copy {
+    grid-template-columns: auto 1fr;
+    column-gap: 6px;
+    align-items: center;
+  }
+
+  .project-starfall-touch-sheet.is-live .project-starfall-card-stack-copy strong {
+    grid-area: 1 / 1 / 2 / -1;
+    font-size: 14px;
+    line-height: 1.15;
+    color: #fff3cf;
+  }
+
+  .project-starfall-touch-sheet.is-live .project-starfall-card-stack-copy :is(small, .project-starfall-card-rarity) {
+    font-size: 12px;
+    color: #d8ebfa;
+  }
+
+  .project-starfall-touch-sheet.is-live .project-starfall-card-stack-badges {
+    position: static;
+  }
+
+  .project-starfall-touch-sheet.is-live .project-starfall-card-stack-badges span {
+    color: #102338;
+    font-size: 11px;
   }
 
   /* One full row fits below the tabs even in the smallest live panel. */
@@ -1489,6 +2268,31 @@
       font-size: 11px;
     }
 
+    .project-starfall-stage-panel.is-playing:has(> .project-starfall-touch-sheet.is-live:not([hidden])) {
+      /* Keep a scrollable target below the header even with a Rift call.
+         Reserve this space before the call so the scene stays in place. */
+      --sf-hud-room: min(266px, calc(var(--sf-height) - var(--sf-pad) - 88px));
+    }
+
+    @media (max-height: 550px) {
+      .is-playing:has(> .project-starfall-touch-sheet.is-live:not([hidden])) [data-starfall-rift-live] > span {
+        font: 700 12px/1.1 system-ui;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .project-starfall-stage-panel.is-playing:has(> .project-starfall-touch-sheet.is-live:not([hidden])) > [data-starfall-panel-feedback]:not(:empty) {
+        max-width: calc(100% - 8px);
+        padding: 1px 4px;
+        font: 600 12px/1.05 system-ui;
+      }
+    }
+
+    .project-starfall-stage-panel.is-playing:has(.project-starfall-command-deck:not([hidden])) {
+      /* Allow for a three-line readout, meters, sticky header and one
+         full command. Keep the scene steady when the readout changes. */
+      --sf-hud-room: min(216px, calc(var(--sf-height) - var(--sf-pad) - 70px));
+    }
+
     .is-playing .project-starfall-hud:has(> .project-starfall-command-deck:not([hidden])) {
       grid-template-rows: var(--sf-bag-meter-height) minmax(0, 1fr);
     }
@@ -1496,6 +2300,9 @@
     .is-playing .project-starfall-command-deck:not([hidden]) {
       position: static;
       grid-area: 2 / 1;
+      /* Larger touch screens inherit centered HUD items. Constrain the
+         scroll area to its row so Close and the meters stay in view. */
+      align-self: stretch;
       justify-self: center;
       width: min(100%, 460px);
       min-height: 0;
@@ -1521,15 +2328,34 @@
   }
 
   @media (orientation: landscape) {
+    .project-starfall-stage-panel {
+      --sf-window-width: min(354px, 48vw);
+    }
+
+    .project-starfall-stage-panel:has(.project-starfall-command-deck:not([hidden]), > .project-starfall-touch-sheet.is-live[data-panel="inventory"]:not([hidden])) {
+      --sf-window-width: clamp(276px, 48vw, 354px);
+    }
+
+    @media (max-width: 660px) {
+      /* Keep both lines of the warning within the sticky button row. */
+      .is-playing .project-starfall-command-deck[data-page="main"] .project-starfall-command-deck-header span {
+        display: none;
+      }
+
+      .is-playing .project-starfall-command-deck[data-page="main"] .project-starfall-command-deck-header strong {
+        line-height: 1.2;
+      }
+    }
+
     .is-playing .project-starfall-command-deck:not([hidden]) {
       top: max(6px, env(safe-area-inset-top));
       bottom: auto;
-      width: min(354px, 48vw);
+      width: var(--sf-window-width);
       max-height: calc(var(--sf-height) - var(--sf-pad) - 20px);
     }
 
     .project-starfall-touch-sheet.is-live {
-      width: min(354px, 48vw);
+      width: var(--sf-window-width);
       height: min(462px, calc(var(--sf-height) - var(--sf-pad) - 16px));
     }
   }

@@ -22,8 +22,11 @@
       (!configuredSource || global.ProjectStarfallEnemyHurtboxesSource === combatSource));
     let pendingStart = null;
     const openCharacterSelect = ui.openCharacterSelect.bind(ui);
+    const start = root.querySelector('[data-starfall-start-screen]');
+    const status = start?.querySelector?.('[data-starfall-start-status]');
+    const prompt = status?.textContent;
     const setStartLoading = (loading) => {
-      const start = root.querySelector('[data-starfall-start-screen]');
+      if (status && loading) status.textContent = prompt;
       start?.setAttribute('aria-busy', String(loading));
       start?.querySelectorAll('button').forEach(button => { button.disabled = loading; });
       if (loading) {
@@ -37,6 +40,7 @@
     };
     ui.openCharacterSelect = () => {
       if (pendingStart) return pendingStart;
+      if (ui.isStartScreenOpen && engine.retryMapArt) engine.retryMapArt(engine.state.mapId);
       if (combatReady()) return openCharacterSelect();
       setStartLoading(true);
       global.ProjectStarfallEnemyHurtboxesData = null;
@@ -68,7 +72,14 @@
       }, () => {
         if (root.isConnected) {
           setStartLoading(false);
-          ui.showToast('Could not start the game. Select Start to retry.');
+          // The title covers gameplay messages. Keep the error next to Start
+          // until another attempt, without stealing focus from the site.
+          const message = 'Could not start the game. Select Start to retry.';
+          if (status) status.textContent = message;
+          else ui.showToast(message);
+          if (document.activeElement === canvas || document.activeElement === document.body) {
+            start?.querySelector?.('[data-starfall-action="load"]')?.focus();
+          }
         }
         return false;
       }).finally(() => { pendingStart = null; });
@@ -80,13 +91,21 @@
     }
     ui.init();
 
+    // Art and texture warming have fallbacks. The separate combat data gate
+    // above is mandatory even if an optional image never settles.
+    let started = false;
+    let artTimer;
     const beginGame = () => {
+      if (started || !root.isConnected) return;
+      started = true;
+      global.clearTimeout(artTimer);
       if (ui.completeInitialLoad) ui.completeInitialLoad();
     };
     const ready = engine.whenAssetsLoaded ? engine.whenAssetsLoaded() : null;
     const renderReady = engine.whenRenderAssetsLoaded ? engine.whenRenderAssetsLoaded() : null;
     const pending = [ready, renderReady].filter((item) => item && typeof item.then === 'function');
     if (pending.length) {
+      artTimer = global.setTimeout(beginGame, 3000);
       Promise.allSettled(pending).then(beginGame, beginGame);
     } else {
       beginGame();

@@ -250,6 +250,15 @@
       } : null)
       .filter((source) => source && source.cardId);
     const affected = new Set();
+    // Intermediate tiers may be used again by this same combine. Report
+    // what the player actually gains and loses in each stack.
+    const changes = new Map();
+    const change = (cardId, rank, amount) => {
+      const key = cardId + '|' + rank;
+      const entry = changes.get(key) || { cardId, rank, delta: 0 };
+      entry.delta += amount;
+      changes.set(key, entry);
+    };
     let totalCombines = 0;
     let consumedCards = 0;
     let createdCards = 0;
@@ -273,6 +282,8 @@
         totalCombines += quantity;
         consumedCards += consumed;
         createdCards += quantity;
+        change(source.cardId, source.rank, -consumed);
+        change(source.cardId, outputRank, quantity);
         source.quantity = remaining;
         if (output) {
           output.quantity = Math.max(1, Math.floor(Number(output.quantity || 1) || 1)) + quantity;
@@ -303,6 +314,7 @@
       consumedCards,
       createdCards,
       upgradedCards: createdCards,
+      changes: Array.from(changes.values()).filter(row => row.delta),
       affectedStacks: Array.from(affected),
       affectedStackCount: affected.size,
       includeLocked,
@@ -474,6 +486,7 @@
       available: Number(preview.available || availableQuantity),
       needed: Number(preview.needed || upgradeCopyCount),
       maxRank: Number(preview.maxRank || definition && definition.maxRank || 5),
+      minCreate: preview.minCreate || 1,
       maxCreate: Number(preview.maxCreate || 0),
       outputRank: Number(preview.outputRank || card && card.rank || 1),
       cost: {},
@@ -497,6 +510,7 @@
       available: Number(preview.available || availableQuantity),
       needed: Number(preview.needed || 1),
       maxRank: Number(preview.maxRank || definition && definition.maxRank || 5),
+      minCreate: preview.minCreate || 1,
       maxCreate: Number(preview.maxCreate || 0),
       outputRank: Number(preview.outputRank || card && card.rank || 1),
       cost: clonePlain(preview.cost || {}),

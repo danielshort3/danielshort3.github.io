@@ -26,7 +26,7 @@
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
       WHEEL_ORDER, betDefinitions, calculateSettlement, drawUniformIndex,
-      createSpinPlan, sampleSpinMotion, getWheelGeometry
+      createSpinPlan, sampleSpinMotion, getWheelGeometry, analyzeWagers, simulateWagers
     };
   }
   if (typeof document === "undefined") {
@@ -62,6 +62,11 @@
     ball: document.getElementById("roulette-ball"),
     lastPocket: document.getElementById("roulette-last-pocket"),
     payoutBreakdown: document.getElementById("roulette-payout-breakdown"),
+    odds: document.getElementById("roulette-odds"),
+    experiment: document.getElementById("roulette-experiment"),
+    simulation: document.getElementById("roulette-simulation-result"),
+    graph: document.getElementById("roulette-graph"),
+    trials: document.getElementById("roulette-trials"),
     historyMeta: document.getElementById("roulette-history-meta"),
     hotList: document.getElementById("roulette-hot-list"),
     recentList: document.getElementById("roulette-recent-list")
@@ -111,6 +116,7 @@
   let numberGridMode = "";
   let mobileBarFrame = 0;
   let activeSpin = null;
+  let experiment = null;
 
   function hasLocalStorageSupport() {
     try {
@@ -1065,6 +1071,7 @@
   }
 
   function updatePrimaryMetrics() {
+    updateAnalysis();
     const bankroll = formatCurrency(state.bankroll);
     const totalBet = formatCurrency(sumMap(state.activeBets));
 
@@ -1387,6 +1394,123 @@
     return { returned, winningBets };
   }
 
+  function analyzeWagers(bets) {
+    const stake = sumMap(bets);
+    const compatible = !Array.from(bets.keys()).some(id => betDefinitions.get(id)?.numbers.has("00"));
+    const outcomes = ALL_POCKETS.map(pocket => ({
+      pocket, net: calculateSettlement(bets, pocket).returned - stake
+    }));
+    const single = compatible ? outcomes.filter(item => item.pocket !== "00") : null;
+    return { outcomes, single, stake };
+  }
+
+  // Couple the two uniform samples. Only 00 needs a fresh draw on a single-zero wheel.
+  function simulateWagers({ outcomes, single }, count, random = Math.random) {
+    const balances = [STARTING_BANKROLL];
+    const comparison = single ? [STARTING_BANKROLL] : null;
+    for (let i = 0; i < count; i += 1) {
+      const result = outcomes[Math.floor(random() * outcomes.length)];
+      balances.push(balances[i] + result.net);
+      if (comparison) {
+        const other = result.pocket === "00" ? single[Math.floor(random() * single.length)] : result;
+        comparison.push(comparison[i] + other.net);
+      }
+    }
+    return { balances, comparison };
+  }
+
+  function clearExperiment() {
+    experiment = null;
+    refs.graph.hidden = true;
+    refs.simulation.replaceChildren();
+  }
+
+  function updateAnalysis() {
+    if (!refs.odds) return;
+    clearExperiment();
+    const { outcomes, single, stake } = analyzeWagers(state.activeBets);
+    const note = document.getElementById("roulette-comparison");
+    refs.experiment.hidden = !stake;
+    if (!stake) {
+      refs.odds.textContent = "Place chips to see your odds";
+      note.textContent = "Select a bet to compare all 38 outcomes and run a virtual experiment.";
+      return;
+    }
+    const percent = n => (100 * n / outcomes.length).toFixed(1) + "%";
+    const wins = outcomes.filter(item => item.net > 0).length;
+    const losses = outcomes.filter(item => item.net < 0).length;
+    refs.odds.textContent = "Profit " + percent(wins) + " · Even " + percent(38 - wins - losses) + " · Loss " + percent(losses);
+    const mean = list => (list.reduce((sum, item) => sum + item.net, 0) / list.length).toLocaleString("en-US", {
+      style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 3
+    });
+    note.textContent = "Average net per spin on double zero (38 pockets) " + mean(outcomes)
+      + (single ? " · Single zero (37 pockets) " + mean(single) + ". Both wheels share the same spins. Only 00 is redrawn for single zero."
+        : ". Remove bets covering 00 to compare with a single-zero wheel.");
+    document.getElementById("roulette-pocket-nets").replaceChildren(...outcomes.map(({ pocket, net }) => {
+      const item = document.createElement("span");
+      const label = document.createElement("b");
+      label.textContent = pocket;
+      item.dataset.result = net > 0 ? "profit" : net < 0 ? "loss" : "even";
+      item.append(label, net ? formatSignedCurrency(net) : "$0");
+      return item;
+    }));
+  }
+
+  function runExperiment() {
+    if (!state.activeBets.size) return;
+    const count = Number(refs.trials.value);
+    if (![100, 1000, 10000].includes(count)) return;
+    const { balances, comparison } = simulateWagers(analyzeWagers(state.activeBets), count);
+    const series = [[balances, "Double zero", "#ffcd77"]];
+    if (comparison) series.push([comparison, "Single zero", "#83e6ed"]);
+    const low = Math.min(...balances, ...(comparison || []));
+    const high = Math.max(...balances, ...(comparison || []));
+    experiment = { count, series, low, high };
+    refs.graph.hidden = false;
+    refs.graph.setAttribute("aria-label", count + " spins. Balances range from " + low + " to " + high + " credits.");
+    drawExperiment();
+    refs.simulation.replaceChildren();
+    series.forEach(([values, name, color], index) => {
+      const label = document.createElement("div");
+      label.style.color = color;
+      const end = values[count];
+      label.textContent = (index ? "┄ " : "━ ") + name + " · " + end.toLocaleString("en-US")
+        + " credits (" + formatSignedCurrency(end - STARTING_BANKROLL) + " net)";
+      refs.simulation.append(label);
+    });
+  }
+
+  function drawExperiment() {
+    if (!experiment) return;
+    const { count, series, low, high } = experiment;
+    const graph = refs.graph;
+    const pixels = graph.getBoundingClientRect().width;
+    if (!pixels) return;
+    graph.width = Math.max(420, Math.round(pixels * 2));
+    const ctx = graph.getContext("2d");
+    const y = value => 28 + (high - value) * (graph.height - 70) / Math.max(1, high - low);
+    ctx.font = "22px monospace";
+    ctx.fillStyle = "#ebf1e6";
+    const fmt = n => n.toLocaleString("en-US", { maximumFractionDigits: 1, notation: "compact" });
+    const left = Math.max(...[high, low].map(v => ctx.measureText(fmt(v)).width)) + 20;
+    const width = graph.width - left - 10;
+    for (const value of new Set([low, high])) {
+      ctx.fillText(fmt(value), 4, y(value) + 7);
+      ctx.fillRect(left, y(value), width, 1);
+    }
+    ctx.fillText("0", left, graph.height - 6);
+    ctx.textAlign = "right";
+    ctx.fillText(count.toLocaleString("en-US") + " spins", graph.width - 10, graph.height - 6);
+    series.forEach(([values, , color], index) => {
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = color;
+      ctx.setLineDash(index ? [9, 5] : []);
+      ctx.beginPath();
+      values.forEach((balance, i) => ctx.lineTo(left + i / count * width, y(balance)));
+      ctx.stroke();
+    });
+  }
+
   function renderPayoutBreakdown(winningPocket, totalWager, settlement) {
     if (!refs.payoutBreakdown) {
       return;
@@ -1452,7 +1576,7 @@
     if (returned > 0) {
       setStatus(
         `Pocket ${winningPocket} (${color}). Returned ${formatCurrency(returned)}. Round result ${formatSignedCurrency(net)}.`,
-        "good"
+        net > 0 ? "good" : net < 0 ? "warn" : "neutral"
       );
     } else {
       setStatus(
@@ -1797,6 +1921,19 @@
   }
 
   function bindEvents() {
+    const lab = document.getElementById("roulette-lab");
+    document.getElementById("roulette-analysis-link")?.addEventListener("click", () => {
+      lab.open = true;
+      lab.querySelector("summary").focus({ preventScroll: true });
+      lab.scrollIntoView({ block: "start" });
+    });
+    lab?.addEventListener("toggle", () => { if (lab.open) drawExperiment(); });
+    document.getElementById("roulette-simulate")?.addEventListener("click", runExperiment);
+    refs.trials?.addEventListener("change", clearExperiment);
+    document.getElementById("roulette-jump")?.addEventListener("click", () => {
+      document.querySelector(".roulette00-table-card").scrollIntoView({ block: "start" });
+      chipButtons.find(button => button.classList.contains("is-selected"))?.focus({ preventScroll: true });
+    });
     refs.spinButton.addEventListener("click", () => {
       handleSpin().catch(() => {
         state.spinning = false;
@@ -1868,6 +2005,7 @@
       resizeTimer = window.setTimeout(() => {
         renderWheelLabels();
         renderBallPosition();
+        drawExperiment();
       }, 140);
     });
     window.addEventListener("scroll", scheduleMobileBarVisibility, { passive: true });

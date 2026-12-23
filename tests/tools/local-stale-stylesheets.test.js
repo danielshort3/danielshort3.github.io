@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { once } = require('events');
-const { createLocalServer, resolveCurrentStylesheetFile } = require('../../build/dev');
+const { createLocalServer, resolveCurrentStylesheetFile, resolveSourceStaticFallback } = require('../../build/dev');
 
 async function run() {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'site-stale-stylesheets-'));
@@ -39,6 +39,13 @@ async function run() {
     await once(server, 'listening');
     const origin = `http://127.0.0.1:${server.address().port}`;
     const repository = path.resolve(__dirname, '../..');
+    // Test source resolution directly so a finished public/ build cannot mask a missing fallback.
+    assert.strictEqual(resolveSourceStaticFallback('/'), path.join(repository, 'index.html'));
+    assert.strictEqual(resolveSourceStaticFallback('/manifest.json'), path.join(repository, 'manifest.json'));
+    assert.strictEqual(resolveSourceStaticFallback('/sw.js'), path.join(repository, 'sw.js'));
+    for (const missing of ['/unknown', '/missing-manifest.json', '/package.json', '/other.js', '/sw.js.map']) {
+      assert.strictEqual(resolveSourceStaticFallback(missing), null, 'Only intended site files get a source fallback');
+    }
     const manifest = JSON.parse(fs.readFileSync(path.join(repository, 'public/dist/styles-manifest.json'), 'utf8'));
     for (const [request, file] of [['/dist/styles.6ec3f3dd.css', manifest.file], ['/dist/styles-home.7f761444.css', manifest.homeFile]]) {
       const response = await fetch(origin + request);

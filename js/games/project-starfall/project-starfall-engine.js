@@ -135,6 +135,13 @@
     return typeof EngineInventory[name] === 'function' ? EngineInventory[name] : null;
   }
 
+  for (const method of [
+    'createInventorySellRules', 'createShopEntrySnapshot', 'createShopSellInventoryItems', 'createShopSellPreview',
+    'createShopSellItemSnapshot', 'createShopSellItemSnapshots', 'createShopVendorSnapshot'
+  ]) {
+    if (!getEngineInventoryHelper(method)) throw new Error('Missing inventory helper ' + method);
+  }
+
   const EngineUpgrades = (typeof require === 'function' ? require('./engine/upgrades.js') : null) || EngineModules.upgrades || {};
 
   function getEngineUpgradeHelper(name) {
@@ -161,6 +168,16 @@
     return typeof EngineLoot[name] === 'function' ? EngineLoot[name] : null;
   }
 
+  for (const method of [
+    'createLootInventoryAdmissionContext', 'getLootAdmissionContextCapacity', 'getLootAdmissionContextUsedSlots',
+    'getStackableInventoryAddCapacityForAdmission', 'createLootDropInventoryAdmission',
+    'createLootDropCacheContext', 'lootDropCacheMatches', 'createCurrentMapLootDropCaches',
+    'createLootDropUidMapCache', 'removeLootDropByUid', 'isLootCollectible', 'createLootDrawBox',
+    'lootDrawBoxOverlapsBox', 'lootDropCouldOverlapBox'
+  ]) {
+    if (!getEngineLootHelper(method)) throw new Error('Missing loot helper ' + method);
+  }
+
   const EnginePet = (typeof require === 'function' ? require('./engine/pet.js') : null) || EngineModules.pet || {};
 
   function getEnginePetValue(name, fallback) {
@@ -179,6 +196,14 @@
 
   function getEngineMonsterGuideHelper(name) {
     return typeof EngineMonsterGuide[name] === 'function' ? EngineMonsterGuide[name] : null;
+  }
+
+  // The guide and its saved progress must use the same definitions.
+  for (const method of [
+    'getMonsterGuideProgressEntry', 'getMonsterGuideBossSetDropRows', 'createMonsterGuideDropInfo',
+    'applyMonsterGuideDropProgress', 'createMonsterGuideEntrySnapshot'
+  ]) {
+    if (!getEngineMonsterGuideHelper(method)) throw new Error('Missing monster-guide helper ' + method);
   }
 
   const EnginePlinko = (typeof require === 'function' ? require('./engine/plinko.js') : null) || EngineModules.plinko || {};
@@ -383,13 +408,15 @@
   const EngineMapModifiers = (typeof require === 'function' ? require('./engine/map-modifiers.js') : null) || EngineModules.mapModifiers || {};
 
   function getEngineMapModifierHelper(name) {
-    return typeof EngineMapModifiers[name] === 'function' ? EngineMapModifiers[name] : null;
+    if (typeof EngineMapModifiers[name] !== 'function') throw new Error('Missing map-modifiers helper ' + name);
+    return EngineMapModifiers[name];
   }
 
   const EngineMapMechanics = (typeof require === 'function' ? require('./engine/map-mechanics.js') : null) || EngineModules.mapMechanics || {};
 
   function getEngineMapMechanicHelper(name) {
-    return typeof EngineMapMechanics[name] === 'function' ? EngineMapMechanics[name] : null;
+    if (typeof EngineMapMechanics[name] !== 'function') throw new Error('Missing map-mechanics helper ' + name);
+    return EngineMapMechanics[name];
   }
 
   const EngineRiftCounterplay = (typeof require === 'function' ? require('./engine/rift-counterplay.js') : null) || EngineModules.riftCounterplay || {};
@@ -411,6 +438,15 @@
   }
 
   const EngineDungeons = (typeof require === 'function' ? require('./engine/dungeons.js') : null) || EngineModules.dungeons || {};
+
+  // Room-specific goals must agree across the tracker, restore and payout.
+  for (const method of [
+    'createDungeonObjectiveRunState', 'getDungeonObjectiveDefinitions', 'ensureDungeonRunObjectives',
+    'recordDungeonObjectiveRunProgress', 'failDungeonObjectiveRun', 'finalizeDungeonObjectiveRunState',
+    'awardDungeonObjectiveRunRewards'
+  ]) {
+    if (!getEngineDungeonHelper(method)) throw new Error('Missing dungeon helper ' + method);
+  }
 
   function getEngineDungeonHelper(name) {
     return typeof EngineDungeons[name] === 'function' ? EngineDungeons[name] : null;
@@ -941,6 +977,7 @@
   const ENEMY_JUMP_COOLDOWN = 1.05;
   const ENEMY_STUCK_SECONDS = 0.72;
   const LOOT_DROP_GRAVITY = 980;
+  const LOOT_DROP_STEP = 1 / 60;
   const LOOT_GROUND_OFFSET = getEngineLootValue('LOOT_GROUND_OFFSET', 18);
   const LOOT_DROP_SETTLE_SPEED = 90;
   const LOOT_HOLD_INTERVAL = 0.12;
@@ -1005,6 +1042,7 @@
   const PARTY_LEVEL_SPREAD = 2;
   const PARTY_AI_FOLLOW_SPEED = 285;
   const PARTY_AI_WANDER_SPEED = 210;
+  const PARTY_AI_SKILL_MARGIN = 28;
   const PARTY_AI_ATTACK_RANGE_MELEE = 86;
   const PARTY_AI_ATTACK_RANGE_RANGED = 430;
   const PARTY_AI_TARGET_RANGE = 1800;
@@ -1392,6 +1430,27 @@
   const UPDATE_PERFORMANCE_BENCHMARK_PHASE_STATE = getEnginePerformanceHelper('updatePerformanceBenchmarkPhaseState');
   const CAPTURE_PERFORMANCE_BENCHMARK_STATE = getEnginePerformanceHelper('capturePerformanceBenchmarkState');
   const CREATE_PERFORMANCE_BENCHMARK_RESTORE_STATE = getEnginePerformanceHelper('createPerformanceBenchmarkRestoreState');
+  // Both supported entry points load engine/performance. In a partial
+  // script host refuse to switch characters if any step is missing.
+  const BENCHMARK_AVAILABLE = [
+    GET_PERFORMANCE_BENCHMARK_PLATFORM,
+    GET_PERFORMANCE_BENCHMARK_ENEMY_IDS,
+    CREATE_PERFORMANCE_BENCHMARK_SCENE_PLAN,
+    CREATE_PERFORMANCE_BENCHMARK_PROJECTILE,
+    CREATE_PERFORMANCE_BENCHMARK_EFFECT,
+    CREATE_PERFORMANCE_BENCHMARK_DAMAGE_SPLAT,
+    CREATE_PERFORMANCE_BENCHMARK_LOAD_PLAN,
+    CREATE_PERFORMANCE_BENCHMARK_ENEMY_SPAWN_PLAN,
+    CREATE_PERFORMANCE_BENCHMARK_CHARACTER_STATE,
+    CREATE_PERFORMANCE_BENCHMARK_RESULT,
+    CREATE_PERFORMANCE_BENCHMARK_REPORT,
+    CREATE_PERFORMANCE_BENCHMARK_SNAPSHOT,
+    CREATE_PERFORMANCE_BENCHMARK_COMPLETE_STATE,
+    CREATE_PERFORMANCE_BENCHMARK_START_STATE,
+    UPDATE_PERFORMANCE_BENCHMARK_PHASE_STATE,
+    CAPTURE_PERFORMANCE_BENCHMARK_STATE,
+    CREATE_PERFORMANCE_BENCHMARK_RESTORE_STATE
+  ].every(Boolean);
   const MONSTER_DROP_TABLE_CACHE_LIMIT = 256;
   const HELD_SKILL_MISS_RETRY_SECONDS = 0.12;
   const HELD_SKILL_CASTS_PER_FRAME = 1;
@@ -1487,16 +1546,7 @@
 	  const INVENTORY_SELL_RARITIES = getEngineInventoryValue('INVENTORY_SELL_RARITIES', Object.freeze(RARITY_ORDER.filter((rarity) => rarity !== 'Relic')));
 	  const INVENTORY_SELL_THRESHOLD_MIN = getEngineInventoryValue('INVENTORY_SELL_THRESHOLD_MIN', -9999);
 	  const INVENTORY_SELL_THRESHOLD_MAX = getEngineInventoryValue('INVENTORY_SELL_THRESHOLD_MAX', 9999);
-	  const DEFAULT_INVENTORY_SELL_RARITIES = getEngineInventoryValue('DEFAULT_INVENTORY_SELL_RARITIES', Object.freeze(INVENTORY_SELL_RARITIES.reduce((rarities, rarity) => {
-	    rarities[rarity] = false;
-	    return rarities;
-	  }, {})));
-	  const DEFAULT_INVENTORY_SELL_RULES = getEngineInventoryValue('DEFAULT_INVENTORY_SELL_RULES', Object.freeze({
-	    autoSell: false,
-	    matchWeak: true,
-	    matchNonClass: false,
-	    rarities: DEFAULT_INVENTORY_SELL_RARITIES
-	  }));
+
   const ITEM_RARITY_VISUALS = Data && Data.ITEM_RARITY_VISUALS ? Data.ITEM_RARITY_VISUALS : Object.freeze({
     Common: Object.freeze({ color: '#d8e5ec', glow: 7, alpha: 0.5, ring: 1.4 }),
     Uncommon: Object.freeze({ color: '#74d680', glow: 11, alpha: 0.7, ring: 1.8 }),
@@ -3083,6 +3133,12 @@
     return source;
   };
 
+  function getCardSlotIndex(value) {
+    // A missing DOM attribute is null. The first canvas slot is numeric zero.
+    const index = typeof value === 'string' && value.trim() ? Number(value) : value;
+    return Number.isFinite(index) ? Math.floor(index) : -1;
+  }
+
   const createCardDeckSlots = getEngineCardHelper('createCardDeckSlots')
     ? (value) => getEngineCardHelper('createCardDeckSlots')(value, { deckSlotCount: CARD_DECK_SLOT_COUNT })
     : function createCardDeckSlotsFallback(value) {
@@ -3227,7 +3283,7 @@
 
   function getMaterialDisplayName(materialId) {
     const material = MATERIAL_DROP_DEFINITIONS[materialId];
-    return material && material.name || formatStatName(materialId);
+    return material && material.name || formatPotentialStatLabel(materialId);
   }
 
   function getMaterialAssetIdForMaterial(materialId) {
@@ -4133,6 +4189,8 @@
   const GET_WORLD_MAP_ADJACENT_EDGES = getEngineWorldMapHelper('getWorldMapAdjacentEdges');
   const CREATE_WORLD_MAP_PATH_MAP = getEngineWorldMapHelper('createWorldMapPathMap');
   const CREATE_WORLD_MAP_PATH = getEngineWorldMapHelper('createWorldMapPath');
+  const campaignMaps = getEngineWorldMapHelper('getCampaignMapIds')?.(Data);
+  const hasCampaignEntrance = mapId => !!mapId && (!campaignMaps || campaignMaps.has(mapId));
   const IS_WORLD_MAP_EDGE_COMPLETED = getEngineWorldMapHelper('isWorldMapEdgeCompleted');
   const CREATE_WORLD_MAP_NODE_COMPLETION = getEngineWorldMapHelper('createWorldMapNodeCompletion');
 
@@ -4211,7 +4269,8 @@
     const type = ['quest', 'trial', 'dungeon', 'mapKill', 'map'].includes(source.type) ? source.type : '';
     return {
       type,
-      id: type ? normalizeId(source.id) : ''
+      id: type ? normalizeId(source.id) : '',
+      ...(type && source.pinned === true ? { pinned: true } : {})
     };
   }
 
@@ -4350,7 +4409,7 @@
   const CREATE_MAP_MODIFIER_SNAPSHOT = getEngineMapModifierHelper('createMapModifierSnapshot');
   const GET_MAP_MECHANIC_DEFINITION_BY_ID = getEngineMapMechanicHelper('getMapMechanicDefinitionById');
   const NORMALIZE_MAP_MECHANIC_SECTION_ID = getEngineMapMechanicHelper('normalizeMapMechanicSectionId');
-  const GET_DEFAULT_MAP_MECHANIC_SECTION_ID = getEngineMapMechanicHelper('getDefaultMapMechanicSectionId');
+  const GET_RIFT_CONTRACTS = getEngineMapMechanicHelper('getRiftContracts');
   const CREATE_MAP_MECHANIC_ENTRY_STATE = getEngineMapMechanicHelper('createMapMechanicEntryState');
   const CREATE_MAP_MECHANIC_STATE = getEngineMapMechanicHelper('createMapMechanicState');
   const CREATE_RIFT_STATE = getEngineMapMechanicHelper('createRiftState');
@@ -4383,108 +4442,23 @@
   });
 
   function createMapModifierState(value) {
-    if (CREATE_MAP_MODIFIER_STATE) {
-      return CREATE_MAP_MODIFIER_STATE(value, { data: Data });
-    }
-    const source = value && typeof value === 'object' ? value : {};
-    const validModifierIds = new Set((Data.MAP_MODIFIERS || []).map((modifier) => modifier.id));
-    const activeByMapId = {};
-    Object.entries(source.activeByMapId || source.activeByMap || {}).forEach(([mapId, ids]) => {
-      const key = normalizeId(mapId);
-      if (!key || !getById(Data.MAPS || [], key)) return;
-      const list = (Array.isArray(ids) ? ids : [ids])
-        .map(normalizeId)
-        .filter((id) => validModifierIds.has(id));
-      if (list.length) activeByMapId[key] = Array.from(new Set(list)).slice(0, 2);
-    });
-    const unlockedIds = Array.isArray(source.unlockedIds)
-      ? source.unlockedIds.map(normalizeId).filter((id) => validModifierIds.has(id))
-      : (Data.MAP_MODIFIERS || []).map((modifier) => modifier.id);
-    return {
-      activeByMapId,
-      unlockedIds: Array.from(new Set(unlockedIds))
-    };
+    return CREATE_MAP_MODIFIER_STATE(value, { data: Data });
   }
 
   function getMapMechanicDefinitionById(mapId) {
-    if (GET_MAP_MECHANIC_DEFINITION_BY_ID) {
-      return GET_MAP_MECHANIC_DEFINITION_BY_ID(mapId, { data: Data });
-    }
-    const id = normalizeId(mapId);
-    return id && Data.MAP_MECHANIC_DEFINITIONS && Data.MAP_MECHANIC_DEFINITIONS[id] || null;
+    return GET_MAP_MECHANIC_DEFINITION_BY_ID(mapId, { data: Data });
   }
 
   function normalizeMapMechanicSectionId(definition, sectionId) {
-    if (NORMALIZE_MAP_MECHANIC_SECTION_ID) {
-      return NORMALIZE_MAP_MECHANIC_SECTION_ID(definition, sectionId);
-    }
-    const id = normalizeId(sectionId);
-    if (!definition || !id) return '';
-    const sections = Array.isArray(definition.sections) ? definition.sections : [];
-    return sections.some((section) => section && section.id === id) ? id : '';
-  }
-
-  function getDefaultMapMechanicSectionId(definition) {
-    if (GET_DEFAULT_MAP_MECHANIC_SECTION_ID) {
-      return GET_DEFAULT_MAP_MECHANIC_SECTION_ID(definition);
-    }
-    if (!definition) return '';
-    const activeIds = Array.isArray(definition.activeSectionIds) ? definition.activeSectionIds : [];
-    return activeIds.find((sectionId) => normalizeMapMechanicSectionId(definition, sectionId)) ||
-      normalizeMapMechanicSectionId(definition, definition.objectiveSectionId) ||
-      (definition.sections && definition.sections[0] && definition.sections[0].id || '');
+    return NORMALIZE_MAP_MECHANIC_SECTION_ID(definition, sectionId);
   }
 
   function createMapMechanicEntryState(definition, value) {
-    if (CREATE_MAP_MECHANIC_ENTRY_STATE) {
-      return CREATE_MAP_MECHANIC_ENTRY_STATE(definition, value);
-    }
-    const source = value && typeof value === 'object' ? value : {};
-    const activeSectionId = normalizeMapMechanicSectionId(definition, source.activeSectionId) || getDefaultMapMechanicSectionId(definition);
-    const sectionHits = {};
-    Object.entries(source.sectionHits || {}).forEach(([sectionId, amount]) => {
-      const id = normalizeMapMechanicSectionId(definition, sectionId);
-      if (id) sectionHits[id] = Math.max(0, Math.floor(Number(amount || 0) || 0));
-    });
-    const cycleSectionIds = Array.isArray(source.cycleSectionIds)
-      ? source.cycleSectionIds.map((sectionId) => normalizeMapMechanicSectionId(definition, sectionId)).filter(Boolean)
-      : [];
-    const activeIds = Array.isArray(definition && definition.activeSectionIds) ? definition.activeSectionIds : [];
-    const activeSectionIndex = activeIds.findIndex((sectionId) => sectionId === activeSectionId);
-    return {
-      activeSectionId,
-      activeSectionIndex: activeSectionIndex >= 0 ? activeSectionIndex : 0,
-      progress: Math.max(0, Number(source.progress || 0)),
-      completedCycles: Math.max(0, Math.floor(Number(source.completedCycles || 0) || 0)),
-      eventCount: Math.max(0, Math.floor(Number(source.eventCount || 0) || 0)),
-      objectiveCount: Math.max(0, Math.floor(Number(source.objectiveCount || 0) || 0)),
-      surgeCount: Math.max(0, Math.floor(Number(source.surgeCount || 0) || 0)),
-      surgeActiveUntil: Math.max(0, Number(source.surgeActiveUntil || 0)),
-      lastSectionId: normalizeMapMechanicSectionId(definition, source.lastSectionId),
-      repeatCount: Math.max(0, Math.floor(Number(source.repeatCount || 0) || 0)),
-      antiCampStacks: clamp(Math.floor(Number(source.antiCampStacks || 0) || 0), 0, 8),
-      rewardScale: clamp(Number(source.rewardScale || 1) || 1, Number(definition && definition.minimumRewardScale || 0.5), 1),
-      sectionHits,
-      cycleSectionIds: Array.from(new Set(cycleSectionIds)),
-      lastCompletedAt: Math.max(0, Number(source.lastCompletedAt || 0))
-    };
+    return CREATE_MAP_MECHANIC_ENTRY_STATE(definition, value);
   }
 
   function createMapMechanicState(value) {
-    if (CREATE_MAP_MECHANIC_STATE) {
-      return CREATE_MAP_MECHANIC_STATE(value, { data: Data });
-    }
-    const source = value && typeof value === 'object' ? value : {};
-    const sourceByMapId = source.byMapId && typeof source.byMapId === 'object'
-      ? source.byMapId
-      : source.mapMechanicsByMapId && typeof source.mapMechanicsByMapId === 'object'
-        ? source.mapMechanicsByMapId
-        : source;
-    const byMapId = {};
-    Object.entries(Data.MAP_MECHANIC_DEFINITIONS || {}).forEach(([mapId, definition]) => {
-      byMapId[mapId] = createMapMechanicEntryState(definition, sourceByMapId[mapId]);
-    });
-    return { byMapId };
+    return CREATE_MAP_MECHANIC_STATE(value, { data: Data });
   }
 
   const CREATE_MAP_ANALYTICS_ENTRY_STATE = getEngineMapAnalyticsHelper('createMapAnalyticsEntryState');
@@ -4543,23 +4517,7 @@
   }
 
   function createRiftState(value, options) {
-    if (CREATE_RIFT_STATE) {
-      return CREATE_RIFT_STATE(value, Object.assign({ data: Data }, options || {}));
-    }
-    const source = value && typeof value === 'object' ? value : {};
-    const validMutationIds = new Set((Data.MUTATIONS || []).map((mutation) => mutation.id));
-    const tier = Math.max(1, Math.floor(Number(source.tier || 1) || 1));
-    const mutationIds = Array.isArray(source.mutationIds)
-      ? source.mutationIds.map(normalizeId).filter((id) => validMutationIds.has(id))
-      : [];
-    return {
-      tier,
-      bestTier: Math.max(tier, Math.floor(Number(source.bestTier || tier) || tier)),
-      score: Math.max(0, Math.floor(Number(source.score || 0) || 0)),
-      mutationIds: Array.from(new Set(mutationIds)).slice(0, 3),
-      startedAt: Number(source.startedAt || 0),
-      mapMechanics: createMapMechanicState(source.mapMechanics || source.mapMechanicsByMapId)
-    };
+    return CREATE_RIFT_STATE(value, Object.assign({ data: Data }, options || {}));
   }
 
   const CREATE_SKILL_MODIFIER_STATE = getEngineSkillModifierHelper('createSkillModifierState');
@@ -4695,33 +4653,11 @@
   }
 
   function createDungeonObjectiveRunState(dungeonId, value) {
-    if (getEngineDungeonHelper('createDungeonObjectiveRunState')) {
-      return getEngineDungeonHelper('createDungeonObjectiveRunState')(dungeonId, value, { data: Data });
-    }
-    const source = value && typeof value === 'object' ? value : {};
-    const configured = Data.DUNGEON_OBJECTIVES || [];
-    return configured.reduce((objectives, objective) => {
-      const id = normalizeId(objective && objective.id);
-      if (!id) return objectives;
-      const entry = source[id] && typeof source[id] === 'object' ? source[id] : {};
-      const goal = Math.max(1, Number(objective.goal || 1) || 1);
-      objectives[id] = {
-        progress: clamp(Number(entry.progress || 0), 0, goal),
-        complete: !!entry.complete || Number(entry.progress || 0) >= goal,
-        failed: !!entry.failed,
-        claimed: !!entry.claimed
-      };
-      return objectives;
-    }, {});
+    return getEngineDungeonHelper('createDungeonObjectiveRunState')(dungeonId, value, { data: Data });
   }
 
   function getDungeonObjectiveDefinitionsState(dungeonId) {
-    if (getEngineDungeonHelper('getDungeonObjectiveDefinitions')) {
-      return getEngineDungeonHelper('getDungeonObjectiveDefinitions')(dungeonId, { data: Data });
-    }
-    const dungeon = getById(Data.DUNGEONS || [], dungeonId);
-    if (!dungeon) return [];
-    return Data.DUNGEON_OBJECTIVES || [];
+    return getEngineDungeonHelper('getDungeonObjectiveDefinitions')(dungeonId, { data: Data });
   }
 
   function getActiveDungeonDefinitionState(dungeons) {
@@ -4748,89 +4684,25 @@
   }
 
   function ensureDungeonRunObjectivesState(run) {
-    if (getEngineDungeonHelper('ensureDungeonRunObjectives')) {
-      return getEngineDungeonHelper('ensureDungeonRunObjectives')(run, { data: Data });
-    }
-    if (!run || !run.dungeonId) return {};
-    run.objectives = createDungeonObjectiveRunState(run.dungeonId, run.objectives);
-    return run.objectives;
+    return getEngineDungeonHelper('ensureDungeonRunObjectives')(run, { data: Data });
   }
 
   function recordDungeonObjectiveRunProgressState(run, type, amount) {
-    if (getEngineDungeonHelper('recordDungeonObjectiveRunProgress')) {
-      return getEngineDungeonHelper('recordDungeonObjectiveRunProgress')(run, type, amount, { data: Data });
-    }
-    if (!run || run.completedAt || !run.dungeonId) return false;
-    const objectives = ensureDungeonRunObjectivesState(run);
-    let changed = false;
-    (Data.DUNGEON_OBJECTIVES || []).forEach((objective) => {
-      if (!objective || objective.type !== type) return;
-      const entry = objectives[objective.id];
-      if (!entry || entry.failed || entry.complete) return;
-      const goal = Math.max(1, Number(objective.goal || 1));
-      entry.progress = clamp(Number(entry.progress || 0) + Math.max(0, Number(amount || 1)), 0, goal);
-      entry.complete = entry.progress >= goal;
-      changed = true;
-    });
-    return changed;
+    return getEngineDungeonHelper('recordDungeonObjectiveRunProgress')(run, type, amount, { data: Data });
   }
 
   function failDungeonObjectiveRunState(run, type) {
-    if (getEngineDungeonHelper('failDungeonObjectiveRun')) {
-      return getEngineDungeonHelper('failDungeonObjectiveRun')(run, type, { data: Data });
-    }
-    if (!run || run.completedAt || !run.dungeonId) return false;
-    const objectives = ensureDungeonRunObjectivesState(run);
-    let changed = false;
-    (Data.DUNGEON_OBJECTIVES || []).forEach((objective) => {
-      if (!objective || objective.type !== type) return;
-      const entry = objectives[objective.id];
-      if (!entry || entry.complete) return;
-      entry.failed = true;
-      changed = true;
-    });
-    return changed;
+    return getEngineDungeonHelper('failDungeonObjectiveRun')(run, type, { data: Data });
   }
 
   function finalizeDungeonObjectiveRunState(run) {
-    if (getEngineDungeonHelper('finalizeDungeonObjectiveRunState')) {
-      const options = { data: Data, nowMs: Date.now() };
-      if (run && !run.startedAt) options.fallbackStartedAt = Date.now();
-      return getEngineDungeonHelper('finalizeDungeonObjectiveRunState')(run, options);
-    }
-    if (!run || !run.dungeonId) return;
-    const elapsed = Math.max(0, (Date.now() - Number(run.startedAt || Date.now())) / 1000);
-    (Data.DUNGEON_OBJECTIVES || []).forEach((objective) => {
-      if (!objective || objective.type !== 'timedClear') return;
-      const entry = ensureDungeonRunObjectivesState(run)[objective.id];
-      if (!entry) return;
-      const goal = Math.max(1, Number(objective.goal || 1));
-      entry.progress = Math.min(goal, elapsed <= goal ? goal : 0);
-      entry.complete = elapsed <= goal;
-      entry.failed = elapsed > goal;
-    });
-    const survival = (Data.DUNGEON_OBJECTIVES || []).find((objective) => objective.type === 'partySurvival');
-    if (survival) {
-      const entry = ensureDungeonRunObjectivesState(run)[survival.id];
-      if (entry) {
-        entry.progress = Number(run.partyDefeats || 0) > 0 ? 0 : 1;
-        entry.complete = Number(run.partyDefeats || 0) <= 0;
-        entry.failed = Number(run.partyDefeats || 0) > 0;
-      }
-    }
+    const options = { data: Data, nowMs: Date.now() };
+    if (run && !run.startedAt) options.fallbackStartedAt = Date.now();
+    return getEngineDungeonHelper('finalizeDungeonObjectiveRunState')(run, options);
   }
 
   function awardDungeonObjectiveRunRewardsState(run, awardReward) {
-    if (getEngineDungeonHelper('awardDungeonObjectiveRunRewards')) {
-      return getEngineDungeonHelper('awardDungeonObjectiveRunRewards')(run, awardReward, { data: Data });
-    }
-    if (!run || !run.objectives) return;
-    (Data.DUNGEON_OBJECTIVES || []).forEach((objective) => {
-      const entry = run.objectives[objective.id];
-      if (!entry || !entry.complete || entry.claimed || !objective.reward) return;
-      awardReward(objective.reward);
-      entry.claimed = true;
-    });
+    return getEngineDungeonHelper('awardDungeonObjectiveRunRewards')(run, awardReward, { data: Data });
   }
 
   function createDungeonState(value) {
@@ -5585,12 +5457,22 @@
     if (IS_PARTY_STATE_NORMALIZED) {
       return IS_PARTY_STATE_NORMALIZED(party, partyHelperOptions);
     }
-    return !!(party && typeof party === 'object' && party[PARTY_STATE_NORMALIZED_KEY] === true);
+    return !!(party && typeof party === 'object' && party[PARTY_STATE_NORMALIZED_KEY] === true &&
+      !Object.prototype.propertyIsEnumerable.call(party, PARTY_STATE_NORMALIZED_KEY));
+  }
+
+  const initializedPartyMembers = new WeakSet();
+
+  function partyMembersReady(members) {
+    return Array.isArray(members) && members.length <= PARTY_MAX_MEMBERS &&
+      members.every(member => initializedPartyMembers.has(member));
   }
 
   function createPartyState(value) {
     if (CREATE_PARTY_STATE) {
-      return CREATE_PARTY_STATE(value, partyHelperOptions);
+      const party = CREATE_PARTY_STATE(value, partyHelperOptions);
+      for (const member of party.members) initializedPartyMembers.add(member);
+      return party;
     }
     const source = value && typeof value === 'object' ? value : {};
     const validIds = new Set((Data.PROTOTYPE_PARTY_MEMBERS || []).map((member) => member.id));
@@ -5727,6 +5609,12 @@
   }
 
   function createPartyMemberState(value, index) {
+    const member = buildPartyMemberState(value, index);
+    if (member) initializedPartyMembers.add(member);
+    return member;
+  }
+
+  function buildPartyMemberState(value, index) {
     if (CREATE_PARTY_MEMBER_STATE) {
       return CREATE_PARTY_MEMBER_STATE(value, index, partyHelperOptions);
     }
@@ -6146,6 +6034,7 @@
       return true;
     }
     if (type === 'loot') {
+      if (data.playerDropped || !!objective.huntProof !== !!data.huntProof) return false;
       if (objective.kind && objective.kind !== data.kind) return false;
       if (objective.materialId && objective.materialId !== data.materialId) return false;
       if (objective.consumableId && objective.consumableId !== data.consumableId) return false;
@@ -6983,26 +6872,7 @@
     );
   };
 
-  const createInventorySellRarityMap = getEngineInventoryHelper('createInventorySellRarityMap') || function createInventorySellRarityMapFallback(value) {
-    const source = value && typeof value === 'object' ? value : {};
-    return INVENTORY_SELL_RARITIES.reduce((rarities, rarity) => {
-      const lowerKey = normalizeId(rarity).toLowerCase();
-      const sourceKey = Object.keys(source).find((key) => normalizeId(key).toLowerCase() === lowerKey);
-      const direct = sourceKey ? source[sourceKey] : false;
-      rarities[rarity] = !!direct;
-      return rarities;
-    }, {});
-  };
-
-  const createInventorySellRules = getEngineInventoryHelper('createInventorySellRules') || function createInventorySellRulesFallback(value) {
-    const source = value && typeof value === 'object' ? value : {};
-    return {
-      autoSell: Object.prototype.hasOwnProperty.call(source, 'autoSell') ? !!source.autoSell : DEFAULT_INVENTORY_SELL_RULES.autoSell,
-      matchWeak: Object.prototype.hasOwnProperty.call(source, 'matchWeak') ? !!source.matchWeak : DEFAULT_INVENTORY_SELL_RULES.matchWeak,
-      matchNonClass: Object.prototype.hasOwnProperty.call(source, 'matchNonClass') ? !!source.matchNonClass : DEFAULT_INVENTORY_SELL_RULES.matchNonClass,
-      rarities: createInventorySellRarityMap(source.rarities)
-    };
-  };
+  const createInventorySellRules = getEngineInventoryHelper('createInventorySellRules');
 
   const getInventorySlotCoinCost = getEngineInventoryHelper('getInventorySlotCoinCost') || function getInventorySlotCoinCostFallback(tabId, slotNumber) {
     const tab = normalizeInventoryTab(tabId);
@@ -7204,18 +7074,22 @@
     return item;
   }
 
-	  function makeItem(base, options) {
-	    const config = options || {};
-	    const rarity = config.rarity || base.rarity || 'Common';
-	    const rarityIndex = Math.max(0, RARITY_ORDER.indexOf(rarity));
-	    const bonus = 1 + rarityIndex * 0.12 + (config.levelBoost || 0);
-    const baseStats = cloneStats(base.stats);
+  function getItemDeliveryStats(base, bonus, randomize) {
     const stats = {};
     Object.entries(base.stats || {}).forEach(([key, value]) => {
-      stats[key] = config.randomizeStats
+      stats[key] = randomize
         ? rollDroppedStatValue(value, bonus)
         : Math.max(1, Math.round(Number(value || 0) * bonus));
     });
+    return stats;
+  }
+
+  function makeItem(base, options) {
+    const config = options || {};
+    const rarity = config.rarity || base.rarity || 'Common';
+    const bonus = getItemRarityRollMultiplier({ rarity }, config.levelBoost);
+    const baseStats = cloneStats(base.stats);
+    const stats = getItemDeliveryStats(base, bonus, config.randomizeStats);
     const item = {
       uid: `${base.id}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
       id: base.id,
@@ -9271,16 +9145,19 @@
 
   const getChannelPositionLandingSearchPlanForMovement = getEngineMovementHelper('getChannelPositionLandingSearchPlan') || function getChannelPositionLandingSearchPlanFallback(player, previousPlayer, worldWidth) {
     const previous = previousPlayer || player || {};
+    const half = player.w / 2;
+    const x = Number.isFinite(previous.x) ? previous.x : 140;
+    const y = Number.isFinite(previous.y) ? previous.y : 250;
     return {
-      centerX: clamp(Number(previous.x || player.x || 140) + Number(player.w || 0) / 2, 32, Math.max(32, worldWidth - 32)),
-      floorY: Number(previous.y || player.y || 250) + Number(player.h || 0) + 18
+      centerX: clamp(x + half, 10 + half, worldWidth - half - 10),
+      floorY: y + player.h
     };
   };
 
   const getChannelPositionPlacementStatePlanForMovement = getEngineMovementHelper('getChannelPositionPlacementStatePlan') || function getChannelPositionPlacementStatePlanFallback(player, previousPlayer, landingSurface, platform, worldWidth, worldHeight, landingSearch) {
     const previous = previousPlayer || player || {};
     const search = landingSearch || getChannelPositionLandingSearchPlanForMovement(player, previousPlayer, worldWidth);
-    const placedX = clamp((landingSurface ? landingSurface.x : search.centerX) - player.w / 2, 16, worldWidth - player.w - 16);
+    const placedX = clamp((landingSurface ? landingSurface.x : search.centerX) - player.w / 2, 10, worldWidth - player.w - 10);
     const placedY = platform ? getPlatformSurfaceY(platform, placedX + player.w / 2) - player.h : clamp(Number(previous.y || 250), 80, worldHeight - player.h - 20);
     return {
       x: placedX,
@@ -9548,7 +9425,7 @@
     const mobilityStep = getMobilityStepPlanForMovement(mobility, delta, grounded);
     const activeVx = mobility.direction * mobility.speed;
     return {
-      xDelta: mobility.direction * mobilityStep.step,
+      xDelta: mobilityStep.preserveMomentum ? activeVx * delta : mobility.direction * mobilityStep.step,
       vx: mobilityStep.complete && !mobilityStep.preserveMomentum ? 0 : activeVx,
       remaining: mobilityStep.remaining,
       complete: mobilityStep.complete,
@@ -10036,7 +9913,48 @@
     return getSkillPointPoolTargetForSkills(state, poolId, getSkillProgressionOptions());
   }
 
+  // Entitlements survive a reset. Only manual use and the "ready" badge
+  // depend on how many ranks the current allocation can actually use.
+  function getSkillTraining(state) {
+    const player = state.player;
+    const masteries = getClassSkills(state).filter(skill =>
+      skill.passiveStats?.damageFloor > 0 && Object.keys(skill.passiveStats).length === 1);
+    const bonus = masteries.reduce((sum, skill) =>
+      sum + getRank(state, skill.id) * skill.passiveStats.damageFloor, 0);
+    const floor = getDamageFloorPercent(bonus);
+    const cap = DAMAGE_FLOOR_MAX_PERCENT;
+    const bySkill = {};
+    const byPool = {};
+    let available = player.advancedClassId ? getTotalSkillPoints(player) : Number(player.baseSkillPoints || 0);
+    let floorSpace = 0;
+    let floorDemand = 0;
+    for (const skill of masteries) {
+      const step = skill.passiveStats.damageFloor;
+      const rank = getRank(state, skill.id);
+      const other = bonus - rank * step;
+      const usefulRanks = clamp(Math.ceil((cap - DAMAGE_FLOOR_BASE_PERCENT - other) / step), 0, skill.maxRank);
+      const poolId = getSkillPoolId(state, skill);
+      const target = getSkillPointPoolTarget(state, poolId) - (skill.maxRank - usefulRanks);
+      const refund = Math.max(0, rank - Math.max(usefulRanks, getDefaultSkillRank(skill)));
+      const room = Math.max(0, target - (getSkillPointPoolSpent(state, poolId) - refund));
+      const bank = Math.max(0, Number(player[poolId] || 0) - room);
+      available -= bank;
+      // Both trees can spend the remaining mastery ranks. Count those ranks
+      // once in the HUD, without choosing which pool should pay for them.
+      const remaining = Math.max(0, usefulRanks - rank);
+      floorSpace = Math.max(floorSpace, remaining);
+      floorDemand += Math.max(0, Number(player[poolId] || 0) - bank - (room - remaining));
+      byPool[poolId] = { target, bank };
+      bySkill[skill.id] = { rank, poolId, step, cap, floor, next: getDamageFloorPercent(bonus + step),
+        capped: floor >= cap, refund, room, bank };
+    }
+    const overlap = Math.max(0, floorDemand - floorSpace);
+    return { bySkill, byPool, available: Math.max(0, available - overlap), overlap };
+  }
+
   function isSkillPointPoolAtTarget(state, poolId) {
+    if (state.player?.advancedClassId &&
+      getSkillPointPoolEarned(state, poolId) >= getSkillTraining(state).byPool[poolId]?.target) return true;
     return isSkillPointPoolAtTargetForSkills(state, poolId, getSkillProgressionOptions());
   }
 
@@ -10077,7 +9995,9 @@
   }
 
   function reconcileSkillPointPools(player, advancedId) {
-    if (!player) return;
+    // Once advanced, rebalanceSkillPointPoolExcess accounts for paid ranks.
+    // Re-splitting just the unspent portion here moves manuals across pools.
+    if (!player || player.advancedClassId) return;
     const reconciliation = createSkillPointPoolReconciliationForSkills(player, advancedId, getSkillProgressionOptions());
     player.baseSkillPoints = reconciliation.baseSkillPoints;
     player.advancedSkillPoints = reconciliation.advancedSkillPoints;
@@ -10489,7 +10409,7 @@
     }), index, map.id, platforms));
     const portals = distributeOverlappingPortals((map.portals || []).map((portal, index) => alignPortal(portal, index, map.id, platforms)), platforms);
     const questNpcDefinitions = (map.questNpcs || []).slice();
-    if (!map.safeZone && !questNpcDefinitions.length) questNpcDefinitions.push(createMapHuntNpcDefinition(map));
+    if (!map.safeZone && !map.isTrialInstance && !questNpcDefinitions.length) questNpcDefinitions.push(createMapHuntNpcDefinition(map));
     const questNpcs = questNpcDefinitions.map((npc, index) => alignQuestNpc(npc, index, map.id, platforms));
     const platformGraph = createPlatformGraph(platforms, climbables, rampConnections);
     const spawnPoints = (map.spawnPoints || []).map((point, index) => alignSpawnPoint(point, index, map.id, platforms));
@@ -10704,6 +10624,15 @@
     return state;
   }
 
+  // Preserve the distance of the original 60 Hz steps as well as their
+  // final velocity. Each step moves *after* applying the brake.
+  function brakeBoss(enemy, delta, rate) {
+    const initial = enemy.vx;
+    const retained = getFrameRateIndependentRetentionForMovement(rate, delta, 60);
+    enemy.vx *= retained;
+    return delta === 1 / 60 ? enemy.vx * delta : initial * rate * (1 - retained) / (60 * (1 - rate));
+  }
+
   class ProjectStarfallEngine {
     constructor(canvas, data, options) {
       this.canvas = canvas || null;
@@ -10737,6 +10666,7 @@
       this.pendingPlayerAttack = null;
       this.actionSkillIds = new WeakMap();
       this.heldSkillIds = new Set();
+      this.heldSkillFirst = false;
       this.heldSkillRetryAt = {};
       this.nextHeldLootAt = 0;
       this.petRuntime = createPetRuntime();
@@ -10927,16 +10857,18 @@
         image.onload = () => this.scheduleAssetRefresh();
         const refreshLoadedImage = image.onload;
         image.onload = () => {
+          if (this.assets[assetPath] !== image) return;
           this.recordAssetLoadResult(assetPath, true);
           refreshLoadedImage();
         };
         image.onerror = () => {
+          if (this.assets[assetPath] !== image) return;
           this.failedAssets[assetPath] = true;
           this.recordAssetLoadResult(assetPath, false);
           this.scheduleAssetRefresh();
         };
-        image.src = getAssetRequestUrl(assetPath);
         this.assets[assetPath] = image;
+        image.src = getAssetRequestUrl(assetPath);
       });
     }
 
@@ -11038,11 +10970,20 @@
       }
     }
 
+    getAssetMapDefinition(mapId) {
+      const data = this.data || Data;
+      if (String(mapId || '').startsWith('trial_instance_')) {
+        const trial = getById(data.CLASS_TRIALS || [], mapId.slice('trial_instance_'.length));
+        if (trial) return createClassTrialInstanceMap(trial);
+      }
+      return getById(data.MAPS || [], mapId) || getById(data.MAPS || [], this.state?.mapId) || data.MAPS?.[0] || {};
+    }
+
     getMapAssetSet(mapId) {
       const data = this.data || Data;
       const paths = [];
-      const map = getById(data.MAPS || [], mapId) || getById(data.MAPS || [], this.state && this.state.mapId) || (data.MAPS || [])[0] || {};
-      const runtime = map && map.id ? createMapRuntime(map.id, this.getViewportMetrics()) : {};
+      const map = this.getAssetMapDefinition(mapId);
+      const runtime = map?.id ? createMapRuntime(map.isTrialInstance ? map : map.id, this.getViewportMetrics()) : {};
       addAssetPath(paths, data.WORLD_MAP_ATLAS && data.WORLD_MAP_ATLAS.asset);
       addAssetPath(paths, data.CHARACTER_SLOT_PEDESTAL_ASSET);
       addAssetPath(paths, data.GENERIC_PLAYER_ASSET);
@@ -11093,13 +11034,31 @@
       return image.decode().catch(() => undefined);
     }
 
-    ensureAssetReady(assetPath) {
+    retryMapArt(mapId) {
+      this.rendererBackend?.retryDeferredTextures?.();
+      for (const path of this.getMapCriticalAssetSet(mapId)) {
+        const image = this.assets[path];
+        if (imageReady(image)) {
+          if (this.rendererBackend?.loadingTextures?.has(path)) this.rendererBackend.acceptRecoveredImage?.(path, image);
+          continue;
+        }
+        if (!this.failedAssets[path] && !image) continue;
+        delete this.failedAssets[path];
+        delete this.assets[path];
+        // A new URL lets a retry proceed independently of a hung request.
+        this.ensureAssetReady(path, { retry: true }).then(result => {
+          if (result.loaded) this.rendererBackend?.acceptRecoveredImage?.(path, this.getAsset(path));
+        }).catch(() => {});
+      }
+    }
+
+    ensureAssetReady(assetPath, options) {
       const path = normalizeId(getAssetSourcePath(assetPath));
       if (!path) return Promise.resolve({ path: '', loaded: true, skipped: true });
       if (this.failedAssets[path]) {
         const backupPath = getAssetBackupPath(path, this.data || Data);
         if (backupPath && backupPath !== path) {
-          return this.ensureAssetReady(backupPath).then((result) => Object.assign({}, result, {
+          return this.ensureAssetReady(backupPath, options).then((result) => Object.assign({}, result, {
             path,
             fallbackPath: backupPath,
             fallback: !!(result && result.loaded),
@@ -11131,6 +11090,11 @@
         const finish = (loaded) => {
           if (settled) return;
           settled = true;
+          options?.signal?.removeEventListener('abort', cancel);
+          if (this.assets[path] !== image || options?.signal?.aborted) {
+            resolve({ path, skipped: true });
+            return;
+          }
           if (!loaded) this.failedAssets[path] = true;
           this.recordAssetLoadResult(path, !!loaded);
           this.scheduleAssetRefresh();
@@ -11140,9 +11104,18 @@
           }
           this.decodeAssetImage(image).then(() => resolve({ path, loaded: true }));
         };
+        const loaded = () => finish(true);
+        const failed = () => finish(false);
+        const cancel = () => {
+          image.removeEventListener?.('load', loaded);
+          image.removeEventListener?.('error', failed);
+          finish(false);
+        };
+        if (options?.signal?.aborted) return cancel();
+        options?.signal?.addEventListener('abort', cancel, { once: true });
         if (image.addEventListener) {
-          image.addEventListener('load', () => finish(true), { once: true });
-          image.addEventListener('error', () => finish(false), { once: true });
+          image.addEventListener('load', loaded, { once: true });
+          image.addEventListener('error', failed, { once: true });
         } else {
           const originalLoad = image.onload;
           const originalError = image.onerror;
@@ -11155,7 +11128,10 @@
             finish(false);
           };
         }
-        if (needsSource) image.src = getAssetRequestUrl(path);
+        if (needsSource) {
+          const url = getAssetRequestUrl(path);
+          image.src = options?.retry ? `${url}${url.includes('?') ? '&' : '?'}retry=${Date.now()}` : url;
+        }
         if (image.complete) finish(!(typeof image.naturalWidth === 'number') || image.naturalWidth > 0);
       });
     }
@@ -11177,7 +11153,7 @@
       });
       emitProgress();
       if (!paths.length) return Promise.resolve(Object.assign({}, progress));
-      return Promise.all(paths.map((path) => this.ensureAssetReady(path).then((result) => {
+      return Promise.all(paths.map((path) => this.ensureAssetReady(path, settings).then((result) => {
         progress.settled += 1;
         if (result && result.loaded) progress.loaded += 1;
         else progress.failed += 1;
@@ -11228,7 +11204,7 @@
       const assetPaths = this.getMapCriticalAssetSet(mapId);
       const prewarmJobs = this.getMapActorFramePrewarmJobs(mapId, { critical: true });
       return this.preloadAssetPaths(assetPaths, Object.assign({ label }, options || {}))
-        .then((progress) => this.preloadRendererTextures(assetPaths)
+        .then((progress) => options?.signal?.aborted ? progress : this.preloadRendererTextures(assetPaths)
           .then(() => this.prewarmRendererActorFrames(prewarmJobs))
           .then(() => {
             this.scheduleAssetRefresh();
@@ -11237,7 +11213,7 @@
     }
 
     queueCurrentAssetPreload(label) {
-      const mapId = this.state && this.state.mapId;
+      const mapId = this.runtime?.isTrialInstance ? this.runtime.id : this.state?.mapId;
       if (!mapId) return Promise.resolve(false);
       return this.preloadMapAssets(mapId, { label: label || `current:${mapId}` })
         .then(() => true, () => false);
@@ -11478,7 +11454,7 @@
     getMapActorFramePrewarmJobs(mapId, options) {
       const settings = options || {};
       const data = this.data || Data;
-      const map = getById(data.MAPS || [], mapId) || getById(data.MAPS || [], this.state && this.state.mapId) || (data.MAPS || [])[0] || {};
+      const map = this.getAssetMapDefinition(mapId);
       const enemyLimit = Math.max(1, Math.floor(Number(settings.enemyLimit || 12) || 12));
       const enemyStateMaxFrames = Math.max(1, Math.floor(Number(settings.enemyStateMaxFrames || 1) || 1));
       const jobs = [];
@@ -11706,6 +11682,13 @@
       }
       if (this.rendererBackendPreference === 'canvas') return Promise.resolve(false);
       if (this.rendererBackend?.ready) return Promise.resolve(this.rendererBackendStatus === 'pixi');
+      if (this.rendererBackend?.failed) {
+        if (this.rendererBackend.isContextLost?.()) return Promise.resolve(false);
+        // A restored WebGL context may have lost the contents of textures.
+        // Only an explicit retry should create a clean scene on this page.
+        this.rendererBackend.destroy?.();
+        this.rendererBackend = null;
+      }
       const factory = global.ProjectStarfallPixiRenderer && global.ProjectStarfallPixiRenderer.createRenderer;
       if (!this.canvas || typeof window === 'undefined' || typeof factory !== 'function') {
         this.rendererBackendStatus = 'canvas';
@@ -11718,15 +11701,22 @@
         data: this.data || Data,
         assetPaths: this.getCurrentPixiAssetSet(),
         getPreviewImage: (path) => this.getAsset(path),
+        onContextLost: () => {
+          if (renderer === this.rendererBackend) this.useCanvasFallback(new Error('WebGL context lost'));
+        },
         getRenderScale: () => this.getRendererResolutionScale()
       });
       this.rendererBackend = renderer;
       this.rendererBackendStatus = 'pixi-loading';
-      this.rendererBackendInfo = { backend: 'PixiJS WebGL', ready: false, failed: false, active: false };
+      this.rendererBackendInfo = { backend: 'PixiJS', ready: false, failed: false, active: false };
       this.rendererBackendPromise = Promise.resolve(renderer.init())
         .then((ready) => {
           this.rendererBackendPromise = null;
-          if (ready && this.rendererBackendPreference !== 'canvas') {
+          if (renderer.destroyed) return false;
+          if (ready && !renderer.failed && this.rendererBackendPreference !== 'canvas') {
+            // If play has begun, let the compositor present a new WebGL
+            // surface underneath the live Canvas scene before revealing it.
+            this.canvasCoverThrough = this.running ? this.frameId + 1 : -1;
             this.rendererBackendStatus = 'pixi';
             if (renderer.setActive) renderer.setActive(true);
             this.maybeSchedulePixiPrewarm({ includeIdle: !!(this.state && this.state.player && this.state.player.classId), force: true });
@@ -11741,23 +11731,34 @@
         })
         .catch((error) => {
           this.rendererBackendPromise = null;
-          this.rendererBackendStatus = 'canvas';
-          this.rendererBackendInfo = {
-            backend: 'Canvas 2D',
-            ready: false,
-            failed: true,
-            active: false,
-            error: error && error.message ? error.message : 'Pixi renderer failed'
-          };
-          if (renderer && renderer.setActive) renderer.setActive(false);
-          if (typeof console !== 'undefined' && console.warn) {
-            console.warn('Project Starfall Pixi renderer failed; using Canvas 2D fallback.', error);
-          }
+          if (renderer.destroyed) return false;
+          this.useCanvasFallback(error);
           this.emitChange();
-          this.draw();
           return false;
         });
       return this.rendererBackendPromise;
+    }
+
+    useCanvasFallback(error) {
+      const renderer = this.rendererBackend;
+      this.rendererPacing.finished = true;
+      this.rendererBackendStatus = 'canvas';
+      this.rendererBackendInfo = {
+        backend: 'Canvas 2D', ready: false, failed: true, active: false,
+        error: error?.message || 'Pixi renderer failed'
+      };
+      if (renderer) {
+        renderer.failed = true;
+        renderer.ready = false;
+        renderer.setActive?.(false);
+        renderer.setIdlePrewarmPaused?.(true);
+      }
+      // Repaint now, even between frames. Never advance combat to recover.
+      this.draw();
+      this.recordDebugEvent('renderer', 'fallback', { reason: this.rendererBackendInfo.error });
+      if (typeof console !== 'undefined' && console.warn) {
+        console.warn('Project Starfall Pixi renderer failed; using Canvas 2D fallback.', error);
+      }
     }
 
     getRendererResolutionScale() {
@@ -11823,17 +11824,21 @@
       if (!this.rendererBackend || typeof this.rendererBackend.getInfo !== 'function') {
         return Object.assign(fallback, this.rendererBackendInfo || {});
       }
-      return Object.assign(fallback, this.rendererBackend.getInfo(), {
-        preference: this.rendererBackendPreference || 'pixi',
-        status: this.rendererBackendStatus || 'canvas',
-        active: this.shouldUseRendererBackend()
-      });
+      const info = this.rendererBackend.getInfo();
+      if (fallback.status === 'canvas') {
+        info.backend = 'Canvas 2D';
+        if (this.rendererBackendInfo?.failed) {
+          info.failed = true;
+          info.error = this.rendererBackendInfo.error;
+        }
+      }
+      return Object.assign(fallback, info, { active: this.shouldUseRendererBackend() });
     }
 
     getRendererBackendLabel() {
       const info = this.getRendererBackendInfo();
-      if (info.status === 'pixi-loading') return 'PixiJS WebGL loading';
-      return info.active ? (info.backend || 'PixiJS WebGL') : 'Canvas 2D';
+      if (info.status === 'pixi-loading') return 'PixiJS loading';
+      return info.active ? (info.backend || 'PixiJS') : 'Canvas 2D';
     }
 
     shouldUseRendererBackend() {
@@ -11986,7 +11991,8 @@
       const previous = previousViewport || this.viewport || createViewportMetrics();
       const next = this.getViewportMetrics();
       const delta = Number(next.playfieldHeight || 0) - Number(previous.playfieldHeight || 0);
-      this.runtime = createMapRuntime(this.state.mapId || 'starfallCrossing', next);
+      const map = this.runtime?.isTrialInstance ? this.getAssetMapDefinition(this.runtime.id) : this.state.mapId;
+      this.runtime = createMapRuntime(map || 'starfallCrossing', next);
       this.shiftRuntimeActorsForPlayfieldDelta(delta);
       this.camera.x = clamp(this.camera.x, 0, Math.max(0, Number(this.runtime.worldWidth || 0) - this.getWorldViewWidth(next.width)));
       this.camera.y = clamp(this.camera.y, 0, Math.max(0, Number(this.runtime.worldHeight || 0) - this.getWorldViewHeight(next.playfieldHeight)));
@@ -12009,8 +12015,9 @@
         previousViewport.playfieldHeight !== this.viewport.playfieldHeight) {
         this.rebuildRuntimeForViewport(previousViewport);
       }
-      if (this.audioMaster) this.audioMaster.gain.value = this.userSettings.audio.sfxVolume;
-      if (this.musicMaster) this.musicMaster.gain.value = this.userSettings.audio.musicVolume;
+      if ((this.userSettings.audio.sfxEnabled && !previousSettings.audio.sfxEnabled) ||
+          (this.userSettings.audio.musicEnabled && !previousSettings.audio.musicEnabled)) this.audioUnavailable = false;
+      this.syncAudioLevels();
       if (this.userSettings.audio.musicEnabled) this.startMusicLoop();
       else this.stopMusicLoop();
       this.state.audio = createAudioState({
@@ -13395,86 +13402,43 @@
     }
 
     capturePerformanceBenchmarkState() {
-      if (CAPTURE_PERFORMANCE_BENCHMARK_STATE) {
-        return CAPTURE_PERFORMANCE_BENCHMARK_STATE({
-          state: this.state,
-          runtime: this.runtime,
-          enemies: this.enemies,
-          projectiles: this.projectiles,
-          effects: this.effects,
-          chainPulses: this.chainPulses,
-          petRuntime: this.petRuntime,
-          camera: this.camera,
-          input: this.input,
-          heldSkillIds: this.heldSkillIds,
-          heldSkillRetryAt: this.heldSkillRetryAt,
-          nextHeldLootAt: this.nextHeldLootAt,
-          bossIntroSummary: this.bossIntroSummary,
-          bossClearSummary: this.bossClearSummary,
-          clonePlain,
-          createPetRuntime
-        });
-      }
-      const cloneValue = (value, fallback) => value == null ? fallback : clonePlain(value);
-      return {
-        state: clonePlain(this.state),
-        runtime: cloneValue(this.runtime, null),
-        enemies: clonePlain(this.enemies || []),
-        projectiles: clonePlain(this.projectiles || []),
-        effects: clonePlain(this.effects || []),
-        chainPulses: clonePlain(this.chainPulses || []),
-        petRuntime: cloneValue(this.petRuntime, createPetRuntime()),
-        camera: cloneValue(this.camera, { x: 0, y: 0 }),
-        input: Object.assign({}, this.input || {}),
-        heldSkillIds: Array.from(this.heldSkillIds || []),
-        heldSkillRetryAt: Object.assign({}, this.heldSkillRetryAt || {}),
-        nextHeldLootAt: Number(this.nextHeldLootAt || 0),
-        bossIntroSummary: cloneValue(this.bossIntroSummary, null),
-        bossClearSummary: cloneValue(this.bossClearSummary, null)
-      };
+      return CAPTURE_PERFORMANCE_BENCHMARK_STATE({
+        state: this.state,
+        runtime: this.runtime,
+        enemies: this.enemies,
+        projectiles: this.projectiles,
+        effects: this.effects,
+        chainPulses: this.chainPulses,
+        petRuntime: this.petRuntime,
+        camera: this.camera,
+        nextHeldLootAt: this.nextHeldLootAt,
+        bossIntroSummary: this.bossIntroSummary,
+        bossClearSummary: this.bossClearSummary,
+        clonePlain,
+        createPetRuntime
+      });
     }
 
     restorePerformanceBenchmarkState(captured) {
       if (!captured || !captured.state) return false;
-      const restored = CREATE_PERFORMANCE_BENCHMARK_RESTORE_STATE
-        ? CREATE_PERFORMANCE_BENCHMARK_RESTORE_STATE(captured, {
-          clonePlain,
-          createMapRuntime,
-          createPetRuntime,
-          viewport: this.viewport
-        })
-        : null;
-      if (restored) {
-        this.state = restored.state;
-        this.runtime = restored.runtime;
-        this.enemies = restored.enemies;
-        this.projectiles = restored.projectiles;
-        this.effects = restored.effects;
-        this.chainPulses = restored.chainPulses;
-        this.petRuntime = restored.petRuntime;
-        this.camera = restored.camera;
-        this.input = restored.input;
-        this.heldSkillIds = restored.heldSkillIds;
-        this.heldSkillRetryAt = restored.heldSkillRetryAt;
-        this.nextHeldLootAt = restored.nextHeldLootAt;
-        this.bossIntroSummary = restored.bossIntroSummary;
-        this.bossClearSummary = restored.bossClearSummary;
-      } else {
-        this.state = clonePlain(captured.state);
-        this.runtime = captured.runtime ? clonePlain(captured.runtime) : createMapRuntime(this.state.mapId, this.viewport);
-        this.enemies = clonePlain(captured.enemies || []);
-        this.projectiles = clonePlain(captured.projectiles || []);
-        this.effects = clonePlain(captured.effects || []);
-        this.chainPulses = clonePlain(captured.chainPulses || []);
-        this.petRuntime = captured.petRuntime ? clonePlain(captured.petRuntime) : createPetRuntime();
-        this.camera = captured.camera ? clonePlain(captured.camera) : { x: 0, y: 0 };
-        this.input = Object.assign({ left: false, right: false, up: false, jump: false, down: false, sprint: false, attack: false, loot: false }, captured.input || {});
-        this.heldSkillIds = new Set(captured.heldSkillIds || []);
-        this.heldSkillRetryAt = Object.assign({}, captured.heldSkillRetryAt || {});
-        this.nextHeldLootAt = Number(captured.nextHeldLootAt || 0);
-        this.bossIntroSummary = captured.bossIntroSummary ? clonePlain(captured.bossIntroSummary) : null;
-        this.bossClearSummary = captured.bossClearSummary ? clonePlain(captured.bossClearSummary) : null;
-      }
+      const restored = CREATE_PERFORMANCE_BENCHMARK_RESTORE_STATE(captured, {
+        clonePlain,
+        createMapRuntime,
+        createPetRuntime,
+        viewport: this.viewport
+      });
+      if (!restored) return false;
+      this.state = restored.state;
+      this.runtime = restored.runtime;
+      this.enemies = restored.enemies;
+      this.projectiles = restored.projectiles;
+      this.effects = restored.effects;
+      this.chainPulses = restored.chainPulses;
+      this.petRuntime = restored.petRuntime;
+      this.camera = restored.camera;
+      this.nextHeldLootAt = restored.nextHeldLootAt;
+      this.bossIntroSummary = restored.bossIntroSummary;
+      this.bossClearSummary = restored.bossClearSummary;
       this.enemySpatialIndex = null;
       this.enemySpatialIndexFrameId = 0;
       this.enemySpatialIndexCount = 0;
@@ -13483,94 +13447,48 @@
       this.runtimeSnapshotCache = null;
       this.overlaySnapshotCache = null;
       this.ensureRuntimeState();
+      // A release can occur in the other scene. A fresh press belongs to
+      // the restored hero, held inputs and queued jumps do not.
+      this.clearBenchmarkControls();
       this.invalidateRuntimeSnapshotCache();
       return true;
     }
 
+    clearBenchmarkControls() {
+      Object.keys(this.input || {}).forEach((key) => { this.input[key] = false; });
+      this.clearHeldSkills();
+      this.clearMovementQueue();
+    }
+
     createPerformanceBenchmarkCharacterState() {
-      if (CREATE_PERFORMANCE_BENCHMARK_CHARACTER_STATE) {
-        return CREATE_PERFORMANCE_BENCHMARK_CHARACTER_STATE({
-          data: Data,
-          mapId: PERFORMANCE_BENCHMARK_MAP_ID,
-          character: PERFORMANCE_BENCHMARK_CHARACTER,
-          currentAdminSettings: this.state && this.state.adminSettings,
-          createInitialState,
-          getDefaultCharacterLookId,
-          createAdminSettings,
-          createDefaultRanks,
-          getDefaultSkillRank,
-          getSkillDefinitionById
-        });
-      }
-      const benchmarkState = createInitialState(PERFORMANCE_BENCHMARK_CHARACTER.classId, {
-        name: PERFORMANCE_BENCHMARK_CHARACTER.name,
-        lookId: getDefaultCharacterLookId()
+      return CREATE_PERFORMANCE_BENCHMARK_CHARACTER_STATE({
+        data: Data,
+        mapId: PERFORMANCE_BENCHMARK_MAP_ID,
+        character: PERFORMANCE_BENCHMARK_CHARACTER,
+        currentAdminSettings: this.state && this.state.adminSettings,
+        createInitialState,
+        getDefaultCharacterLookId,
+        createAdminSettings,
+        createDefaultRanks,
+        getDefaultSkillRank,
+        getSkillDefinitionById
       });
-      benchmarkState.mapId = PERFORMANCE_BENCHMARK_MAP_ID;
-      benchmarkState.player.advancedClassId = PERFORMANCE_BENCHMARK_CHARACTER.advancedClassId;
-      benchmarkState.player.level = PERFORMANCE_BENCHMARK_CHARACTER.level;
-      benchmarkState.player.xp = 0;
-      benchmarkState.player.skillPoints = 0;
-      benchmarkState.player.baseSkillPoints = 0;
-      benchmarkState.player.advancedSkillPoints = 0;
-      benchmarkState.player.currency = 0;
-      benchmarkState.inventory = [];
-      benchmarkState.equipment = {};
-      benchmarkState.lootDrops = [];
-      benchmarkState.waveByMap = {};
-      benchmarkState.log = ['Dedicated performance benchmark scene.'];
-      benchmarkState.session.selectedPanel = 'admin';
-      benchmarkState.adminSettings = createAdminSettings(Object.assign({}, this.state && this.state.adminSettings || {}, {
-        performanceDebugMode: 'breakdown'
-      }));
-      benchmarkState.skills = createDefaultRanks(PERFORMANCE_BENCHMARK_CHARACTER.classId);
-      (Data.SKILLS || []).forEach((skill) => {
-        if (!skill || skill.owner !== PERFORMANCE_BENCHMARK_CHARACTER.advancedClassId) return;
-        benchmarkState.skills[skill.id] = getDefaultSkillRank(skill);
-      });
-      [
-        'mage_magic_bolt',
-        'mage_arcane_burst',
-        'storm_mage_chain_bolt',
-        'storm_mage_stormfront'
-      ].forEach((skillId) => {
-        const skill = getSkillDefinitionById(skillId);
-        if (skill) benchmarkState.skills[skillId] = Math.max(Number(benchmarkState.skills[skillId] || 0), Math.max(1, Number(skill.maxRank || 10) || 10));
-      });
-      return benchmarkState;
     }
 
     getPerformanceBenchmarkPlatform(runtime) {
-      if (GET_PERFORMANCE_BENCHMARK_PLATFORM) {
-        return GET_PERFORMANCE_BENCHMARK_PLATFORM(runtime || this.runtime, {
-          playfieldHeight: PLAYFIELD_HEIGHT,
-          playfieldWidth: PLAYFIELD_WIDTH,
-          solidPlatformHeight: SOLID_PLATFORM_HEIGHT
-        });
-      }
-      const sourceRuntime = runtime || this.runtime || {};
-      const platforms = (sourceRuntime.platforms || []).filter((platform) => platform && platform.w > 120);
-      if (!platforms.length) return { x: 0, y: PLAYFIELD_HEIGHT, w: sourceRuntime.worldWidth || PLAYFIELD_WIDTH, h: SOLID_PLATFORM_HEIGHT, index: 0, id: 'benchmark_ground' };
-      return platforms.find((platform) => platform.index === 0) || platforms[0];
+      return GET_PERFORMANCE_BENCHMARK_PLATFORM(runtime || this.runtime, {
+        playfieldHeight: PLAYFIELD_HEIGHT,
+        playfieldWidth: PLAYFIELD_WIDTH,
+        solidPlatformHeight: SOLID_PLATFORM_HEIGHT
+      });
     }
 
     getPerformanceBenchmarkEnemyIds() {
-      if (GET_PERFORMANCE_BENCHMARK_ENEMY_IDS) {
-        return GET_PERFORMANCE_BENCHMARK_ENEMY_IDS({
-          data: Data,
-          enemyIds: PERFORMANCE_BENCHMARK_ENEMY_IDS,
-          getById
-        });
-      }
-      const dedicatedIds = PERFORMANCE_BENCHMARK_ENEMY_IDS.filter((enemyId) => {
-        const enemyData = getById(Data.ENEMIES, enemyId);
-        return enemyData && enemyData.behavior !== 'boss';
+      return GET_PERFORMANCE_BENCHMARK_ENEMY_IDS({
+        data: Data,
+        enemyIds: PERFORMANCE_BENCHMARK_ENEMY_IDS,
+        getById
       });
-      const fallbackIds = (Data.ENEMIES || [])
-        .filter((enemyData) => enemyData && enemyData.id && enemyData.behavior !== 'boss')
-        .map((enemyData) => enemyData.id)
-        .slice(0, 8);
-      return (dedicatedIds.length ? dedicatedIds : fallbackIds).filter(Boolean);
     }
 
     startPerformanceBenchmark() {
@@ -13579,33 +13497,20 @@
         this.toast('Performance benchmark is already running.');
         return false;
       }
+      if (!BENCHMARK_AVAILABLE) {
+        this.toast('Performance benchmark unavailable. Reload the game to retry.');
+        return false;
+      }
+      // Lifecycle writes must never need the throwaway benchmark state.
+      if (this.beforePerformanceBenchmark && !this.beforePerformanceBenchmark()) return false;
       const nowMs = performanceNowMs();
       const captured = this.capturePerformanceBenchmarkState();
-      const benchmark = CREATE_PERFORMANCE_BENCHMARK_START_STATE
-        ? CREATE_PERFORMANCE_BENCHMARK_START_STATE(nowMs, captured, {
-          scenarioId: PERFORMANCE_BENCHMARK_SCENARIO_ID,
-          warmupMs: PERFORMANCE_BENCHMARK_WARMUP_MS,
-          sampleMs: PERFORMANCE_BENCHMARK_SAMPLE_MS,
-          counts: PERFORMANCE_BENCHMARK_COUNTS
-        })
-        : {
-          active: true,
-          phase: 'warmup',
-          scenarioId: PERFORMANCE_BENCHMARK_SCENARIO_ID,
-          startedAtMs: nowMs,
-          warmupUntilMs: nowMs + PERFORMANCE_BENCHMARK_WARMUP_MS,
-          sampleStartedAtMs: 0,
-          sampleUntilMs: nowMs + PERFORMANCE_BENCHMARK_WARMUP_MS + PERFORMANCE_BENCHMARK_SAMPLE_MS,
-          warmupMs: PERFORMANCE_BENCHMARK_WARMUP_MS,
-          sampleMs: PERFORMANCE_BENCHMARK_SAMPLE_MS,
-          counts: Object.assign({}, PERFORMANCE_BENCHMARK_COUNTS),
-          captured,
-          scene: null,
-          projectileCursor: 0,
-          effectCursor: 0,
-          damageSplatCursor: 0,
-          result: null
-        };
+      const benchmark = CREATE_PERFORMANCE_BENCHMARK_START_STATE(nowMs, captured, {
+        scenarioId: PERFORMANCE_BENCHMARK_SCENARIO_ID,
+        warmupMs: PERFORMANCE_BENCHMARK_WARMUP_MS,
+        sampleMs: PERFORMANCE_BENCHMARK_SAMPLE_MS,
+        counts: PERFORMANCE_BENCHMARK_COUNTS
+      });
       this.performanceBenchmark = benchmark;
       this.lastPerformanceBenchmark = null;
       this.setPerformanceDebugMode('breakdown', { silent: true });
@@ -13645,74 +13550,26 @@
       this.clearMapCombatObjects();
       this.state.lootDrops = [];
       this.invalidateLootDropCaches();
-      Object.keys(this.input || {}).forEach((key) => { this.input[key] = false; });
-      this.clearHeldSkills();
+      this.clearBenchmarkControls();
       const stats = this.getStats();
-      if (CREATE_PERFORMANCE_BENCHMARK_SCENE_PLAN) {
-        const scenePlan = CREATE_PERFORMANCE_BENCHMARK_SCENE_PLAN({
-          platform,
-          player,
-          stats,
-          viewportWidth,
-          getPlatformSurfaceY,
-          mapId: PERFORMANCE_BENCHMARK_MAP_ID,
-          mapName: PERFORMANCE_BENCHMARK_MAP_NAME,
-          character: PERFORMANCE_BENCHMARK_CHARACTER,
-          sceneSeed: PERFORMANCE_BENCHMARK_SCENE_SEED,
-          enemyIds: this.getPerformanceBenchmarkEnemyIds()
-        });
-        Object.assign(player, scenePlan.playerState);
-        player.invulnerableUntil = nowSeconds() + 60;
-        const wave = this.getWaveState(this.state.mapId);
-        wave.pending = [];
-        wave.nextAt = nowSeconds() + 60;
-        benchmark.scene = scenePlan.scene;
-      } else {
-        const preferredAnchorX = 1760;
-        const anchorX = clamp(
-          preferredAnchorX,
-          platform.x + Math.min(140, platform.w / 2),
-          platform.x + Math.max(Math.min(platform.w - 140, platform.w / 2), 80)
-        );
-        const centeredX = clamp(anchorX - Number(player.w || 48) / 2, platform.x + 20, platform.x + platform.w - Number(player.w || 48) - 20);
-        player.x = centeredX;
-        const playerSurfaceY = getPlatformSurfaceY(platform, player.x + Number(player.w || 48) / 2);
-        player.y = playerSurfaceY - Number(player.h || 54);
-        player.vx = 0;
-        player.vy = 0;
-        player.grounded = true;
-        player.groundedPlatformId = platform.id || '';
-        player.groundedPlatformIndex = platform.index || 0;
-        player.climbing = false;
-        player.climbableId = '';
-        player.activeStation = '';
-        player.activePortalId = '';
-        player.activeQuestNpcId = '';
-        player.activeShopVendorId = '';
-        player.hp = stats.maxHp;
-        player.mp = stats.maxMp;
-        player.resource = stats.secondaryResourceMax;
-        player.invulnerableUntil = nowSeconds() + 60;
-        player.combatLockUntil = 0;
-        player.movementLockUntil = 0;
-        const wave = this.getWaveState(this.state.mapId);
-        wave.pending = [];
-        wave.nextAt = nowSeconds() + 60;
-        benchmark.scene = {
-          mapId: PERFORMANCE_BENCHMARK_MAP_ID,
-          mapName: PERFORMANCE_BENCHMARK_MAP_NAME,
-          characterId: PERFORMANCE_BENCHMARK_CHARACTER.advancedClassId || PERFORMANCE_BENCHMARK_CHARACTER.classId,
-          characterName: PERFORMANCE_BENCHMARK_CHARACTER.name,
-          characterLevel: PERFORMANCE_BENCHMARK_CHARACTER.level,
-          seed: PERFORMANCE_BENCHMARK_SCENE_SEED,
-          anchorX,
-          anchorY: playerSurfaceY - Number(player.h || 54) / 2,
-          platformIndex: platform.index || 0,
-          platformY: playerSurfaceY,
-          viewportWidth,
-          enemyIds: this.getPerformanceBenchmarkEnemyIds()
-        };
-      }
+      const scenePlan = CREATE_PERFORMANCE_BENCHMARK_SCENE_PLAN({
+        platform,
+        player,
+        stats,
+        viewportWidth,
+        getPlatformSurfaceY,
+        mapId: PERFORMANCE_BENCHMARK_MAP_ID,
+        mapName: PERFORMANCE_BENCHMARK_MAP_NAME,
+        character: PERFORMANCE_BENCHMARK_CHARACTER,
+        sceneSeed: PERFORMANCE_BENCHMARK_SCENE_SEED,
+        enemyIds: this.getPerformanceBenchmarkEnemyIds()
+      });
+      Object.assign(player, scenePlan.playerState);
+      player.invulnerableUntil = nowSeconds() + 60;
+      const wave = this.getWaveState(this.state.mapId);
+      wave.pending = [];
+      wave.nextAt = nowSeconds() + 60;
+      benchmark.scene = scenePlan.scene;
       this.snapCameraToPlayer(player);
       this.spawnPerformanceBenchmarkEnemies(benchmark);
       this.refreshPerformanceBenchmarkLoad(benchmark, true);
@@ -13726,237 +13583,89 @@
       const scene = benchmark.scene || {};
       const enemyIds = scene.enemyIds || this.getPerformanceBenchmarkEnemyIds();
       if (!enemyIds.length) return;
-      if (CREATE_PERFORMANCE_BENCHMARK_ENEMY_SPAWN_PLAN) {
-        const plan = CREATE_PERFORMANCE_BENCHMARK_ENEMY_SPAWN_PLAN(benchmark, {
-          data: Data,
-          enemyIds,
-          getById,
-          getPlatformSurfaceY,
-          platforms: this.runtime && this.runtime.platforms || [],
-          runtime: this.runtime,
-          playfieldHeight: PLAYFIELD_HEIGHT,
-          playfieldWidth: PLAYFIELD_WIDTH,
-          solidPlatformHeight: SOLID_PLATFORM_HEIGHT,
-          playerLevel: this.state && this.state.player && this.state.player.level
-        });
-        if (!plan || !plan.spawns.length) return;
-        plan.spawns.forEach((spawn) => {
-          const enemyData = spawn.enemyData;
-          const enemy = this.createEnemy(enemyData, spawn.createOptions);
-          enemy.level = spawn.level;
-          enemy.maxHp = getMonsterHp(enemy.level, enemyData);
-          enemy.hp = enemy.maxHp;
-          enemy.defense = getMonsterDefense(enemy.level, enemyData);
-          enemy.damage = getMonsterDamage(enemy.level, enemyData);
-          enemy.x = spawn.x;
-          enemy.y = spawn.grounded ? spawn.surfaceY - enemy.h : spawn.flyerY;
-          enemy.vx = spawn.vx;
-          enemy.vy = spawn.vy;
-          enemy.facing = spawn.facing;
-          enemy.grounded = spawn.grounded;
-          enemy.groundedPlatformId = spawn.groundedPlatformId;
-          enemy.groundedPlatformIndex = spawn.groundedPlatformIndex;
-          enemy.aggroTargetKind = spawn.aggroTargetKind;
-          enemy.aggroTargetId = spawn.aggroTargetId;
-          enemy.aggroUntil = nowSeconds() + 60;
-          enemy.hpBarUntil = nowSeconds() + 60;
-          enemy.attackCd = spawn.attackCd;
-          if (this.setActorAnimation) this.setActorAnimation(enemy, spawn.animation, 0, { force: true, loop: true });
-          this.enemies.push(enemy);
-        });
-        return;
-      }
-      const platforms = (this.runtime.platforms || []).filter((platform) => platform && platform.w > 120);
-      const basePlatformIndex = Math.max(0, platforms.findIndex((platform) => platform.index === scene.platformIndex));
-      for (let index = 0; index < benchmark.counts.enemies; index += 1) {
-        const platform = platforms[(basePlatformIndex + Math.floor(index / 18)) % platforms.length] || this.getPerformanceBenchmarkPlatform();
-        const enemyId = enemyIds[index % enemyIds.length];
-        const enemyData = getById(Data.ENEMIES, enemyId);
-        if (!enemyData) continue;
-        const lane = index % 18;
-        const side = lane % 2 ? -1 : 1;
-        const spread = 86 + Math.floor(lane / 2) * 42 + Math.floor(index / 18) * 22;
-        const jitter = (seededUnit(scene.seed, `enemy:${index}`) - 0.5) * 18;
-        const x = clamp(Number(scene.anchorX || 520) + side * spread + jitter, platform.x + 18, platform.x + platform.w - 72);
-        const surfaceY = getPlatformSurfaceY(platform, x);
-        const enemy = this.createEnemy(enemyData, { x, y: surfaceY, platformIndex: platform.index, platformId: platform.id });
-        const nativeLevelMin = Number(enemyData.levelRange && enemyData.levelRange[0] || 1);
-        const nativeLevelMax = Number(enemyData.levelRange && enemyData.levelRange[1] || nativeLevelMin);
-        enemy.level = clamp(Math.max(nativeLevelMin, Number(this.state.player.level || nativeLevelMin)), nativeLevelMin, nativeLevelMax);
+      const plan = CREATE_PERFORMANCE_BENCHMARK_ENEMY_SPAWN_PLAN(benchmark, {
+        data: Data,
+        enemyIds,
+        getById,
+        getPlatformSurfaceY,
+        platforms: this.runtime && this.runtime.platforms || [],
+        runtime: this.runtime,
+        playfieldHeight: PLAYFIELD_HEIGHT,
+        playfieldWidth: PLAYFIELD_WIDTH,
+        solidPlatformHeight: SOLID_PLATFORM_HEIGHT,
+        playerLevel: this.state && this.state.player && this.state.player.level
+      });
+      if (!plan || !plan.spawns.length) return;
+      plan.spawns.forEach((spawn) => {
+        const enemyData = spawn.enemyData;
+        const enemy = this.createEnemy(enemyData, spawn.createOptions);
+        enemy.level = spawn.level;
         enemy.maxHp = getMonsterHp(enemy.level, enemyData);
         enemy.hp = enemy.maxHp;
         enemy.defense = getMonsterDefense(enemy.level, enemyData);
         enemy.damage = getMonsterDamage(enemy.level, enemyData);
-        enemy.x = x;
-        enemy.y = enemyData.behavior === 'flyer'
-          ? Math.max(150, surfaceY - 180 - (index % 4) * 18)
-          : surfaceY - enemy.h;
-        enemy.vx = side * (10 + index % 5);
-        enemy.vy = 0;
-        enemy.facing = side > 0 ? -1 : 1;
-        enemy.grounded = enemyData.behavior !== 'flyer';
-        enemy.groundedPlatformId = platform.id || '';
-        enemy.groundedPlatformIndex = platform.index || 0;
-        enemy.aggroTargetKind = 'player';
-        enemy.aggroTargetId = 'player';
+        enemy.x = spawn.x;
+        enemy.y = spawn.grounded ? spawn.surfaceY - enemy.h : spawn.flyerY;
+        enemy.vx = spawn.vx;
+        enemy.vy = spawn.vy;
+        enemy.facing = spawn.facing;
+        enemy.grounded = spawn.grounded;
+        enemy.groundedPlatformId = spawn.groundedPlatformId;
+        enemy.groundedPlatformIndex = spawn.groundedPlatformIndex;
+        enemy.aggroTargetKind = spawn.aggroTargetKind;
+        enemy.aggroTargetId = spawn.aggroTargetId;
         enemy.aggroUntil = nowSeconds() + 60;
         enemy.hpBarUntil = nowSeconds() + 60;
-        enemy.attackCd = 0.15 + seededUnit(scene.seed, `attack:${index}`) * 0.6;
-        if (this.setActorAnimation) this.setActorAnimation(enemy, index % 3 ? 'move' : 'idle', 0, { force: true, loop: true });
+        enemy.attackCd = spawn.attackCd;
+        if (this.setActorAnimation) this.setActorAnimation(enemy, spawn.animation, 0, { force: true, loop: true });
         this.enemies.push(enemy);
-      }
+      });
     }
 
     createPerformanceBenchmarkProjectile(benchmark, index) {
-      if (CREATE_PERFORMANCE_BENCHMARK_PROJECTILE) {
-        return CREATE_PERFORMANCE_BENCHMARK_PROJECTILE(benchmark, index, {
-          runtime: this.runtime,
-          viewWidth: VIEW_WIDTH,
-          playfieldWidth: PLAYFIELD_WIDTH,
-          playfieldHeight: PLAYFIELD_HEIGHT
-        });
-      }
-      const scene = benchmark.scene || {};
-      const angle = seededUnit(scene.seed, `projectileAngle:${index}`) * Math.PI * 2;
-      const radius = 180 + seededUnit(scene.seed, `projectileRadius:${index}`) * Math.max(260, Number(scene.viewportWidth || VIEW_WIDTH) * 0.42);
-      const startX = clamp(Number(scene.anchorX || 520) + Math.cos(angle) * radius, 24, Math.max(48, Number(this.runtime.worldWidth || PLAYFIELD_WIDTH) - 48));
-      const startY = clamp(Number(scene.platformY || PLAYFIELD_HEIGHT) - 210 + Math.sin(angle) * 110, 96, Math.max(120, Number(scene.platformY || PLAYFIELD_HEIGHT) - 24));
-      const targetX = Number(scene.anchorX || 520) + (seededUnit(scene.seed, `projectileTargetX:${index}`) - 0.5) * 180;
-      const targetY = Number(scene.platformY || PLAYFIELD_HEIGHT) - 120 + (seededUnit(scene.seed, `projectileTargetY:${index}`) - 0.5) * 90;
-      const dx = targetX - startX;
-      const dy = targetY - startY;
-      const distance = Math.hypot(dx, dy) || 1;
-      const speed = 180 + seededUnit(scene.seed, `projectileSpeed:${index}`) * 160;
-      const type = index % 3 === 0 ? 'knife' : index % 3 === 1 ? 'firebolt' : 'thorn';
-      return {
-        owner: 'enemy',
-        type,
-        x: startX,
-        y: startY,
-        vx: dx / distance * speed,
-        vy: dy / distance * speed,
-        w: type === 'knife' ? 22 : 18,
-        h: type === 'knife' ? 10 : 12,
-        damage: 1,
-        ttl: 1.8 + seededUnit(scene.seed, `projectileTtl:${index}`) * 1.7,
-        totalTtl: 3.5,
-        pierce: 0,
-        benchmark: true
-      };
+      return CREATE_PERFORMANCE_BENCHMARK_PROJECTILE(benchmark, index, {
+        runtime: this.runtime,
+        viewWidth: VIEW_WIDTH,
+        playfieldWidth: PLAYFIELD_WIDTH,
+        playfieldHeight: PLAYFIELD_HEIGHT
+      });
     }
 
     createPerformanceBenchmarkEffect(benchmark, index) {
-      if (CREATE_PERFORMANCE_BENCHMARK_EFFECT) {
-        return CREATE_PERFORMANCE_BENCHMARK_EFFECT(benchmark, index, {
-          runtime: this.runtime,
-          viewWidth: VIEW_WIDTH,
-          playfieldWidth: PLAYFIELD_WIDTH,
-          playfieldHeight: PLAYFIELD_HEIGHT
-        });
-      }
-      const scene = benchmark.scene || {};
-      const x = clamp(Number(scene.anchorX || 520) + (seededUnit(scene.seed, `effectX:${index}`) - 0.5) * Math.max(520, Number(scene.viewportWidth || VIEW_WIDTH) * 0.72), 24, Math.max(48, Number(this.runtime.worldWidth || PLAYFIELD_WIDTH) - 48));
-      const y = clamp(Number(scene.platformY || PLAYFIELD_HEIGHT) - 96 + (seededUnit(scene.seed, `effectY:${index}`) - 0.5) * 180, 90, Math.max(120, Number(scene.platformY || PLAYFIELD_HEIGHT) - 8));
-      const colors = ['#7bdff2', '#ffbe55', '#ff7b3a', '#66d79a', '#c794ff'];
-      const color = colors[index % colors.length];
-      const duration = 1.6 + seededUnit(scene.seed, `effectDuration:${index}`) * 2.2;
-      if (index % 5 === 0) {
-        return { type: 'chainLine', x, y, x2: x + 80 + seededUnit(scene.seed, `lineX:${index}`) * 180, y2: y - 80 + seededUnit(scene.seed, `lineY:${index}`) * 150, ttl: duration, duration, color, accentColor: '#ffffff', pulseIndex: index % 7, benchmark: true };
-      }
-      if (index % 5 === 1) {
-        return { type: 'field', x, y: Number(scene.platformY || PLAYFIELD_HEIGHT) - 6, r: 78 + seededUnit(scene.seed, `field:${index}`) * 60, ttl: duration, duration, color, damage: 0, slow: true, targetCap: 0, benchmark: true };
-      }
-      if (index % 5 === 2) {
-        return { type: 'telegraph', x: x - 72, y: Number(scene.platformY || PLAYFIELD_HEIGHT) - 12, w: 138 + seededUnit(scene.seed, `telegraph:${index}`) * 160, h: 9, ttl: duration, duration, color, benchmark: true };
-      }
-      if (index % 5 === 3) {
-        return { type: 'shockBurst', x, y, w: 50, h: 64, r: 54, ttl: duration, duration, color, accentColor: '#ffffff', pulseIndex: index % 9, benchmark: true };
-      }
-      return { type: index % 2 ? 'slash' : 'cast', x, y, r: 38 + seededUnit(scene.seed, `action:${index}`) * 34, ttl: duration, duration, color, accentColor: '#ffffff', visualKind: index % 2 ? 'slash' : 'cast', benchmark: true };
+      return CREATE_PERFORMANCE_BENCHMARK_EFFECT(benchmark, index, {
+        runtime: this.runtime,
+        viewWidth: VIEW_WIDTH,
+        playfieldWidth: PLAYFIELD_WIDTH,
+        playfieldHeight: PLAYFIELD_HEIGHT
+      });
     }
 
     createPerformanceBenchmarkDamageSplat(benchmark, index) {
-      if (CREATE_PERFORMANCE_BENCHMARK_DAMAGE_SPLAT) {
-        return CREATE_PERFORMANCE_BENCHMARK_DAMAGE_SPLAT(benchmark, index, {
-          enemies: this.enemies,
-          player: this.state && this.state.player,
-          damageSplatDuration: DAMAGE_SPLAT_DURATION,
-          formatIntegerWithCommas
-        });
-      }
-      const scene = benchmark.scene || {};
-      const target = this.enemies.length ? this.enemies[index % this.enemies.length] : this.state.player;
-      const duration = DAMAGE_SPLAT_DURATION + seededUnit(scene.seed, `splatDuration:${index}`) * 0.7;
-      const lineCount = 3 + index % 4;
-      return {
-        type: 'damageSplat',
-        text: formatIntegerWithCommas(180 + index * 17 % 5200),
-        subtext: '',
-        x: Number(target.x || 0) + Number(target.w || 40) / 2 + (seededUnit(scene.seed, `splatX:${index}`) - 0.5) * 44,
-        y: Number(target.y || 0) - 8 - (index % 5) * 6,
-        vx: (seededUnit(scene.seed, `splatVx:${index}`) - 0.5) * 18,
-        vy: -76 - seededUnit(scene.seed, `splatVy:${index}`) * 28,
-        ttl: duration,
-        duration,
-        age: seededUnit(scene.seed, `splatAge:${index}`) * 0.18,
-        delay: 0,
-        lineIndex: index % lineCount,
-        lineCount,
-        lineGroupId: `benchmark-${Math.floor(index / lineCount)}`,
-        stacked: true,
-        color: index % 7 === 0 ? '#ffef7a' : '#fff4c7',
-        stroke: 'rgba(9, 31, 59, 0.9)',
-        burstColor: index % 7 === 0 ? 'rgba(255, 93, 93, 0.62)' : 'rgba(255, 225, 106, 0.5)',
-        critical: index % 7 === 0,
-        benchmark: true
-      };
+      return CREATE_PERFORMANCE_BENCHMARK_DAMAGE_SPLAT(benchmark, index, {
+        enemies: this.enemies,
+        player: this.state && this.state.player,
+        damageSplatDuration: DAMAGE_SPLAT_DURATION,
+        formatIntegerWithCommas
+      });
     }
 
     refreshPerformanceBenchmarkLoad(benchmark, fillAll) {
       if (!benchmark || !benchmark.active || !benchmark.scene) return;
-      if (CREATE_PERFORMANCE_BENCHMARK_LOAD_PLAN) {
-        const plan = CREATE_PERFORMANCE_BENCHMARK_LOAD_PLAN(benchmark, this.projectiles, this.effects, fillAll, {
-          counts: PERFORMANCE_BENCHMARK_COUNTS
-        });
-        if (!plan) return;
-        for (let added = 0; added < plan.projectileAdds; added += 1) {
-          this.projectiles.push(this.createPerformanceBenchmarkProjectile(benchmark, benchmark.projectileCursor));
-          benchmark.projectileCursor += 1;
-        }
-        for (let added = 0; added < plan.effectAdds; added += 1) {
-          this.effects.push(this.createPerformanceBenchmarkEffect(benchmark, benchmark.effectCursor));
-          benchmark.effectCursor += 1;
-        }
-        for (let added = 0; added < plan.damageSplatAdds; added += 1) {
-          this.effects.push(this.createPerformanceBenchmarkDamageSplat(benchmark, benchmark.damageSplatCursor));
-          benchmark.damageSplatCursor += 1;
-        }
-        return;
-      }
-      const target = benchmark.counts || PERFORMANCE_BENCHMARK_COUNTS;
-      const projectileLimit = fillAll ? target.projectiles : 24;
-      const effectLimit = fillAll ? target.effects : 32;
-      const splatLimit = fillAll ? target.damageSplats : 34;
-      let effectCount = 0;
-      let damageSplatCount = 0;
-      (this.effects || []).forEach((effect) => {
-        if (!effect) return;
-        if (effect.type === 'damageSplat') damageSplatCount += 1;
-        else effectCount += 1;
+      const plan = CREATE_PERFORMANCE_BENCHMARK_LOAD_PLAN(benchmark, this.projectiles, this.effects, fillAll, {
+        counts: PERFORMANCE_BENCHMARK_COUNTS
       });
-      for (let added = 0; this.projectiles.length < target.projectiles && added < projectileLimit; added += 1) {
+      if (!plan) return;
+      for (let added = 0; added < plan.projectileAdds; added += 1) {
         this.projectiles.push(this.createPerformanceBenchmarkProjectile(benchmark, benchmark.projectileCursor));
         benchmark.projectileCursor += 1;
       }
-      for (let added = 0; effectCount < target.effects && added < effectLimit; added += 1) {
+      for (let added = 0; added < plan.effectAdds; added += 1) {
         this.effects.push(this.createPerformanceBenchmarkEffect(benchmark, benchmark.effectCursor));
         benchmark.effectCursor += 1;
-        effectCount += 1;
       }
-      for (let added = 0; damageSplatCount < target.damageSplats && added < splatLimit; added += 1) {
+      for (let added = 0; added < plan.damageSplatAdds; added += 1) {
         this.effects.push(this.createPerformanceBenchmarkDamageSplat(benchmark, benchmark.damageSplatCursor));
         benchmark.damageSplatCursor += 1;
-        damageSplatCount += 1;
       }
     }
 
@@ -13967,25 +13676,9 @@
       const player = this.state && this.state.player || {};
       player.invulnerableUntil = Math.max(Number(player.invulnerableUntil || 0), nowSeconds() + 5);
       this.refreshPerformanceBenchmarkLoad(benchmark, false);
-      let phaseState;
-      if (UPDATE_PERFORMANCE_BENCHMARK_PHASE_STATE) {
-        phaseState = UPDATE_PERFORMANCE_BENCHMARK_PHASE_STATE(benchmark, nowMs, {
-          sampleMs: PERFORMANCE_BENCHMARK_SAMPLE_MS
-        });
-      } else {
-        let phaseChanged = false;
-        if (benchmark.phase === 'warmup' && nowMs >= benchmark.warmupUntilMs) {
-          benchmark.phase = 'sample';
-          benchmark.sampleStartedAtMs = nowMs;
-          benchmark.sampleUntilMs = nowMs + PERFORMANCE_BENCHMARK_SAMPLE_MS;
-          phaseChanged = true;
-        }
-        phaseState = {
-          active: true,
-          phaseChanged,
-          complete: benchmark.phase === 'sample' && nowMs >= benchmark.sampleUntilMs
-        };
-      }
+      const phaseState = UPDATE_PERFORMANCE_BENCHMARK_PHASE_STATE(benchmark, nowMs, {
+        sampleMs: PERFORMANCE_BENCHMARK_SAMPLE_MS
+      });
       if (phaseState.phaseChanged) {
         this.resetPerformanceDebugSamples();
       }
@@ -13997,73 +13690,15 @@
     }
 
     createPerformanceBenchmarkResult(benchmark, debug) {
-      if (CREATE_PERFORMANCE_BENCHMARK_RESULT) {
-        return CREATE_PERFORMANCE_BENCHMARK_RESULT(benchmark, debug, {
-          currentMapId: this.state && this.state.mapId,
-          scenarioId: PERFORMANCE_BENCHMARK_SCENARIO_ID,
-          mapName: PERFORMANCE_BENCHMARK_MAP_NAME,
-          character: PERFORMANCE_BENCHMARK_CHARACTER,
-          sceneSeed: PERFORMANCE_BENCHMARK_SCENE_SEED,
-          warmupMs: PERFORMANCE_BENCHMARK_WARMUP_MS,
-          sampleMs: PERFORMANCE_BENCHMARK_SAMPLE_MS
-        });
-      }
-      const scene = benchmark && benchmark.scene || {};
-      const counts = debug && debug.counts || {};
-      const topPhases = (debug && debug.topPhases || []).slice(0, 8).map((phase) => ({
-        group: phase.group || '',
-        name: phase.name || '',
-        averageMs: Number(phase.averageMs || 0),
-        maxMs: Number(phase.maxMs || 0),
-        count: Number(phase.count || 0)
-      }));
-      return {
+      return CREATE_PERFORMANCE_BENCHMARK_RESULT(benchmark, debug, {
+        currentMapId: this.state && this.state.mapId,
         scenarioId: PERFORMANCE_BENCHMARK_SCENARIO_ID,
-        capturedAt: new Date().toISOString(),
-        userAgent: typeof navigator !== 'undefined' && navigator.userAgent ? navigator.userAgent : 'unknown',
-        mapId: scene.mapId || this.state.mapId,
-        mapName: scene.mapName || PERFORMANCE_BENCHMARK_MAP_NAME,
-        characterId: scene.characterId || PERFORMANCE_BENCHMARK_CHARACTER.advancedClassId || PERFORMANCE_BENCHMARK_CHARACTER.classId,
-        characterName: scene.characterName || PERFORMANCE_BENCHMARK_CHARACTER.name,
-        characterLevel: Number(scene.characterLevel || PERFORMANCE_BENCHMARK_CHARACTER.level),
-        sceneSeed: scene.seed || PERFORMANCE_BENCHMARK_SCENE_SEED,
-        dedicatedScene: true,
+        mapName: PERFORMANCE_BENCHMARK_MAP_NAME,
+        character: PERFORMANCE_BENCHMARK_CHARACTER,
+        sceneSeed: PERFORMANCE_BENCHMARK_SCENE_SEED,
         warmupMs: PERFORMANCE_BENCHMARK_WARMUP_MS,
-        sampleMs: PERFORMANCE_BENCHMARK_SAMPLE_MS,
-        observedWindowMs: Number(debug && debug.observedWindowMs || 0),
-        sampleFrames: Number(debug && debug.sampleWindow || 0),
-        averageFps: Number(debug && debug.averageFps || 0),
-        currentFps: Number(debug && debug.currentFps || 0),
-        averageFrameMs: Number(debug && debug.averageFrameMs || 0),
-        p50FrameMs: Number(debug && debug.p50FrameMs || 0),
-        p95FrameMs: Number(debug && debug.p95FrameMs || 0),
-        maxFrameMs: Number(debug && debug.maxFrameMs || 0),
-        slowFrameCount: Number(debug && debug.slowFrameCount || 0),
-        over50FrameCount: Number(debug && debug.over50FrameCount || 0),
-        updateMs: Number(debug && debug.updateMs || 0),
-        p95UpdateMs: Number(debug && debug.p95UpdateMs || 0),
-        drawMs: Number(debug && debug.drawMs || 0),
-        p95DrawMs: Number(debug && debug.p95DrawMs || 0),
-        overlayMs: Number(debug && debug.overlayMs || 0),
-        unaccountedMs: Number(debug && debug.unaccountedMs || 0),
-        renderer: counts.renderBackend || 'Canvas 2D',
-        rendererStatus: counts.renderBackendStatus || 'canvas',
-        visualQuality: counts.visualQuality || 'normal',
-        counts: {
-          enemies: counts.enemies || 0,
-          enemyActors: counts.enemyActors || 0,
-          projectiles: counts.projectiles || 0,
-          effects: counts.effects || 0,
-          damageSplats: counts.damageSplats || 0,
-          drawnEffects: counts.drawnEffects || 0,
-          drawnDamageSplats: counts.drawnDamageSplats || 0,
-          culledEffects: counts.culledEffects || 0,
-          culledDamageSplats: counts.culledDamageSplats || 0
-        },
-        targetCounts: Object.assign({}, benchmark && benchmark.counts || PERFORMANCE_BENCHMARK_COUNTS),
-        topPhases,
-        suspectedBottleneck: topPhases[0] || null
-      };
+        sampleMs: PERFORMANCE_BENCHMARK_SAMPLE_MS
+      });
     }
 
     completePerformanceBenchmark() {
@@ -14073,22 +13708,11 @@
       const result = this.createPerformanceBenchmarkResult(benchmark, debug);
       this.lastPerformanceBenchmark = result;
       this.restorePerformanceBenchmarkState(benchmark.captured);
-      this.performanceBenchmark = CREATE_PERFORMANCE_BENCHMARK_COMPLETE_STATE
-        ? CREATE_PERFORMANCE_BENCHMARK_COMPLETE_STATE(benchmark, result, {
-          scenarioId: PERFORMANCE_BENCHMARK_SCENARIO_ID,
-          warmupMs: PERFORMANCE_BENCHMARK_WARMUP_MS,
-          sampleMs: PERFORMANCE_BENCHMARK_SAMPLE_MS
-        })
-        : {
-          active: false,
-          phase: 'complete',
-          scenarioId: PERFORMANCE_BENCHMARK_SCENARIO_ID,
-          startedAtMs: benchmark.startedAtMs,
-          warmupMs: PERFORMANCE_BENCHMARK_WARMUP_MS,
-          sampleMs: PERFORMANCE_BENCHMARK_SAMPLE_MS,
-          progress: 1,
-          result
-        };
+      this.performanceBenchmark = CREATE_PERFORMANCE_BENCHMARK_COMPLETE_STATE(benchmark, result, {
+        scenarioId: PERFORMANCE_BENCHMARK_SCENARIO_ID,
+        warmupMs: PERFORMANCE_BENCHMARK_WARMUP_MS,
+        sampleMs: PERFORMANCE_BENCHMARK_SAMPLE_MS
+      });
       this.toast(`Benchmark complete: ${formatPerformanceFps(result.averageFps)} average FPS, p95 ${formatPerformanceMs(result.p95FrameMs)}.`);
       this.emitChange();
       return true;
@@ -14097,22 +13721,7 @@
     getPerformanceBenchmarkSnapshot() {
       const benchmark = this.performanceBenchmark;
       const result = benchmark && benchmark.result || this.lastPerformanceBenchmark || null;
-      if (CREATE_PERFORMANCE_BENCHMARK_SNAPSHOT) {
-        return CREATE_PERFORMANCE_BENCHMARK_SNAPSHOT(
-          benchmark,
-          result,
-          benchmark && benchmark.active ? performanceNowMs() : 0,
-          {
-            scenarioId: PERFORMANCE_BENCHMARK_SCENARIO_ID,
-            mapId: PERFORMANCE_BENCHMARK_MAP_ID,
-            mapName: PERFORMANCE_BENCHMARK_MAP_NAME,
-            character: PERFORMANCE_BENCHMARK_CHARACTER,
-            warmupMs: PERFORMANCE_BENCHMARK_WARMUP_MS,
-            sampleMs: PERFORMANCE_BENCHMARK_SAMPLE_MS
-          }
-        );
-      }
-      if (!benchmark || !benchmark.active) {
+      if (!BENCHMARK_AVAILABLE) {
         return {
           active: false,
           phase: result ? 'complete' : 'idle',
@@ -14127,65 +13736,31 @@
           result
         };
       }
-      const nowMs = performanceNowMs();
-      const totalMs = PERFORMANCE_BENCHMARK_WARMUP_MS + PERFORMANCE_BENCHMARK_SAMPLE_MS;
-      const elapsedMs = Math.max(0, nowMs - Number(benchmark.startedAtMs || nowMs));
-      return {
-        active: true,
-        phase: benchmark.phase || 'warmup',
-        scenarioId: benchmark.scenarioId || PERFORMANCE_BENCHMARK_SCENARIO_ID,
-        mapId: benchmark.scene && benchmark.scene.mapId || PERFORMANCE_BENCHMARK_MAP_ID,
-        mapName: benchmark.scene && benchmark.scene.mapName || PERFORMANCE_BENCHMARK_MAP_NAME,
-        characterName: benchmark.scene && benchmark.scene.characterName || PERFORMANCE_BENCHMARK_CHARACTER.name,
-        characterLevel: benchmark.scene && benchmark.scene.characterLevel || PERFORMANCE_BENCHMARK_CHARACTER.level,
-        warmupMs: PERFORMANCE_BENCHMARK_WARMUP_MS,
-        sampleMs: PERFORMANCE_BENCHMARK_SAMPLE_MS,
-        elapsedMs,
-        remainingMs: Math.max(0, (benchmark.phase === 'sample' ? benchmark.sampleUntilMs : benchmark.warmupUntilMs) - nowMs),
-        progress: clamp(elapsedMs / Math.max(1, totalMs), 0, 1),
-        result: null
-      };
+      return CREATE_PERFORMANCE_BENCHMARK_SNAPSHOT(
+        benchmark,
+        result,
+        benchmark && benchmark.active ? performanceNowMs() : 0,
+        {
+          scenarioId: PERFORMANCE_BENCHMARK_SCENARIO_ID,
+          mapId: PERFORMANCE_BENCHMARK_MAP_ID,
+          mapName: PERFORMANCE_BENCHMARK_MAP_NAME,
+          character: PERFORMANCE_BENCHMARK_CHARACTER,
+          warmupMs: PERFORMANCE_BENCHMARK_WARMUP_MS,
+          sampleMs: PERFORMANCE_BENCHMARK_SAMPLE_MS
+        }
+      );
     }
 
     getPerformanceBenchmarkReport() {
       const result = this.lastPerformanceBenchmark || this.getPerformanceBenchmarkSnapshot().result;
-      if (CREATE_PERFORMANCE_BENCHMARK_REPORT) {
-        return CREATE_PERFORMANCE_BENCHMARK_REPORT(result, {
-          mapName: PERFORMANCE_BENCHMARK_MAP_NAME,
-          character: PERFORMANCE_BENCHMARK_CHARACTER,
-          sceneSeed: PERFORMANCE_BENCHMARK_SCENE_SEED,
-          formatPerformanceMs,
-          formatPerformanceFps
-        });
-      }
-      if (!result) {
-        return [
-          'Project Starfall Performance Benchmark',
-          'No completed benchmark result is available yet.'
-        ].join('\n');
-      }
-      const phaseLine = (phase) => `${phase.group}:${phase.name} avg ${formatPerformanceMs(phase.averageMs)} max ${formatPerformanceMs(phase.maxMs)}`;
-      const lines = [
-        'Project Starfall Performance Benchmark',
-        `Scenario: ${result.scenarioId}`,
-        `Captured: ${result.capturedAt}`,
-        `User agent: ${result.userAgent}`,
-        `Scene: ${result.mapName || PERFORMANCE_BENCHMARK_MAP_NAME} (${result.mapId})`,
-        `Character: ${result.characterName || PERFORMANCE_BENCHMARK_CHARACTER.name} Lv ${Number(result.characterLevel || PERFORMANCE_BENCHMARK_CHARACTER.level)}`,
-        `Seed: ${result.sceneSeed || PERFORMANCE_BENCHMARK_SCENE_SEED}`,
-        `Renderer: ${result.renderer} | Status: ${result.rendererStatus} | Visual quality: ${result.visualQuality}`,
-        `Window: warmup ${(result.warmupMs / 1000).toFixed(1)}s, sample ${(result.sampleMs / 1000).toFixed(1)}s, observed ${(result.observedWindowMs / 1000).toFixed(2)}s, frames ${result.sampleFrames}`,
-        `FPS: average ${formatPerformanceFps(result.averageFps)}, current ${formatPerformanceFps(result.currentFps)}, p95 frame ${formatPerformanceMs(result.p95FrameMs)}, max ${formatPerformanceMs(result.maxFrameMs)}, slow frames ${result.slowFrameCount}`,
-        `Frame pacing: avg ${formatPerformanceMs(result.averageFrameMs)}, p50 ${formatPerformanceMs(result.p50FrameMs)}, p95 ${formatPerformanceMs(result.p95FrameMs)}, max ${formatPerformanceMs(result.maxFrameMs)}, >=50ms ${result.over50FrameCount}`,
-        `Totals: update avg ${formatPerformanceMs(result.updateMs)} p95 ${formatPerformanceMs(result.p95UpdateMs)}, draw avg ${formatPerformanceMs(result.drawMs)} p95 ${formatPerformanceMs(result.p95DrawMs)}, overlay ${formatPerformanceMs(result.overlayMs)}, unaccounted ${formatPerformanceMs(result.unaccountedMs)}`,
-        `Counts: enemies ${result.counts.enemies}/${result.counts.enemyActors}, projectiles ${result.counts.projectiles}, effects ${result.counts.effects}, damage splats ${result.counts.damageSplats}, drawn effects ${result.counts.drawnEffects}, drawn splats ${result.counts.drawnDamageSplats}`,
-        `Target counts: enemies ${result.targetCounts.enemies}, projectiles ${result.targetCounts.projectiles}, effects ${result.targetCounts.effects}, damage splats ${result.targetCounts.damageSplats}`,
-        `Likely bottleneck: ${result.suspectedBottleneck ? phaseLine(result.suspectedBottleneck) : 'not enough samples'}`,
-        '',
-        'Top phases:',
-        ...(result.topPhases.length ? result.topPhases.map(phaseLine) : ['not enough samples'])
-      ];
-      return lines.join('\n');
+      if (!BENCHMARK_AVAILABLE) return 'Performance benchmark unavailable.';
+      return CREATE_PERFORMANCE_BENCHMARK_REPORT(result, {
+        mapName: PERFORMANCE_BENCHMARK_MAP_NAME,
+        character: PERFORMANCE_BENCHMARK_CHARACTER,
+        sceneSeed: PERFORMANCE_BENCHMARK_SCENE_SEED,
+        formatPerformanceMs,
+        formatPerformanceFps
+      });
     }
 
     recordDebugEvent(category, action, details, options) {
@@ -14458,6 +14033,11 @@
       }
     }
 
+    addSessionLogEntry(text) {
+      this.state.log.unshift(text);
+      this.state.log = this.state.log.slice(0, 10);
+    }
+
     toast(message, options) {
       const settings = options || {};
       const text = String(message || '').trim();
@@ -14472,14 +14052,14 @@
         this.toastThrottleState[throttleKey] = now;
       }
       if (!settings.noLog) {
-        this.state.log.unshift(text);
-        this.state.log = this.state.log.slice(0, 10);
+        this.addSessionLogEntry(text);
         this.recordDebugEvent('toast', 'show', { message: text });
       }
       this.onToast(settings.placement ? {
         message: text,
         placement: String(settings.placement || ''),
-        kind: String(settings.kind || '')
+        kind: String(settings.kind || ''),
+        ...(settings.bagNotice && { bagNotice: settings.bagNotice })
       } : text);
       if (!settings.noEmit) this.emitChange();
       return true;
@@ -14586,6 +14166,7 @@
         noEmit: true,
         noLog: true,
         placement: settings.placement || '',
+        kind: settings.kind,
         throttleKey: key || message,
         throttleMs
       });
@@ -14594,7 +14175,7 @@
     toastSkillBlock(skill, message, reason) {
       const skillId = normalizeId(skill && skill.id) || 'skill';
       const key = `skill-${skillId}-${normalizeId(reason || message) || 'blocked'}`;
-      return this.toastTransient(message, key, { throttleMs: 1200 });
+      return this.toastTransient(message, key, reason === 'mp' ? { placement: 'top', kind: 'skillCost' } : {});
     }
 
     shouldShowProgressToast(key, value, goal, options) {
@@ -14638,11 +14219,14 @@
       // Browser startup must never fall back to body bounds while exact combat
       // data is still loading. Node/source consumers load that data synchronously.
       if (EnemyHurtboxes.isReady && !EnemyHurtboxes.isReady()) return false;
-      if (this.poseTime != null) this.holdCombatFeedbackClocks((nowSeconds() - this.poseTime) * 1000);
+      // A return from browser history resumes the suspended character.
+      // Selecting or restoring a different one clears the old pose time.
+      if (this.poseTime != null) this.holdMenuClocks(Date.now() - Math.round(this.poseTime * 1000));
       this.poseTime = null;
       this.reactionTime = null;
       if (this.state.player && this.state.player.classId) this.snapCameraToPlayer();
       this.running = true;
+      if (this.userSettings.audio.musicEnabled) this.startMusicLoop();
       this.lastFrame = 0;
       this.framePacingDeadline = 0;
       this.framePacingIntervalMs = 0;
@@ -14650,8 +14234,20 @@
       this.emitChange();
     }
 
+    // Hidden pages can save or stop without receiving another frame.
+    // Consume the outstanding pause once, even if the player stays.
+    settlePausedClocks() {
+      if (!this.combatPaused || !this.running || !this.lastFrame) return;
+      const at = performanceNowMs();
+      if (at > this.lastFrame) {
+        this.holdMenuClocks(at - this.lastFrame);
+        this.lastFrame = at;
+      }
+    }
+
     stop() {
       if (this.running) {
+        this.settlePausedClocks();
         this.poseTime = this.getPoseTime();
         this.reactionTime = this.getReactionTime();
       }
@@ -14674,6 +14270,7 @@
       this.resetRiftCounterplay(this.state.mapId);
       this.clearMapCombatObjects();
       this.heldSkillIds = new Set();
+      this.heldSkillFirst = false;
       this.heldSkillRetryAt = {};
       this.performanceDebug = createPerformanceDebugRuntime();
       this.performanceBenchmark = null;
@@ -14697,9 +14294,6 @@
       this.recordOnboardingEvent('classSelected', { classId }, { silent: true });
       this.recordPlayMilestone('start');
       this.startQuest('first_steps');
-      if (this.getProgressState().activeQuestId === 'first_steps') {
-        this.setQuestGuideTarget('quest', 'first_steps');
-      }
       this.playAudioCue('uiConfirm');
       this.toast(`${this.state.player.name || Data.BASE_CLASSES[classId].name} selected. Starfall Crossing is open.`);
       this.enemySpatialIndex = null;
@@ -14809,6 +14403,7 @@
         if (!nextValue && this.input[name] && !this.input[name === 'left' ? 'right' : 'left']) this.resetSprintSpeed();
       }
       if (name === 'sprint' && !nextValue) this.resetSprintSpeed();
+      if (name === 'attack' && !nextValue) this.heldSkillFirst = false;
 	      if (name === 'attack' && value && this.isPlayerClimbing()) {
 	        this.input.attack = false;
 	        return;
@@ -14826,18 +14421,22 @@
       this.heldSkillIds = this.heldSkillIds && this.heldSkillIds.add ? this.heldSkillIds : new Set();
       this.heldSkillRetryAt = this.heldSkillRetryAt && typeof this.heldSkillRetryAt === 'object' ? this.heldSkillRetryAt : {};
       if (value) {
-        this.heldSkillIds.add(id);
-        delete this.heldSkillRetryAt[id];
-	      } else {
-	        this.heldSkillIds.delete(id);
-	        delete this.heldSkillRetryAt[id];
-	        if (this.heldAirborneSkillRetryIds) delete this.heldAirborneSkillRetryIds[id];
-	      }
+        if (!this.heldSkillIds.has(id) && isDefensiveSkill(getSkillDefinitionById(id))) {
+          // A guard pressed during recovery gets the first opening if still held.
+          this.heldSkillIds = new Set([id, ...this.heldSkillIds]);
+          this.heldSkillFirst = true;
+        } else this.heldSkillIds.add(id);
+      } else {
+        this.heldSkillIds.delete(id);
+        if (this.heldAirborneSkillRetryIds) delete this.heldAirborneSkillRetryIds[id];
+      }
+      delete this.heldSkillRetryAt[id];
 	      if (this.performanceDebug && this.performanceDebug.countsCache) this.performanceDebug.countsCache = null;
 	      return true;
 	    }
 
     clearHeldSkills() {
+      this.heldSkillFirst = false;
       if (this.heldSkillIds && this.heldSkillIds.clear) this.heldSkillIds.clear();
       this.heldSkillRetryAt = {};
       this.heldAirborneSkillRetryIds = {};
@@ -14885,7 +14484,10 @@
         if (Number(actor.actionLockUntil || 0) > 0) actor.actionLockUntil += holdSeconds;
       });
       if (player) {
+        // Both input windows belong to the movement runtime. A skipped
+        // interval must not consume the grace period after leaving a ledge.
         if (this.playerFeel?.jumpBufferUntil > 0) this.playerFeel.jumpBufferUntil += holdSeconds;
+        if (this.playerFeel?.coyoteUntil > 0) this.playerFeel.coyoteUntil += holdSeconds;
         ['attackTimer', 'combatLockUntil', 'movementLockUntil'].forEach((field) => {
           if (Number(player[field] || 0) > 0) player[field] += holdSeconds;
         });
@@ -14919,9 +14521,10 @@
       };
       const player = this.state.player;
       shift(player, ['skillTimer', 'partyTimer', 'invulnerableUntil', 'lastHpDamageAt', 'lastMpSpentAt',
-        'jumpBufferUntil', 'coyoteUntil', 'dropThroughUntil', 'climbLockUntil']);
+        'dropThroughUntil', 'climbLockUntil']);
       shift(player.skillCooldowns);
       shift(player.buffs);
+      shift(this.state.party, ['nextAssistAt', 'commandUntil']);
       shift(player.classMechanics, ['beastMarkExpiresAt', 'fighterComboExpiresAt', 'duelistTempoExpiresAt']);
       for (const trap of player.activeSkillObjects || []) shift(trap, ['armedAt', 'expiresAt']);
       for (const member of this.state.party?.members || []) {
@@ -14946,9 +14549,9 @@
       shift(this.itemActionCooldowns, null, ms);
     }
 
-    holdExpeditionClocks(ms) {
+    holdExpeditionClocks(ms, restoring = false) {
       if (!(ms > 0)) return;
-      if (this.bossAttempt) this.bossAttempt.startedAt += ms;
+      if (!restoring && this.bossAttempt) this.bossAttempt.startedAt += ms;
       const rift = this.state.rift;
       if (rift?.active) {
         if (rift.startedAt) rift.startedAt += ms;
@@ -14956,6 +14559,15 @@
       }
       const run = this.state.dungeons?.currentRun;
       if (run?.startedAt && !run.completedAt) run.startedAt += ms;
+      // A living optional boss is still part of the old encounter. Once it
+      // falls or the player leaves, the normal wall-clock reset resumes.
+      if (this.state.mapId === 'gearworksVault' && run?.completedAt) {
+        const at = this.state.dungeons.bossRespawnAt?.[run.dungeonId];
+        const survivor = restoring
+          ? this.state.expeditions?.checkpoint?.bosses?.some(actor => actor.id === 'clockworkTitan')
+          : this.hasVaultSurvivor();
+        if (survivor && at > Date.now() - ms) this.state.dungeons.bossRespawnAt[run.dungeonId] += ms;
+      }
     }
 
     getCombatFeedbackCameraOffset() {
@@ -15075,6 +14687,13 @@
 	      this.withBatchedChange(() => {
 	        const benchmarkComplete = this.profilePerformancePhase('update', 'benchmark', () => this.updatePerformanceBenchmark(delta));
 	        if (benchmarkComplete) return;
+        if (this.state.mapId === 'gearworksVault') this.retireVaultSurvivor();
+        // Snapshot reads can precede this tick. Retire the visible receipt
+        // here so both HUDs hear about the same deadline, even while idle.
+        if (this.bossClearSummary && nowSeconds() > this.bossClearSummary.expiresAt) {
+          this.bossClearSummary = null;
+          this.emitHudChange();
+        }
         if (this.state.playtest && !this.practiceMode && !this.performanceBenchmark?.active && !this.state.playtest.assisted) {
           this.state.playtest.activeSeconds += Math.max(0, Math.min(0.25, delta));
         }
@@ -15083,8 +14702,12 @@
 	        this.profilePerformancePhase('update', 'player', () => this.updatePlayer(delta));
         this.profilePerformancePhase('update', 'playerAttackRelease', () => this.advancePendingBasicAttack());
         const castAtTickStart = Number(this.state.player.skillCastSerial || 0);
-	        this.profilePerformancePhase('update', 'heldAttack', () => this.updateHeldAttack());
-	        this.profilePerformancePhase('update', 'heldSkills', () => this.updateHeldSkills());
+        // Decide once per tick. A basic repeat yields to a ready held skill,
+        // but still gets this frame if the skill cannot actually launch.
+        const skillsFirst = this.input.attack && this.heldSkillFirst && this.heldSkillIds.size;
+        if (skillsFirst) this.profilePerformancePhase('update', 'heldSkills', () => this.updateHeldSkills());
+        this.profilePerformancePhase('update', 'heldAttack', () => this.updateHeldAttack());
+        if (!skillsFirst) this.profilePerformancePhase('update', 'heldSkills', () => this.updateHeldSkills());
 	        this.profilePerformancePhase('update', 'heldLoot', () => this.updateHeldLoot());
 	        this.profilePerformancePhase('update', 'petAssist', () => this.updatePetAssist(delta));
 	        this.profilePerformancePhase('update', 'enemies', () => this.updateEnemies(delta));
@@ -15156,13 +14779,13 @@
       };
     }
 
-    getStatUpgradeBonuses() {
-      this.state.statUpgrades = createStatUpgradeState(this.state.statUpgrades);
+    getStatUpgradeBonuses(source = this.state.statUpgrades) {
+      const upgrades = createStatUpgradeState(source);
       if (CREATE_STAT_UPGRADE_BONUSES) {
-        return CREATE_STAT_UPGRADE_BONUSES(this.state.statUpgrades, { data: Data });
+        return CREATE_STAT_UPGRADE_BONUSES(upgrades, { data: Data });
       }
       const bonuses = {};
-      Object.entries(this.state.statUpgrades.allocations || {}).forEach(([statId, rank]) => {
+      Object.entries(upgrades.allocations || {}).forEach(([statId, rank]) => {
         const definition = getStatUpgradeDefinition(statId);
         const amount = Math.max(0, Math.floor(Number(rank) || 0));
         if (!definition || !amount) return;
@@ -15221,6 +14844,25 @@
           })();
       this.statUpgradeSnapshotCache = { key: cacheKey, value };
       return value;
+    }
+
+    getStatUpgradePreview(statId, amount) {
+      const definition = getStatUpgradeDefinition(statId);
+      const { budget, allocations } = this.getStatUpgradeSnapshot();
+      if (!definition || !budget.available) return null;
+      const plan = CREATE_STAT_UPGRADE_SPEND_PLAN?.(definition, budget, amount, allocations[statId]);
+      if (plan && !plan.ok) return null;
+      const applied = plan ? plan.applied : Math.min(budget.available, amount === 'max' ? budget.available : Number(amount));
+      if (!Number.isInteger(applied) || applied <= 0) return null;
+      const next = { ...allocations, [statId]: Number(allocations[statId] || 0) + applied };
+      // Project through the same rounding, multipliers and caps as play.
+      // Never replace the character or populate the live cache with a preview.
+      const current = this.getStats();
+      const projected = this.computeStatsWithUpgrades(this.getStatUpgradeBonuses({ allocations: next }));
+      const keys = Object.keys(definition.statBonuses).map(key => ({ hp: 'maxHp', mpMax: 'maxMp' })[key] || key);
+      if (keys.includes('crit') && !keys.includes('avoid')) keys.push('avoid');
+      const effects = keys.map(key => [key, current[key], projected[key]]);
+      return { name: definition.name, applied, available: budget.available, effects };
     }
 
     spendStatUpgrade(statId, amount, options) {
@@ -15669,250 +15311,7 @@
           return cachedVitalStats;
         }
       }
-      const base = this.getBaseClassData().stats;
-      const gear = getEquippedStats(this.state);
-      const cards = this.getEquippedCardStats();
-      const roster = this.getRosterTraitBonuses();
-      const party = this.getPartyBonuses();
-      const specialization = this.getSpecializationBonuses();
-      const permanent = this.getPermanentStatBonuses();
-      const permanentExtraSources = [
-        this.getClassMasteryBonuses(),
-        this.getRosterSynergyBonuses(),
-        this.getMapModifierPlayerBonuses()
-      ];
-      if (getEngineStatsHelper('createStatsPermanentBonuses')) {
-        getEngineStatsHelper('createStatsPermanentBonuses')(permanent, permanentExtraSources, { addStats });
-      } else {
-        addStats(permanent, permanentExtraSources[0]);
-        addStats(permanent, permanentExtraSources[1]);
-        addStats(permanent, permanentExtraSources[2]);
-      }
-      const statUpgrades = this.getStatUpgradeBonuses();
-      const passive = this.getPassiveSkillBonuses();
-      const statsSourceBundle = getEngineStatsHelper('createStatsSourceBundle')
-        ? getEngineStatsHelper('createStatsSourceBundle')({
-          base,
-          gear,
-          cards,
-          roster,
-          party,
-          specialization,
-          statUpgrades,
-          permanent,
-          passive
-        }, this.state.player.level)
-        : {
-          base,
-          gear,
-          cards,
-          roster,
-          party,
-          specialization,
-          statUpgrades,
-          permanent,
-          passive,
-          levelBonus: Math.max(0, this.state.player.level - 1),
-          statSources: [gear, cards, roster, party, specialization, statUpgrades, permanent, passive]
-        };
-      const { levelBonus, statSources } = statsSourceBundle;
-      const vitalTotals = getEngineStatsHelper('createStatsVitalTotals')
-        ? getEngineStatsHelper('createStatsVitalTotals')(statsSourceBundle, levelBonus, { sumStatFromSources })
-        : (() => {
-          const maxHpFlat = base.hp + gear.hp + Number(cards.hp || 0) + Number(roster.hp || 0) + Number(party.hp || 0) + Number(specialization.hp || 0) + Number(statUpgrades.hp || 0) + Number(permanent.hp || 0) + Number(passive.hp || 0) + levelBonus * 10;
-          const maxHpPercent = sumStatFromSources('maxHpPercent', statSources);
-          const maxHp = Math.max(1, Math.round(maxHpFlat * (1 + maxHpPercent / 100)));
-          const maxMpFlat = (base.mpMax || 100) + Math.max(0, gear.mpMax || 0) + Math.max(0, Number(cards.mpMax || 0)) + Math.max(0, Number(roster.mpMax || 0)) + Math.max(0, Number(party.mpMax || 0)) + Math.max(0, Number(specialization.mpMax || 0)) + Math.max(0, Number(statUpgrades.mpMax || 0)) + Math.max(0, Number(permanent.mpMax || 0)) + Math.max(0, Number(passive.mpMax || 0)) + levelBonus * 4;
-          const maxMpPercent = sumStatFromSources('maxMpPercent', statSources);
-          const maxMp = Math.max(1, Math.round(maxMpFlat * (1 + maxMpPercent / 100)));
-          const secondaryResourceMax = base.resourceMax + gear.resourceMax + Number(cards.resourceMax || 0) + Number(roster.resourceMax || 0) + Number(party.resourceMax || 0) + Number(specialization.resourceMax || 0) + Number(statUpgrades.resourceMax || 0) + Number(permanent.resourceMax || 0) + Number(passive.resourceMax || 0) + Math.floor(levelBonus / 2);
-          return {
-            maxHp,
-            maxMp,
-            secondaryResourceMax,
-            maxHpPercent,
-            maxMpPercent
-          };
-        })();
-      const { maxHp, maxMp, secondaryResourceMax, maxHpPercent, maxMpPercent } = vitalTotals;
-      const sourceTotals = getEngineStatsHelper('createStatsSourceTotals')
-        ? getEngineStatsHelper('createStatsSourceTotals')(statSources, { sumStatFromSources })
-        : {
-          hpRecoveryPercent: sumStatFromSources('hpRecoveryPercent', statSources),
-          mpRecoveryPercent: sumStatFromSources('mpRecoveryPercent', statSources),
-          skillEffectPercent: sumStatFromSources('skillEffectPercent', statSources),
-          buffEffectPercent: sumStatFromSources('buffEffectPercent', statSources),
-          bossDamagePercent: sumStatFromSources('bossDamagePercent', statSources),
-          eliteDamagePercent: sumStatFromSources('eliteDamagePercent', statSources),
-          resourceCostReductionPercent: sumStatFromSources('resourceCostReductionPercent', statSources),
-          shieldStrengthPercent: sumStatFromSources('shieldStrengthPercent', statSources),
-          markDuration: sumStatFromSources('markDuration', statSources),
-          runeDuration: sumStatFromSources('runeDuration', statSources),
-          weakPointDuration: sumStatFromSources('weakPointDuration', statSources),
-          cooldownRecoveryPercent: sumStatFromSources('cooldownRecoveryPercent', statSources),
-          buffDurationPercent: sumStatFromSources('buffDurationPercent', statSources),
-          damageReductionPercent: sumStatFromSources('damageReductionPercent', statSources),
-          potionEffectPercent: sumStatFromSources('potionEffectPercent', statSources),
-          executeDamagePercent: sumStatFromSources('executeDamagePercent', statSources),
-          mobilityCooldownPercent: sumStatFromSources('mobilityCooldownPercent', statSources),
-          mobilityWindowPercent: sumStatFromSources('mobilityWindowPercent', statSources),
-          trapSpeed: sumStatFromSources('trapSpeed', statSources),
-          hpOnHit: sumStatFromSources('hpOnHit', statSources),
-          mpOnHit: sumStatFromSources('mpOnHit', statSources)
-        };
-      const {
-        hpRecoveryPercent,
-        mpRecoveryPercent,
-        skillEffectPercent,
-        buffEffectPercent,
-        bossDamagePercent,
-        eliteDamagePercent,
-        resourceCostReductionPercent,
-        shieldStrengthPercent,
-        markDuration,
-        runeDuration,
-        weakPointDuration,
-        cooldownRecoveryPercent,
-        buffDurationPercent,
-        damageReductionPercent,
-        potionEffectPercent,
-        executeDamagePercent,
-        mobilityCooldownPercent,
-        mobilityWindowPercent,
-        trapSpeed,
-        hpOnHit,
-        mpOnHit
-      } = sourceTotals;
-      const coreCombatTotals = getEngineStatsHelper('createStatsCoreCombatTotals')
-        ? getEngineStatsHelper('createStatsCoreCombatTotals')(statsSourceBundle, levelBonus, {
-          getBuffEffectScaleFromSources,
-          hasBuff: (buffId) => this.hasBuff(buffId),
-          scaleBuffStatAmount,
-          getDamageFloorPercent
-        })
-        : (() => {
-          const buffScale = getBuffEffectScaleFromSources(statSources);
-          const buffPower = this.hasBuff('warCry') ? 1 + scaleBuffStatAmount(18, buffScale) / 100 : 1;
-          const firePower = this.hasBuff('ignitionAura') ? 1 + scaleBuffStatAmount(12, buffScale) / 100 : 1;
-          const powerFlat = base.power + gear.power + Number(cards.power || 0) + Number(roster.power || 0) + Number(party.power || 0) + Number(specialization.power || 0) + Number(statUpgrades.power || 0) + Number(permanent.power || 0) + Number(passive.power || 0) + levelBonus * 2.1;
-          const powerPercent = Number(gear.powerPercent || 0) + Number(cards.powerPercent || 0) + Number(roster.powerPercent || 0) + Number(party.powerPercent || 0) + Number(specialization.powerPercent || 0) + Number(statUpgrades.powerPercent || 0) + Number(permanent.powerPercent || 0) + Number(passive.powerPercent || 0);
-          const attackDamagePercent = Number(gear.attackDamagePercent || 0) + Number(cards.attackDamagePercent || 0) + Number(roster.attackDamagePercent || 0) + Number(party.attackDamagePercent || 0) + Number(specialization.attackDamagePercent || 0) + Number(statUpgrades.attackDamagePercent || 0) + Number(permanent.attackDamagePercent || 0) + Number(passive.attackDamagePercent || 0);
-          const power = Math.max(1, Math.round(powerFlat * (1 + powerPercent / 100) * buffPower * firePower));
-          const damageFloorBonus = Number(gear.damageFloor || 0) + Number(cards.damageFloor || 0) + Number(roster.damageFloor || 0) + Number(party.damageFloor || 0) + Number(specialization.damageFloor || 0) + Number(statUpgrades.damageFloor || 0) + Number(permanent.damageFloor || 0) + Number(passive.damageFloor || 0);
-          const damageFloor = getDamageFloorPercent(damageFloorBonus);
-          const defenseFlat = base.defense + gear.defense + Number(cards.defense || 0) + Number(roster.defense || 0) + Number(party.defense || 0) + Number(specialization.defense || 0) + Number(statUpgrades.defense || 0) + Number(permanent.defense || 0) + Number(passive.defense || 0) + Math.floor(levelBonus * 0.65);
-          const defensePercent = Number(gear.defensePercent || 0) + Number(cards.defensePercent || 0) + Number(roster.defensePercent || 0) + Number(party.defensePercent || 0) + Number(specialization.defensePercent || 0) + Number(statUpgrades.defensePercent || 0) + Number(permanent.defensePercent || 0) + Number(passive.defensePercent || 0);
-          const resourceGain = gear.resourceGain + Number(cards.resourceGain || 0) + Number(roster.resourceGain || 0) + Number(party.resourceGain || 0) + Number(specialization.resourceGain || 0) + Number(statUpgrades.resourceGain || 0) + Number(permanent.resourceGain || 0) + Number(passive.resourceGain || 0) + (this.hasBuff('runeCircle') || this.hasBuff('packCall') ? scaleBuffStatAmount(8, buffScale) : 0);
-          const resourceGainPercent = Number(gear.resourceGainPercent || 0) + Number(cards.resourceGainPercent || 0) + Number(roster.resourceGainPercent || 0) + Number(party.resourceGainPercent || 0) + Number(specialization.resourceGainPercent || 0) + Number(statUpgrades.resourceGainPercent || 0) + Number(permanent.resourceGainPercent || 0) + Number(passive.resourceGainPercent || 0);
-          return {
-            buffScale,
-            power,
-            powerPercent,
-            attackDamagePercent,
-            damageFloor,
-            defense: Math.max(0, Math.round(defenseFlat * (1 + defensePercent / 100))),
-            defensePercent,
-            resourceGain,
-            resourceGainPercent
-          };
-        })();
-      const {
-        buffScale,
-        power,
-        powerPercent,
-        attackDamagePercent,
-        damageFloor,
-        defense,
-        defensePercent,
-        resourceGain: resourceGainFlat,
-        resourceGainPercent
-      } = coreCombatTotals;
-      const secondaryCombatTotals = getEngineStatsHelper('createStatsSecondaryCombatTotals')
-        ? getEngineStatsHelper('createStatsSecondaryCombatTotals')(statsSourceBundle, buffScale, {
-          baseCritChance: BASE_CRIT_CHANCE,
-          hasBuff: (buffId) => this.hasBuff(buffId),
-          scaleBuffStatAmount
-        })
-        : {
-          avoid: Math.max(0, Math.round((base.speed + gear.speed + Number(cards.speed || 0) + Number(roster.speed || 0) + Number(party.speed || 0) + Number(specialization.speed || 0) + Number(statUpgrades.speed || 0) + Number(permanent.speed || 0) + Number(passive.speed || 0)) / 14 + (gear.crit + Number(cards.crit || 0) + Number(roster.crit || 0) + Number(party.crit || 0) + Number(specialization.crit || 0) + Number(statUpgrades.crit || 0) + Number(permanent.crit || 0) + Number(passive.crit || 0)) * 0.4 + Number(gear.avoid || 0) + Number(cards.avoid || 0) + Number(party.avoid || 0) + Number(specialization.avoid || 0) + Number(statUpgrades.avoid || 0) + Number(permanent.avoid || 0) + Number(passive.avoid || 0))),
-          speed: Math.max(140, base.speed + gear.speed + Number(cards.speed || 0) + Number(roster.speed || 0) + Number(party.speed || 0) + Number(specialization.speed || 0) + Number(statUpgrades.speed || 0) + Number(permanent.speed || 0) + Number(passive.speed || 0) + (this.hasBuff('swiftstepOil') ? scaleBuffStatAmount(46, buffScale) : 0)),
-          jump: base.jump,
-          range: base.range + gear.range + Number(cards.range || 0) + Number(roster.range || 0) + Number(party.range || 0) + Number(specialization.range || 0) + Number(statUpgrades.range || 0) + Number(permanent.range || 0) + Number(passive.range || 0),
-          crit: Math.max(0, BASE_CRIT_CHANCE + gear.crit + Number(cards.crit || 0) + Number(roster.crit || 0) + Number(party.crit || 0) + Number(specialization.crit || 0) + Number(statUpgrades.crit || 0) + Number(permanent.crit || 0) + Number(passive.crit || 0) + (this.hasBuff('eagleEye') || this.hasBuff('rallyingFlourish') ? scaleBuffStatAmount(15, buffScale) : 0)),
-          critDamage: gear.critDamage + Number(cards.critDamage || 0) + Number(roster.critDamage || 0) + Number(party.critDamage || 0) + Number(specialization.critDamage || 0) + Number(statUpgrades.critDamage || 0) + Number(permanent.critDamage || 0) + Number(passive.critDamage || 0) + (this.hasBuff('eagleEye') ? scaleBuffStatAmount(20, buffScale) : 0),
-          areaDamage: gear.areaDamage + Number(cards.areaDamage || 0) + Number(roster.areaDamage || 0) + Number(party.areaDamage || 0) + Number(specialization.areaDamage || 0) + Number(statUpgrades.areaDamage || 0) + Number(permanent.areaDamage || 0) + Number(passive.areaDamage || 0) + (this.hasBuff('stormfront') ? scaleBuffStatAmount(12, buffScale) : 0),
-          armorBreak: gear.armorBreak + Number(cards.armorBreak || 0) + Number(roster.armorBreak || 0) + Number(party.armorBreak || 0) + Number(specialization.armorBreak || 0) + Number(statUpgrades.armorBreak || 0) + Number(permanent.armorBreak || 0) + Number(passive.armorBreak || 0),
-          burnDamage: gear.burnDamage + Number(cards.burnDamage || 0) + Number(roster.burnDamage || 0) + Number(party.burnDamage || 0) + Number(specialization.burnDamage || 0) + Number(statUpgrades.burnDamage || 0) + Number(permanent.burnDamage || 0) + Number(passive.burnDamage || 0) + (this.hasBuff('ignitionAura') ? scaleBuffStatAmount(20, buffScale) : 0),
-          trapDamage: gear.trapDamage + Number(cards.trapDamage || 0) + Number(roster.trapDamage || 0) + Number(party.trapDamage || 0) + Number(specialization.trapDamage || 0) + Number(statUpgrades.trapDamage || 0) + Number(permanent.trapDamage || 0) + Number(passive.trapDamage || 0) + (this.hasBuff('tacticalField') ? scaleBuffStatAmount(15, buffScale) : 0),
-          block: gear.block + Number(cards.block || 0) + Number(roster.block || 0) + Number(party.block || 0) + Number(specialization.block || 0) + Number(statUpgrades.block || 0) + Number(permanent.block || 0) + Number(passive.block || 0) + (this.hasBuff('shieldWall') ? scaleBuffStatAmount(10, buffScale) : 0)
-        };
-      const {
-        avoid,
-        speed,
-        jump,
-        range,
-        crit,
-        critDamage,
-        areaDamage,
-        armorBreak,
-        burnDamage,
-        trapDamage,
-        block
-      } = secondaryCombatTotals;
-      const damageRange = getEngineStatsHelper('createStatsDamageRange')
-        ? getEngineStatsHelper('createStatsDamageRange')(power, attackDamagePercent, damageFloor, { makeDamageRange })
-        : makeDamageRange(Math.max(1, Math.round(power * (1 + Math.max(0, attackDamagePercent) / 100))), damageFloor);
-      const stats = getEngineStatsHelper('createStatsRuntimeSnapshot')
-        ? getEngineStatsHelper('createStatsRuntimeSnapshot')(vitalTotals, sourceTotals, coreCombatTotals, secondaryCombatTotals, damageRange)
-        : {
-          maxHp,
-          maxMp,
-          secondaryResourceMax,
-          resourceMax: secondaryResourceMax,
-          power,
-          powerPercent,
-          attackDamagePercent,
-          maxHpPercent,
-          maxMpPercent,
-          hpRecoveryPercent,
-          mpRecoveryPercent,
-          skillEffectPercent,
-          buffEffectPercent,
-          bossDamagePercent,
-          eliteDamagePercent,
-          resourceCostReductionPercent,
-          shieldStrengthPercent,
-          markDuration,
-          runeDuration,
-          weakPointDuration,
-          cooldownRecoveryPercent,
-          buffDurationPercent,
-          damageReductionPercent,
-          potionEffectPercent,
-          executeDamagePercent,
-          mobilityCooldownPercent,
-          mobilityWindowPercent,
-          trapSpeed,
-          hpOnHit,
-          mpOnHit,
-          defensePercent,
-          resourceGainPercent,
-          damageFloor,
-          damageRange,
-          defense,
-          avoid,
-          speed,
-          jump,
-          range,
-          crit,
-          critDamage,
-          resourceGain: resourceGainFlat,
-          areaDamage,
-          armorBreak,
-          burnDamage,
-          trapDamage,
-          block
-        };
+      const stats = this.computeStatsWithUpgrades(this.getStatUpgradeBonuses());
       const computedStatsCache = getEngineStatsHelper('createStatsComputedCacheState')
         ? getEngineStatsHelper('createStatsComputedCacheState')(frameId, frameSignature, this.statsRevision, vitalSignature, stats)
         : null;
@@ -15941,6 +15340,41 @@
         }
       }
       return stats;
+    }
+
+    computeStatsWithUpgrades(statUpgrades, equipment = this.state.equipment) {
+      const base = this.getBaseClassData().stats;
+      const gear = getEquippedStats({ equipment });
+      const cards = this.getEquippedCardStats();
+      const roster = this.getRosterTraitBonuses();
+      const party = this.getPartyBonuses();
+      const specialization = this.getSpecializationBonuses();
+      const permanent = this.getPermanentStatBonuses();
+      const permanentExtraSources = [
+        this.getClassMasteryBonuses(),
+        this.getRosterSynergyBonuses(),
+        this.getMapModifierPlayerBonuses()
+      ];
+      // The browser entry and CommonJS both load engine/stats before this engine.
+      // Preview and live gear must use the same formulas, caps and rounding.
+      getEngineStatsHelper('createStatsPermanentBonuses')(permanent, permanentExtraSources, { addStats });
+      const passive = this.getPassiveSkillBonuses();
+      const sources = getEngineStatsHelper('createStatsSourceBundle')({
+        base, gear, cards, roster, party, specialization, statUpgrades, permanent, passive
+      }, this.state.player.level);
+      const { levelBonus, statSources } = sources;
+      const vital = getEngineStatsHelper('createStatsVitalTotals')(sources, levelBonus, { sumStatFromSources });
+      const totals = getEngineStatsHelper('createStatsSourceTotals')(statSources, { sumStatFromSources });
+      const hasBuff = id => this.hasBuff(id);
+      const core = getEngineStatsHelper('createStatsCoreCombatTotals')(sources, levelBonus, {
+        getBuffEffectScaleFromSources, hasBuff, scaleBuffStatAmount, getDamageFloorPercent
+      });
+      const secondary = getEngineStatsHelper('createStatsSecondaryCombatTotals')(sources, core.buffScale, {
+        baseCritChance: BASE_CRIT_CHANCE, hasBuff, scaleBuffStatAmount
+      });
+      const range = getEngineStatsHelper('createStatsDamageRange')(
+        core.power, core.attackDamagePercent, core.damageFloor, { makeDamageRange });
+      return getEngineStatsHelper('createStatsRuntimeSnapshot')(vital, totals, core, secondary, range);
     }
 
     getLevelXp(level) {
@@ -16192,6 +15626,24 @@
       if (!quest) return {};
       const rewards = Object.assign({}, quest.rewards || {});
       rewards.xp = this.calculateQuestXp(quest);
+      const books = rewards.consumables;
+      const player = this.state.player;
+      if (books?.base_skill_manual === 1 && player.advancedClassId &&
+          getPreferredSkillManualDropId(this.state) === 'advanced_skill_manual') {
+        // Account for the ranks paid by this hand-in itself. Quote the same
+        // inventory stack for the journal, capacity check and actual grant.
+        const projected = { player: { ...player }, skills: this.state.skills };
+        let xp = player.xp + rewards.xp;
+        while (projected.player.level < LEVEL_CAP && xp >= getLevelXp(projected.player.level)) {
+          xp -= getLevelXp(projected.player.level);
+          projected.player.level++;
+          grantSkillPointsToPool(projected, 'advancedSkillPoints', getSkillPointAwardForLevel(projected.player.level));
+        }
+        if (!isSkillPointPoolAtTarget(projected, 'advancedSkillPoints')) {
+          rewards.consumables = { ...books, advanced_skill_manual: (books.advanced_skill_manual || 0) + 1 };
+          delete rewards.consumables.base_skill_manual;
+        }
+      }
       return rewards;
     }
 
@@ -17149,6 +16601,39 @@
       }
     }
 
+    // Keep the exact roll until admission succeeds. The floor and Waiting
+    // rewards are two views of the same UID, never two grants.
+    getWaitingBossGear() {
+      return (this.state.pendingBossGear || []).filter(item =>
+        !this.findCurrentMapLootDropByUid('drop_' + item.uid));
+    }
+
+    claimBossGear(uid) {
+      const item = this.getWaitingBossGear().find(gear => gear.uid === uid);
+      if (!item || this.findItem(uid)) return false;
+      if (!this.canAddEquipmentToInventory(1)) {
+        this.toast('Free one gear slot. Your boss reward is still waiting.');
+        return false;
+      }
+      this.removeLootDropByUid('drop_' + uid);
+      this.receiveEquipmentDrop(item);
+      this.recordMonsterGuideDrop(item.sourceMonsterId, item, { dropKey: item.sourceDropKey });
+      this.recordCombatLootPickup('equipment', 1);
+      this.recordProgressEvent('loot', { kind: 'equipment', itemId: item.id, count: 1 }, { noEmit: true });
+      this.toast(`Collected ${item.name} +${item.upgrade || 0}.`, { noEmit: true });
+      this.emitUiChange({ domains: ['inventory', 'equipment', 'guide', 'monsterGuide', 'quests'], reason: 'bossGearClaim', persist: true });
+      return true;
+    }
+
+    receiveEquipmentDrop(item) {
+      if (item.bossGearTarget && this.state.pendingBossGear?.length) {
+        this.state.pendingBossGear = this.state.pendingBossGear.filter(gear => gear.uid !== item.uid);
+      }
+      this.state.inventory.push(item);
+      this.state.selectedInventoryUid = item.uid;
+      this.reconcileInventorySlotOrder('equipment');
+    }
+
     getBossGearTarget(bossId) {
       const source = getBossEquipmentSource(bossId);
       if (!source) return null;
@@ -17213,6 +16698,30 @@
       });
     }
 
+    getBossHazardWarning() {
+      const map = this.state.mapId;
+      const charge = map === 'emberjawLair';
+      if (!charge && map !== 'rimewardenSanctum' && map !== 'rimewardenVault') return null;
+      const action = charge ? 'lavaCharge' : 'iceShockwave';
+      const caster = this.enemies.find(enemy => enemy.telegraph > 0 && enemy.bossPendingAction?.actionId === action);
+      if (!caster) return null;
+      const pending = caster.bossPendingAction;
+      // Read the locked shape, including after a restored cast. The named
+      // section and the actor's current pose can both miss the danger.
+      const inside = CombatGeometry.hazardHits(pending.footprint, CombatGeometry.characterBody(this.state.player));
+      const remaining = caster.telegraph;
+      if (charge) {
+        // An immediate jump lands before the 760 ms warning ends.
+        const jump = remaining > 0.4 ? 'Jump with 0.4s left.' : 'Jump over the stripe now.';
+        return { title: 'Lava Charge', remaining, instruction: inside ? jump : 'Stay clear of the stripe.' };
+      }
+      return {
+        title: 'Ice Ring',
+        remaining,
+        instruction: inside ? pending.spatialResponseCheck?.label || 'Sprint out now.' : 'Stay outside the marked circle.'
+      };
+    }
+
     getBossSpatialMechanicDefinition(encounter) {
       const definitions = Data.BOSS_SPATIAL_MECHANICS || {};
       const currentMapId = normalizeId(this.state && this.state.mapId);
@@ -17268,14 +16777,13 @@
       const encounter = activeBoss ? this.getBossEncounterForEnemy(activeBoss) : mapEncounter;
       if (!encounter) {
         this.bossIntroSummary = null;
-        if (this.bossClearSummary && nowSeconds() > Number(this.bossClearSummary.expiresAt || 0)) this.bossClearSummary = null;
-        return { active: false, intro: null, clear: this.bossClearSummary || null };
+        const clear = this.bossClearSummary;
+        return { active: false, intro: null, clear: clear && nowSeconds() <= clear.expiresAt ? clear : null };
       }
       const dropPreview = this.getBossDropPreview(encounter);
       const intro = this.getBossPresentationSummary(this.bossIntroSummary, encounter);
       const clear = this.getBossPresentationSummary(this.bossClearSummary, encounter);
       const spatialMechanic = this.getBossSpatialMechanicSnapshot(encounter, activeBoss);
-      if (!clear && this.bossClearSummary && this.bossClearSummary.encounterId === encounter.id) this.bossClearSummary = null;
       const phases = (encounter.phases || []).map((phase, index) => ({
         id: phase.id,
         name: phase.name,
@@ -17617,7 +17125,7 @@
         if (this.blockClimbingAction('travel')) return false;
         if (this.blockActionLock('travel')) return false;
         const encounter = this.getBossEncounter(encounterId);
-        if (!encounter) return false;
+        if (!encounter || this.blockRunForRewards()) return false;
         const map = getById(Data.MAPS || [], encounter.mapId);
         const bossData = getById(Data.ENEMIES || [], encounter.bossId);
         if (!map || !bossData) return false;
@@ -17667,7 +17175,7 @@
         const dungeons = this.getDungeonState();
         startBossEncounterRunState(map.dungeonId || `boss_${encounter.bossId}`, dungeons, encounter.id, !!(options && options.admin));
         if (options?.admin && this.state.playtest) this.state.playtest.assisted = true;
-        this.recordPlayMilestone(this.state.playtest?.first?.boss_clear != null ? 'boss_replay' : 'boss_start');
+        this.recordBossEntry();
         const boss = this.spawnEncounterGroup(encounter, bossData);
         this.pushBossPhaseEffect(boss, encounter, encounter.phases && encounter.phases[0]);
         this.beginMapAnalyticsVisit(map.id, { previousMapId });
@@ -17722,18 +17230,29 @@
       return Object.assign({}, this.state.audio, settings.audio);
     }
 
+    syncAudioLevels() {
+      const audio = this.userSettings.audio;
+      if (this.audioMaster) this.audioMaster.gain.value = audio.sfxEnabled ? audio.sfxVolume : 0;
+      if (this.musicMaster) this.musicMaster.gain.value = audio.musicEnabled ? audio.musicVolume : 0;
+    }
+
     ensureAudioContext() {
       if (typeof window === 'undefined') return null;
       const AudioContext = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContext) return null;
+      if (!AudioContext || this.audioUnavailable) return null;
       if (!this.audioContext) {
-        this.audioContext = new AudioContext();
+        // The device can be unavailable even when the API exists. Wait
+        // for the next opt-in instead of throwing on every attack.
+        try {
+          this.audioContext = new AudioContext();
+        } catch (_) {
+          this.audioUnavailable = true;
+          return null;
+        }
         this.audioMaster = this.audioContext.createGain();
         this.audioMaster.connect(this.audioContext.destination);
+        this.syncAudioLevels();
       }
-      const audio = this.getAudioState();
-      if (this.audioMaster) this.audioMaster.gain.value = clamp(audio.sfxVolume == null ? audio.volume : audio.sfxVolume, 0, 1);
-      if (this.musicMaster) this.musicMaster.gain.value = clamp(audio.musicVolume, 0, 1);
       if (this.audioContext.state === 'suspended' && this.audioContext.resume) {
         this.audioContext.resume().catch(() => {});
       }
@@ -17762,7 +17281,6 @@
       const next = clonePlain(this.getUserSettings());
       next.audio.sfxVolume = clamp(Number(value == null ? next.audio.sfxVolume : value), 0, 1);
       this.applyUserSettings(next, { silent: true });
-      if (this.audioMaster) this.audioMaster.gain.value = next.audio.sfxVolume;
       if (options && options.silent) this.emitChange();
       else this.toast(`Audio volume ${Math.round(next.audio.sfxVolume * 100)}%.`);
       return true;
@@ -17823,7 +17341,16 @@
       return this.applyUserSettings(createUserSettings(), options);
     }
 
+    destroyAudio() {
+      this.stopMusicLoop();
+      const context = this.audioContext;
+      this.audioUnavailable = true;
+      this.audioContext = this.audioMaster = this.musicMaster = null;
+      if (context && context.state !== 'closed') context.close?.()?.catch(() => {});
+    }
+
     stopMusicLoop() {
+      if (this.musicMaster) this.musicMaster.gain.value = 0;
       if (this.musicTimer && typeof window !== 'undefined' && window.clearTimeout) {
         window.clearTimeout(this.musicTimer);
       }
@@ -17838,8 +17365,7 @@
         this.musicMaster = context.createGain();
         this.musicMaster.connect(context.destination);
       }
-      const settings = this.getUserSettings();
-      this.musicMaster.gain.value = clamp(settings.audio.musicVolume, 0, 1);
+      this.syncAudioLevels();
       const playStep = () => {
         this.musicTimer = 0;
         const current = this.getUserSettings();
@@ -17874,8 +17400,8 @@
       const context = this.ensureAudioContext();
       if (!context || !this.audioMaster) return false;
       const time = context.currentTime || 0;
-      const lastAt = Number(this.audioLastCueAt[id] || 0);
-      if (time - lastAt < AUDIO_CUE_THROTTLE_SECONDS) return false;
+      const lastAt = this.audioLastCueAt[id];
+      if (lastAt != null && time - lastAt < AUDIO_CUE_THROTTLE_SECONDS) return false;
       this.audioLastCueAt[id] = time;
       const playback = createAudioCuePlayback(cue, intensity);
       const duration = playback.duration;
@@ -17883,7 +17409,18 @@
       gain.gain.setValueAtTime(0.0001, time);
       gain.gain.exponentialRampToValueAtTime(playback.gainAmount, time + 0.01);
       gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
-      gain.connect(this.audioMaster);
+      let output = this.audioMaster;
+      if (Number.isFinite(options?.pan) && context.createStereoPanner) {
+        try {
+          const stereo = context.createStereoPanner();
+          stereo.pan.value = clamp(options.pan, -1, 1);
+          stereo.connect(output);
+          output = stereo;
+        } catch {
+          // Spatial audio is optional. Keep the original mono path.
+        }
+      }
+      gain.connect(output);
       if (playback.type === 'noise') {
         const bufferSize = Math.max(1, Math.floor(context.sampleRate * duration));
         const buffer = context.createBuffer(1, bufferSize, context.sampleRate);
@@ -17981,17 +17518,43 @@
       ].join('|');
     }
 
+    getOpeningGearOffer() {
+      const { onboarding, routeProgress, player, inventory, equipment } = this.state;
+      if (!onboarding.pendingGearTip || onboarding.hidden ||
+          !this.state.progress?.claimedQuestIds?.includes('first_steps') ||
+          inventory.some(item => this.canUseItem(item))) return null;
+      const gate = this.getWorldRoute('forest')?.fieldGoals[0];
+      if (!gate || !(routeProgress?.forest?.killsByMap?.[gate.mapId] >= gate.count)) return null;
+      for (const vendor of Data.SHOP_VENDOR_CATALOGS) {
+        if (vendor.townId !== 'starfallCrossing') continue;
+        for (const entry of vendor.entries) {
+          if (entry.kind !== 'equipment') continue;
+          const base = getById(Data.SHOP_ITEMS, entry.itemId);
+          const cost = entry.cost || base?.cost;
+          if (!base || !cost || player.currency < cost || !itemMatchesPlayerClass(base, player)) continue;
+          if (equipment[base.slot] && !String(equipment[base.slot].id).startsWith('training_')) continue;
+          if (inventory.some(item => item.id === base.id)) continue;
+          return { vendor, entry };
+        }
+      }
+      return null;
+    }
+
     getOnboardingContextStep() {
       const guide = this.state.onboarding;
       if (guide.hidden || (!guide.pendingSkillTip && !guide.pendingGearTip) ||
         !this.state.progress?.claimedQuestIds?.includes('first_steps')) return null;
       if (guide.pendingSkillTip && getClassSkills(this.state).some((skill) =>
         this.state.player[getSkillPoolId(this.state, skill)] > 0 &&
-        getRank(this.state, skill.id) < skill.maxRank && skillUnlocked(this.state, skill))) {
+        getRank(this.state, skill.id) < skill.maxRank && skillUnlocked(this.state, skill) &&
+        !(skill.passiveStats?.damageFloor && getSkillTraining(this.state).bySkill[skill.id]?.capped))) {
         return Data.ONBOARDING_TIPS.skill;
       }
       if (guide.pendingGearTip && this.state.inventory.some((item) => this.canUseItem(item))) {
         return Data.ONBOARDING_TIPS.gear;
+      }
+      if (guide.pendingGearTip && this.getOpeningGearOffer()) {
+        return { ...Data.ONBOARDING_TIPS.gear, id: 'first_shop_comparison', summary: 'Bag → Compare gear to plan a Lv 5 purchase.' };
       }
       return null;
     }
@@ -18276,6 +17839,8 @@
         status = 'complete';
       } else if (active) {
         status = 'active';
+      } else if (!hasCampaignEntrance(owner.mapId)) {
+        lockedReason = 'Unavailable · no entrance from Starfall Crossing.';
       } else if (progress.activeQuestId) {
         const activeQuest = getById(Data.QUESTS || [], progress.activeQuestId);
         lockedReason = `Finish ${activeQuest ? activeQuest.title : 'the active quest'} first.`;
@@ -18305,6 +17870,7 @@
         claimed,
         claimable: status === 'claimable',
         lockedReason,
+        unavailable: !hasCampaignEntrance(owner.mapId),
         npcId: owner.npcId || '',
         npcName: owner.npcName || '',
         mapId: owner.mapId || '',
@@ -18440,7 +18006,36 @@
       const available = states
         .filter((state) => state.available)
         .map((state) => Object.assign({}, state, { action: 'accept', icon: '!', iconType: 'accept' }));
-      return claimable.concat(talk, active, available);
+      const statesByAction = claimable.concat(talk, active, available);
+      const guided = statesByAction.findIndex(entry => this.isGuidedNpcAction(entry));
+      if (guided > 0) statesByAction.unshift(...statesByAction.splice(guided, 1));
+      return statesByAction;
+    }
+
+    isGuidedNpcAction(entry) {
+      const guide = this.state.session?.questGuide;
+      return guide?.type === 'mapKill' ? entry.questType === 'mapKill' && entry.mapId === guide.id
+        : guide?.type === 'quest' && entry.questId === guide.id;
+    }
+
+    getNearbyQuestActions(snapshot) {
+      const player = this.state.player;
+      const x = player.x + player.w / 2;
+      const y = player.y + player.h;
+      const choices = [];
+      for (const npc of this.runtime.questNpcs || []) {
+        if (!this.canReachQuestNpc(npc)) continue;
+        const distance = (npc.x + npc.w / 2 - x) ** 2 + (npc.y + npc.h - y) ** 2;
+        const icons = snapshot?.npcs.find(item => item.id === npc.id)?.iconStates || this.getQuestNpcIconStates(npc);
+        const service = this.getQuestNpcServicePanelId(npc);
+        const actions = service ? [...icons, { action: 'service', title: npc.serviceLabel || npc.name }] : icons;
+        const tracked = actions.some(entry => entry.action !== 'active' && this.isGuidedNpcAction(entry));
+        for (const { action, title, questId } of actions) {
+          choices.push({ npcId: npc.id, npcName: npc.name, distance, tracked, action, title, questId });
+        }
+      }
+      // Keep the guided action first within an NPC. Between actors it only breaks a distance tie.
+      return choices.sort((a, b) => a.distance - b.distance || b.tracked - a.tracked);
     }
 
     getQuestNpcSnapshot(mapId, context) {
@@ -18494,6 +18089,14 @@
         if (!settings.silent) this.toast(`Move closer to ${npc.name}.`);
         return null;
       }
+      if (action === 'service') {
+        const panel = this.getQuestNpcServicePanelId(npc);
+        return panel ? {
+          npcId: npc.id, npcName: npc.name, action, title: npc.serviceLabel || npc.name,
+          buttonLabel: panel === 'plinko' ? 'Open Plinko' : 'Open shop',
+          summary: 'Open this service or choose another conversation.'
+        } : null;
+      }
       const iconStates = this.getQuestNpcIconStates(npc);
       const requestedAction = action === 'claim' ? 'claim' : action === 'accept' ? 'accept' : action === 'talk' ? 'talk' : action === 'active' ? 'active' : '';
       const requestedQuestId = normalizeId(questId);
@@ -18506,8 +18109,24 @@
         if (!settings.silent) this.toast(`No quest is available from ${npc.name}.`);
         return null;
       }
+      let claimBlockReason = '';
+      let rewardSummary = selected.rewardSummary || '';
+      let earnedSummary = '';
+      if (selected.action === 'claim') {
+        const manualId = getPreferredSkillManualDropId(this.state);
+        const reward = selected.questType === 'mapKill'
+          ? manualId && { consumables: { [manualId]: 1 } }
+          : this.getQuestRewards(getById(Data.QUESTS || [], selected.questId));
+        claimBlockReason = this.getProgressRewardInventoryBlockReason(reward);
+        if (reward?.statUpgradePoints) {
+          earnedSummary = this.formatRewardSummary({ statUpgradePoints: reward.statUpgradePoints });
+          rewardSummary = this.formatRewardSummary({ ...reward, statUpgradePoints: 0 });
+        }
+      }
       return {
         action: selected.action,
+        earnedSummary,
+        claimBlockReason,
         buttonLabel: selected.action === 'claim' ? 'Claim Reward' : selected.action === 'talk' ? 'Talk' : selected.action === 'active' ? 'Close' : 'Accept',
         npcId: npc.id,
         npcName: npc.name,
@@ -18517,7 +18136,7 @@
         title: selected.title,
         summary: selected.summary,
         objectives: selected.objectives || [],
-        rewardSummary: selected.rewardSummary || ''
+        rewardSummary
       };
     }
 
@@ -18556,6 +18175,7 @@
         complete,
         claimed,
         claimable: availability.claimable,
+        unavailable: availability.unavailable,
         npcId: availability.npcId,
         npcName: availability.npcName,
         mapId: availability.mapId,
@@ -18836,197 +18456,54 @@
     }
 
     getMonsterGuideProgressEntry(enemyOrId, guideState) {
-      if (getEngineMonsterGuideHelper('getMonsterGuideProgressEntry')) {
-        const guide = guideState || this.getMonsterGuideState({ skipRuntime: true });
-        return getEngineMonsterGuideHelper('getMonsterGuideProgressEntry')(enemyOrId, guide, {
-          createMonsterGuideMilestoneMap,
-          createMonsterGuideProgressEntry,
-          enemies: Data.ENEMIES || [],
-          getById,
-          getMonsterGuideTier
-        });
-      }
-      const id = normalizeId(enemyOrId && (enemyOrId.id || enemyOrId.monsterId) || enemyOrId);
-      const enemy = getById(Data.ENEMIES || [], id);
-      if (!enemy) return null;
       const guide = guideState || this.getMonsterGuideState({ skipRuntime: true });
-      guide.entriesByMonsterId = guide.entriesByMonsterId && typeof guide.entriesByMonsterId === 'object' ? guide.entriesByMonsterId : {};
-      if (!guide.entriesByMonsterId[id]) {
-        guide.entriesByMonsterId[id] = createMonsterGuideProgressEntry(enemy, null, guide.killsByEnemyId && guide.killsByEnemyId[id]);
-      }
-      const progress = guide.entriesByMonsterId[id];
-      const progressKills = Math.max(0, Math.floor(Number(progress.kills) || 0));
-      const legacyKills = Math.max(0, Math.floor(Number(guide.killsByEnemyId && guide.killsByEnemyId[id]) || 0));
-      const kills = Math.max(progressKills, legacyKills);
-      progress.kills = kills;
-      progress.researchTier = getMonsterGuideTier(enemy, kills);
-      progress.completedMilestones = createMonsterGuideMilestoneMap(enemy, kills, progress);
-      if (guide.killsByEnemyId && guide.killsByEnemyId[id] !== kills) guide.killsByEnemyId[id] = kills;
-      return progress;
+      return getEngineMonsterGuideHelper('getMonsterGuideProgressEntry')(enemyOrId, guide, {
+        createMonsterGuideMilestoneMap,
+        createMonsterGuideProgressEntry,
+        enemies: Data.ENEMIES || [],
+        getById,
+        getMonsterGuideTier
+      });
     }
 
     getMonsterGuideBossSetDropRows(enemy) {
-      if (getEngineMonsterGuideHelper('getMonsterGuideBossSetDropRows')) {
-        return getEngineMonsterGuideHelper('getMonsterGuideBossSetDropRows')(enemy, {
-          bossEquipmentItems: Data.BOSS_EQUIPMENT_ITEMS || [],
-          clamp,
-          getBossEquipmentSource,
-          getMonsterGuideRarityTier,
-          normalizeDropChance
-        });
-      }
-      const enemyData = enemy && enemy.data ? enemy.data : enemy;
-      const source = getBossEquipmentSource(enemyData && enemyData.id);
-      if (!source) return [];
-      const pieces = (Data.BOSS_EQUIPMENT_ITEMS || [])
-        .filter((item) => item && item.setId === source.setId)
-        .map((item) => {
-          const pieceChance = source.dropChance && Data.BOSS_EQUIPMENT_ITEMS
-            ? normalizeDropChance(source.dropChance, 0) / Math.max(1, (Data.BOSS_EQUIPMENT_ITEMS || []).filter((candidate) => candidate && candidate.setId === source.setId).length)
-            : 0;
-          return {
-            id: `bossSet:${item.id}`,
-            dropKey: `equipment:${item.id}`,
-            kind: 'equipment',
-            type: 'equipment',
-            materialId: '',
-            itemId: item.id,
-            consumableId: '',
-            cardId: '',
-            label: item.name,
-            categoryLabel: 'Boss Set',
-            tableId: 'bossSet',
-            tableLabel: `${source.name || enemyData.name || 'Boss'} set`,
-            quantityMin: 1,
-            quantityMax: 1,
-            rarity: item.rarity || source.rarity || 'Epic',
-            rarityTier: getMonsterGuideRarityTier(item.rarity || source.rarity || 'Epic'),
-            tableChance: normalizeDropChance(source.dropChance, 0),
-            entryChance: pieceChance > 0 && source.dropChance > 0 ? clamp(pieceChance / source.dropChance, 0, 1) : 0,
-            chancePerKill: pieceChance,
-            conditions: 'Boss set roll; missing pieces are weighted higher than duplicates.',
-            hiddenUntilFound: false,
-            bossSetId: source.setId
-          };
-        });
-      return pieces;
+      return getEngineMonsterGuideHelper('getMonsterGuideBossSetDropRows')(enemy, {
+        bossEquipmentItems: Data.BOSS_EQUIPMENT_ITEMS || [],
+        clamp,
+        getBossEquipmentSource,
+        getMonsterGuideRarityTier,
+        normalizeDropChance
+      });
     }
 
     getMonsterGuideDropInfo(enemy) {
-      if (getEngineMonsterGuideHelper('createMonsterGuideDropInfo')) {
-        return getEngineMonsterGuideHelper('createMonsterGuideDropInfo')(enemy, this.state, {
-          createMonsterGuideDropRowFromEntry,
-          getMonsterDropLabel,
-          getMonsterDropTables,
-          getMonsterGuideBossSetDropRows: (target) => this.getMonsterGuideBossSetDropRows(target),
-          getMonsterGuideDropKey,
-          getMonsterGuideDropRarity,
-          getMonsterGuideQuantityRange,
-          getMonsterGuideRarityTier,
-          normalizeDropChance,
-          normalizeDropWeight
-        });
-      }
-      const tables = getMonsterDropTables(enemy, this.state).map((table) => {
-	        const entries = (table.entries || []).map((item) => ({
-	          type: item.type,
-	          materialId: item.materialId || '',
-	          itemId: item.itemId || '',
-	          consumableId: item.consumableId || '',
-            cardId: item.cardId || '',
-	          label: getMonsterDropLabel(item),
-            quantityMin: getMonsterGuideQuantityRange(item).min,
-            quantityMax: getMonsterGuideQuantityRange(item).max,
-            rarity: getMonsterGuideDropRarity(item),
-            rarityTier: getMonsterGuideRarityTier(getMonsterGuideDropRarity(item)),
-            dropKey: getMonsterGuideDropKey(item),
-	          weight: normalizeDropWeight(item.weight, 1),
-	          chance: normalizeDropChance(item.chance, 0),
-	          chancePerKill: normalizeDropChance(item.chancePerKill, 0),
-	          sourcePool: table.id,
-	          tableId: table.id,
-	          tableLabel: table.label
-	        }));
-	        return {
-	          id: table.id,
-	          label: table.label,
-	          chance: normalizeDropChance(table.chance, 0),
-	          guaranteed: !!table.guaranteed,
-	          entries
-	        };
-	      });
-      const rows = tables.reduce((allRows, table) => {
-        (table.entries || []).forEach((entry, index) => {
-          allRows.push(createMonsterGuideDropRowFromEntry(table, entry, allRows.length + index));
-        });
-        return allRows;
-      }, []).concat(this.getMonsterGuideBossSetDropRows(enemy));
-	      const expectedDropsPerKill = tables.reduce((sum, table) => sum + normalizeDropChance(table.chance, 0), 0);
-	      const globalRareExpectedDropsPerKill = tables
-	        .filter((table) => table.id === 'rareValuables')
-	        .reduce((sum, table) => sum + normalizeDropChance(table.chance, 0), 0);
-	      const successfulDropEntries = tables.reduce((entries, table) => entries.concat(table.entries || []), [])
-	        .sort((a, b) => Number(b.chancePerKill || 0) - Number(a.chancePerKill || 0) || a.label.localeCompare(b.label));
-	      return {
-	        expectedDropsPerKill,
-	        globalRareExpectedDropsPerKill,
-	        tables,
-          rows,
-	        successfulDropEntries
-	      };
-	    }
+      // Ask the actual stack roll for both endpoints without consuming RNG.
+      const data = enemy?.data || enemy;
+      const level = enemy?.level || Math.max(1, ...(data?.levelRange || []));
+      const roll = getEngineLootHelper('getMonsterMaterialDropQuantity');
+      const range = (item) => {
+        if (!roll || item.type !== 'material') return getMonsterGuideQuantityRange(item);
+        const bounds = (randomInt) => roll(item.materialId, level, data, item, { randomInt, isBossMonster, normalizeId });
+        return { min: bounds((low) => low), max: bounds((low, high) => high) };
+      };
+      return getEngineMonsterGuideHelper('createMonsterGuideDropInfo')(enemy, this.state, {
+        createMonsterGuideDropRowFromEntry,
+        getMonsterDropLabel,
+        getMonsterDropTables,
+        getMonsterGuideBossSetDropRows: (target) => this.getMonsterGuideBossSetDropRows(target),
+        getMonsterGuideDropKey,
+        getMonsterGuideDropRarity,
+        getMonsterGuideQuantityRange: range,
+        getMonsterGuideRarityTier,
+        normalizeDropChance,
+        normalizeDropWeight
+      });
+    }
 
     applyMonsterGuideDropProgress(dropInfo, progress, staticEntry, unlockState) {
-      if (getEngineMonsterGuideHelper('applyMonsterGuideDropProgress')) {
-        return getEngineMonsterGuideHelper('applyMonsterGuideDropProgress')(dropInfo, progress, staticEntry, unlockState, {
-          getMonsterGuideDropKey,
-          getMonsterGuideRarityTier
-        });
-      }
-      const info = dropInfo || { tables: [], rows: [] };
-      const dropCounts = progress && progress.dropCounts && typeof progress.dropCounts === 'object' ? progress.dropCounts : {};
-      const rows = (info.rows || []).map((row) => {
-        const dropKey = row.dropKey || getMonsterGuideDropKey(row);
-        const obtainedCount = Math.max(0, Math.floor(Number(dropCounts[dropKey]) || 0));
-        const rarityTier = row.rarityTier || getMonsterGuideRarityTier(row.rarity);
-        const ultraRare = rarityTier === 'Ultra Rare';
-        const oddsUnlocked = ultraRare ? !!unlockState.ultraRareOdds : !!unlockState.exactOdds;
-        const listed = !!unlockState.dropList || obtainedCount > 0;
-        const state = oddsUnlocked && listed
-          ? 'fully-researched'
-          : obtainedCount > 0
-            ? 'obtained'
-            : listed
-              ? 'revealed'
-              : 'hidden';
-        const displayLabel = state === 'hidden'
-          ? `Unknown ${row.categoryLabel || 'drop'}`
-          : row.label;
-        return Object.assign({}, row, {
-          dropKey,
-          obtainedCount,
-          knownState: state,
-          displayLabel,
-          oddsUnlocked,
-          oddsHiddenReason: oddsUnlocked ? '' : ultraRare ? 'Unlocks at ultra-rare odds research.' : 'Unlocks at exact-odds research.',
-          visible: listed || !!unlockState.sighted,
-          silhouette: state === 'hidden' || state === 'revealed' && obtainedCount <= 0
-        });
-      });
-      const visibleRows = rows.filter((row) => row.visible);
-      const obtainedRows = rows.filter((row) => row.obtainedCount > 0).length;
-      const researchedRows = rows.filter((row) => row.knownState === 'fully-researched').length;
-      const hiddenRows = rows.filter((row) => row.knownState === 'hidden').length;
-      return Object.assign({}, info, {
-        rows,
-        visibleRows,
-        totalRows: rows.length,
-        discoveredRows: rows.length - hiddenRows,
-        obtainedRows,
-        researchedRows,
-        hiddenRows,
-        missingRows: Math.max(0, rows.length - obtainedRows),
-        collectionComplete: rows.length === 0 || obtainedRows >= rows.length
+      return getEngineMonsterGuideHelper('applyMonsterGuideDropProgress')(dropInfo, progress, staticEntry, unlockState, {
+        getMonsterGuideDropKey,
+        getMonsterGuideRarityTier
       });
     }
 
@@ -19144,80 +18621,15 @@
     }
 
     createMonsterGuideEntrySnapshot(staticEntry, guideState) {
-      if (getEngineMonsterGuideHelper('createMonsterGuideEntrySnapshot')) {
-        const guide = guideState || this.getMonsterGuideState({ skipRuntime: true });
-        return getEngineMonsterGuideHelper('createMonsterGuideEntrySnapshot')(staticEntry, guide, {
-          applyMonsterGuideDropProgress: (dropInfo, progress, entry, unlockState) =>
-            this.applyMonsterGuideDropProgress(dropInfo, progress, entry, unlockState),
-          clamp,
-          getMonsterGuideDamageBonusForKills,
-          getMonsterGuideOddsUnlockState,
-          getMonsterGuideProgressEntry: (enemyOrId, targetGuide) =>
-            this.getMonsterGuideProgressEntry(enemyOrId, targetGuide)
-        });
-      }
-      if (!staticEntry) return null;
       const guide = guideState || this.getMonsterGuideState({ skipRuntime: true });
-      const progress = this.getMonsterGuideProgressEntry(staticEntry.id, guide);
-      const kills = Math.max(0, Math.floor(Number(progress && progress.kills != null ? progress.kills : guide.killsByEnemyId[staticEntry.id]) || 0));
-      const milestones = staticEntry.milestones || [];
-      const tier = milestones.reduce((value, milestone) => kills >= milestone ? value + 1 : value, 0);
-      const nextMilestone = milestones.find((milestone) => kills < milestone) || 0;
-      const previousMilestone = milestones[Math.max(0, tier - 1)] || 0;
-      const finalMilestone = Math.max(1, Number(milestones[milestones.length - 1] || 1));
-      const nextProgressSpan = Math.max(1, (nextMilestone || finalMilestone) - previousMilestone);
-      const sighted = !!(progress && progress.sighted) || kills > 0;
-      const identified = kills >= 1;
-      const unlockState = Object.assign(getMonsterGuideOddsUnlockState(staticEntry, kills), {
-        sighted,
-        identified,
-        mastered: tier >= milestones.length
-      });
-      const dropInfo = this.applyMonsterGuideDropProgress(staticEntry.dropInfo, progress, staticEntry, unlockState);
-      const researchProgress = milestones.length ? clamp(tier / milestones.length, 0, 1) : 1;
-      const dropProgress = dropInfo.totalRows ? clamp(dropInfo.obtainedRows / dropInfo.totalRows, 0, 1) : 1;
-      const sightProgress = sighted ? 1 : 0;
-      const completionPercent = staticEntry.collectionExcluded
-        ? 0
-        : Math.round((sightProgress * 0.1 + researchProgress * 0.55 + dropProgress * 0.35) * 100);
-      const rankLabels = ['Unseen', 'Sighted', 'Known', 'Tactical', 'Drop Catalog', 'Exact Odds', 'Deep Research', 'Mastery'];
-      const researchRank = unlockState.mastered ? 'Mastery' : rankLabels[Math.min(rankLabels.length - 1, Math.max(0, tier))];
-      const rewardTrack = [
-        { milestone: 1, label: 'Name, portrait, kill counter', earned: kills >= 1 },
-        { milestone: staticEntry.category === 'boss' ? 2 : 5, label: 'Early combat tactics', earned: !!unlockState.approximateStats },
-        { milestone: staticEntry.category === 'boss' ? 5 : 25, label: 'Drop catalog silhouettes', earned: !!unlockState.dropList },
-        { milestone: staticEntry.category === 'boss' ? 10 : 50, label: 'Exact common-to-rare odds', earned: !!unlockState.exactOdds },
-        { milestone: staticEntry.category === 'boss' ? 20 : 100, label: 'Ultra-rare odds and advanced notes', earned: !!unlockState.ultraRareOdds },
-        { milestone: milestones[milestones.length - 1] || 0, label: 'Mastery badge and prestige tracking', earned: !!unlockState.mastered }
-      ];
-      return Object.assign({}, staticEntry, {
-        progress: Object.assign({}, progress, {
-          dropCounts: Object.assign({}, progress && progress.dropCounts || {}),
-          dropsObtained: Object.assign({}, progress && progress.dropsObtained || {})
-        }),
-        kills,
-        tier,
-        researchRank,
-        sighted,
-        identified,
-        unlockState,
-        nextMilestone,
-        nextProgress: nextMilestone ? clamp((kills - previousMilestone) / nextProgressSpan, 0, 1) : 1,
-        masteryProgress: clamp(kills / finalMilestone, 0, 1),
-        completionPercent,
-        entryCompletion: completionPercent,
-        dropsDiscovered: dropInfo.discoveredRows,
-        dropsObtained: dropInfo.obtainedRows,
-        dropsTotal: dropInfo.totalRows,
-        dropInfo,
-        rewardTrack,
-        rewardsEarned: [
-          unlockState.dropList ? 'Drop catalog' : '',
-          unlockState.exactOdds ? 'Exact odds' : '',
-          unlockState.mastered ? 'Mastery badge' : ''
-        ].filter(Boolean),
-        masteryComplete: !!(progress && progress.masteryComplete) || unlockState.mastered,
-        damageBonus: getMonsterGuideDamageBonusForKills(staticEntry, kills)
+      return getEngineMonsterGuideHelper('createMonsterGuideEntrySnapshot')(staticEntry, guide, {
+        applyMonsterGuideDropProgress: (dropInfo, progress, entry, unlockState) =>
+          this.applyMonsterGuideDropProgress(dropInfo, progress, entry, unlockState),
+        clamp,
+        getMonsterGuideDamageBonusForKills,
+        getMonsterGuideOddsUnlockState,
+        getMonsterGuideProgressEntry: (enemyOrId, targetGuide) =>
+          this.getMonsterGuideProgressEntry(enemyOrId, targetGuide)
       });
     }
 
@@ -19820,11 +19232,18 @@
         1,
         Math.floor(Number(Data.FRACTURE_DIRECTIVE_MAX_STABILIZATION || 3) || 3)
       );
-      const pathsFromCurrentMap = this.getWorldMapPathMap(currentMapId, context);
-      const path = pathsFromCurrentMap.get(selectedMapId) || null;
+      const here = getMapDefinitionById(currentMapId);
+      const exit = (here?.shopInterior || !hasCampaignEntrance(currentMapId)) && here?.portals?.find(portal => portal.returnPortal);
+      const origin = exit?.destinationMapId || currentMapId;
+      const pathsFromCurrentMap = this.getWorldMapPathMap(origin, context);
+      let path = pathsFromCurrentMap.get(selectedMapId) || null;
+      if (exit && path) {
+        path = { ...path, steps: [{ fromMapId: currentMapId, toMapId: origin, portalId: exit.id,
+          portalLabel: exit.label, lockedReason: '' }, ...path.steps] };
+      }
       const pathEdgeIds = new Set(path && path.steps ? path.steps.map((step) => step.edgeId) : []);
-      const reachable = new Set([currentMapId]);
-      const queue = [currentMapId];
+      const reachable = new Set([origin]);
+      const queue = [origin];
       while (queue.length) {
         const mapId = queue.shift();
         this.getWorldMapAdjacentEdges(mapId).forEach((edge) => {
@@ -19840,7 +19259,10 @@
         const dungeon = map && map.isDungeon ? getDungeonDefinitionByMapId(map.id) : null;
         const dungeonSummary = dungeon ? this.getDungeonSummary(dungeon, context) : null;
         const nodePath = map ? pathsFromCurrentMap.get(map.id) || null : null;
-        const lockedReason = map && map.id !== currentMapId && nodePath ? nodePath.lockedReason : map ? '' : 'Area is unavailable.';
+        const unavailable = !hasCampaignEntrance(map?.id);
+        const lockedReason = map?.id === currentMapId ? '' : unavailable ? 'Unavailable · no entrance from Starfall Crossing.'
+          : nodePath?.lockedReason || (map?.isDungeon || map?.id === 'endlessRift' ? this.getRewardInboxBlockReason() : '') ||
+            (reachable.has(map?.id) ? '' : 'No route from this map.');
         const completed = this.getWorldMapNodeCompletion(map, context);
         const spawnGroups = map && Array.isArray(map.spawnGroups) ? map.spawnGroups.map((group) => ({
           id: group.id,
@@ -19901,6 +19323,8 @@
           current: !!(map && map.id === currentMapId),
           selected: !!(map && map.id === selectedMapId),
           available: !!(map && !lockedReason),
+          unavailable,
+          directEntry: !!(dungeonSummary && !dungeonSummary.active && !dungeonSummary.lockedReason && !this.getRewardInboxBlockReason()),
           locked: !!lockedReason,
           lockedReason,
           completed,
@@ -19944,7 +19368,7 @@
         const areaNodes = nodes.filter((node) => node.areaId === area.id);
         const fieldNodes = areaNodes.filter((node) => !node.dungeon && node.type !== 'town');
         const completedFields = fieldNodes.filter((node) => node.completed).length;
-        const dungeonNodes = areaNodes.filter((node) => node.dungeon);
+        const dungeonNodes = areaNodes.filter((node) => node.dungeon && !node.unavailable);
         const completedDungeons = dungeonNodes.filter((node) => node.completed).length;
         const selectedInArea = !!(selected && selected.areaId === area.id);
         const directiveRoute = areaNodes.some((node) => node.directiveRoute);
@@ -20009,20 +19433,20 @@
       if (!map) return false;
       this.ensureRuntimeState();
       this.state.session.worldMapSelectedId = map.id;
-      this.emitUiChange({ domains: ['session', 'world', 'guide'], reason: 'worldMapSelect', persist: false });
+      this.emitUiChange({ domains: ['session', 'world', 'quests', 'guide'], reason: 'worldMapSelect', persist: false });
       return true;
     }
 
     setWorldMapGuideTarget(mapId) {
       const map = getMapDefinitionById(normalizeId(mapId));
-      if (!map) return false;
+      if (!map || !hasCampaignEntrance(map.id)) return false;
       this.ensureRuntimeState();
       this.state.session.worldMapSelectedId = map.id;
       if (map.isDungeon) {
         const dungeon = getDungeonDefinitionByMapId(map.id);
         if (dungeon) return this.setQuestGuideTarget('dungeon', dungeon.id);
       }
-      return this.setQuestGuideTarget(map.safeZone ? 'map' : 'mapKill', map.id);
+      return this.setQuestGuideTarget(!map.safeZone && this.getMapKillQuestOwner(map.id) ? 'mapKill' : 'map', map.id);
     }
 
     getMapKillQuestState() {
@@ -20170,21 +19594,81 @@
       return this.state.session.questGuide;
     }
 
-    setQuestGuideTarget(type, id) {
+    canGuideTo(type, id) {
+      if (!id) return false;
+      if (type === 'quest') {
+        const quest = this.getQuestAvailability(id);
+        return (quest.active || quest.claimable || quest.available) &&
+          (!quest.unavailable || quest.mapId === this.state.mapId);
+      }
+      if (type === 'trial') {
+        const trial = getById(Data.CLASS_TRIALS, id);
+        return !!trial && trial.baseClass === this.state.player.classId &&
+          !this.state.player.advancedClassId && !this.isClassTrialComplete(trial.advancedId);
+      }
+      if (type === 'dungeon') return hasCampaignEntrance(getDungeonDefinitionById(id)?.mapId);
+      if (!hasCampaignEntrance(id)) return false;
+      if (type === 'mapKill') return !!this.getMapKillQuestOwner(id);
+      return type === 'map' && id !== this.state.mapId;
+    }
+
+    resolveQuestGuide(preferredQuestId) {
+      const guide = this.getQuestGuideState();
+      if (!this.state.player.classId) return guide;
+      const progress = this.getProgressState();
+      const use = (type, id) => {
+        // Path lookup may normalize session data. Commit to the live guide.
+        const live = this.getQuestGuideState();
+        if (live.type !== type || live.id !== id || live.pinned) {
+          live.type = type;
+          live.id = id;
+          delete live.pinned;
+          this.questGuidanceSnapshotCache = null;
+        }
+        return live;
+      };
+      // A trial temporarily owns the arrow. Leave a deliberate pin intact
+      // so the trip home still has an objective.
+      if (guide.pinned && this.canGuideTo(guide.type, guide.id)) return guide;
+      const claim = progress.completedQuestIds.find(id => !progress.claimedQuestIds.includes(id) && this.canGuideTo('quest', id));
+      if (claim) return use('quest', claim);
+      if (this.canGuideTo('quest', progress.activeQuestId)) return use('quest', progress.activeQuestId);
+      if (this.canGuideTo('trial', progress.activeTrialId)) return use('trial', progress.activeTrialId);
+      if (this.canGuideTo('quest', preferredQuestId)) return use('quest', preferredQuestId);
+      if (guide.type === 'quest' && this.canGuideTo('quest', guide.id)) return use('quest', guide.id);
+      const candidates = Data.QUESTS.filter(quest => this.getQuestAvailability(quest.id, { progress }).available);
+      if (candidates.length) {
+        const map = getMapDefinitionById(this.state.mapId);
+        const exit = !hasCampaignEntrance(map?.id) && map?.portals?.find(portal => portal.returnPortal);
+        const paths = this.getWorldMapPathMap(map?.parentTownId || exit?.destinationMapId || this.state.mapId);
+        let best = null;
+        for (const quest of candidates) {
+          const path = paths.get(this.getQuestOwnerForQuest(quest.id)?.mapId);
+          if (!path) continue;
+          const cost = path.steps.length + (path.lockedReason ? paths.size : 0);
+          if (!best || cost < best.cost) best = { id: quest.id, cost };
+        }
+        if (best) return use('quest', best.id);
+      }
+      const mapId = this.state.mapId;
+      const hunt = this.state.mapKillQuests?.[mapId];
+      if ((hunt?.active || hunt?.completedAt) && this.canGuideTo('mapKill', mapId)) return use('mapKill', mapId);
+      return use('', '');
+    }
+
+    setQuestGuideTarget(type, id, options) {
       const guideType = ['quest', 'trial', 'dungeon', 'mapKill', 'map'].includes(type) ? type : '';
       const guideId = normalizeId(id);
-      if (!guideType || !guideId) return false;
-      const valid = guideType === 'quest'
-        ? !!getById(Data.QUESTS || [], guideId)
-        : guideType === 'trial'
-          ? !!getById(Data.CLASS_TRIALS || [], guideId)
-          : guideType === 'dungeon'
-            ? !!getDungeonDefinitionById(guideId)
-            : !!getMapDefinitionById(guideId);
-      if (!valid) return false;
+      if (!this.canGuideTo(guideType, guideId)) return false;
       const guide = this.getQuestGuideState();
-      guide.type = guideType;
-      guide.id = guideId;
+      if (options?.toggle && guide.pinned && guide.id === guideId && guide.type === guideType) {
+        delete guide.pinned;
+        this.resolveQuestGuide();
+      } else {
+        guide.type = guideType;
+        guide.id = guideId;
+        guide.pinned = true;
+      }
       this.emitUiChange({ domains: ['session', 'quests', 'guide', 'world'], reason: 'questGuideTarget', persist: true });
       return true;
     }
@@ -20227,6 +19711,10 @@
       ));
       const result = {
         active: true,
+        pinned: this.state.session.questGuide.pinned === true,
+        huntProof: !!objective?.huntProof,
+        value: objective?.value,
+        goal: objective?.goal,
         targetType,
         targetId,
         sourceTitle,
@@ -20245,13 +19733,38 @@
         targetNpcName: String(settings.targetNpcName || ''),
         complete: !!(settings.complete || objective && objective.complete)
       };
+      const step = path?.steps[0];
+      // A field goal opens a regional gate only once the hero can enter the dungeon.
+      const dungeon = !result.onCurrentMap && result.dungeonId && getDungeonDefinitionById(result.dungeonId);
+      const entryBlock = dungeon && this.getDungeonStartBlockReason(dungeon);
+      if (entryBlock) {
+        result.dungeonBlocked = true;
+        result.lockedReason = entryBlock;
+        result.hint = entryBlock;
+      } else if (step?.lockedReason) {
+        const gate = this.runtime.portals.find(p => p.id === step.portalId);
+        const route = gate?.routeId && this.getWorldRoute(gate.routeId);
+        const field = route?.fieldGoals?.find(candidate => candidate.mapId === currentMapId);
+        const status = field && this.getRouteFieldStatus(route, field);
+        if (status && !status.complete && (gate.requiredMapId === currentMapId || gate.dungeonId)) {
+          const nextMap = getMapDefinitionById(step.toMapId);
+          result.routeGoal = status;
+          result.targetEnemyIds = getMapDefinitionById(currentMapId).enemies;
+          result.lockedReason = `Route kills ${status.value}/${status.goal} · ${nextMap.name} Lv ${nextMap.levelRange[0]}+`;
+        }
+      }
+      if (currentMapId === 'endlessRift' && !result.onCurrentMap && this.state.rift?.active) {
+        result.hint = 'Leaving ends this Rift run. Exit only when ready.';
+        result.lockedReason = '';
+        result.stayInRift = true;
+      }
       result.navigationTarget = this.getQuestNavigationTarget(result);
       return result;
     }
 
     getQuestNavigationTarget(guidance) {
       const guide = guidance || {};
-      if (!guide.active || guide.complete || !this.state || !this.state.player) return null;
+      if (!guide.active || guide.complete || guide.stayInRift || guide.dungeonBlocked || !this.state || !this.state.player) return null;
       const player = this.state.player;
       const currentMapId = this.state.mapId;
       const targetEnemyIds = Array.isArray(guide.targetEnemyIds) ? guide.targetEnemyIds : [];
@@ -20275,7 +19788,22 @@
           };
         }
       }
-      if ((!guide.recommendedMapId || guide.recommendedMapId === currentMapId) && targetEnemyIds.length) {
+      if (guide.objectiveType === 'loot' && !guide.huntProof && guide.onCurrentMap) {
+        let nearest = null;
+        let distance = Infinity;
+        for (const drop of this.currentMapLootDrops()) {
+          if (drop.playerDropped || !drop.item) continue;
+          const x = drop.airborne ? drop.landX : drop.x;
+          const y = drop.airborne ? drop.landY : drop.y;
+          const d = Math.hypot(x - player.x, y - player.y);
+          if (d < distance) {
+            nearest = { active: true, kind: 'loot', x, y, label: drop.item.name || 'Field drop', mapId: currentMapId, onCurrentMap: true };
+            distance = d;
+          }
+        }
+        if (nearest) return nearest;
+      }
+      if ((guide.routeGoal || !guide.recommendedMapId || guide.recommendedMapId === currentMapId) && targetEnemyIds.length) {
         const playerCenterX = Number(player.x || 0) + Number(player.w || 0) / 2;
         const enemies = this.enemies || [];
         let enemy = null;
@@ -20302,6 +19830,16 @@
             onCurrentMap: true
           };
         }
+        // A temporarily empty group is still the destination. Never use a
+        // gate as a substitute for a missing monster, pickup or NPC.
+        const group = this.getRuntimeSpawnGroups().find(entry => entry.enemyWeights?.some(weight =>
+          weight.weight > 0 && targetEnemyIds.includes(weight.enemyId)));
+        const platform = this.runtime.platforms?.[group?.platformIndices?.[0]];
+        if (platform) return {
+          active: true, kind: 'spawn', x: platform.x + platform.w / 2, y: platform.y - 20,
+          label: group.label, mapId: currentMapId, onCurrentMap: true
+        };
+        return null;
       }
       const portal = this.getQuestNavigationPortal(guide);
       if (portal) {
@@ -20334,33 +19872,15 @@
     }
 
     getQuestNavigationPortal(guidance) {
-      const guide = guidance || {};
-      const portals = (this.runtime && this.runtime.portals || []).filter(Boolean);
-      if (!portals.length) return null;
-      const unlocked = (portal) => !this.getPortalBlockReason(portal);
-      if (guide.dungeonId) {
-        const dungeonPortal = portals.find((portal) => portal.dungeonId === guide.dungeonId);
-        if (dungeonPortal) return dungeonPortal;
-      }
-      if (guide.recommendedMapId) {
-        const path = this.getWorldMapPath(this.state.mapId, guide.recommendedMapId);
-        const nextStep = path && path.steps && path.steps[0];
-        if (nextStep && nextStep.portalId) {
-          const pathPortal = portals.find((portal) => portal.id === nextStep.portalId);
-          if (pathPortal) return pathPortal;
-        }
-        const direct = portals.find((portal) => portal.destinationMapId === guide.recommendedMapId);
-        if (direct) return direct;
-        const route = this.getRouteForMap(guide.recommendedMapId) || this.getRouteForDungeon(guide.dungeonId);
-        if (route) {
-          const routePortal = portals.find((portal) => portal.routeId === route.id && !portal.returnPortal && (portal.destinationMapId || portal.dungeonId));
-          if (routePortal) return routePortal;
-        }
-      }
-      return portals.find((portal) => !portal.returnPortal && unlocked(portal)) ||
-        portals.find((portal) => !portal.returnPortal) ||
-        portals.find((portal) => portal.returnPortal) ||
-        null;
+      const target = guidance?.recommendedMapId;
+      const here = this.state.mapId;
+      if (!target || here === target || !hasCampaignEntrance(target) || this.runtime?.isTrialInstance) return null;
+      const portals = this.runtime?.portals || [];
+      const step = this.getWorldMapPath(here, target)?.steps[0];
+      if (step) return portals.find(portal => portal.id === step.portalId) || null;
+      // The regional graph omits town interiors and legacy side rooms.
+      return portals.find(portal => portal.returnPortal && hasCampaignEntrance(portal.destinationMapId) &&
+        this.getWorldMapPath(portal.destinationMapId, target)) || null;
     }
 
     getObjectiveGuidance(targetType, targetId, sourceTitle, objective, entryData) {
@@ -20414,12 +19934,13 @@
       }
       if (objective.type === 'dungeonComplete') {
         const dungeon = getDungeonDefinitionById(objective.dungeonId);
-        const bossIds = dungeon && Array.isArray(dungeon.bossIds) && dungeon.bossIds.length ? dungeon.bossIds : dungeon && dungeon.bossId ? [dungeon.bossId] : [];
+        const bossIds = dungeon?.bossId ? [dungeon.bossId] : [];
         return this.buildQuestGuidanceResult(targetType, targetId, sourceTitle, objective, {
           recommendedMapId: dungeon ? dungeon.mapId : objective.mapId,
           dungeonId: dungeon ? dungeon.id : objective.dungeonId,
           targetEnemyIds: bossIds,
-          hint: dungeon ? `Enter ${dungeon.name} and defeat the boss.` : objective.label
+          hint: dungeon?.id === 'gearworks_vault' ? 'Defeat Quarry Colossus. Clockwork Titan is optional.' :
+            dungeon ? `Enter ${dungeon.name} and defeat the boss.` : objective.label
         });
       }
       if (objective.type === 'trialComplete') {
@@ -20439,10 +19960,19 @@
           hint: 'Open Trials and start an available class trial.'
         });
       }
+      if (objective.huntProof) {
+        const hunts = (entryData?.objectives || []).filter(goal => goal.type === 'defeat');
+        return this.buildQuestGuidanceResult(targetType, targetId, sourceTitle, objective, {
+          recommendedMapId: hunts[0]?.mapId, targetEnemyIds: hunts.map(goal => goal.enemyId),
+          hint: objective.proofDungeonId ? 'Defeat the marked Aberrations or clear Rimewarden Sanctum. No Core required.'
+            : 'Marked kills guarantee proof. Fresh drops also count. Keep your materials.'
+        });
+      }
       if (objective.type === 'loot') {
         return this.buildQuestGuidanceResult(targetType, targetId, sourceTitle, objective, {
-          recommendedMapId: currentMap && !currentMap.safeZone ? currentMap.id : entryData && entryData.mapId,
-          hint: 'Loot enemy drops in the field.'
+          recommendedMapId: currentMap && !currentMap.safeZone ? currentMap.id : this.getQuestOwnerForQuest(targetId)?.mapId,
+          targetEnemyIds: currentMap?.enemies || [],
+          hint: 'Pick up a fresh field drop. Defeat a target if the ground is empty.'
         });
       }
       if (objective.type === 'level') {
@@ -20457,7 +19987,8 @@
     }
 
     createQuestGuidanceSnapshot() {
-      const guide = this.getQuestGuideState();
+      const trialId = this.runtime?.isTrialInstance && this.runtime.trialId;
+      const guide = trialId ? { type: 'trial', id: trialId } : this.getQuestGuideState();
       if (!guide.type || !guide.id) {
         return {
           active: false,
@@ -20543,10 +20074,18 @@
         const summary = this.getQuestSummary(quest);
         if (!quest || !summary) return this.buildQuestGuidanceResult(guide.type, guide.id, 'Quest', null, { complete: true });
         const objective = this.getFirstIncompleteObjective(summary);
+        if (summary.claimable) {
+          const timed = summary.mapId === 'endlessRift' && this.state.mapId !== summary.mapId;
+          const label = `Claim from ${summary.npcName} · ${summary.mapName}`;
+          return this.buildQuestGuidanceResult(guide.type, guide.id, summary.title, { type: 'talk', label }, {
+            recommendedMapId: summary.mapId, targetNpcId: summary.npcId, targetNpcName: summary.npcName,
+            hint: timed ? `${summary.npcName} · entering the Rift starts a timed run.` : label
+          });
+        }
         if (summary.complete) {
           return this.buildQuestGuidanceResult(guide.type, guide.id, summary.title, objective, {
             complete: true,
-            hint: summary.claimed ? `${summary.title} is complete.` : `Claim ${summary.title}${summary.npcName ? ` from ${summary.npcName}.` : '.'}`
+            hint: `${summary.title} is complete.`
           });
         }
         if (!summary.active && summary.available && summary.npcId) {
@@ -20583,17 +20122,19 @@
         const dungeon = getDungeonDefinitionById(guide.id);
         const summary = this.getDungeonSummary(dungeon);
         if (!dungeon || !summary) return this.buildQuestGuidanceResult(guide.type, guide.id, 'Dungeon', null, { complete: true });
-        const bossIds = Array.isArray(dungeon.bossIds) && dungeon.bossIds.length ? dungeon.bossIds : dungeon.bossId ? [dungeon.bossId] : [];
+        const bossIds = dungeon.bossId ? [dungeon.bossId] : [];
         return this.buildQuestGuidanceResult(guide.type, guide.id, summary.name, {
           type: 'dungeonComplete',
           label: summary.bossRespawning ? 'Boss is respawning' : `Defeat ${summary.bossName}`,
-          complete: summary.complete
+          complete: false
         }, {
           recommendedMapId: dungeon.mapId,
           dungeonId: dungeon.id,
           targetEnemyIds: bossIds,
-          complete: summary.complete,
-          hint: summary.lockedReason || (summary.mapId === this.state.mapId ? `Marked bosses count for ${summary.name}.` : `Enter ${summary.name}.`)
+          complete: false,
+          hint: summary.lockedReason || (dungeon.id === 'gearworks_vault'
+            ? this.getVaultStatus() || 'Quarry Colossus clears the Vault. Clockwork Titan is optional.'
+            : summary.mapId === this.state.mapId ? `Marked bosses count for ${summary.name}.` : `Enter ${summary.name}.`)
         });
       }
       return {
@@ -20638,6 +20179,9 @@
         normalizeId(progress.activeTrialId),
         mapKill.active ? 1 : 0,
         Number(mapKill.progress || 0),
+        source.pinned ? 1 : 0,
+        this.state.rift?.active ? 1 : 0,
+        this.state.progress?.trialInstance?.active ? 1 : 0,
         Number(mapKill.completedAt || 0),
         Number(mapKill.completions || 0),
         source.type === 'dungeon' ? Math.floor(Date.now() / 1000) : 0,
@@ -20661,7 +20205,8 @@
         Array.isArray(runtime.portals) ? runtime.portals.length : 0,
         snapshot && snapshot.recommendedMapId || '',
         snapshot && Array.isArray(snapshot.targetEnemyIds) ? snapshot.targetEnemyIds.join(',') : '',
-        snapshot && snapshot.targetNpcId || ''
+        snapshot && snapshot.targetNpcId || '',
+        this.lootDropMutationRevision
       ].join('|');
     }
 
@@ -20681,22 +20226,22 @@
       const base = cache.snapshot;
       if (!base || !base.active) return base;
       const frameId = Math.max(0, Math.floor(Number(this.frameId || 0) || 0));
-      if (frameId <= 0) {
-        return Object.assign({}, base, {
-          navigationTarget: this.getQuestNavigationTarget(base)
-        });
+      const navigationKey = frameId > 0 ? this.getQuestGuidanceNavigationCacheKey(staticKey, base) : '';
+      if (frameId > 0) {
+        if (cache.value && cache.navigationKey === navigationKey) return cache.value;
       }
-      const navigationKey = this.getQuestGuidanceNavigationCacheKey(staticKey, base);
-      if (cache.value && cache.navigationKey === navigationKey) return cache.value;
-      cache.navigationKey = navigationKey;
-      cache.value = Object.assign({}, base, {
-        navigationTarget: this.getQuestNavigationTarget(base)
-      });
-      return cache.value;
+      const value = { ...base, navigationTarget: this.getQuestNavigationTarget(base) };
+      const target = value.navigationTarget;
+      if (target?.kind === 'spawn') value.hint = `${target.label} · wait for marked enemies or clear the group.`;
+      if (target?.kind === 'loot') value.hint = 'Pick up the marked drop with Loot.';
+      if (frameId > 0) {
+        cache.navigationKey = navigationKey;
+        cache.value = value;
+      }
+      return value;
     }
 
-    awardMapKillQuestReward(map, completionCount, completedGoal) {
-      const manualId = getPreferredSkillManualDropId(this.state);
+    awardMapKillQuestReward(map, completionCount, completedGoal, manualId = getPreferredSkillManualDropId(this.state)) {
       if (manualId) {
         this.addStackableInventoryItem('usable', manualId, 1, { source: 'map-hunt' });
         const manual = getConsumableDefinitionById(manualId);
@@ -20756,6 +20301,7 @@
       const map = getMapDefinitionById(mapId);
       if (!map) return 'Area is unavailable.';
       if (map.id === this.state.mapId || map.safeZone) return '';
+      if ((map.isDungeon || map.id === 'endlessRift') && this.getRewardInboxBlockReason()) return this.getRewardInboxBlockReason();
       if (CREATE_MAP_TRAVEL_BLOCK_REASON) {
         return CREATE_MAP_TRAVEL_BLOCK_REASON(mapId, {
           data: Data,
@@ -20770,6 +20316,7 @@
         const dungeon = getDungeonDefinitionByMapId(map.id);
         const dungeonReason = this.getDungeonStartBlockReason(dungeon);
         if (dungeonReason) return dungeonReason;
+        if ((context?.dungeons || this.state.dungeons).completedDungeonIds.includes(dungeon.id)) return '';
         const route = dungeon ? this.getRouteForDungeon(dungeon.id) : this.getRouteForBossMap(map.id);
         return route ? this.getRouteBossLockReason(route, context) : '';
       }
@@ -20785,6 +20332,7 @@
     }
 
     getDungeonStartBlockReason(dungeon) {
+      if (this.getRewardInboxBlockReason()) return this.getRewardInboxBlockReason();
       if (getEngineDungeonHelper('createDungeonStartBlockReason')) {
         return getEngineDungeonHelper('createDungeonStartBlockReason')(dungeon, this.state.player);
       }
@@ -20934,6 +20482,8 @@
     getPortalBlockReason(portal, context) {
       if (!portal) return 'Portal is unavailable.';
       if (portal.returnPortal) return '';
+      if (this.getRewardInboxBlockReason() && (portal.dungeonId || portal.destinationMapId === 'endlessRift' ||
+          getMapDefinitionById(portal.destinationMapId)?.isDungeon)) return this.getRewardInboxBlockReason();
       if (CREATE_PORTAL_BLOCK_REASON) {
         return CREATE_PORTAL_BLOCK_REASON(portal, {
           data: Data,
@@ -20955,6 +20505,7 @@
         const dungeon = getDungeonDefinitionById(portal.dungeonId);
         const dungeonReason = this.getDungeonStartBlockReason(dungeon);
         if (dungeonReason) return dungeonReason;
+        if ((context?.dungeons || this.state.dungeons).completedDungeonIds.includes(dungeon.id)) return '';
         const route = this.getRouteForDungeon(portal.dungeonId);
         return route ? this.getRouteBossLockReason(route, context) : '';
       }
@@ -21089,7 +20640,10 @@
       if (state.killsByMap[field.mapId] >= goal) {
         const summary = this.getRouteSummary(route);
         const status = this.getRouteFieldStatus(route, field);
-        this.toast(summary && summary.complete ? `${route.name} boss portal unlocked.` : `${status.mapName} route objective complete.`);
+        const boss = getDungeonDefinitionById(route.bossDungeonId);
+        this.toast(summary?.complete && boss && hasCampaignEntrance(boss.mapId)
+          ? `${route.name} complete. ${boss.name} · ${this.getDungeonStartBlockReason(boss) || 'gate ready.'}`
+          : `${status.mapName} route objective complete.`);
       } else {
         const status = this.getRouteFieldStatus(route, field);
         this.toastProgressUpdate(
@@ -21154,13 +20708,7 @@
     }
 
     getMapModifierType(map) {
-      if (GET_MAP_MODIFIER_TYPE) {
-        return GET_MAP_MODIFIER_TYPE(map);
-      }
-      if (!map) return 'field';
-      if (map.id === 'endlessRift' || map.endlessScaling) return 'rift';
-      if (map.isDungeon) return 'dungeon';
-      return 'field';
+      return GET_MAP_MODIFIER_TYPE(map);
     }
 
     getDefaultMapModifierIdSource(mapId) {
@@ -21178,20 +20726,7 @@
         cache.playerLevel === playerLevel) {
         return cache.ids;
       }
-      const ids = CREATE_DEFAULT_MAP_MODIFIER_IDS
-        ? CREATE_DEFAULT_MAP_MODIFIER_IDS(map, playerLevel, { data: Data })
-        : (() => {
-          const options = source.filter((modifier) => {
-            const types = Array.isArray(modifier.mapTypes) ? modifier.mapTypes : [];
-            return !types.length || types.includes(type);
-          });
-          if (!options.length) return [];
-          const seed = `${map.id}:${type}:${playerLevel}`;
-          const first = seededPick(options, seed, 'primary');
-          const secondOptions = options.filter((modifier) => modifier && modifier.id !== (first && first.id));
-          const second = type === 'rift' || seededUnit(seed, 'secondary') > 0.62 ? seededPick(secondOptions, seed, 'secondary') : null;
-          return [first, second].filter(Boolean).map((modifier) => modifier.id);
-        })();
+      const ids = CREATE_DEFAULT_MAP_MODIFIER_IDS(map, playerLevel, { data: Data });
       this.defaultMapModifierIdsCache = {
         source,
         length: source.length,
@@ -21220,59 +20755,22 @@
 
     getActiveMapModifiers(mapId) {
       const ids = this.getActiveMapModifierIdSource(mapId);
-      if (GET_MAP_MODIFIERS_BY_IDS) {
-        return GET_MAP_MODIFIERS_BY_IDS(ids, { data: Data });
-      }
-      const modifiers = [];
-      const limit = Math.min(2, ids.length);
-      for (let index = 0; index < limit; index += 1) {
-        const modifier = getById(Data.MAP_MODIFIERS || [], ids[index]);
-        if (modifier) modifiers.push(modifier);
-      }
-      return modifiers;
+      return GET_MAP_MODIFIERS_BY_IDS(ids, { data: Data });
     }
 
     getMapModifierBonus(key, mapId) {
       const ids = this.getActiveMapModifierIdSource(mapId);
-      if (GET_MAP_MODIFIER_BONUS) {
-        return GET_MAP_MODIFIER_BONUS(ids, key, { data: Data });
-      }
-      const limit = Math.min(2, ids.length);
-      let sum = 0;
-      for (let index = 0; index < limit; index += 1) {
-        const modifier = getById(Data.MAP_MODIFIERS || [], ids[index]);
-        sum += Number(modifier && modifier[key] || 0);
-      }
-      return sum;
+      return GET_MAP_MODIFIER_BONUS(ids, key, { data: Data });
     }
 
     getMapModifierScale(key, mapId) {
       const ids = this.getActiveMapModifierIdSource(mapId);
-      if (GET_MAP_MODIFIER_SCALE) {
-        return GET_MAP_MODIFIER_SCALE(ids, key, { data: Data });
-      }
-      const limit = Math.min(2, ids.length);
-      let scale = 1;
-      for (let index = 0; index < limit; index += 1) {
-        const modifier = getById(Data.MAP_MODIFIERS || [], ids[index]);
-        scale *= Number(modifier && modifier[key] || 1);
-      }
-      return scale;
+      return GET_MAP_MODIFIER_SCALE(ids, key, { data: Data });
     }
 
     getMapModifierPlayerBonuses() {
       const ids = this.getActiveMapModifierIdSource();
-      if (CREATE_MAP_MODIFIER_PLAYER_BONUSES) {
-        return CREATE_MAP_MODIFIER_PLAYER_BONUSES(ids, { data: Data });
-      }
-      const limit = Math.min(2, ids.length);
-      const stats = {};
-      for (let index = 0; index < limit; index += 1) {
-        const modifier = getById(Data.MAP_MODIFIERS || [], ids[index]);
-        if (!modifier) continue;
-        addStats(stats, modifier.statBonuses || {});
-      }
-      return stats;
+      return CREATE_MAP_MODIFIER_PLAYER_BONUSES(ids, { data: Data });
     }
 
     getMapMechanicDefinition(mapId) {
@@ -21292,46 +20790,22 @@
     }
 
     getMapMechanicSection(definition, sectionId) {
-      if (GET_MAP_MECHANIC_SECTION) {
-        return GET_MAP_MECHANIC_SECTION(definition, sectionId);
-      }
-      const id = normalizeMapMechanicSectionId(definition, sectionId);
-      return id && (definition.sections || []).find((section) => section && section.id === id) || null;
+      return GET_MAP_MECHANIC_SECTION(definition, sectionId);
     }
 
     getMapMechanicSectionWeight(definition, sectionId) {
-      if (GET_MAP_MECHANIC_SECTION_WEIGHT) {
-        return GET_MAP_MECHANIC_SECTION_WEIGHT(definition, sectionId);
-      }
-      const section = this.getMapMechanicSection(definition, sectionId);
-      return Math.max(0.25, Number(section && section.weight || 1) || 1);
+      return GET_MAP_MECHANIC_SECTION_WEIGHT(definition, sectionId);
     }
 
     getMapMechanicRewardScale(mapId) {
       const entry = this.getMapMechanicEntry(mapId);
       const definition = this.getMapMechanicDefinition(mapId);
       if (!entry || !definition) return 1;
-      if (GET_MAP_MECHANIC_REWARD_SCALE) {
-        return GET_MAP_MECHANIC_REWARD_SCALE(entry, definition);
-      }
-      return clamp(Number(entry.rewardScale || 1), Number(definition.minimumRewardScale || 0.5), 1);
+      return GET_MAP_MECHANIC_REWARD_SCALE(entry, definition);
     }
 
     createScaledMapMechanicReward(reward, scale) {
-      if (CREATE_SCALED_MAP_MECHANIC_REWARD) {
-        return CREATE_SCALED_MAP_MECHANIC_REWARD(reward, scale);
-      }
-      const result = clonePlain(reward || {});
-      const rewardScale = clamp(Number(scale || 1), 0.1, 1);
-      if (rewardScale >= 0.999) return result;
-      if (result.currency) result.currency = Math.max(1, Math.round(Number(result.currency || 0) * rewardScale));
-      Object.keys(result.materials || {}).forEach((materialId) => {
-        result.materials[materialId] = Math.max(1, Math.round(Number(result.materials[materialId] || 0) * rewardScale));
-      });
-      Object.keys(result.consumables || {}).forEach((consumableId) => {
-        result.consumables[consumableId] = Math.max(1, Math.round(Number(result.consumables[consumableId] || 0) * rewardScale));
-      });
-      return result;
+      return CREATE_SCALED_MAP_MECHANIC_REWARD(reward, scale);
     }
 
     updateMapMechanicAntiCamp(definition, entry, sectionId) {
@@ -21382,7 +20856,7 @@
         entry.eventCount += 1;
       }
       const reward = this.createScaledMapMechanicReward(definition.reward || {}, rewardScale);
-      if (Object.keys(reward).length) this.awardProgressReward(reward);
+      if (Object.keys(reward).length) this.awardProgressReward(reward, getMapDefinitionById(definition.mapId)?.name || 'Field objective');
       const currentEntry = this.getMapMechanicEntry(definition.mapId) || entry;
       currentEntry.progress = 0;
       currentEntry.cycleSectionIds = [];
@@ -21428,56 +20902,12 @@
       const definition = this.getMapMechanicDefinition(mapId);
       if (!definition) return { active: false, mapId: normalizeId(mapId || this.state.mapId) };
       const entry = this.getMapMechanicEntry(definition.mapId);
-      if (CREATE_MAP_MECHANIC_SNAPSHOT) {
-        return CREATE_MAP_MECHANIC_SNAPSHOT(definition, entry, {
-          currentMapId: this.state.mapId,
-          mapId,
-          nowSeconds: nowSeconds(),
-          rewardScale: this.getMapMechanicRewardScale(definition.mapId)
-        });
-      }
-      const activeSection = this.getMapMechanicSection(definition, entry && entry.activeSectionId);
-      const objectiveSection = this.getMapMechanicSection(definition, definition.objectiveSectionId);
-      const regroupSection = this.getMapMechanicSection(definition, definition.regroupSectionId);
-      const goal = Math.max(1, Number(definition.eventKillGoal || 1));
-      const progress = Math.max(0, Number(entry && entry.progress || 0));
-      return {
-        active: true,
-        id: definition.id,
-        mapId: definition.mapId,
-        type: definition.type,
-        label: definition.label,
-        summary: definition.summary,
-        partyRoleHook: definition.partyRoleHook,
-        rewardAbuseControl: definition.rewardAbuseControl,
-        activeSectionId: activeSection && activeSection.id || '',
-        activeSectionLabel: activeSection && activeSection.label || '',
-        objectiveSectionId: objectiveSection && objectiveSection.id || '',
-        objectiveSectionLabel: objectiveSection && objectiveSection.label || '',
-        regroupSectionId: regroupSection && regroupSection.id || '',
-        regroupSectionLabel: regroupSection && regroupSection.label || '',
-        progress,
-        goal,
-        progressPercent: clamp(progress / goal, 0, 1),
-        requiredUniqueSections: Math.max(1, Number(definition.requiredUniqueSections || 1)),
-        currentUniqueSections: entry && entry.cycleSectionIds ? entry.cycleSectionIds.length : 0,
-        completedCycles: Math.max(0, Number(entry && entry.completedCycles || 0)),
-        eventCount: Math.max(0, Number(entry && entry.eventCount || 0)),
-        objectiveCount: Math.max(0, Number(entry && entry.objectiveCount || 0)),
-        surgeCount: Math.max(0, Number(entry && entry.surgeCount || 0)),
-        surgeActive: !!(entry && Number(entry.surgeActiveUntil || 0) > nowSeconds()),
-        surgeActiveUntil: Math.max(0, Number(entry && entry.surgeActiveUntil || 0)),
-        antiCampStacks: Math.max(0, Number(entry && entry.antiCampStacks || 0)),
-        repeatCount: Math.max(0, Number(entry && entry.repeatCount || 0)),
-        rewardScale: this.getMapMechanicRewardScale(definition.mapId),
-        lastCompletedAt: Math.max(0, Number(entry && entry.lastCompletedAt || 0)),
-        sections: (definition.sections || []).map((section) => Object.assign({}, section, {
-          hits: Math.max(0, Number(entry && entry.sectionHits && entry.sectionHits[section.id] || 0)),
-          active: !!(activeSection && activeSection.id === section.id),
-          objective: !!(objectiveSection && objectiveSection.id === section.id),
-          regroup: !!(regroupSection && regroupSection.id === section.id)
-        }))
-      };
+      return CREATE_MAP_MECHANIC_SNAPSHOT(definition, entry, {
+        currentMapId: this.state.mapId,
+        mapId,
+        nowSeconds: nowSeconds(),
+        rewardScale: this.getMapMechanicRewardScale(definition.mapId)
+      });
     }
 
     getMapAnalyticsState() {
@@ -21796,7 +21226,13 @@
     }
 
     getRiftContracts() {
-      return getEngineMapMechanicHelper('getRiftContracts')?.(this.state.rift, { data: Data }) || [];
+      return GET_RIFT_CONTRACTS(this.state.rift, { data: Data });
+    }
+
+    getRiftBest() {
+      const record = this.getExpeditionState().records[this.getExpeditionRecordKey('rift')];
+      if (!record || record.baseBest || record.legacyBest) return record;
+      return { ...record, legacyBest: { tier: record.tier, score: record.score } };
     }
 
     getExpeditionOverview() {
@@ -21813,7 +21249,8 @@
         riftActive: !!rift?.active,
         choices: this.getRiftContracts(),
         choice: history.riftChoice || '',
-        riftBest: history.records[this.getExpeditionRecordKey('rift')],
+        riftBest: this.getRiftBest(),
+        scoreRule: rift?.active ? rift.scoreRule : 'base',
         bossChallenge: !!history.bossChallenge,
         canSetChallenge: !this.bossAttempt && !rift?.active && !this.runtime.isTrialInstance,
         focus: focus && { ...focus, ...progress },
@@ -21838,21 +21275,8 @@
       return true;
     }
 
-    getRiftMutationIds() {
-      this.state.rift = createRiftState(this.state.rift);
-      if (CREATE_RIFT_MUTATION_IDS) {
-        return CREATE_RIFT_MUTATION_IDS(this.state.rift, { data: Data });
-      }
-      if (this.state.rift.mutationIds.length) return this.state.rift.mutationIds.slice();
-      const mutations = Data.MUTATIONS || [];
-      const tier = Math.max(1, Number(this.state.rift.tier || 1));
-      const count = clamp(1 + Math.floor(tier / 12), 1, 3);
-      const ids = [];
-      for (let index = 0; index < count; index += 1) {
-        const pick = seededPick(mutations.filter((mutation) => !ids.includes(mutation.id)), `rift:${tier}`, index);
-        if (pick && pick.id) ids.push(pick.id);
-      }
-      return ids;
+    getRiftMutationIds(rift = createRiftState(this.state.rift)) {
+      return CREATE_RIFT_MUTATION_IDS(rift, { data: Data });
     }
 
     getRiftRuntimeEffects(options) {
@@ -21870,42 +21294,9 @@
       if (this.riftRuntimeEffectsCache && this.riftRuntimeEffectsCache.key === cacheKey) {
         return this.riftRuntimeEffectsCache.value;
       }
-      this.state.rift = createRiftState(this.state.rift);
-      const mutationIds = this.getRiftMutationIds();
-      let runtimeEffects;
-      if (CREATE_RIFT_RUNTIME_EFFECTS) {
-        runtimeEffects = CREATE_RIFT_RUNTIME_EFFECTS(this.state.rift, mutationIds, Object.assign({ data: Data }, settings, { counterplayIds }));
-      } else {
-        const tier = Math.max(1, Number(this.state.rift.tier || 1));
-        const tierSteps = tier - 1;
-        const potency = 1 + Math.min(1, tierSteps * 0.02);
-        const roundScale = (value) => Math.round(Math.max(0, Number(value || 0)) * 10000) / 10000;
-        let enemyHealthScale = 1 + tierSteps * 0.045;
-        let enemyDamageScale = 1 + tierSteps * 0.03;
-        let playerDamageScale = 1;
-        let playerResourceCostScale = 1;
-        let rewardScale = 1 + tierSteps * 0.035;
-        mutationIds.map((id) => getById(Data.MUTATIONS || [], id)).filter(Boolean).forEach((mutation) => {
-          const getScale = (value, key) => 1 + (Math.max(0.1, Number(value && value[key] || 1)) - 1) * potency;
-          enemyHealthScale *= getScale(mutation.danger, 'enemyHealthScale');
-          enemyDamageScale *= getScale(mutation.danger, 'enemyDamageScale');
-          playerDamageScale *= getScale(mutation.upside, 'playerDamageScale');
-          playerResourceCostScale *= getScale(mutation.danger, 'playerResourceCostScale') * getScale(mutation.upside, 'playerResourceCostScale');
-          rewardScale *= getScale({ rewardScale: mutation.rewardScale }, 'rewardScale');
-        });
-        runtimeEffects = {
-          tier,
-          mutationPotencyScale: roundScale(potency),
-          mutationIds,
-          mutationEffects: [],
-          counterplayIds: counterplayIds.slice(),
-          enemyHealthScale: roundScale(enemyHealthScale),
-          enemyDamageScale: roundScale(enemyDamageScale),
-          playerDamageScale: roundScale(playerDamageScale),
-          playerResourceCostScale: roundScale(clamp(playerResourceCostScale, 0.65, 1.5)),
-          rewardScale: roundScale(rewardScale)
-        };
-      }
+      const rift = createRiftState(source);
+      const mutationIds = this.getRiftMutationIds(rift);
+      const runtimeEffects = CREATE_RIFT_RUNTIME_EFFECTS(rift, mutationIds, Object.assign({ data: Data }, settings, { counterplayIds }));
       this.riftRuntimeEffectsCache = { key: cacheKey, value: runtimeEffects };
       return runtimeEffects;
     }
@@ -21930,36 +21321,18 @@
       if (this.state.rift.active && !settings.force) {
         return { changed: false, state: this.state.rift };
       }
+      if (!settings.admitted && this.blockRunForRewards(settings.silent)) return { changed: false, state: this.state.rift };
       if (this.state.rift.active) {
         this.finishRiftOperation('restart', { nowMs, silent: true });
       }
       const previousTier = this.state.rift.tier;
       const previousMutationIds = this.state.rift.mutationIds.slice();
-      if (START_RIFT_OPERATION) {
-        this.state.rift = START_RIFT_OPERATION(this.state.rift, {
-          data: Data,
-          nowMs,
-          durationMs: settings.durationMs,
-          startTier: settings.startTier
-        });
-      } else {
-        const durationMs = Math.max(1000, Math.floor(Number(settings.durationMs || 360000) || 360000));
-        this.state.rift = Object.assign({}, this.state.rift, {
-          operationVersion: 1,
-          active: true,
-          status: 'active',
-          runId: `rift-run-${nowMs}-${Number(this.state.rift.runCount || 0) + 1}`,
-          tier: Math.max(1, Math.floor(Number(settings.startTier || 1) || 1)),
-          score: 0,
-          runScore: 0,
-          kills: 0,
-          mutationIds: [],
-          startedAt: nowMs,
-          endsAt: nowMs + durationMs,
-          durationMs,
-          runCount: Number(this.state.rift.runCount || 0) + 1
-        });
-      }
+      this.state.rift = START_RIFT_OPERATION(this.state.rift, {
+        data: Data,
+        nowMs,
+        durationMs: settings.durationMs,
+        startTier: settings.startTier
+      });
       if (settings.preserveSetup) {
         this.state.rift.tier = Math.max(1, Math.floor(Number(settings.startTier || previousTier || 1) || 1));
         this.state.rift.mutationIds = previousMutationIds;
@@ -21987,57 +21360,40 @@
       const settings = options || {};
       const nowMs = Number.isFinite(Number(settings.nowMs)) ? Math.max(0, Math.floor(Number(settings.nowMs))) : Date.now();
       this.state.rift = createRiftState(this.state.rift, { nowMs });
-      let result;
-      if (FINISH_RIFT_OPERATION) {
-        result = FINISH_RIFT_OPERATION(this.state.rift, reason, { data: Data, nowMs });
-      } else if (this.state.rift.active) {
-        const normalizedReason = normalizeId(reason) || 'exit';
-        const cleared = normalizedReason === 'timeout' || normalizedReason === 'clear';
-        const summary = {
-          runId: this.state.rift.runId,
-          status: cleared ? 'cleared' : normalizedReason === 'death' ? 'failed' : 'ended',
-          reason: normalizedReason,
-          cleared,
-          startedAt: this.state.rift.startedAt,
-          endedAt: nowMs,
-          elapsedMs: Math.max(0, nowMs - this.state.rift.startedAt),
-          tier: this.state.rift.tier,
-          score: this.state.rift.runScore,
-          kills: this.state.rift.kills
-        };
-        result = {
-          changed: true,
-          reward: null,
-          summary,
-          state: Object.assign({}, this.state.rift, {
-            active: false,
-            status: summary.status,
-            runId: '',
-            startedAt: 0,
-            endsAt: 0,
-            lastRun: summary
-          })
-        };
-      } else {
-        result = { changed: false, state: this.state.rift, summary: this.state.rift.lastRun, reward: null };
-      }
+      const result = FINISH_RIFT_OPERATION(this.state.rift, reason, { data: Data, nowMs });
       const contract = getById(this.getRiftContracts(), this.state.expeditions?.riftChoice);
       this.state.rift = result.state;
       if (!result.changed) return result;
       this.invalidateRiftRuntimeEffectsCache();
       const history = this.getExpeditionState();
       const key = this.getExpeditionRecordKey('rift');
-      const previous = history.records[key] || {};
+      const previous = this.getRiftBest() || {};
+      const rule = result.summary.scoreRule === 'base' ? 'baseBest' : 'legacyBest';
+      const best = previous[rule];
       const success = !!(result.summary.cleared && contract && contract.value >= contract.goal);
+      // Keep aggregate records and payments intact. Only compare like rules in the run picker.
       history.records[key] = {
+        ...previous,
+        [rule]: {
+          tier: Math.max(best?.tier || 1, result.summary.tier),
+          score: Math.max(best?.score || 0, result.summary.score)
+        },
         tier: Math.max(previous.tier || 1, result.summary.tier),
         score: Math.max(previous.score || 0, result.summary.score),
         clears: Number(previous.clears || 0) + Number(result.summary.cleared),
         contracts: Number(previous.contracts || 0) + Number(success),
         last: contract ? `${contract.name} · ${contract.value}/${contract.goal} ${contract.unit} · ${success ? `+${contract.dust} dust` : 'incomplete'}` : ''
       };
-      if (success) this.awardProgressReward({ materials: { upgradeDust: contract.dust } });
-      if (result.reward) this.awardProgressReward(result.reward);
+      if (!settings.silent && (result.summary.cleared || result.summary.reason === 'death')) {
+        this.riftArrival = {
+          runId: result.summary.runId, player: this.state.player, until: nowMs + 8000,
+          title: `Rift ${result.summary.cleared ? 'cleared' : 'defeat'} · T${result.summary.tier} · ${result.summary.score} score`,
+          detail: [contract && (success ? `${contract.name} +${contract.dust} dust` : `${contract.name} · goal missed`),
+            result.reward ? 'Weekly earned' : ''].filter(Boolean).join(' · ')
+        };
+      }
+      if (success) this.awardProgressReward({ materials: { upgradeDust: contract.dust } }, contract.name);
+      if (result.reward) this.awardProgressReward(result.reward, 'Rift first clear');
       if (!settings.silent) {
         const summary = result.summary || {};
         const label = summary.cleared
@@ -22106,8 +21462,7 @@
         return false;
       }
       if (!this.state.rift.active) {
-        this.startRiftOperation({ nowMs, silent: settings.silent });
-        return true;
+        return this.startRiftOperation({ nowMs, silent: settings.silent }).changed;
       }
       if (nowMs < Number(this.state.rift.endsAt || 0)) return false;
       const result = this.finishRiftOperation('timeout', { nowMs, silent: settings.silent });
@@ -22131,6 +21486,7 @@
           preserveSetup: true,
           startTier: this.state.rift.tier
         });
+        if (!this.state.rift.active) return 0;
       }
       const gain = Math.max(0, Math.floor(Number(amount || 0) || 0));
       if (!gain) return 0;
@@ -22164,6 +21520,7 @@
           preserveSetup: true,
           startTier: this.state.rift.tier
         });
+        if (!this.state.rift.active) return false;
       }
       const affixBonus = (enemy && enemy.eliteAffixIds || []).reduce((sum, affixId) => {
         const affix = getById(Data.ELITE_AFFIXES || [], affixId);
@@ -22176,33 +21533,71 @@
       return true;
     }
 
+    withLiveRift(modifiers) {
+      const rift = this.state.rift;
+      const base = modifiers?.rift || {};
+      if (this.state.mapId !== 'endlessRift' || !rift?.active) {
+        return base.active ? { ...modifiers, rift: {} } : modifiers;
+      }
+      // Even a cached frame needs the current clock, score and warning. Read
+      // the live counters without normalizing or copying the route history.
+      const entry = rift.mapMechanics?.byMapId?.endlessRift;
+      const id = this.state.expeditions?.riftChoice;
+      if (this.riftHudGoal?.runId !== rift.runId || this.riftHudGoal?.id !== id) {
+        const choice = id && getById(this.getRiftContracts(), id);
+        this.riftHudGoal = { id, runId: rift.runId, choice };
+      }
+      const choice = this.riftHudGoal.choice;
+      const contract = choice ? {
+        ...(base.contract?.id ? choice : null),
+        name: choice.name, unit: choice.unit, goal: choice.goal,
+        value: rift[choice.stat === 'score' ? 'runScore' : choice.stat]
+      } : null;
+      const surge = this.riftSurge;
+      const cue = surge?.runId === rift.runId && surge.pending?.cue;
+      const warning = cue?.ttl > 0 && this.effects.includes(cue) ? surge.contract.warning : '';
+      const now = this.getRiftCounterplayNow();
+      const until = this.riftCounterplayState?.activeUntil;
+      const activeIds = (EngineRiftCounterplay.COUNTERPLAY_IDS || []).filter((key) => until?.[key] > now);
+      const active = activeIds.map((key) => ({
+        id: key, label: EngineRiftCounterplay.COUNTERPLAY_CONFIG[key].label, expiresAt: until[key]
+      }));
+      // Keep guide-only fields when present. Do not mutate the shared cache.
+      return { ...modifiers, rift: {
+        ...base, operationVersion: rift.operationVersion, active: true, runId: rift.runId, scoreRule: rift.scoreRule,
+        endsAt: rift.endsAt, tier: rift.tier, score: rift.score, nextTierScore: rift.tier * 500,
+        runScore: rift.runScore, contract, warning,
+        lastSpawn: entry?.lastSectionId && this.getMapMechanicSection(this.getMapMechanicDefinition(), entry.lastSectionId)?.spawnLabel,
+        surgeKills: entry?.progress || 0, surgeGroups: entry?.cycleSectionIds?.length || 0,
+        antiCampStacks: entry?.antiCampStacks || 0, rewardScale: entry?.rewardScale ?? 1,
+        counterplay: { ...base.counterplay, activeIds, active }
+      } };
+    }
+
+    getRiftArrivalStatus() {
+      const recap = this.riftArrival;
+      if (!recap) return null;
+      if (recap.until <= Date.now() || recap.player !== this.state.player || recap.runId !== this.state.rift?.lastRun?.runId) {
+        this.riftArrival = null;
+        return null;
+      }
+      if (this.state.mapId !== 'starfallCrossing') return null;
+      return recap;
+    }
+
     getRiftSnapshot(options) {
       const settings = options || {};
       this.state.rift = createRiftState(this.state.rift, { nowMs: settings.nowMs });
       const counterplay = this.getRiftCounterplaySnapshot();
-      if (CREATE_RIFT_SNAPSHOT) {
-        const mutationIds = this.getRiftMutationIds();
-        return Object.assign(CREATE_RIFT_SNAPSHOT(this.state.rift, mutationIds, {
-          data: Data,
-          counterplayIds: counterplay.activeIds,
-          nowMs: settings.nowMs
-        }), {
-          counterplay,
-          contract: this.state.rift.active ? getById(this.getRiftContracts(), this.state.expeditions?.riftChoice) : null
-        });
-      }
-      const tier = Math.max(1, Number(this.state.rift.tier || 1));
       const mutationIds = this.getRiftMutationIds();
-      return {
-        tier,
-        bestTier: Math.max(tier, Number(this.state.rift.bestTier || tier)),
-        score: Math.max(0, Number(this.state.rift.score || 0)),
-        nextTierScore: Math.max(500, tier * 500),
-        mutationIds,
-        mutations: mutationIds.map((id) => getById(Data.MUTATIONS || [], id)).filter(Boolean),
-        runtimeEffects: this.getRiftRuntimeEffects(),
-        counterplay
-      };
+      return Object.assign(CREATE_RIFT_SNAPSHOT(this.state.rift, mutationIds, {
+        data: Data,
+        counterplayIds: counterplay.activeIds,
+        nowMs: settings.nowMs
+      }), {
+        counterplay,
+        contract: this.state.rift.active ? getById(this.getRiftContracts(), this.state.expeditions?.riftChoice) : null
+      });
     }
 
     getMapModifierSnapshotCacheKey() {
@@ -22213,40 +21608,14 @@
         this.state.rift = createRiftState(this.state.rift);
       }
       const mapId = normalizeId(this.state.mapId);
-      if (GET_MAP_MODIFIER_SNAPSHOT_CACHE_KEY) {
-        return GET_MAP_MODIFIER_SNAPSHOT_CACHE_KEY({
-          data: Data,
-          mapId,
-          player: this.state.player,
-          mapModifiers: this.state.mapModifiers,
-          rift: this.state.rift,
-          revisions: this.overlaySnapshotDomainRevisions || {}
-        });
-      }
-      const activeByMapId = this.state.mapModifiers.activeByMapId || {};
-      const stored = Array.isArray(activeByMapId[mapId]) ? activeByMapId[mapId].map(normalizeId).filter(Boolean).join(',') : '';
-      const rift = this.state.rift || {};
-      const mechanicEntry = rift.mapMechanics && rift.mapMechanics.byMapId && rift.mapMechanics.byMapId[mapId] || {};
-      const revisions = this.overlaySnapshotDomainRevisions || {};
-      return [
-        Number(revisions.world || 0),
-        Number(revisions.guide || 0),
+      return GET_MAP_MODIFIER_SNAPSHOT_CACHE_KEY({
+        data: Data,
         mapId,
-        Math.max(1, Number(this.state.player && this.state.player.level || 1) || 1),
-        stored,
-        Math.max(1, Number(rift.tier || 1) || 1),
-        Math.max(1, Number(rift.bestTier || rift.tier || 1) || 1),
-        Math.max(0, Number(rift.score || 0) || 0),
-        Array.isArray(rift.mutationIds) ? rift.mutationIds.map(normalizeId).filter(Boolean).join(',') : '',
-        normalizeId(mechanicEntry.activeSectionId),
-        Math.round(Number(mechanicEntry.progress || 0) * 100) / 100,
-        Number(mechanicEntry.completedCycles || 0),
-        Number(mechanicEntry.eventCount || 0),
-        Number(mechanicEntry.objectiveCount || 0),
-        Number(mechanicEntry.surgeCount || 0),
-        Number(mechanicEntry.antiCampStacks || 0),
-        Math.round(Number(mechanicEntry.rewardScale || 1) * 100) / 100
-      ].join('|');
+        player: this.state.player,
+        mapModifiers: this.state.mapModifiers,
+        rift: this.state.rift,
+        revisions: this.overlaySnapshotDomainRevisions || {}
+      });
     }
 
     getMapModifierSnapshot() {
@@ -22258,15 +21627,7 @@
       const activeModifiers = this.getActiveMapModifiers();
       const riftSnapshot = this.getRiftSnapshot();
       const mapMechanicSnapshot = this.getMapMechanicSnapshot(map && map.id || this.state.mapId);
-      const value = CREATE_MAP_MODIFIER_SNAPSHOT
-        ? CREATE_MAP_MODIFIER_SNAPSHOT(map, activeModifiers, riftSnapshot, mapMechanicSnapshot, { mapId: this.state.mapId })
-        : {
-          mapId: map && map.id || this.state.mapId,
-          mapType: this.getMapModifierType(map),
-          active: activeModifiers.map((modifier) => Object.assign({}, modifier)),
-          rift: riftSnapshot,
-          mapMechanic: mapMechanicSnapshot
-        };
+      const value = CREATE_MAP_MODIFIER_SNAPSHOT(map, activeModifiers, riftSnapshot, mapMechanicSnapshot, { mapId: this.state.mapId });
       this.mapModifierSnapshotCache = { key: cacheKey, value };
       return value;
     }
@@ -22429,9 +21790,14 @@
       return true;
     }
 
-    getSkillModifierForSkill(skill) {
+    getSkillModifierForSkill(skill, previewRank) {
       if (!skill || !skill.id) return null;
-      const unlockedIds = this.getUnlockedSkillModifierIds();
+      // A first rank can unlock its core modifier. Keep hypothetical unlocks out of the save.
+      const unlockedIds = previewRank && CREATE_UNLOCKED_SKILL_MODIFIER_IDS
+        ? CREATE_UNLOCKED_SKILL_MODIFIER_IDS(this.state.skillModifiers, this.state.player, {
+          data: Data, getSkillRank: id => id === skill.id ? previewRank : getRank(this.state, id)
+        })
+        : this.getUnlockedSkillModifierIds();
       if (GET_SKILL_MODIFIER_FOR_SKILL) {
         return GET_SKILL_MODIFIER_FOR_SKILL(skill, this.state.skillModifiers, unlockedIds, { data: Data });
       }
@@ -22835,7 +22201,7 @@
           });
         }
         if (bonus && reward.currency) reward.currency = Math.max(1, Math.round(Number(reward.currency || 0) * (1 + bonus)));
-        this.awardProgressReward(reward);
+        this.awardProgressReward(reward, `${enemy.name} break`);
       }
       return true;
     }
@@ -22845,12 +22211,19 @@
       return this.state.targetFarm;
     }
 
+    getTargetFarmName(enemy) {
+      if (!enemy) return '';
+      const entry = this.state.monsterGuide?.entriesByMonsterId?.[enemy.id];
+      if (entry?.kills > 0) return enemy.name;
+      return entry?.sighted ? `Unknown ${enemy.family || 'monster'}` : 'Unknown Monster';
+    }
+
     setTargetFarmTarget(enemyId) {
       const enemy = getById(Data.ENEMIES || [], normalizeId(enemyId));
       if (!enemy) return false;
       const farm = this.getTargetFarmState();
       const plan = CREATE_TARGET_FARM_SELECTION_PLAN
-        ? CREATE_TARGET_FARM_SELECTION_PLAN(enemy, farm, this.state.mapId, nowSeconds(), { data: Data })
+        ? CREATE_TARGET_FARM_SELECTION_PLAN({ id: enemy.id, name: this.getTargetFarmName(enemy) }, farm, this.state.mapId, nowSeconds(), { data: Data })
         : null;
       if (plan) {
         if (!plan.ok) return false;
@@ -22865,7 +22238,7 @@
         farm.streak = 0;
       }
       farm.bonusUntil = nowSeconds() + 900;
-      this.toast(`Target farming ${enemy.name}.`);
+      this.toast(`Target farming ${this.getTargetFarmName(enemy)}.`);
       this.emitChange();
       return true;
     }
@@ -22920,26 +22293,32 @@
 
     getTargetFarmSnapshot() {
       const farm = this.getTargetFarmState();
+      const enemy = getById(Data.ENEMIES || [], farm.enemyId);
+      const display = this.getTargetFarmName(enemy);
       if (CREATE_TARGET_FARM_SNAPSHOT) {
-        return CREATE_TARGET_FARM_SNAPSHOT(farm, {
+        const view = CREATE_TARGET_FARM_SNAPSHOT(farm, {
           data: Data,
           nowSeconds: nowSeconds(),
           mapBonus: this.getMapModifierBonus('targetFarmBonus')
         });
+        if (display !== view.enemyName) {
+          view.enemyName = display;
+          view.table = null;
+        }
+        return view;
       }
-      const enemy = getById(Data.ENEMIES || [], farm.enemyId);
       const map = getById(Data.MAPS || [], farm.mapId);
       const table = (Data.TARGET_FARM_TABLES || []).find((entry) => entry.enemyId === farm.enemyId) || null;
       return {
         enemyId: farm.enemyId,
-        enemyName: enemy && enemy.name || '',
+        enemyName: display,
         mapId: farm.mapId,
         mapName: map && map.name || '',
         streak: Math.max(0, Number(farm.streak || 0)),
         active: !!(farm.enemyId && Number(farm.bonusUntil || 0) > nowSeconds()),
         bonus: enemy ? this.getTargetFarmLootBonus({ id: enemy.id, eliteAffixIds: [] }) : 0,
         bonusUntil: Number(farm.bonusUntil || 0),
-        table
+        table: display === enemy?.name ? table : null
       };
     }
 
@@ -22966,8 +22345,14 @@
       return finalizeDungeonObjectiveRunState(run);
     }
 
-    awardDungeonObjectiveRewards(run) {
-      return awardDungeonObjectiveRunRewardsState(run, (reward) => this.awardProgressReward(reward));
+    awardDungeonObjectiveRewards(run, receipt) {
+      return awardDungeonObjectiveRunRewardsState(run, (reward, objective) => {
+        this.awardProgressReward(reward, objective.name, receipt);
+        if (receipt) {
+          receipt.goals.push(objective.id);
+          receipt.goalRewards = this.mergeProgressRewards(receipt.goalRewards, reward);
+        }
+      });
     }
 
     getPartyState() {
@@ -22995,7 +22380,8 @@
           const member = members[index] || {};
           key += `|${member.id || ''}:${member.classId || ''}:${Number(member.level || 0)}:${Number(member.slot != null ? member.slot : index)}:${Number(member.nextBuffAt || 0)}`;
         }
-        if (cache && cache.party === party && cache.source === members && cache.key === key) return cache.value;
+        if (cache && cache.party === party && cache.source === members && cache.key === key &&
+          cache.value.every((actor, index) => actor === members[index])) return cache.value;
         const activeMembers = [];
         for (let index = 0; index < members.length; index += 1) {
           const member = this.normalizePartyMemberRuntime(members[index], index);
@@ -23044,19 +22430,23 @@
       const party = this.getPartyState();
       const activeMembers = this.getActivePrototypePartyMembers();
       const time = nowSeconds();
+      const groupBuffs = this.getActivePartyGroupBuffs(time);
+      const groupPower = this.getPartyGroupPowerScale(groupBuffs);
       return {
         memberIds: party.memberIds.slice(),
         generated: !!(party.members && party.members.length),
         members: this.getPrototypePartyMembers(),
-        activeMembers: activeMembers.map((member) => this.getPartyMemberSnapshot(member, time)),
-        groupBuffs: this.getActivePartyGroupBuffs(time),
+        activeMembers: activeMembers.map((member) => this.getPartyMemberSnapshot(member, time, groupPower)),
+        recruitLevels: [this.getPartyRecruitLevel(-PARTY_LEVEL_SPREAD), this.getPartyRecruitLevel(PARTY_LEVEL_SPREAD)],
+        groupBuffs,
         command: this.getPartyCommandSnapshot(),
-        finderReady: nowSeconds() >= Number(party.finderReadyAt || 0),
+        finderReady: time >= Number(party.finderReadyAt || 0),
+        finderReadyAt: Number(party.finderReadyAt || 0),
         assistReadyAt: Number(party.nextAssistAt || 0)
       };
     }
 
-    getPartyMemberSnapshot(member, time) {
+    getPartyMemberSnapshot(member, time, groupPower = this.getPartyGroupPowerScale()) {
       const classData = getPartyClassData(member.classId) || {};
       const hpPercent = member.hp > 0 ? Math.max(1, Math.round(clamp(member.hp / Math.max(1, Number(member.maxHp || 1)), 0, 1) * 100)) : 0;
       return Object.assign({}, clonePlain(member), {
@@ -23064,6 +22454,8 @@
         asset: classData.asset || '',
         role: member.role || getPartyMemberRole(member.classId),
         hpPercent,
+        recoveryLabel: member.hp <= 0 ? this.getPartyRecoveryLabel(member, time) : '',
+        attack: this.getPartyMemberAttackValue(member, groupPower),
         nextActionAt: Math.max(0, Math.min(Number(member.nextSkillAt || member.nextAttackAt || 0), Number(member.nextBuffAt || 0) || Number(member.nextSkillAt || member.nextAttackAt || 0)) - Number(time || nowSeconds()))
       });
     }
@@ -23078,9 +22470,9 @@
       }));
     }
 
-    getPartyGroupPowerScale() {
+    getPartyGroupPowerScale(groupBuffs = this.getActivePartyGroupBuffs()) {
       const command = this.getPartyCommand();
-      return this.getActivePartyGroupBuffs().reduce((sum, buff) => sum + Math.max(0, Number(buff.powerScale || 0)), 0) +
+      return groupBuffs.reduce((sum, buff) => sum + Math.max(0, Number(buff.powerScale || 0)), 0) +
         Math.max(0, Number(command.powerScale || 0)) +
         Math.max(0, Number(command.areaScale || 0));
     }
@@ -23155,14 +22547,14 @@
       return filtered.length >= PARTY_MAX_MEMBERS ? filtered : ids;
     }
 
+    getPartyRecruitLevel(offset) {
+      const level = Math.floor(Number(this.state.player?.level || 1) || 1);
+      return clamp(level + offset, 1, Math.max(1, Number.isFinite(LEVEL_CAP) ? LEVEL_CAP : 999));
+    }
+
     createGeneratedPartyMember(classId, slot) {
-      const player = this.state.player || {};
       const now = nowSeconds();
-      const level = clamp(
-        Math.floor(Number(player.level || 1) || 1) + Math.floor(Math.random() * (PARTY_LEVEL_SPREAD * 2 + 1)) - PARTY_LEVEL_SPREAD,
-        1,
-        Math.max(1, Number.isFinite(LEVEL_CAP) ? LEVEL_CAP : 999)
-      );
+      const level = this.getPartyRecruitLevel(Math.floor(Math.random() * (PARTY_LEVEL_SPREAD * 2 + 1)) - PARTY_LEVEL_SPREAD);
       const classData = getPartyClassData(classId) || {};
       const names = ['Ari', 'Bryn', 'Cato', 'Demi', 'Eli', 'Faye', 'Galen', 'Ira', 'Joss', 'Kira', 'Lio', 'Mina'];
       const name = `${names[Math.floor(Math.random() * names.length) % names.length]} ${classData.name || classId}`;
@@ -23179,10 +22571,26 @@
         grounded: !!point.platformId,
         groundedPlatformId: point.platformId || '',
         groundedPlatformIndex: Number.isFinite(Number(point.platformIndex)) ? Number(point.platformIndex) : -1,
-        hp: 1,
         nextBuffAt: now + PARTY_AI_INITIAL_BUFF_DELAY + Math.max(0, Number(slot || 0)) * PARTY_AI_BUFF_SLOT_STAGGER,
         mode: 'follow'
       }, slot);
+    }
+
+    getPartyChangeBlockReason() {
+      const run = this.state.dungeons?.currentRun;
+      const time = nowSeconds();
+      if (this.isCombatLocked() || this.pendingPlayerAttack ||
+        (run && !run.completedAt && run.partyDefeats > 0) ||
+        this.state.party?.members?.some(member => member.hp <= 0 || this.pendingPartySkills?.has(member) ||
+          (member.animationState === 'hit' && member.actionLockUntil > time)) ||
+        this.projectiles.some(shot => shot.owner === 'enemy') ||
+        this.enemies.some(enemy => enemy.hp > 0 && (enemy.aggroUntil > time || enemy.bossPendingAction ||
+          (enemy.data?.behavior === 'boss' && enemy.hp < enemy.maxHp)))) {
+        return run && !run.completedAt && run.partyDefeats > 0
+          ? 'Finish or leave this run before changing allies.'
+          : 'Change allies after combat and recovery.';
+      }
+      return '';
     }
 
     findPrototypeParty() {
@@ -23191,11 +22599,18 @@
         this.toast('Choose a class before finding a party.');
         return false;
       }
-      if (nowSeconds() < Number(party.finderReadyAt || 0)) {
-        this.toast('Party finder is refreshing.');
+      const reason = this.getPartyChangeBlockReason();
+      if (reason) {
+        this.toast(reason);
+        return false;
+      }
+      const remaining = Math.ceil(Number(party.finderReadyAt || 0) - nowSeconds());
+      if (remaining > 0) {
+        this.toast(`Party finder ready in ${remaining}s.`);
         return false;
       }
       const options = this.getEligiblePartyClassIds().slice();
+      this.pendingPartySkills = new WeakMap();
       party.members = [];
       for (let slot = 0; slot < PARTY_MAX_MEMBERS; slot += 1) {
         if (!options.length) break;
@@ -23211,22 +22626,26 @@
       this.recalculateVitals();
       if (party.members.length) this.recordProgressEvent('partyFind', { count: party.members.length }, { noEmit: true });
       this.playAudioCue('uiConfirm');
-      this.toast(`AI party filled with ${party.members.length} test allies.`);
+      this.toast(`Recruited ${party.members.length} AI allies.`);
       return !!party.members.length;
     }
 
     rerollPrototypeParty() {
-      const party = this.getPartyState();
-      party.finderReadyAt = 0;
       return this.findPrototypeParty();
     }
 
     clearPrototypeParty() {
       const party = this.getPartyState();
+      const reason = this.getPartyChangeBlockReason();
+      if (reason) {
+        this.toast(reason);
+        return false;
+      }
       if (!party.memberIds.length && !(party.members && party.members.length)) {
         this.toast('No simulated party members are active.');
         return false;
       }
+      this.pendingPartySkills = new WeakMap();
       party.memberIds = [];
       party.members = [];
       party.groupBuffs = [];
@@ -23394,8 +22813,12 @@
 
     findPartyMemberTarget(member, index, claims) {
       if (!member) return null;
-      const memberCenterX = Number(member.x || 0) + Number(member.w || 38) / 2;
-      const memberCenterY = Number(member.y || 0) + Number(member.h || 70) / 2;
+      const halfWidth = Number(member.w || 38) / 2;
+      const halfHeight = Number(member.h || 70) / 2;
+      const memberCenterX = Number(member.x || 0) + halfWidth;
+      const memberCenterY = Number(member.y || 0) + halfHeight;
+      const leaderX = Number(this.state.player.x || 0) + halfWidth;
+      const leaderY = Number(this.state.player.y || 0) + halfHeight;
       const now = claims && Number(claims.time || 0) || nowSeconds();
       const command = this.getPartyCommand();
       const enemies = claims && Array.isArray(claims.liveEnemies)
@@ -23410,6 +22833,7 @@
         this.claimPartyTarget(claims, currentTarget);
         return currentTarget;
       }
+      const maxReach = PARTY_AI_PLAYER_LEASH_RANGE + this.getPartyMemberAttackRange(member) + PARTY_AI_SKILL_MARGIN;
       const slotIndex = Math.max(0, Number(index || 0));
       const slotModulo = Math.max(1, PARTY_MAX_MEMBERS);
       let liveEnemyIndex = 0;
@@ -23429,6 +22853,8 @@
         const score = distance + engagedBias + splitPenalty + slotBias + bossBias + markedBias;
         liveEnemyIndex += 1;
         if (!Number.isFinite(score) || score > PARTY_AI_TARGET_RANGE || score >= matchScore) continue;
+        // Even at the limit, a companion cannot start a skill on a more distant target.
+        if (Math.hypot(center.x - leaderX, center.y - leaderY) > maxReach) continue;
         match = enemy;
         matchScore = score;
       }
@@ -23888,16 +23314,20 @@
       return profile.baseData.weaponType === 'melee' ? PARTY_AI_ATTACK_RANGE_MELEE : PARTY_AI_ATTACK_RANGE_RANGED;
     }
 
-    getPartyMemberAttackDamageResult(member) {
+    getPartyMemberAttackValue(member, groupPower, critical = false) {
       const profile = this.getPartyMemberClassProfile(member);
       const base = profile.baseData || {};
       const stats = base.stats || {};
       const role = String(member.role || '').toLowerCase();
       let scale = role.includes('boss') ? 0.42 : role.includes('mobbing') ? 0.34 : role.includes('control') ? 0.28 : 0.32;
-      scale += this.getPartyGroupPowerScale();
+      scale += groupPower;
+      return Math.max(2, Math.round((Number(stats.power || 18) + Number(member.level || 1) * 1.65) * scale * (critical ? 1.5 : 1)));
+    }
+
+    getPartyMemberAttackDamageResult(member) {
+      const groupPower = this.getPartyGroupPowerScale();
       const critical = Math.random() * 100 < BASE_CRIT_CHANCE;
-      const damage = Math.max(2, Math.round((Number(stats.power || 18) + Number(member.level || 1) * 1.65) * scale * (critical ? 1.5 : 1)));
-      return { damage, critical };
+      return { damage: this.getPartyMemberAttackValue(member, groupPower, critical), critical };
     }
 
     getPartyMemberAttackDamage(member) {
@@ -24103,6 +23533,7 @@
         if (!this.pendingPartySkills) this.pendingPartySkills = new WeakMap();
         this.pendingPartySkills.set(member, {
           runtime: this.runtime, target, skill, rank, state,
+          inParty: this.state.party.members?.includes(member),
           remaining: state === 'basic' ? BASIC_ATTACK_MELEE_RELEASE_SECONDS : SKILL_FX_CONTACT_DELAY_SECONDS
         });
       }
@@ -24115,7 +23546,8 @@
       const action = this.pendingPartySkills?.get(member);
       if (!action) return false;
       const { target, skill, rank, state } = action;
-      if (this.runtime !== action.runtime || member.hp <= 0 || member.climbing || member.animationState !== state ||
+      if (this.runtime !== action.runtime || (action.inParty && !this.state.party.members?.includes(member)) ||
+        member.hp <= 0 || member.climbing || member.animationState !== state ||
         target.hp <= 0 || !this.enemies.includes(target)) {
         this.pendingPartySkills.delete(member);
         return false;
@@ -24241,27 +23673,27 @@
       const liveEnemies = targetClaims && Array.isArray(targetClaims.liveEnemies)
         ? targetClaims.liveEnemies
         : this.enemies.filter((enemy) => enemy && enemy.hp > 0);
-      const formation = this.getPartyFormationPoint(member.slot);
-      if (Math.hypot(Number(member.x || 0) - Number(player.x || 0), Number(member.y || 0) - Number(player.y || 0)) > PARTY_AI_PLAYER_LEASH_RANGE) {
+      const separation = Math.hypot(Number(member.x || 0) - Number(player.x || 0), Number(member.y || 0) - Number(player.y || 0));
+      // Break off at the leash, then return to targeting range before resuming
+      // pursuit. A single cutoff made allies turn back on consecutive steps.
+      const returning = member.mode === 'follow';
+      const tooFar = separation > (returning ? PARTY_AI_TARGET_RANGE : PARTY_AI_PLAYER_LEASH_RANGE);
+      const target = !tooFar && liveEnemies.length
+        ? this.findPartyMemberTarget(member, index, targetClaims) ||
+          this.findNearestEnemy(player.x + player.w / 2, player.y + player.h / 2, PARTY_AI_TARGET_RANGE)
+        : null;
+      if (tooFar || (returning && !target && separation > PARTY_AI_ATTACK_RANGE_RANGED)) {
         member.mode = 'follow';
-        this.movePartyMemberToward(member, formation, PARTY_AI_FOLLOW_SPEED + 80, delta);
+        member.targetEnemyUid = '';
+        this.movePartyMemberToward(member, this.getPartyFormationPoint(member.slot), PARTY_AI_FOLLOW_SPEED + 80, delta);
         this.syncPartyMemberRuntime(member);
         return;
       }
-      if (!liveEnemies.length) {
-        member.mode = 'wander';
-        const wanderTarget = this.getPartyMemberWanderTarget(member, index, time);
-        const remaining = this.movePartyMemberToward(member, wanderTarget, PARTY_AI_WANDER_SPEED, delta);
-        if (remaining <= 8) member.nextWanderAt = 0;
-        this.syncPartyMemberRuntime(member);
-        return;
-      }
-      const target = this.findPartyMemberTarget(member, index, targetClaims) ||
-        this.findNearestEnemy(player.x + player.w / 2, player.y + player.h / 2, PARTY_AI_TARGET_RANGE);
       if (!target) {
         member.mode = 'wander';
         const wanderTarget = this.getPartyMemberWanderTarget(member, index, time);
-        this.movePartyMemberToward(member, wanderTarget, PARTY_AI_WANDER_SPEED, delta);
+        const remaining = this.movePartyMemberToward(member, wanderTarget, PARTY_AI_WANDER_SPEED, delta);
+        if (!liveEnemies.length && remaining <= 8) member.nextWanderAt = 0;
         this.syncPartyMemberRuntime(member);
         return;
       }
@@ -24280,7 +23712,7 @@
         member.facing = center.x >= memberCenterX ? 1 : -1;
         this.setActorAnimation(member, 'idle', 0, { loop: true });
       }
-      if (samePlatform && time >= Number(member.nextSkillAt || member.nextAttackAt || 0) && distance <= attackRange + 28) {
+      if (samePlatform && time >= Number(member.nextSkillAt || member.nextAttackAt || 0) && distance <= attackRange + PARTY_AI_SKILL_MARGIN) {
         this.usePartyMemberSkill(member, target, time, distance);
       }
       if (time >= Number(member.nextBuffAt || 0) && !(member.actionLockUntil > time) && !member.climbing) {
@@ -24502,16 +23934,17 @@
 
     getMarketSnapshot() {
       const market = this.getMarketState();
-      if (CREATE_MARKET_SNAPSHOT) {
-        return CREATE_MARKET_SNAPSHOT(market, { data: Data });
-      }
       const purchased = new Set(market.purchasedListingIds || []);
-      return {
+      const snapshot = CREATE_MARKET_SNAPSHOT ? CREATE_MARKET_SNAPSHOT(market, { data: Data }) : {
         listings: (Data.MARKET_LISTINGS || []).map((listing) => Object.assign({}, listing, {
           purchased: purchased.has(listing.id),
           lockedReason: listing.once && purchased.has(listing.id) ? 'Already purchased.' : ''
         }))
       };
+      for (const listing of snapshot.listings) {
+        if (!listing.lockedReason) listing.lockedReason = this.getProgressRewardInventoryBlockReason(listing.reward);
+      }
+      return snapshot;
     }
 
     buyMarketListing(listingId) {
@@ -24526,6 +23959,7 @@
           if (plan.toast) this.toast(plan.toast);
           return false;
         }
+        if (!this.checkRewardSpace(plan.reward)) return false;
         this.state.player.currency -= plan.cost;
         this.recordCombatCurrencySpend(plan.cost, 'market');
         if (plan.shouldRecordPurchase) market.purchasedListingIds.push(plan.listingId);
@@ -24542,6 +23976,7 @@
         this.toast('Not enough coins.');
         return false;
       }
+      if (!this.checkRewardSpace(listing.reward)) return false;
       this.state.player.currency -= cost;
       this.recordCombatCurrencySpend(cost, 'market');
       if (listing.once) market.purchasedListingIds.push(listing.id);
@@ -24552,7 +23987,20 @@
 
     getPlinkoState() {
       this.ensureRuntimeState();
-      return this.state.plinko;
+      const state = this.state.plinko;
+      // Older saves rotated on landing. Advance their outstanding offers in
+      // launch order exactly once, without touching the awards they locked in.
+      if (state.pendingDrops?.some((drop) => !drop.offerAdvanced)) {
+        const legacy = state.pendingDrops.filter((drop) => !drop.offerAdvanced);
+        for (const drop of legacy) drop.offerAdvanced = true;
+        for (const drop of legacy) {
+          const board = this.getPlinkoBoard(drop.boardId);
+          const slot = board?.slots.find((entry) => entry.id === drop.slotId);
+          if (slot && !slot.teleport) this.rotatePlinkoSlotReward(board.id, slot.id,
+            this.getPlinkoResolvedSlot(board, slot, { plinko: state }).reward);
+        }
+      }
+      return state;
     }
 
     getPlinkoSnapshotEntrySignature(entry) {
@@ -24633,7 +24081,12 @@
       const state = this.getPlinkoState();
       const context = { plinko: state };
       const cacheContext = this.getPlinkoSnapshotCacheContext(state);
-      const key = cacheContext.key.slice(3).join('||');
+      const trayKey = state.prizeTray?.length ? JSON.stringify([
+        this.state.materials, this.state.consumables, this.state.inventory.length,
+        getCardCollection(this.state.cards).map(card => [card.cardId, card.rank]),
+        this.getInventoryCapacity('etc'), this.getInventoryCapacity('equipment'), this.getInventoryCapacity('cards')
+      ]) : '';
+      const key = cacheContext.key.slice(3).concat(trayKey).join('||');
       const cache = this.plinkoSnapshotCache;
       if (cache &&
         cache.state === state &&
@@ -24650,12 +24103,13 @@
       const boards = boardChainSnapshot.boards;
       const selectedBoardSnapshot = boardChainSnapshot.selectedBoardSnapshot;
       const readiness = this.getPlinkoDropReadiness(selectedBall && selectedBall.id, context);
+      const reserve = this.createPrizeReservation();
       const prizeTray = getEnginePlinkoHelper('createPlinkoPrizeTraySnapshot')
         ? getEnginePlinkoHelper('createPlinkoPrizeTraySnapshot')(state.prizeTray || [], {
-            getPlinkoInventoryBlockReasonForReward: (reward) => this.getPlinkoInventoryBlockReasonForReward(reward, { includePending: false, context })
+            getPlinkoInventoryBlockReasonForReward: reserve
           })
         : (state.prizeTray || []).map((entry) => {
-            const disabledReason = this.getPlinkoInventoryBlockReasonForReward(entry.reward || {}, { includePending: false, context });
+            const disabledReason = reserve(entry.reward || {});
             return Object.assign({}, entry, {
               reward: clonePlain(entry.reward || {}),
               segments: Array.isArray(entry.segments) ? entry.segments.map((segment) => Object.assign({}, segment, { reward: clonePlain(segment.reward || {}) })) : [],
@@ -24712,6 +24166,12 @@
       const activeDropLimit = this.getPlinkoActiveDropLimit();
       const prizeTrayLimit = this.getPlinkoPrizeTrayLimit();
       const prizeTrayFull = this.isPlinkoPrizeTrayFull(context);
+      if (prizeTrayFull) {
+        for (const ball of balls) {
+          ball.canBuy = false;
+          ball.maxBuyQuantity = 0;
+        }
+      }
       const value = getEnginePlinkoHelper('createPlinkoSnapshotPayload')
         ? getEnginePlinkoHelper('createPlinkoSnapshotPayload')(state, {
             basicBallId: PLINKO_BASIC_BALL_ID,
@@ -24758,6 +24218,10 @@
             prizeTray,
             lastRewards
           };
+      if (!value.canClaimPrizeTray && prizeTray.length) {
+        value.portion = this.getPlinkoPrizePortion(state.prizeTray);
+        if (value.portion?.count) value.canClaimPrizeTray = true;
+      }
       this.plinkoSnapshotCache = {
         state,
         balls: cacheContext.key[0],
@@ -24790,6 +24254,10 @@
     buyPlinkoBall(ballId, quantity) {
       const ball = getPlinkoBall(ballId);
       if (!ball) return false;
+      if (this.isPlinkoPrizeTrayFull()) {
+        this.toast('Prize tray full. Collect prizes or let pending balls land before buying more.');
+        return false;
+      }
       const purchasePlan = getEnginePlinkoHelper('createPlinkoBallPurchasePlan')
         ? getEnginePlinkoHelper('createPlinkoBallPurchasePlan')(ball, quantity)
         : null;
@@ -25287,7 +24755,8 @@
       if (this.getInventoryUsedSlots('equipment') + Number(demand.equipment || 0) > this.getInventoryCapacity('equipment')) {
         return 'Make room in Equipment inventory before dropping this ball.';
       }
-      if (this.getProjectedCardStackSlots(demand.cardConfigs || []) > this.getInventoryCapacity('cards')) {
+      const cardSlots = this.getProjectedCardStackSlots(demand.cardConfigs);
+      if (cardSlots > this.getInventoryCapacity('cards') && cardSlots > this.getInventoryUsedSlots('cards')) {
         return 'Make room in Card inventory before dropping this ball.';
       }
 	      if (this.getPlinkoProjectedStackSlots('usable', demand.usable) > this.getInventoryCapacity('usable')) {
@@ -25376,7 +24845,8 @@
       const text = `${normalizeId(boardId)}:${normalizeId(slotId)}`;
       const hash = text.split('').reduce((sum, char) => sum + char.charCodeAt(0), 0);
       const state = this.getPlinkoState();
-      return hash + Math.max(0, Math.floor(Number(state.totalDrops || 0) || 0)) + (state.lastRewards || []).length;
+      const launches = Math.max(0, Math.floor(Number(state.totalDrops || 0) || 0));
+      return hash + launches + Math.min(6, Math.max(0, launches - 1));
     }
 
     getPlinkoRarityFromTier(tier, fallback) {
@@ -25540,15 +25010,12 @@
         return getEnginePlinkoHelper('createPlinkoMaterialReplacementReward')(reward, this.getPlinkoReplacementOptions());
       }
       const output = clonePlain(reward || {});
-      if (output.currency) output.currency = Math.max(1, Math.ceil(Number(output.currency || 0) * 1.06));
       if (output.materials && Object.keys(output.materials).length) {
         output.materials = Object.entries(output.materials).reduce((materials, [id, amount]) => {
           const value = Math.max(1, Math.floor(Number(amount || 0) || 0));
-          materials[id] = Math.max(1, Math.ceil(value * 1.08));
+          materials[id] = Math.min(this.getStackCap('etc', id), Math.ceil(value * 1.08));
           return materials;
         }, {});
-      } else if (!output.currency) {
-        output.materials = { upgradeDust: 16 };
       }
       return output;
     }
@@ -25566,9 +25033,7 @@
       else if (family === 'rate_coupon') replacement = this.createPlinkoRateCouponReplacementReward(source);
       else if (family === 'prism') replacement = this.createPlinkoPrismReplacementReward(source);
       else replacement = this.createPlinkoMaterialReplacementReward(source);
-      if (!replacement || this.getPlinkoRewardSignature(replacement) === this.getPlinkoRewardSignature(source)) {
-        replacement = this.createPlinkoMaterialReplacementReward(source);
-      }
+      if (!replacement || this.getPlinkoRewardSignature(replacement) === this.getPlinkoRewardSignature(source)) return null;
       if (replacement && !(slot && slot.jackpot)) {
         delete replacement.currency;
         const hasPayload = Object.entries(replacement).some(([key, value]) => {
@@ -25639,6 +25104,17 @@
       return true;
     }
 
+    getPlinkoPrizePortion(tray) {
+      const capacity = this.getInventoryCapacity('etc');
+      return getEnginePlinkoHelper('getPlinkoPrizePortion')(tray, {
+        capacity,
+        used: this.getInventoryUsedSlots('etc'),
+        counts: this.state.materials,
+        slots: (id, n) => this.getStackSlotCount('etc', id, n),
+        available: (id, used) => this.getStackableInventoryAddCapacityFromUsed('etc', id, used, capacity)
+      });
+    }
+
     claimPlinkoPrizeTray() {
       const state = this.getPlinkoState();
       const tray = Array.isArray(state.prizeTray) ? state.prizeTray : [];
@@ -25646,9 +25122,10 @@
         this.toast('No stored Plinko prizes to claim.');
         return { claimed: 0, remaining: 0 };
       }
+      const reserve = this.createPrizeReservation();
       const plan = getEnginePlinkoHelper('createPlinkoPrizeClaimPlan')
         ? getEnginePlinkoHelper('createPlinkoPrizeClaimPlan')(tray, {
-            getPlinkoInventoryBlockReasonForReward: (reward) => this.getPlinkoInventoryBlockReasonForReward(reward, { includePending: false })
+            getPlinkoInventoryBlockReasonForReward: reserve
           })
         : null;
       const remaining = plan ? plan.remaining : [];
@@ -25657,13 +25134,38 @@
         tray.forEach((entry) => {
           const reward = clonePlain(entry && entry.reward || {});
           if (!reward || !Object.keys(reward).length) return;
-          const blocked = this.getPlinkoInventoryBlockReasonForReward(reward, { includePending: false });
+          const blocked = reserve(reward);
           if (blocked) {
             remaining.push(entry);
             return;
           }
           claimableRewards.push(reward);
         });
+      }
+      if (!claimableRewards.length) {
+        // Recompute at submission. A purchase or another landing can have
+        // changed available stacks while the preview was on screen.
+        const portion = this.getPlinkoPrizePortion(tray);
+        if (portion?.count) {
+          const entry = tray[portion.index];
+          const materials = { ...entry.reward.materials };
+          for (const [id, n] of Object.entries(portion.take)) {
+            materials[id] -= n;
+            if (materials[id] === 0) delete materials[id];
+          }
+          entry.inPortions = true;
+          entry.reward = { ...entry.reward, materials };
+          entry.summary = this.formatRewardSummary(entry.reward);
+          const final = entry.segments?.[entry.segments.length - 1];
+          if (final) {
+            final.reward = clonePlain(entry.reward);
+            final.summary = entry.summary;
+          }
+          this.awardProgressReward({ materials: portion.take }, 'Plinko');
+          this.toast(`Collected ${portion.count} materials. The rest stays in the tray.`, { noEmit: true });
+          this.emitUiChange({ domains: ['hud', 'shop', 'inventory'], reason: 'plinkoPrizeClaim', persist: true });
+          return { claimed: 0, remaining: tray.length, collected: portion.count };
+        }
       }
       state.prizeTray = remaining;
       claimableRewards.forEach((reward) => this.awardProgressReward(reward));
@@ -25872,9 +25374,13 @@
             durationMs
           };
       const activeDropLimit = this.getPlinkoActiveDropLimit();
+      // Reserve the ordinary offer at launch. Pity belongs exclusively to
+      // the pending reward and cannot enter the next offer for this tile.
+      pending.offerAdvanced = true;
       state.pendingDrops = getEnginePlinkoHelper('createPlinkoPendingDropQueue')
         ? getEnginePlinkoHelper('createPlinkoPendingDropQueue')(state.pendingDrops || [], pending, activeDropLimit)
         : (activeDropLimit > 0 ? (state.pendingDrops || []).concat(pending).slice(-activeDropLimit) : (state.pendingDrops || []).concat(pending));
+      this.rotatePlinkoSlotReward(pending.boardId, pending.slotId, finalSlot.reward);
       this.recordProgressEvent('plinkoDrop', { ballId: ball.id, tier, boardId: pending.boardId }, { audio: false, noEmit: true });
       this.emitUiChange({ domains: ['hud', 'shop', 'inventory'], reason: 'plinkoStart', persist: true });
       return getEnginePlinkoHelper('createPlinkoDropSnapshot')
@@ -25909,20 +25415,17 @@
         reward = clonePlain(pending.reward || {});
       }
       if (!pending) return null;
-      const blocked = this.getPlinkoInventoryBlockReasonForReward(reward, { includePending: false });
+      const blocked = this.getProgressRewardInventoryBlockReason(reward);
       const storedInPrizeTray = !!blocked && this.storePlinkoPrize(pending, reward);
       if (!storedInPrizeTray) this.awardProgressReward(reward);
-      const replacementReward = this.rotatePlinkoSlotReward(pending.boardId, pending.slotId, reward);
       const result = getEnginePlinkoHelper('createPlinkoFinalizedDropResult')
         ? getEnginePlinkoHelper('createPlinkoFinalizedDropResult')(pending, Object.assign({}, getPlinkoResolverOptions(), {
             reward,
-            replacementReward,
             storedInPrizeTray,
             now: Date.now
           }))
         : normalizePlinkoRecentReward(Object.assign({}, pending, {
             reward,
-            replacementReward,
             storedInPrizeTray,
             createdAt: Date.now()
           }));
@@ -26010,6 +25513,10 @@
         return true;
       }
       if (cosmetics.unlockedIds.includes(cosmetic.id)) return this.equipCosmetic(cosmetic.id);
+      if (cosmetic.dailyReward || cosmetic.visualNotice) {
+        this.toast(cosmetic.dailyReward ? 'Earn this through Daily Login.' : cosmetic.visualNotice);
+        return false;
+      }
       const cost = Math.max(0, Number(cosmetic.cost || 0));
       if (this.state.player.currency < cost) {
         this.toast('Not enough coins.');
@@ -26050,6 +25557,18 @@
       cosmetics.equippedBySlot[getCosmeticSlot(cosmetic)] = cosmetic.id;
       cosmetics.equippedId = cosmetics.equippedBySlot.aura || '';
       this.toast(`${cosmetic.name} equipped.`);
+      return true;
+    }
+
+    clearCosmetic(cosmeticId) {
+      const item = getById(Data.COSMETICS || [], cosmeticId);
+      if (!item) return false;
+      const cosmetics = this.getCosmeticState();
+      const slot = getCosmeticSlot(item);
+      if (cosmetics.equippedBySlot[slot] !== item.id) return false;
+      delete cosmetics.equippedBySlot[slot];
+      cosmetics.equippedId = cosmetics.equippedBySlot.aura || '';
+      this.toast(`${item.name} removed.`);
       return true;
     }
 
@@ -26203,7 +25722,7 @@
       const context = { cashShop: shop, cosmetics: this.state.cosmetics };
       const cosmeticSnapshotKey = this.getCosmeticSnapshotCacheKey(context.cosmetics);
       const cacheKey = this.getCashShopSnapshotCacheKey(shop, context.cosmetics, cosmeticSnapshotKey);
-      const key = cacheKey.slice(4).join('|');
+      const key = cacheKey.slice(4).concat(this.getInventoryCapacity('usable'), JSON.stringify(this.state.consumables)).join('|');
       const cache = this.cashShopSnapshotCache;
       if (cache &&
         cache.categories === cacheKey[0] &&
@@ -26247,6 +25766,15 @@
               })
             };
           })();
+      // Include non-store unlocks for selection only. Never create a zero-price offer.
+      value.earned = cosmetics.cosmetics.filter(cosmetic => cosmetic.unlocked &&
+        !value.items.some(item => item.cosmeticId === cosmetic.id)).map(cosmetic => ({
+        ...cosmetic, cosmetic, cosmeticId: cosmetic.id, kind: 'cosmetic', owned: true
+      }));
+      for (const item of value.items) {
+        if (item.cosmetic?.visualNotice && !item.owned) item.lockedReason = item.cosmetic.visualNotice;
+        if (item.reward && !item.lockedReason) item.lockedReason = this.getProgressRewardInventoryBlockReason(item.reward);
+      }
       this.cashShopSnapshotCache = {
         categories: cacheKey[0],
         categoryCount: cacheKey[1],
@@ -26286,8 +25814,8 @@
         return this.equipCosmetic(item.cosmeticId);
       }
       const cosmetic = item.kind === 'cosmetic' ? getById(Data.COSMETICS || [], item.cosmeticId) : null;
-      if (item.kind === 'cosmetic' && !cosmetic) {
-        this.toast('Cosmetic is unavailable.');
+      if (item.kind === 'cosmetic' && (!cosmetic || cosmetic.visualNotice || cosmetic.dailyReward)) {
+        this.toast(cosmetic?.visualNotice || 'Cosmetic is unavailable.');
         return false;
       }
       const weeklyLimit = Math.max(0, Math.floor(Number(item.weeklyLimit || 0) || 0));
@@ -26319,6 +25847,7 @@
         this.emitUiChange({ domains: ['hud', 'shop', 'equipment'], reason: 'cashShopBuy', persist: true });
         return true;
       }
+      if (!this.checkRewardSpace(item.reward)) return false;
       recordPurchase();
       this.awardProgressReward(item.reward);
       this.toast(`Bought ${item.name}.`, { noEmit: true });
@@ -26351,7 +25880,7 @@
       );
       if (!seasonId) return [];
       return (Data.FRACTURE_DIRECTIVES || []).filter((directive) =>
-        normalizeId(directive && directive.seasonId) === seasonId);
+        normalizeId(directive && directive.seasonId) === seasonId && (directive.mapIds || []).every(hasCampaignEntrance));
     }
 
     getSeasonDirectiveContext(state, season) {
@@ -26428,7 +25957,7 @@
       this.state.season = result.state || state;
       if (!result.changed) return true;
       const directiveName = result.directive && result.directive.name || 'Fracture Directive';
-      this.toast(`${directiveName} accepted. Its operation route is now marked on the Atlas.`, { noEmit: true });
+      this.toast(`${directiveName} accepted. See the Atlas.`, { noEmit: true });
       this.emitUiChange({
         domains: ['session', 'world', 'hud', 'shop'],
         reason: 'seasonDirectiveSelect',
@@ -26439,24 +25968,37 @@
 
     getSeasonSnapshot(options) {
       const settings = options || {};
-      const state = this.getSeasonState(settings);
+      return this.describeSeasonReward(this.getSeasonState(settings), settings);
+    }
+
+    describeSeasonReward(state, settings) {
       const season = this.getActiveSeasonData(state);
+      if (!season) return { activeSeason: null, objectives: [], complete: false, rewardClaimed: false };
+      let snapshot;
       if (CREATE_SEASON_SNAPSHOT) {
-        return CREATE_SEASON_SNAPSHOT(
+        snapshot = CREATE_SEASON_SNAPSHOT(
           state,
           season,
           this.getSeasonOperationOptions(state, season, settings)
         );
+      } else {
+        const entry = { objectiveValues: state.objectiveValues || {} };
+        const objectives = getObjectiveStatuses(entry, season.objectives || []);
+        snapshot = {
+          activeSeason: season,
+          objectives,
+          complete: objectives.length > 0 && objectives.every((objective) => objective.complete),
+          rewardClaimed: state.claimedRewardIds.includes(season.id)
+        };
       }
-      if (!season) return { activeSeason: null, objectives: [], complete: false, rewardClaimed: false };
-      const entry = { objectiveValues: state.objectiveValues || {} };
-      const objectives = getObjectiveStatuses(entry, season.objectives || []);
-      return {
-        activeSeason: season,
-        objectives,
-        complete: objectives.length > 0 && objectives.every((objective) => objective.complete),
-        rewardClaimed: state.claimedRewardIds.includes(season.id)
-      };
+      if (snapshot.complete && !snapshot.rewardClaimed) {
+        const first = !(state.rewardCountsBySeason && state.rewardCountsBySeason[season.id]);
+        const rewards = first && season.firstCompletionRewards
+          ? this.mergeProgressRewards(season.rewards, season.firstCompletionRewards)
+          : season.rewards;
+        snapshot.claimBlockReason = this.getProgressRewardInventoryBlockReason(rewards);
+      }
+      return snapshot;
     }
 
     recordSeasonEvent(type, payload, options) {
@@ -26507,7 +26049,15 @@
       const settings = options || {};
       const state = this.getSeasonState(settings);
       const season = this.getActiveSeasonData(state);
-      const snapshot = this.getSeasonSnapshot(settings);
+      const previous = settings.previousCycleId && state.waitingWeeks.find(week => week.cycleId === settings.previousCycleId);
+      if (settings.previousCycleId && (!previous || !season || previous.cycleEndsAt > state.cycleStartedAt ||
+          !previous.cycleId.startsWith(`${season.id}:weekly:`))) return false;
+      const evidence = previous ? {
+        ...state, cycleId: previous.cycleId, cycleStartedAt: previous.cycleStartedAt, cycleEndsAt: previous.cycleEndsAt,
+        selectedDirectiveId: previous.selectedDirectiveId, objectiveValues: previous.objectiveValues, waitingWeeks: []
+      } : state;
+      const when = previous ? { nowMs: previous.cycleStartedAt } : settings;
+      const snapshot = this.describeSeasonReward(evidence, when);
       if (!season || !snapshot.complete) {
         this.toast('Season objectives are not complete.');
         return false;
@@ -26516,25 +26066,34 @@
         this.toast('This weekly reward is already claimed.');
         return false;
       }
+      if (snapshot.claimBlockReason) {
+        this.toast(snapshot.claimBlockReason);
+        return false;
+      }
       state.rewardCountsBySeason = state.rewardCountsBySeason && typeof state.rewardCountsBySeason === 'object'
         ? state.rewardCountsBySeason
         : {};
       const firstCompletion = Math.max(0, Number(state.rewardCountsBySeason[season.id] || 0)) === 0;
       const stabilizationPlan = CREATE_SEASON_STABILIZATION_PLAN
         ? CREATE_SEASON_STABILIZATION_PLAN(
-          state,
+          evidence,
           season,
-          this.getSeasonOperationOptions(state, season, settings)
+          this.getSeasonOperationOptions(evidence, season, when)
         )
         : null;
       const stabilizationChanged = !!(
         stabilizationPlan
         && stabilizationPlan.changed
         && APPLY_SEASON_STABILIZATION_PLAN
-        && APPLY_SEASON_STABILIZATION_PLAN(state, stabilizationPlan)
+        && APPLY_SEASON_STABILIZATION_PLAN(evidence, stabilizationPlan)
       );
+      if (previous) {
+        state.waitingWeeks = state.waitingWeeks.filter(week => week.cycleId !== previous.cycleId);
+        state.stabilizationByAreaId = evidence.stabilizationByAreaId;
+        state.stabilizedCycleIds = evidence.stabilizedCycleIds;
+      }
       if (!Array.isArray(state.claimedCycleIds)) state.claimedCycleIds = [];
-      state.claimedCycleIds.push(state.cycleId);
+      state.claimedCycleIds.push(evidence.cycleId);
       state.claimedCycleIds = Array.from(new Set(state.claimedCycleIds)).slice(-104);
       if (!Array.isArray(state.claimedRewardIds)) state.claimedRewardIds = [];
       if (!state.claimedRewardIds.includes(season.id)) state.claimedRewardIds.push(season.id);
@@ -26668,6 +26227,7 @@
         lastClaimedAt: Math.max(0, Number(state.lastClaimedAt || 0) || 0),
         totalClaimedDays,
         streak: Math.max(0, Math.floor(Number(state.streak || 0) || 0)),
+        nextStreak: bundle.nextStreak,
         cycleIndex: currentCycleIndex,
         cycleDay: currentCycleIndex + 1,
         cycleLength: Math.max(1, rewards.length || 1),
@@ -26684,8 +26244,8 @@
         })),
         cycleRewards: rewards.map((reward, index) => Object.assign({}, reward, {
           index,
-          active: index === currentCycleIndex,
-          claimedInCycle: index < currentCycleIndex && !bundle.claimable,
+          active: index === currentCycleIndex && !!bundle.claimable,
+          claimedInCycle: index < currentCycleIndex,
           rewardSummary: this.formatRewardSummary(reward.reward || {})
         })),
         milestones: milestones.map((milestone) => {
@@ -26813,7 +26373,8 @@
       });
       Object.entries(reward.consumables || {}).forEach(([id, amount]) => {
         const item = getConsumableDefinitionById(id);
-        if (Number(amount || 0) > 0) parts.push(`${Math.round(Number(amount || 0))} ${item ? item.name : id}`);
+        const capped = item?.skillPointPool && this.getSkillManualBlockReason(item);
+        if (Number(amount || 0) > 0) parts.push(`${Math.round(Number(amount || 0))} ${item ? item.name : id}${capped ? ' (cannot use now)' : ''}`);
       });
       const itemCount = this.getRewardEquipmentCount(reward);
       if (itemCount > 0) parts.push(`${itemCount} gear`);
@@ -26842,26 +26403,58 @@
       });
     }
 
-    getProgressRewardInventoryBlockReason(reward) {
-      const demand = this.getPlinkoRewardInventoryDemand(reward || {});
-      if (this.getInventoryUsedSlots('equipment') + Number(demand.equipment || 0) > this.getInventoryCapacity('equipment')) {
-        return 'Equipment inventory is full.';
+    getInventoryDemandBlockReason(demand) {
+      const shortage = (tab, label, projected) => {
+        const slots = projected - this.getInventoryCapacity(tab);
+        return slots > 0 ? `${label} inventory is full. Free ${slots} slot${slots === 1 ? '' : 's'}.` : '';
+      };
+      // An older save may already overfill an unrelated tab.
+      if (demand.equipment) {
+        const reason = shortage('equipment', 'Equipment', this.getInventoryUsedSlots('equipment') + demand.equipment);
+        if (reason) return reason;
       }
-      if (this.getProjectedCardStackSlots(demand.cardConfigs || []) > this.getInventoryCapacity('cards')) {
-        return 'Card inventory is full.';
+      if (demand.cardConfigs?.length) {
+        // A field pickup can already have pushed the collection over capacity.
+        // Existing ranks need no slot. Charge new ranks for the full shortage.
+        const projected = this.getProjectedCardStackSlots(demand.cardConfigs);
+        if (projected > this.getInventoryUsedSlots('cards')) {
+          const reason = shortage('cards', 'Card', projected);
+          if (reason) return reason;
+        }
       }
-      if (this.getPlinkoProjectedStackSlots('usable', demand.usable) > this.getInventoryCapacity('usable')) {
-        return 'Usable inventory is full.';
-      }
-      if (this.getPlinkoProjectedStackSlots('etc', demand.etc) > this.getInventoryCapacity('etc')) {
-        return 'Etc inventory is full.';
+      for (const tab of ['usable', 'etc']) {
+        if (!Object.keys(demand[tab] || {}).length) continue;
+        const reason = shortage(tab, tab === 'usable' ? 'Usable' : 'Etc', this.getPlinkoProjectedStackSlots(tab, demand[tab]));
+        if (reason) return reason;
       }
       return '';
     }
 
-		    canAcceptProgressReward(reward) {
-		      return !this.getProgressRewardInventoryBlockReason(reward || {});
-		    }
+    getProgressRewardInventoryBlockReason(reward) {
+      return this.getInventoryDemandBlockReason(this.getPlinkoRewardInventoryDemand(reward || {}));
+    }
+
+    canAcceptProgressReward(reward) {
+      return !this.getProgressRewardInventoryBlockReason(reward);
+    }
+
+    checkRewardSpace(reward) {
+      const reason = this.getProgressRewardInventoryBlockReason(reward);
+      if (reason) this.toast(reason);
+      return !reason;
+    }
+
+    createPrizeReservation() {
+      // Preview and submission each start from the current bag. Skip a blocked
+      // entry without reserving any of its stacks or preventing later prizes.
+      let reserved = {};
+      return (reward) => {
+        const next = this.mergePlinkoInventoryDemand({ ...reserved }, this.getPlinkoRewardInventoryDemand(reward));
+        const reason = this.getInventoryDemandBlockReason(next);
+        if (!reason) reserved = next;
+        return reason;
+      };
+    }
 
     applyPermanentStatsReward(permanentStats) {
       let changed = false;
@@ -26897,7 +26490,30 @@
       return count;
     }
 
-    awardProgressReward(reward) {
+    getRewardInboxBlockReason() {
+      return getEngineInventoryHelper('rewardInboxNeedsSpace')(this.state.rewardInbox)
+        ? 'Collect waiting rewards in Inventory before starting another run.' : '';
+    }
+
+    blockRunForRewards(silent) {
+      const reason = this.getRewardInboxBlockReason();
+      if (!reason) return false;
+      if (!silent) this.toast(reason, { throttleKey: 'reward-inbox', throttleMs: 2000 });
+      return true;
+    }
+
+    collectEarnedMaterials(entryId) {
+      if (!this.state.rewardInbox?.entries.length) return 0;
+      const total = getEngineInventoryHelper('collectEarnedMaterials')(this.state.rewardInbox, entryId,
+        (id, amount) => this.addStackableInventoryItem('etc', id, amount, { source: 'reward', allowPartial: true }));
+      const left = this.state.rewardInbox.entries.length;
+      const more = left ? ` · ${left} still waiting` : '';
+      this.toast(total ? `Collected ${total} material${total === 1 ? '' : 's'}${more}.` : 'Free space in Etc to collect rewards.', { noEmit: true });
+      if (total) this.emitUiChange({ domains: ['inventory', 'hud', 'shop', 'quests', 'guide'], reason: 'collectRewards', persist: true });
+      return total;
+    }
+
+    awardProgressReward(reward, source, receipt) {
       if (!reward) return;
       const player = this.state.player;
       const rewardXp = Math.max(0, Number(reward.xp || 0));
@@ -26908,10 +26524,19 @@
       if (rewardStarTokens > 0) this.awardCashShopCurrency(rewardStarTokens, '', { silent: true, noEmit: true });
       this.recordCombatXpGain(rewardXp);
       this.recordCombatCurrencyGain(rewardCurrency);
+      const held = {};
       Object.entries(reward.materials || {}).forEach(([id, amount]) => {
-        const quantity = Math.max(0, Number(amount || 0));
-        if (quantity > 0) this.addStackableInventoryItem('etc', id, quantity, { source: 'reward' });
+        const quantity = Math.max(0, Math.floor(Number(amount || 0) || 0));
+        if (!quantity) return;
+        const { rejected } = this.addStackableInventoryItem('etc', id, quantity, { source: 'reward' });
+        if (rejected) held[id] = rejected;
       });
+      if (Object.keys(held).length) {
+        getEngineInventoryHelper('holdEarnedMaterials')(this.state, source || 'Reward', held);
+        if (receipt) receipt.held = this.mergeProgressRewards(receipt.held, { materials: held });
+        this.showRewardPopup('Etc full · Collect in Inventory', { materials: held });
+        this.invalidateOverlaySnapshotCache({ domains: ['inventory', 'hud'] });
+      }
       Object.entries(reward.consumables || {}).forEach(([id, amount]) => {
         const quantity = Math.max(0, Number(amount || 0));
         if (quantity > 0) this.addStackableInventoryItem('usable', id, quantity, { source: 'reward' });
@@ -27139,6 +26764,10 @@
               permanentStats: Object.assign({}, this.state.permanentStats || {})
             };
           })();
+      // Retain earned/claimable records and partial counters. Do not count
+      // still-impossible journeys among currently completable goals.
+      value.accomplishments = value.accomplishments.filter(entry => entry.claimed || entry.complete ||
+        !entry.objectives.some(goal => goal.type === 'travel' && !hasCampaignEntrance(goal.mapId)));
       this.accomplishmentSnapshotCache = {
         source: cacheKeyParts[0],
         length: cacheKeyParts[1],
@@ -27186,10 +26815,7 @@
         this.toast('Accomplishment objectives are not complete.');
         return false;
       }
-      if (!this.canAcceptProgressReward(accomplishment.rewards)) {
-        this.toast('Equipment inventory is full.');
-        return false;
-      }
+      if (!this.checkRewardSpace(accomplishment.rewards)) return false;
       state.claimedIds.push(accomplishment.id);
       this.awardProgressReward(accomplishment.rewards);
       this.showRewardPopup(`${accomplishment.title} Reward`, accomplishment.rewards);
@@ -27203,6 +26829,7 @@
       progress.completedQuestIds.push(quest.id);
       ensureProgressEntry(progress, 'quest', quest.id).completedAt = Date.now();
       if (progress.activeQuestId === quest.id) progress.activeQuestId = '';
+      this.resolveQuestGuide();
       const owner = this.getQuestOwnerForQuest(quest.id);
       this.toast(`${quest.title} complete. Claim the reward${owner && owner.npcName ? ` from ${owner.npcName}.` : ' in the field.'}`);
       return true;
@@ -27249,22 +26876,17 @@
         this.toast('Quest reward is already claimed.');
         return false;
       }
-      if (!this.canAcceptProgressReward(rewards)) {
-        this.toast('Inventory is full. Free equipment space before claiming.');
-        return false;
-      }
+      if (!this.checkRewardSpace(rewards)) return false;
       progress.claimedQuestIds.push(quest.id);
       this.awardProgressReward(rewards);
       this.recordProgressEvent('questClaim', { questId: quest.id, chainId: quest.chainId || '' }, { audio: false, noEmit: true });
       this.showRewardPopup(`${quest.title} Rewards`, rewards);
       const handoff = this.getAvailableQuestClaimHandoff(quest);
-      if (handoff) {
-        this.setQuestGuideTarget('quest', handoff.quest.id);
-      } else if (quest.id === 'first_steps') {
-        const mapHunt = this.getMapKillQuestSnapshot('greenrootMeadow');
-        if (mapHunt && mapHunt.npcId) this.setQuestGuideTarget('mapKill', 'greenrootMeadow');
-      }
-      this.toast(`${quest.title} reward claimed.${handoff ? ` ${handoff.quest.title} is available from ${handoff.availability.npcName}.` : ''}`);
+      const guide = this.resolveQuestGuide(handoff?.quest.id);
+      const finish = !guide.type && !Data.QUESTS.some(entry => !progress.claimedQuestIds.includes(entry.id) &&
+        hasCampaignEntrance(this.getQuestOwnerForQuest(entry.id)?.mapId));
+      const next = handoff && guide.id === handoff.quest.id ? ` ${handoff.quest.title} is available from ${handoff.availability.npcName}.` : '';
+      this.toast(`${quest.title} reward claimed.` + (finish ? ' All reachable stories claimed.' : next));
       return true;
     }
 
@@ -27286,7 +26908,7 @@
       state.progress = 0;
       state.completedAt = 0;
       all[map.id] = state;
-      this.setQuestGuideTarget('mapKill', map.id);
+      this.resolveQuestGuide();
       this.toast(`${map.name} Hunt started.`);
       return true;
     }
@@ -27301,6 +26923,8 @@
         this.toast(`${map.name} Hunt is not complete yet.`);
         return false;
       }
+      const manualId = getPreferredSkillManualDropId(this.state);
+      if (manualId && !this.checkRewardSpace({ consumables: { [manualId]: 1 } })) return false;
       const completedGoal = goal;
       state.completions = Math.max(0, Number(state.completions || 0)) + 1;
       state.progress = 0;
@@ -27308,7 +26932,11 @@
       state.completedAt = 0;
       state.lastCompletedAt = Date.now();
       all[map.id] = state;
-      this.awardMapKillQuestReward(map, state.completions, completedGoal);
+      if (this.state.session.questGuide.type === 'mapKill' && this.state.session.questGuide.id === map.id) {
+        delete this.state.session.questGuide.pinned;
+      }
+      this.resolveQuestGuide();
+      this.awardMapKillQuestReward(map, state.completions, completedGoal, manualId);
       return true;
     }
 
@@ -27318,7 +26946,7 @@
       progress.completedTrials[trial.advancedId] = true;
       progress.activeTrialId = '';
       ensureProgressEntry(progress, 'trial', trial.id).completedAt = Date.now();
-      this.awardProgressReward(trial.rewards);
+      this.awardProgressReward(trial.rewards, trial.title);
       this.toast(`${trial.title} complete. ${Data.ADVANCED_CLASSES[trial.advancedId].name} can now be chosen at Level 25.`);
       this.recordProgressEvent('trialComplete', { advancedId: trial.advancedId, trialId: trial.id });
       this.returnFromClassTrialInstance({ silent: true });
@@ -27412,6 +27040,45 @@
       return changed;
     }
 
+    // Story credit belongs to the hunt. Crafting materials and optional
+    // collection achievements still require a real pickup.
+    recordHuntProof(source) {
+      const progress = this.state.progress;
+      if (!progress?.activeQuestId) return false;
+      const quest = getById(Data.QUESTS || [], progress.activeQuestId);
+      const proof = quest?.objectives.find(goal => goal.huntProof);
+      if (!proof || progress.completedQuestIds.includes(quest.id)) return false;
+      if (source.drop && (source.drop.playerDropped || !source.drop.sourceMonsterId ||
+          source.drop.item.materialId !== proof.materialId)) return false;
+      if (source.dungeonId && proof.proofDungeonId !== source.dungeonId) return false;
+      const entry = ensureProgressEntry(progress, 'quest', quest.id);
+      const statuses = getObjectiveStatuses(entry, quest.objectives);
+      const goal = statuses.find(item => item.huntProof);
+      if (goal.complete) return false;
+      let count = 0;
+      if (source.drop) {
+        count = Math.max(1, Math.floor(Number(source.drop.item.quantity) || 1));
+      } else if (source.dungeonId) {
+        count = 1;
+      } else {
+        const hunts = statuses.filter(item => item.type === 'defeat');
+        if (!hunts.some(item => item.enemyId === source.enemyId && item.mapId === source.mapId)) return false;
+        // A minimum based on credited kills. A matching drop on the same
+        // defeat already counted, so only fill the gap.
+        const done = hunts.reduce((sum, item) => sum + item.value, 0);
+        const total = hunts.reduce((sum, item) => sum + item.goal, 0);
+        count = Math.floor(done * goal.goal / total) - goal.value;
+      }
+      if (count <= 0) return false;
+      const changes = [];
+      const changed = this.applyProgressEventToEntry('quest', quest, 'loot',
+        { materialId: proof.materialId, huntProof: true, count }, { changes, progress });
+      if (!changed) return false;
+      this.toast(this.formatQuestProgressToast(quest, changes), { noEmit: true });
+      if (this.entryObjectivesComplete('quest', quest, { progress })) this.completeQuest(quest);
+      return true;
+    }
+
     recordProgressEvent(type, payload, options) {
       return this.withRuntimeStateBatch(() => this.recordProgressEventBatched(type, payload, options));
     }
@@ -27449,7 +27116,7 @@
         if (this.entryObjectivesComplete('quest', quest, { progress })) this.completeQuest(quest);
       }
       const trial = getById(Data.CLASS_TRIALS || [], progress.activeTrialId);
-      if (trial && !progress.completedTrials[trial.advancedId]) {
+      if (trial && this.runtime?.trialId === trial.id && progress.trialInstance?.active && !progress.completedTrials[trial.advancedId]) {
         changed = this.applyProgressEventToEntry('trial', trial, type, payload, { progress }) || changed;
         if (this.entryObjectivesComplete('trial', trial, { progress })) this.completeTrial(trial);
       }
@@ -27476,19 +27143,6 @@
         Number(player.level || 1) >= Number(trial.levelRequirement || 20)) || null;
     }
 
-    startAdvancementTrialFromQuest() {
-      const progress = this.getProgressState();
-      const activeTrial = this.getActiveTrial();
-      if (activeTrial && !progress.completedTrials[activeTrial.advancedId]) {
-        return this.enterClassTrialInstance(activeTrial, { preserveProgress: true });
-      }
-      const trial = this.getDefaultClassTrialForPlayer();
-      if (!trial) {
-        this.toast('Reach the trial level before entering the advancement instance.');
-        return false;
-      }
-      return this.startClassTrial(trial.id, { source: 'quest' });
-    }
 
     clearMapCombatObjects() {
       this.enemies = [];
@@ -27563,17 +27217,17 @@
     }
 
     spawnClassTrialInstanceEnemies(trial) {
-      const enemies = [];
-      (trial.objectives || []).forEach((objective) => {
-        if (!objective || objective.type !== 'defeat' || !objective.enemyId) return;
-        const count = Math.max(1, Math.floor(Number(objective.count || 1) || 1));
-        for (let index = 0; index < count; index += 1) enemies.push(objective.enemyId);
-      });
-      enemies.forEach((enemyId, index) => {
-        const enemyData = getById(Data.ENEMIES || [], enemyId);
-        if (!enemyData) return;
-        this.enemies.push(this.scaleTrialEnemy(this.createEnemy(enemyData, this.chooseSpawnPoint(index, { initial: true }))));
-      });
+      let index = 0;
+      for (const goal of this.getTrialSummary(trial).objectives) {
+        if (goal.type !== 'defeat') continue;
+        const data = getById(Data.ENEMIES || [], goal.enemyId);
+        if (!data) continue;
+        for (let n = goal.value; n < goal.goal; n++) {
+          const enemy = this.scaleTrialEnemy(this.createEnemy(data, this.chooseSpawnPoint(index++, { initial: true })));
+          enemy.trialId = trial.id;
+          this.enemies.push(enemy);
+        }
+      }
     }
 
     enterClassTrialInstance(trial, options) {
@@ -27601,6 +27255,7 @@
       this.resetActorForInstanceTravel();
       this.placePlayerAtTrialInstanceStart();
       this.spawnClassTrialInstanceEnemies(trial);
+      if (!settings.restoring) this.queueCurrentAssetPreload('trial:' + trial.id);
       if (!settings.silent) this.toast(`${trial.title} instance started.`);
       this.emitChange();
       return true;
@@ -27624,6 +27279,7 @@
         !(drop && drop.mapId === this.state.mapId && Number(drop.createdAt || 0) >= Number(instance.startedAt || 0)));
       this.invalidateLootDropCaches();
       this.spawnInitialEnemies();
+      this.queueCurrentAssetPreload('trial-return');
       if (!settings.silent) this.toast('Returned to Starfall Crossing.');
       this.emitChange();
       return true;
@@ -27636,7 +27292,7 @@
         if (instance.active) this.getProgressState().trialInstance = createTrialInstanceState(null);
         return false;
       }
-      return this.enterClassTrialInstance(trial, { silent: true, preserveProgress: true });
+      return this.enterClassTrialInstance(trial, { silent: true, restoring: true });
     }
 
     startQuest(questId) {
@@ -27656,18 +27312,14 @@
       ensureProgressEntry(progress, 'quest', quest.id);
       this.syncProgressEntryWithCurrentState('quest', quest);
       if (this.entryObjectivesComplete('quest', quest)) return this.completeQuest(quest);
+      this.resolveQuestGuide();
       this.toast(`${quest.title} started.`);
       return true;
     }
 
     acceptQuestFromNpc(npcId, questId) {
       const prompt = this.getQuestNpcPrompt(npcId, 'accept', questId);
-      if (!prompt) {
-        const mapId = this.getMapKillQuestMapId(questId);
-        const owner = mapId ? this.getMapKillQuestOwner(mapId) : null;
-        if (owner && owner.id === npcId && this.state.mapId === mapId) return this.startMapKillQuest(mapId);
-        return false;
-      }
+      if (!prompt) return false;
       if (prompt.questType === 'mapKill') return this.startMapKillQuest(prompt.mapId);
       const availability = this.getQuestAvailability(prompt.questId);
       if (!availability.available) {
@@ -27675,7 +27327,8 @@
         return false;
       }
       const started = this.startQuest(prompt.questId);
-      if (started && prompt.questId === 'trial_ready') this.startAdvancementTrialFromQuest();
+      // Accept the shared objective without picking a branch or restarting a saved trial.
+      if (started && prompt.questId === 'trial_ready' && !this.state.player.advancedClassId) this.setQuestTab('trials');
       return started;
     }
 
@@ -27718,10 +27371,19 @@
         this.toast(`${trial.title} is already complete.`);
         return false;
       }
+      if (this.blockRunForRewards()) return false;
       progress.activeTrialId = trial.id;
-      if (!settings.preserveProgress) progress.trialProgress[trial.id] = createProgressEntry();
+      if (settings.restart || !progress.trialProgress[trial.id]) progress.trialProgress[trial.id] = createProgressEntry();
       this.recordOnboardingEvent('startTrial', { trialId: trial.id, advancedId: trial.advancedId }, { silent: true });
       return this.enterClassTrialInstance(trial, { silent: settings.silent });
+    }
+
+    recordBossEntry(dungeon) {
+      // An explicit entry into a cooling room, a restore or an idle respawn
+      // isn't a new attempt. Arena callers already validated their lead.
+      if (dungeon && !this.enemies.some(enemy => enemy.id === dungeon.bossId && enemy.hp > 0 &&
+        this.bossAttempt?.pending.has(enemy.uid))) return;
+      this.recordPlayMilestone(this.state.playtest?.first?.boss_clear != null ? 'boss_replay' : 'boss_start');
     }
 
     startDungeon(dungeonId, options) {
@@ -27745,6 +27407,7 @@
           if (changed) {
             const nextDungeons = this.getDungeonState();
             transitionDungeonMapRunState(dungeon.id, nextDungeons, run);
+            this.recordBossEntry(dungeon);
           }
           return changed;
         }
@@ -27753,19 +27416,20 @@
         this.runtime = createMapRuntime(map.id, this.getViewportMetrics());
         this.placePlayerAtMapEntry(options || {});
         this.spawnInitialEnemies();
+        this.recordBossEntry(dungeon);
         this.emitUiChange({ domains: ['hud', 'session', 'world', 'quests', 'guide', 'shop', 'party', 'pet', 'debug'], reason: 'dungeonStart', persist: true });
         return true;
       }));
     }
 
-    completeDungeon(dungeon, enemy) {
+    completeDungeon(dungeon, enemy, receipt) {
       const target = dungeon || this.getActiveDungeon();
       if (!target) return false;
       let dungeons = this.getDungeonState();
       const existingRun = dungeons.currentRun && dungeons.currentRun.dungeonId === target.id ? dungeons.currentRun : null;
       if (existingRun) {
         this.finalizeDungeonTimedObjectives(existingRun);
-        this.awardDungeonObjectiveRewards(existingRun);
+        this.awardDungeonObjectiveRewards(existingRun, receipt);
         dungeons = this.getDungeonState();
       }
       const completedAt = Date.now();
@@ -27775,19 +27439,24 @@
         bossId: target.bossId,
         mapId: target.mapId
       });
+      if (existingRun) this.recordHuntProof({ dungeonId: target.id });
       this.syncRosterUnlocks({ silent: true });
-      this.awardProgressReward(target.rewards);
+      this.awardProgressReward(target.rewards, target.name, receipt);
+      if (receipt) receipt.room = target.rewards;
       this.toast(`${target.name} cleared. ${enemy ? enemy.name : 'Boss'} defeated.`);
       return true;
     }
 
-    completeDungeonForBoss(enemy) {
+    completeDungeonForBoss(enemy, receipt) {
       if (!enemy || !enemy.data || enemy.data.behavior !== 'boss') return false;
       const map = getById(Data.MAPS || [], this.state.mapId);
       const dungeon = map && map.dungeonId
         ? getById(Data.DUNGEONS || [], map.dungeonId)
         : this.getActiveDungeon();
-      if (dungeon && dungeon.bossId === enemy.id) return this.completeDungeon(dungeon, enemy);
+      if (dungeon && dungeon.bossId === enemy.id) {
+        if (this.bossAttempt?.pending.has(enemy.uid)) this.recordPlayMilestone('boss_clear');
+        return this.completeDungeon(dungeon, enemy, receipt);
+      }
       const encounter = this.getBossEncounterForEnemy(enemy);
       if (!encounter || !map || map.id !== encounter.mapId) return false;
       const dungeons = this.getDungeonState();
@@ -27832,30 +27501,115 @@
       return boss;
     }
 
-    restoreExpeditionEnemies() {
+    restoreExpeditionEnemies(offlineMs = 0) {
       const run = this.state.dungeons?.currentRun;
       const encounter = run?.bossEncounterId && !run.completedAt && this.getBossEncounter(run.bossEncounterId);
       const checkpoint = this.state.expeditions?.checkpoint;
       if (checkpoint) delete this.state.expeditions.checkpoint;
+      const completed = !!run?.completedAt;
+      const cooling = completed && this.isDungeonBossRespawning(run.dungeonId);
       if (encounter && encounter.mapId === this.state.mapId) {
         this.spawnEncounterGroup(encounter, getById(Data.ENEMIES, encounter.bossId));
       } else {
         this.spawnInitialEnemies();
       }
-      if (!checkpoint || checkpoint.mapId !== this.state.mapId || !this.bossAttempt) return;
+      // A respawn after a completed room belongs to a new generation.
+      if (!checkpoint || checkpoint.mapId !== this.state.mapId || (completed && !cooling)) return;
+      if (cooling && checkpoint.version === 1) {
+        // In the Vault, the optional Titan may still be fighting after the
+        // Colossus awarded the clear. Only the survivor may return here.
+        const ids = this.getDungeonBossIds(getMapDefinitionById(this.state.mapId));
+        for (const actor of checkpoint.bosses) {
+          const index = ids.indexOf(actor.id);
+          if (index >= 0 && actor.id !== getDungeonDefinitionById(run.dungeonId)?.bossId) {
+            this.enemies.push(this.createEnemy(getEnemyDefinitionById(actor.id), this.chooseBossSpawnPoint(index)));
+          }
+        }
+      }
       const attempt = this.bossAttempt;
+      if (!attempt) return;
       attempt.startedAt = Date.now() - Math.max(0, Number(checkpoint.elapsedMs) || 0);
       for (const key of ['damage', 'dodges', 'responses', 'missed', 'breaks']) {
         attempt[key] = Math.max(0, Number(checkpoint[key]) || 0);
       }
-      // A split already recorded in the Vault cannot pay again on resume.
-      if (Array.isArray(checkpoint.pendingIds)) {
-        this.enemies = this.enemies.filter((enemy) => {
-          if (!attempt.pending.has(enemy.uid) || checkpoint.pendingIds.includes(enemy.id)) return true;
-          attempt.pending.delete(enemy.uid);
-          return false;
-        });
+      this.enemies = this.enemies.filter(enemy => {
+        if (!attempt.pending.has(enemy.uid) || checkpoint.pendingIds.includes(enemy.id)) return true;
+        attempt.pending.delete(enemy.uid);
+        return false;
+      });
+      if (!checkpoint.version) {
+        // Old checkpoints never saved rolls or individual break flags.
+        if (attempt.breaks && attempt.pending.size === 1 && getDungeonDefinitionByMapId(attempt.mapId)?.bossIds?.length !== 2) {
+          const boss = this.enemies.find(enemy => attempt.pending.has(enemy.uid));
+          if (boss) boss.breakRewardClaimed = true;
+        }
+        return;
       }
+      attempt.challenge = !!checkpoint.challenge;
+      const now = nowSeconds();
+      const shift = offlineMs / 1000;
+      const player = this.state.player;
+      // Only combat timers pause. Paid boosts still use their existing clocks.
+      for (const key of ['skillTimer', 'partyTimer', 'combatLockUntil', 'movementLockUntil', 'invulnerableUntil', 'lastHpDamageAt', 'lastMpSpentAt']) {
+        if (player[key] > 0) player[key] += shift;
+      }
+      for (const id of Object.keys(player.skillCooldowns || {})) {
+        if (player.skillCooldowns[id] > 0) player.skillCooldowns[id] += shift;
+      }
+      const restoreActor = getEngineDungeonHelper('restoreEncounterActor');
+      this.enemies = this.enemies.filter(enemy => !enemy.encounterMinion);
+      const responses = new Map();
+      for (const actor of checkpoint.bosses.concat(checkpoint.adds)) {
+        const isBoss = checkpoint.pendingIds.includes(actor.id);
+        let enemy;
+        if (isBoss) {
+          enemy = this.enemies.find(target => target.id === actor.id && attempt.pending.has(target.uid));
+          if (!enemy) continue;
+        } else {
+          enemy = this.createEnemy(getEnemyDefinitionById(actor.id), { x: actor.x, y: actor.y, platformIndex: actor.groundedPlatformIndex });
+          Object.assign(enemy, { encounterMinion: true, temporarySpawn: true, preventWaveRespawn: true });
+          this.enemies.push(enemy);
+        }
+        restoreActor(enemy, actor, now);
+        if (actor.response) {
+          const response = actor.response;
+          if (!responses.has(response.id)) {
+            response.createdAt += shift;
+            if (response.expiresAt) response.expiresAt += shift;
+            responses.set(response.id, response);
+          }
+          if (isBoss) enemy.bossSpatialDamageResponse = responses.get(response.id);
+          else enemy.bossSpatialResponse = responses.get(response.id);
+        }
+        if (isBoss && actor.warning) this.restoreBossWarning(enemy, actor.warning);
+      }
+      for (const response of checkpoint.volleys) {
+        response.createdAt += shift;
+        response.expiresAt += shift + 0.45;
+        this.bossSpatialProjectileResponses.set(response.id, response);
+        responses.set(response.id, response);
+      }
+      for (const shot of checkpoint.shots) {
+        this.projectiles.push({ ...shot, resumeDelay: 0.45 });
+      }
+      this.lastBossSpatialResponse = Array.from(responses.values()).sort((a, b) => b.createdAt - a.createdAt)[0] || null;
+      this.bossSpatialResponseSequence = Math.max(this.bossSpatialResponseSequence || 0, checkpoint.responseSequence || 0);
+    }
+
+    restoreBossWarning(enemy, warning) {
+      const encounter = this.getBossEncounterForEnemy(enemy);
+      const profile = { ...this.getBossActionProfile(warning.actionId, encounter) };
+      // Rebuild the original locked target, even if the hero moved. Give a
+      // nearly resolved attack a readable warning before accepting contact.
+      profile.telegraph = Math.max(0.45, warning.remaining);
+      const hook = this.getBossSpatialActionHook(encounter, warning.actionId);
+      const target = { spatialPlatform: this.runtime.platforms[warning.spatialPlatformIndex] };
+      enemy.bossPendingAction = { ...this.createBossSpatialPayload(hook, target), ...warning, profile };
+      enemy.state = warning.actionId;
+      enemy.telegraph = profile.telegraph;
+      this.lockBossFootprint(enemy, enemy.bossPendingAction);
+      this.setActorAnimation(enemy, ['add', 'expose'].includes(profile.shape) ? 'buff' : 'telegraph',
+        profile.telegraph, { force: true, lock: true, loop: false });
     }
 
     beginBossAttempt(enemy) {
@@ -27881,7 +27635,7 @@
       }
     }
 
-    recordBossMastery(enemy, encounter) {
+    recordBossMastery(enemy, encounter, receipt) {
       const attempt = this.bossAttempt;
       if (!attempt || attempt.mapId !== this.state.mapId || !attempt.pending.delete(enemy.uid)) return null;
       if (!attempt.pending.size) this.bossAttempt = null;
@@ -27899,17 +27653,21 @@
         clean: !!(record.clean || flawless),
         challenges: Number(record.challenges || 0) + Number(bonus)
       };
+      // Flawless records are per boss and build. The cosmetic is per character.
+      const crown = flawless && !record.clean && !this.getCosmeticState().unlockedIds.includes('crown_breaker_splat');
       if (bonus) this.awardProgressReward({
         materials: { upgradeDust: 2 },
-        cosmeticId: flawless && !record.clean ? 'crown_breaker_splat' : ''
-      });
-      const tip = flawless ? 'Crown Breaker · +2 dust' : bonus ? '+2 dust' :
-        missed ? 'Watch the lane cue' : !breaks && !responses ? 'Try a break or answer a call' : `Best ${best}s`;
-      recap.text = `${enemy.name} · ${seconds}s · ${damage} HP lost · ${dodges} dodged · ${missed} missed · ${tip}`;
+        cosmeticId: crown ? 'crown_breaker_splat' : ''
+      }, `${enemy.name} challenge`, receipt);
+      const tip = bonus ? `Challenge +2 Dust${crown ? ' · Crown Breaker' : ''}` :
+        breaks || responses ? `Best ${best}s` : `${challenge ? 'No bonus · ' : ''}Break or answer a call`;
+      const scope = getDungeonDefinitionByMapId(attempt.mapId)?.id === 'gearworks_vault' ? 'Vault totals · ' : '';
+      recap.text = `${enemy.name} · ${scope}${seconds}s · ${damage} HP lost · ${dodges} dodged · ${missed} missed · ` +
+        `${responses} answered · ${breaks} break${breaks === 1 ? '' : 's'} · ${tip}`;
       return recap;
     }
 
-    recordBossClearSummary(enemy, xp, currency, droppedItems) {
+    recordBossClearSummary(enemy, xp, currency, droppedItems, receipt) {
       const encounter = this.getBossEncounterForEnemy(enemy);
       if (!encounter) return false;
       const dropPreview = this.getBossDropPreview(encounter);
@@ -27922,7 +27680,8 @@
       const now = nowSeconds();
       this.bossClearSummary = {
         encounterId: encounter.id,
-        recap: this.recordBossMastery(enemy, encounter),
+        recap: this.recordBossMastery(enemy, encounter, receipt),
+        receipt,
         name: encounter.name || enemy.name,
         bossName: enemy.name,
         text: encounter.clearText || `${encounter.name || enemy.name} cleared.`,
@@ -27933,6 +27692,16 @@
         createdAt: now,
         expiresAt: now + 8.5
       };
+      // Two Vault kills can share one overlay. Keep each earned payout
+      // readable in the existing history, even after collecting held items.
+      const clear = this.bossClearSummary;
+      if (clear.recap) {
+        const lines = [clear.recap.text, `Kill · ${clear.xp} XP, ${clear.coins} coins`];
+        if (receipt?.room) lines.push(`Room · ${this.formatRewardSummary(receipt.room)}`);
+        if (receipt?.goalRewards) lines.push(`Goals (${receipt.goals.length}) · ${this.formatRewardSummary(receipt.goalRewards)}`);
+        if (receipt?.held) lines.push(`Of these, ${this.formatRewardSummary(receipt.held)} held at clear.`);
+        this.addSessionLogEntry(lines.join('\n'));
+      }
       this.bossIntroSummary = null;
       return true;
     }
@@ -28116,6 +27885,8 @@
       }
       const direction = movementLocked ? 0 : movementIntent.rawDirection;
       const mobility = this.getActiveMobility();
+      const airDash = !wasGrounded && delta > 0 && (player.airDashMomentumUntilGround || mobility?.preserveMomentumUntilGround);
+      const dashSeconds = airDash && mobility ? mobility.remaining / mobility.speed : 0;
       const verticalIntent = movementIntent.verticalIntent;
       const runStats = this.getFieldRunSpeed(stats, feel, direction, delta,
         mobility || verticalIntent || jumpRequested || movementLocked);
@@ -28158,24 +27929,7 @@
         const airDashMomentumMovement = getAirDashMomentumMovementPlanForMovement(player, delta);
         player.x += airDashMomentumMovement.xDelta;
       } else {
-        const horizontalMovement = getHorizontalMovementStepPlanForMovement(player, runStats, direction, horizontalDelta, movementLocked, movementProfile, {
-          groundAcceleration: GROUND_ACCELERATION,
-          airAcceleration: AIR_ACCELERATION,
-          groundFrictionActive: GROUND_FRICTION_ACTIVE,
-          groundFrictionIdle: GROUND_FRICTION_IDLE,
-          airFriction: AIR_FRICTION
-        });
-        player.vx = horizontalMovement.vx;
-        // Finish a released tap at exactly 80 ms, even on a long frame.
-        if (direction && !this.input.left && !this.input.right && !feel.queuedDirection && player.grounded) player.vx = 0;
-        // A ranged release can outlast the entire buffered step. Keep the
-        // original aim through contact, then turn even if the step has ended.
-        if (horizontalMovement.facing) feel.queuedFacing = horizontalMovement.facing;
-        if (feel.queuedFacing && !this.isPlayerStrikePose(player)) {
-          player.facing = feel.queuedFacing;
-          feel.queuedFacing = 0;
-        }
-        player.x += horizontalMovement.xDelta;
+        this.movePlayerHorizontally(player, runStats, direction, horizontalDelta, movementLocked, movementProfile, feel);
       }
       const jumpMovement = getJumpMovementActionForMovement(player, jumpInput, stats, movementLocked, mobility, {
         dropThroughVy: 90,
@@ -28206,6 +27960,30 @@
       // only while walking. Jumps and drops must remain free to leave it.
       if (wasGrounded && !jumpMovement && !climbActivation.shouldUpdateClimbing) {
         this.resolveGroundMovement(player, counterplayMovementStart.x, counterplayMovementStart.y, true);
+      } else if (airDash) {
+        const fraction = this.resolvePlatforms(player, {
+          previousX: counterplayMovementStart.x, curve: GRAVITY * delta * delta / 2
+        });
+        if (player.grounded) {
+          // Spend only the part of the frame before contact at full air speed.
+          // A dash still in progress finishes its authored distance on foot.
+          const contactX = player.x;
+          const contactY = player.y;
+          const contact = fraction * delta;
+          if (contact < dashSeconds) {
+            player.x += player.vx * (Math.min(dashSeconds, delta) - contact);
+            if (!player.mobility) player.vx = 0;
+          } else {
+            const limit = runStats.speed * (movementProfile?.maxSpeedScale || 1);
+            player.vx = clamp(player.vx, -limit, limit);
+            this.movePlayerHorizontally(player, runStats, direction, delta - contact, movementLocked, movementProfile, feel);
+          }
+          if (player.x !== contactX) {
+            player.previousY = contactY;
+            player.grounded = false;
+            this.resolveGroundMovement(player, contactX, contactY, true);
+          }
+        }
       } else {
         this.resolvePlatforms(player);
       }
@@ -28229,6 +28007,27 @@
       this.updateActiveStation();
       this.updatePlayerAnimationState(delta, counterplayMovementStart, stats.jump);
       this.recordRiftCounterplayMovement(counterplayMovementStart, player, counterplayMovementTime);
+    }
+
+    movePlayerHorizontally(player, runStats, direction, horizontalDelta, movementLocked, movementProfile, feel) {
+      const horizontalMovement = getHorizontalMovementStepPlanForMovement(player, runStats, direction, horizontalDelta, movementLocked, movementProfile, {
+        groundAcceleration: GROUND_ACCELERATION,
+        airAcceleration: AIR_ACCELERATION,
+        groundFrictionActive: GROUND_FRICTION_ACTIVE,
+        groundFrictionIdle: GROUND_FRICTION_IDLE,
+        airFriction: AIR_FRICTION
+      });
+      player.vx = horizontalMovement.vx;
+      // Finish a released tap at exactly 80 ms, even on a long frame.
+      if (direction && !this.input.left && !this.input.right && !feel.queuedDirection && player.grounded) player.vx = 0;
+      // A ranged release can outlast the entire buffered step. Keep the
+      // original aim through contact, then turn even if the step has ended.
+      if (horizontalMovement.facing) feel.queuedFacing = horizontalMovement.facing;
+      if (feel.queuedFacing && !this.isPlayerStrikePose(player)) {
+        player.facing = feel.queuedFacing;
+        feel.queuedFacing = 0;
+      }
+      player.x += horizontalMovement.xDelta;
     }
 
     getActiveMobility() {
@@ -28263,7 +28062,7 @@
       return shouldSkipDropThroughPlatformForMovement(body, platform, nowSeconds());
     }
 
-    resolvePlatforms(body) {
+    resolvePlatforms(body, sweep) {
       if (!body || !this.runtime || !Array.isArray(this.runtime.platforms) || Number(body.vy || 0) < 0) return;
       const bodyX = Number(body.x || 0);
       const bodyY = Number(body.y || 0);
@@ -28274,14 +28073,25 @@
       const previousBottom = (typeof body.previousY === 'number' ? Number(body.previousY || 0) : bodyY) + bodyH;
       const platforms = this.runtime.platforms;
       const platformLandingMetrics = { bodyX, bodyY, bodyW, bodyH, centerX, bottom, previousBottom };
+      if (sweep) platformLandingMetrics.sweep = sweep;
       let landingPlatform = null;
       let landingSurfaceY = Infinity;
+      let landingFraction = Infinity;
+      let centered = false;
       const tryResolvePlatform = (platform) => {
         if (!platform) return false;
         const landing = getPlatformLandingResolutionForMovement(platformLandingMetrics, platform);
         if (!landing) return false;
         if (this.shouldSkipDropThroughPlatform(body, platform)) return false;
-        if (landing.canLand && landing.surfaceY < landingSurfaceY) {
+        // At a shared seam, prefer the surface under the player's center
+        // over a trailing foot on the clamped end of a neighboring ramp.
+        // Preserve map order for equally supported simultaneous contacts.
+        const fraction = landing.fraction ?? 1;
+        const earlier = fraction < landingFraction - 1e-9;
+        const betterSupport = !centered && landing.centered && Math.abs(fraction - landingFraction) <= 1e-9;
+        if (landing.canLand && (sweep ? earlier || betterSupport : landing.surfaceY < landingSurfaceY)) {
+          landingFraction = fraction;
+          centered = landing.centered;
           landingPlatform = platform;
           landingSurfaceY = landing.surfaceY;
           return true;
@@ -28290,6 +28100,7 @@
       };
       const applyLanding = () => {
         if (!landingPlatform) return;
+        if (sweep) body.x = sweep.previousX + (bodyX - sweep.previousX) * landingFraction;
         body.y = landingSurfaceY - body.h;
         body.vy = 0;
         body.grounded = true;
@@ -28301,13 +28112,15 @@
           body.airDashMomentumUntilGround = false;
         }
       };
-      const preferredPlatformIndex = Number(body.groundedPlatformIndex);
+      const preferredPlatformIndex = sweep ? -1 : Number(body.groundedPlatformIndex);
       if (Number.isFinite(preferredPlatformIndex) && preferredPlatformIndex >= 0 && tryResolvePlatform(platforms[preferredPlatformIndex]) &&
         body.groundedPlatformId === landingPlatform.id && Math.abs(previousBottom - landingSurfaceY) <= 0.001) {
         applyLanding();
         return;
       }
-      const candidates = platforms.length >= 48 ? this.getPlatformResolveCandidates(bodyX, bodyW) : null;
+      const startX = sweep ? sweep.previousX : bodyX;
+      const candidates = platforms.length >= 48
+        ? this.getPlatformResolveCandidates(Math.min(startX, bodyX), bodyW + Math.abs(startX - bodyX)) : null;
       const limit = candidates ? candidates.length : platforms.length;
       for (let index = 0; index < limit; index += 1) {
 	        const entry = candidates ? candidates[index] : null;
@@ -28315,8 +28128,9 @@
 	        const platform = entry ? entry.platform : platforms[index];
 	        tryResolvePlatform(platform);
 	      }
-	      applyLanding();
-	    }
+      applyLanding();
+      if (sweep && landingPlatform) return landingFraction;
+    }
 
     updateActiveStation() {
       const player = this.state.player;
@@ -28339,6 +28153,8 @@
         cache.portalCount === portals.length &&
         cache.questNpcs === questNpcs &&
         cache.questNpcCount === questNpcs.length &&
+        (!cache.nearNpc || cache.questRevision === this.overlaySnapshotDomainRevisions.quests &&
+          cache.guideId === this.state.session.questGuide?.id) &&
         cache.bodyX === bodyX &&
         cache.bodyY === bodyY &&
         cache.bodyW === bodyW &&
@@ -28355,12 +28171,13 @@
       const body = { x: bodyX, y: bodyY, w: bodyW, h: bodyH };
       const station = stations.find((item) => rectsOverlap(body, item));
       const portal = portals.find((item) => rectsOverlap(body, item));
-      const questReach = { x: bodyX - 74, y: bodyY - 42, w: bodyW + 148, h: bodyH + 104 };
-      const questNpc = questNpcs.find((item) => rectsOverlap(questReach, item));
+      const questReach = this.getQuestNpcReachRect();
+      const nearNpc = questNpcs.some(item => rectsOverlap(questReach, item));
+      const choices = nearNpc ? this.getNearbyQuestActions(this.getQuestNpcSnapshot()) : [];
       const result = {
         stationId: station ? station.id : '',
         portalId: portal ? portal.id : '',
-        questNpcId: questNpc ? questNpc.id : ''
+        questNpcId: choices[0]?.npcId || ''
       };
       player.activeStation = result.stationId;
       player.activePortalId = result.portalId;
@@ -28375,6 +28192,9 @@
         portalCount: portals.length,
         questNpcs,
         questNpcCount: questNpcs.length,
+        nearNpc,
+        questRevision: this.overlaySnapshotDomainRevisions.quests,
+        guideId: this.state.session.questGuide?.id,
         bodyX,
         bodyY,
         bodyW,
@@ -28433,7 +28253,7 @@
         cache.cashShop === state.cashShop &&
         cache.season === state.season &&
         cache.dailyLogin === state.dailyLogin &&
-        cache.party === state.party &&
+        cache.party === state.party && partyMembersReady(state.party?.members) &&
         cache.onboarding === state.onboarding &&
         cache.audio === state.audio &&
         cache.accomplishments === state.accomplishments &&
@@ -28612,7 +28432,14 @@
       this.state.cashShop = createCashShopState(this.state.cashShop);
       this.state.season = createSeasonState(this.state.season);
       if (!this.runtimeStateFieldCacheMatches('dailyLogin')) this.state.dailyLogin = createDailyLoginState(this.state.dailyLogin);
-      this.state.party = createPartyState(this.state.party);
+      // A restored party or a raw replacement needs normalization once.
+      // Rebuilding its siblings would discard their pending skills and poses.
+      const party = this.getPartyState();
+      if (!Array.isArray(party.members)) party.members = [];
+      if (!partyMembersReady(party.members)) {
+        party.members = party.members.slice(0, PARTY_MAX_MEMBERS).map((member, index) =>
+          initializedPartyMembers.has(member) ? member : createPartyMemberState(member, index)).filter(Boolean);
+      }
       if (!this.runtimeStateFieldCacheMatches('onboarding')) this.state.onboarding = createOnboardingState(this.state.onboarding);
       if (!this.runtimeStateFieldCacheMatches('audio')) this.state.audio = createAudioState(this.state.audio);
       if (!this.runtimeStateFieldCacheMatches('accomplishments')) this.state.accomplishments = createAccomplishmentState(this.state.accomplishments);
@@ -28847,9 +28674,57 @@
       return getDungeonBossIdsState(map);
     }
 
+    hasVaultSurvivor() {
+      return this.state.mapId === 'gearworksVault' && !!this.state.dungeons?.currentRun?.completedAt &&
+        this.enemies.some(enemy => enemy.id === 'clockworkTitan' && enemy.hp > 0 && this.bossAttempt?.pending.has(enemy.uid));
+    }
+
+    getVaultStatus() {
+      if (this.state.mapId !== 'gearworksVault') return '';
+      const run = this.state.dungeons?.currentRun;
+      if (!run || run.dungeonId !== 'gearworks_vault') return '';
+      if (!run.completedAt) {
+        const breaks = run.objectives?.break_boss?.progress || 0;
+        const optional = this.enemies.some(enemy => enemy.id === 'clockworkTitan' && enemy.hp > 0);
+        return `Defeat Colossus · ${optional ? 'Titan optional' : 'Titan down'} · Bonus breaks ${breaks}/2`;
+      }
+      const at = this.state.dungeons.bossRespawnAt?.[run.dungeonId];
+      const left = Math.max(0, Math.ceil((at - Date.now()) / 1000));
+      if (!left) return this.getRewardInboxBlockReason() || '';
+      return this.hasVaultSurvivor() ? `Clear · Optional Titan · Reset in ${left}s` : `Vault clear · Bosses return in ${left}s`;
+    }
+
+    retireVaultSurvivor() {
+      const at = this.state.dungeons?.bossRespawnAt?.gearworks_vault;
+      if (!at || at > Date.now() || !this.hasVaultSurvivor()) return;
+      // Retiring the generation is not a defeat and pays no kill or loot.
+      const sources = new Set(['clockworkTitan', 'quarryColossus']);
+      this.enemies = this.enemies.filter(enemy => {
+        if (!enemy.encounterMinion && !this.bossAttempt.pending.has(enemy.uid)) return true;
+        sources.add(enemy.id);
+        enemy.hp = 0;
+        enemy.defeatedAt = nowSeconds();
+        this.clearEnemyAttackTelegraphs(enemy);
+        return false;
+      });
+      this.projectiles = this.projectiles.filter(shot => shot.owner !== 'enemy' ||
+        (!sources.has(shot.sourceEnemyId) && !shot.bossSpatialResponseId));
+      this.resetBossSpatialResponses();
+      this.toast('Vault reset. The optional Titan withdrew.');
+    }
+
     refreshDungeonBossRespawnState(dungeonId) {
       const id = normalizeId(dungeonId);
       if (!id) return false;
+      if (id === 'gearworks_vault' && this.state.mapId === 'gearworksVault') this.retireVaultSurvivor();
+      if (this.getRewardInboxBlockReason()) {
+        const at = this.getDungeonState().bossRespawnAt?.[id];
+        if (at && at <= Date.now() && this.waitingRewardRespawn !== at) {
+          this.waitingRewardRespawn = at;
+          this.blockRunForRewards();
+        }
+        return false;
+      }
       return refreshDungeonBossRespawnRunState(id, this.getDungeonState());
     }
 
@@ -28921,7 +28796,8 @@
         return;
       }
       if (map.isDungeon && map.dungeonId) this.refreshDungeonBossRespawnState(map.dungeonId);
-      const bossRespawning = map.isDungeon && map.dungeonId && this.isDungeonBossRespawning(map.dungeonId);
+      const bossRespawning = map.isDungeon && map.dungeonId && (this.isDungeonBossRespawning(map.dungeonId) ||
+        (this.getDungeonState().bossRespawnAt?.[map.dungeonId] && this.getRewardInboxBlockReason()));
       const targetCount = this.getWaveMax(map);
       const regularSpawns = spawns.filter((enemyId) => !bossIds.has(enemyId));
       const regularTarget = Math.max(0, targetCount - bossIds.size);
@@ -29530,6 +29406,18 @@
       if (!wave.nextAt || nextAt < wave.nextAt) wave.nextAt = nextAt;
     }
 
+    getFirstHuntTip() {
+      if (this.state.mapId !== 'greenrootMeadow' || this.fieldHunt?.round !== 1 ||
+          this.state.onboarding.hidden || this.state.playtest?.first?.field_hunt != null) return null;
+      const enemy = this.enemies.find(target => target.fieldEvent === 'treasure' && target.hp > 0 && target.weakPoint > 0);
+      if (!enemy) return null;
+      const area = this.getRuntimeSpawnGroupById(enemy.spawnGroupId)?.label;
+      return {
+        title: 'Optional carrier · 2 Upgrade Dust',
+        detail: (area ? area + ' · ' : '') + 'Hits deal more now'
+      };
+    }
+
     recordFieldHunt(enemy) {
       if (!this.isOpenField(getMapDefinitionById(this.state.mapId)) || enemy.data?.behavior === 'boss') return;
       if (enemy.fieldEvent) {
@@ -29563,8 +29451,8 @@
       if (this.getDifficultyId() === 'ascendant') affixes.push(traits[(index + 1) % traits.length]);
       hunt.remaining -= 1;
       const label = treasure ? 'Treasure carrier' : 'Ambusher';
-      this.toast(label + ' · ' + group.label + ' · ' + affixes.map(id => getById(Data.ELITE_AFFIXES, id).name).join(' + ') +
-        ' · Optional hunt for Upgrade Dust', { noEmit: true });
+      this.toast((treasure ? 'Carrier · 2' : 'Ambush · 1') + ' Dust · ' +
+        affixes.map(id => getById(Data.ELITE_AFFIXES, id).name).join(' + ') + ' · ' + group.label, { noEmit: true });
       // Consume a normal respawn slot. Keep its authored territory, leash,
       // population cap and spawn safety checks, including during an ambush.
       return { ...spawn, fieldEvent: treasure ? 'treasure' : 'ambush', label, affixes };
@@ -29587,7 +29475,6 @@
           wave.nextAt = this.getNextWaveRespawnAt(wave, respawnDelay);
           return;
         }
-        let spawned = 0;
         batch.forEach((entry) => {
           const spawnGroup = this.getRuntimeSpawnGroupById(entry.replacement && entry.replacement.spawnGroupId, map);
           const enemyId = spawnGroup
@@ -29597,14 +29484,8 @@
           if (!enemyData) return;
           this.enemies.push(this.createEnemy(enemyData, this.getFieldHuntSpawn(entry.spawn, spawnGroup)));
           this.addFieldSpawnPressure(wave, entry.spawn, FIELD_RESPAWN_SPAWN_PRESSURE, now);
-          spawned += 1;
         });
-        wave.spawnedSinceToast = Math.max(0, Number(wave.spawnedSinceToast) || 0) + spawned;
         wave.nextAt = this.getNextWaveRespawnAt(wave, respawnDelay);
-        if (spawned && !wave.pending.length) {
-          this.toast(`Respawn batch arrived: ${Math.max(spawned, Number(wave.spawnedSinceToast) || spawned)}.`);
-          wave.spawnedSinceToast = 0;
-        }
         return;
       }
       if (this.isWaveRespawnBlockedByPlayer(wave)) {
@@ -29616,7 +29497,6 @@
         wave.nextAt = now + WAVE_RESPAWN_BLOCK_RETRY_SECONDS;
         return;
       }
-      let spawned = 0;
       for (let index = 0; index < count; index += 1) {
         const replacement = wave.pending.shift();
         const enemyId = this.getWaveReplacementEnemyId(replacement);
@@ -29626,14 +29506,8 @@
           ? this.chooseWaveReplacementSpawnPoint(replacement, index)
           : this.chooseSpawnPoint(index, { replacement: true });
         this.enemies.push(this.createEnemy(enemyData, spawn));
-        spawned += 1;
       }
-      wave.spawnedSinceToast = Math.max(0, Number(wave.spawnedSinceToast) || 0) + spawned;
       wave.nextAt = wave.pending.length ? now + wave.delay : 0;
-      if (spawned && !wave.pending.length) {
-        this.toast(`Respawn batch arrived: ${Math.max(spawned, Number(wave.spawnedSinceToast) || spawned)}.`);
-        wave.spawnedSinceToast = 0;
-      }
     }
 
     updateHeldAttack() {
@@ -29673,7 +29547,11 @@
           this.heldAirborneSkillRetryIds[id] = true;
           return;
         }
+        // A competing hold may need the very next frame. Leave lone skill
+        // cadence intact (Heavy Strike can cool before its commitment ends).
+        if ((this.input.attack || this.heldSkillIds.size > 1) && !isTeleportSkill(skill) && this.isCombatLocked()) return;
         const used = this.useSkill(id, { silent: true, fromHeldInput: true, suppressCombatEmit: true });
+        if (this.heldSkillIds.size > 1 && this.heldSkillIds.delete(id)) this.heldSkillIds.add(id);
         castAttempts += 1;
         const latestCooldowns = player.skillCooldowns && typeof player.skillCooldowns === 'object' ? player.skillCooldowns : cooldowns;
         const nextCooldown = Number(latestCooldowns[id] || 0);
@@ -30238,6 +30116,51 @@
       petRuntime.mode = nextTarget ? 'loot' : 'follow';
     }
 
+    announceSupply(message, bagNotice, detail) {
+      if (detail) this.addSessionLogEntry(detail);
+      this.toast(message, { noEmit: true, noLog: !!detail, placement: 'top', kind: 'supply', bagNotice });
+    }
+
+    reportEmptySupply(id, justUsed, manual, pending) {
+      if (Number(this.state.consumables[id]) > 0) return;
+      this.petWarnings ||= new WeakMap();
+      let reported = this.petWarnings.get(this.state);
+      if (!reported) this.petWarnings.set(this.state, reported = new Set());
+      if (!justUsed && !manual && reported.has(id)) return;
+      const pet = this.state.pet;
+      const active = ['hp', 'mp'].filter(kind => pet[kind + 'PotionId'] === id &&
+        (kind === 'hp' ? pet.autoHp : pet.autoMp));
+      if (!manual || pet.unlocked && active.length) reported.add(id);
+      const town = this.getNearestRegionalTownMapId().replace(/(?:Armor|Supply|Weapon|Special)Shop$/, '');
+      const sells = entry => entry.consumableId === id && entry.quantity === 1;
+      const shops = Data.SHOP_VENDOR_CATALOGS.filter(shop => shop.typeId === 'supply' && shop.entries.some(sells));
+      const local = shops.find(shop => shop.townId === town);
+      const source = local ? `${local.name} · ${local.entries.find(sells).cost} coins` : shops.map(shop => shop.name).join(' or ');
+      const label = active.map(kind => `${kind.toUpperCase()} ≤${pet[kind + 'Threshold']}%`).join(' / ');
+      const item = getConsumableDefinitionById(id);
+      const message = manual ? manual.message : `Pet auto ${label} · ${item.name} empty.`;
+      let reserve = '';
+      // A shortcut can be empty while the Bag still has other doses.
+      // Keep the player's choice. A single meter can't replace a ration.
+      if (manual && !!item.hpFlat !== !!item.resourceFlat) {
+        const kind = item.hpFlat ? 'hp' : 'mp';
+        const count = getPetPotionOptions(kind).reduce((sum, entry) =>
+          sum + Math.max(0, Math.floor(Number(this.state.consumables[entry.id]) || 0)), 0);
+        if (count) reserve = `${count} ${kind.toUpperCase()} item${count === 1 ? '' : 's'}`;
+      }
+      const warning = message + (reserve ? ' ' + reserve + ' in Bag.' : '') + ' ' + source;
+      let bagNotice = manual ? manual.brief : 'Pet out · ' + label;
+      if (reserve) bagNotice = (justUsed ? manual.brief : 'Empty') + '\n' + reserve;
+      if (pending) pending.push({ warning, label, source, bagNotice });
+      else this.announceSupply(warning, bagNotice);
+    }
+
+    usePetSupply(id, pending) {
+      const used = this.state.consumables[id] > 0 && this.useConsumable(id, { silent: true, source: 'pet' });
+      this.reportEmptySupply(id, used, null, pending);
+      return used;
+    }
+
     updatePetAssist(delta) {
       this.state.pet = createPetState(this.state.pet);
       const pet = this.state.pet;
@@ -30247,28 +30170,32 @@
       const now = nowSeconds();
       const player = this.state.player;
       const stats = this.getStats();
-      const usedConsumables = new Set();
+      // The live status has one slot. Resolve both thresholds before
+      // announcing a shortage so a second warning cannot erase the first.
+      const pending = runtime.supplyWarnings ||= [];
+      let usedForHp = false;
       if (pet.autoHp && now >= Number(runtime.hp || 0) && stats.maxHp > 0) {
-        const hpRatio = Number(player.hp || 0) / stats.maxHp;
-        if (hpRatio > 0 && hpRatio <= pet.hpThreshold / 100 && Number(this.state.consumables[pet.hpPotionId] || 0) > 0) {
-          this.useConsumable(pet.hpPotionId, { silent: true, source: 'pet' });
-          usedConsumables.add(pet.hpPotionId);
-          runtime.hp = now + PET_AUTO_POTION_COOLDOWN;
-        } else {
-          runtime.hp = now + PET_AUTO_POTION_MISS_INTERVAL;
-        }
+        const ratio = Number(player.hp || 0) / stats.maxHp;
+        usedForHp = ratio > 0 && ratio <= pet.hpThreshold / 100 && this.usePetSupply(pet.hpPotionId, pending);
+        runtime.hp = now + (usedForHp ? PET_AUTO_POTION_COOLDOWN : PET_AUTO_POTION_MISS_INTERVAL);
       }
       if (pet.autoMp && now >= Number(runtime.mp || 0) && stats.maxMp > 0) {
-        const mpRatio = Number(player.mp || 0) / stats.maxMp;
-        if (mpRatio <= pet.mpThreshold / 100 && usedConsumables.has(pet.mpPotionId)) {
-          runtime.mp = now + PET_AUTO_POTION_COOLDOWN;
-        } else if (mpRatio <= pet.mpThreshold / 100 && Number(this.state.consumables[pet.mpPotionId] || 0) > 0) {
-          this.useConsumable(pet.mpPotionId, { silent: true, source: 'pet' });
-          usedConsumables.add(pet.mpPotionId);
-          runtime.mp = now + PET_AUTO_POTION_COOLDOWN;
-        } else {
-          runtime.mp = now + PET_AUTO_POTION_MISS_INTERVAL;
-        }
+        const ratio = Number(player.mp || 0) / stats.maxMp;
+        const shared = usedForHp && pet.hpPotionId === pet.mpPotionId;
+        const used = ratio <= pet.mpThreshold / 100 && (shared || this.usePetSupply(pet.mpPotionId, pending));
+        runtime.mp = now + (used ? PET_AUTO_POTION_COOLDOWN : PET_AUTO_POTION_MISS_INTERVAL);
+      }
+      if (pending.length === 1) {
+        const note = pending.pop();
+        this.announceSupply(note.warning, note.bagNotice);
+      } else if (pending.length) {
+        // Keep both item names in the log. The field needs to leave
+        // enough of the fight visible to respond to the next attack.
+        const pair = pending.splice(0);
+        const short = pair.map(note => note.label + ' → ' + note.source.replace(/ Supply Shop/g, ''));
+        this.announceSupply('Pet supplies empty · ' + short.join(' / '),
+          'Pet out · ' + pair.map(note => note.label).join(' / '),
+          pair.map(note => note.warning).join('\n'));
       }
       this.updatePetLoot(delta, runtime, pet, now);
     }
@@ -31871,8 +31798,12 @@
         member.targetEnemyUid = '';
         this.startPartyDefeatPose(member);
         if (beforeHp > 0 && this.state.dungeons && this.state.dungeons.currentRun && !this.state.dungeons.currentRun.completedAt) {
-          this.state.dungeons.currentRun.partyDefeats = Math.max(0, Number(this.state.dungeons.currentRun.partyDefeats || 0)) + 1;
-          this.failDungeonObjective('partySurvival');
+          const run = this.state.dungeons.currentRun;
+          run.partyDefeats = Math.max(0, Number(run.partyDefeats || 0)) + 1;
+          if (this.failDungeonObjective('partySurvival') && run.partyDefeats === 1) {
+            const elapsed = Math.max(0, Math.floor((Date.now() - run.startedAt) / 1000));
+            this.toast(`${member.name || 'Ally'} fell at ${elapsed}s. Keep the Party Up lost for this run.`);
+          }
         }
       } else {
         this.setActorAnimation(member, 'hit', 0.3, { force: true, lock: true, loop: false });
@@ -32004,6 +31935,7 @@
     cancelEnemyPendingAttack(enemy, options) {
       if (!enemy || !enemy.pendingAttack) return false;
       const settings = options || {};
+      if (enemy.pendingAttack.kind === 'heal') enemy.lastAttackOutcome = 'interrupted';
       this.clearEnemyAttackTelegraphs(enemy);
       enemy.pendingAttack = null;
       enemy.telegraph = 0;
@@ -32076,16 +32008,25 @@
         enemy.pendingAttack = null;
         enemy.state = 'attackRecover';
         enemy.attackRecovery = 0.3;
+        let healed = false;
         for (const target of pending.recipients) {
           if (!this.enemies.includes(target) || !this.canEnemyHealRecipient(enemy, target)) continue;
           // An encounter's long-fight HP multiplier must not turn one add's
           // heal into minutes of lost progress. Heal the unscaled health pool.
           const healthPool = target.maxHp / Math.max(1, Number(target.encounterHpScale || 1));
           target.hp = clamp(target.hp + Math.max(1, Math.round(healthPool * 0.12)), 1, target.maxHp);
+          healed = true;
           this.effects.push({ type: 'recoveryPulse', recoveryKind: 'heal', ownership: 'enemy', sourceEnemyUid: String(enemy.uid || ''), recipientEnemyUid: String(target.uid || ''), x: target.x + target.w / 2, y: target.y + target.h - 4, r: 32, ttl: 0.5, duration: 0.5, color: '#62D995' });
         }
-        this.effects.push({ type: 'recoveryPulse', recoveryKind: 'heal', ownership: 'enemy', sourceEnemyUid: String(enemy.uid || ''), x: enemy.x + enemy.w / 2, y: enemy.y + enemy.h - 4, r: 43, ttl: 0.5, duration: 0.5, color: '#62D995' });
+        if (!healed) {
+          enemy.lastAttackOutcome = 'whiff';
+          return true;
+        }
+        this.effects.push({ type: 'recoveryPulse', caster: true, recoveryKind: 'heal', ownership: 'enemy', sourceEnemyUid: String(enemy.uid || ''), x: enemy.x + enemy.w / 2, y: enemy.y + enemy.h - 4, r: 43, ttl: 0.5, duration: 0.5, color: '#62D995' });
         enemy.lastAttackOutcome = 'healed';
+        const player = this.state.player;
+        const offset = enemy.x + enemy.w / 2 - (player.x + player.w / 2);
+        this.playAudioCue('enemyHeal', 1, { pan: clamp(offset / 400, -0.8, 0.8) });
         return true;
       }
       const target = this.getEnemyPendingAttackTarget(enemy, pending, characters);
@@ -32314,6 +32255,7 @@
           enemy.vy += GRAVITY * delta;
         }
         const pendingAttackHandled = this.resolveEnemyPendingAttack(enemy, combatCharacters);
+        let brakingDistance;
         const attackRecovering = !pendingAttackHandled &&
           enemy.state === 'attackRecover' &&
           Number(enemy.attackRecovery || 0) > 0;
@@ -32386,7 +32328,7 @@
           }
           this.resolveEnemyChargeContact(enemy, targetCharacter);
         } else if (data.behavior === 'boss') {
-          this.updateBoss(enemy, delta, distance, targetCharacter);
+          brakingDistance = this.updateBoss(enemy, delta, distance, targetCharacter);
         } else {
           enemy.vx = distance > 44 ? enemy.facing * data.speed * speedScale : 0;
           if (distance < 56 && enemy.attackCd <= 0 && sameCombatLane(targetActor, enemy, 34)) this.enemyMelee(enemy, targetCharacter);
@@ -32396,6 +32338,7 @@
         if (!staggered && !pendingAttackHandled && !attackRecovering && targetActor && data.behavior === 'healer' && enemy.attackCd <= 0) {
           this.healNearby(enemy);
         }
+        const groundSpeed = enemy.vx;
         if (!staggered && !pendingAttackHandled && !enemy.pendingAttack && !enemy.bossPendingAction && !attackRecovering && targetActor) {
           this.updateEnemyPlatformJump(enemy, targetActor, speedScale, currentTime, targetCharacter && targetCharacter.platform);
         }
@@ -32406,7 +32349,9 @@
         const previousY = enemy.y;
         const wasGrounded = enemy.grounded;
         enemy.previousY = enemy.y;
-        enemy.x += enemy.vx * delta;
+        // A route change or jump can replace the braking velocity.
+        enemy.x += brakingDistance !== undefined && enemy.vx === groundSpeed
+          ? brakingDistance : enemy.vx * delta;
         enemy.y += enemy.vy * delta;
         if (data.behavior !== 'flyer') {
           enemy.grounded = false;
@@ -33206,7 +33151,10 @@
 
     createBossFootprintEffect(enemy, pending, telegraph) {
       const { profile, footprint, shots } = pending;
-      const duration = telegraph ? profile.telegraph : 0.62;
+      // Only these one-shot casts consume their footprint at resolution.
+      // Repeating fields and live projectiles retain their own warnings.
+      const spent = !telegraph && !!footprint;
+      const duration = telegraph ? profile.telegraph : spent ? 0.28 : 0.62;
       return {
         type: 'bossHazard',
         actionId: pending.actionId,
@@ -33225,6 +33173,7 @@
         combatFxState: telegraph ? 'telegraph' : 'impact',
         sourceEnemyUid: String(enemy.uid || ''),
         telegraph,
+        spent,
         hazardPolarity: profile.hazardPolarity || 'danger',
         hitRule: profile.hitRule || '',
         ...this.getBossSpatialEffectFields(pending)
@@ -33437,13 +33386,13 @@
       this.pruneBossSpatialDamageResponse(enemy);
       const phase = this.updateBossEncounterPhase(enemy, encounter);
       if (enemy.bossPendingAction) {
-        enemy.vx *= 0.76;
+        const distanceMoved = brakeBoss(enemy, delta, 0.76);
         if (enemy.telegraph <= 0) this.resolveBossEncounterAction(enemy, encounter, enemy.bossPendingAction);
-        return;
+        return distanceMoved;
       }
       if (enemy.attackCd > 0) {
         if (targetCharacter && distance > 118 && !enemy.cracked) enemy.vx = enemy.facing * enemy.data.speed * 0.62;
-        else enemy.vx *= 0.82;
+        else return brakeBoss(enemy, delta, 0.82);
         return;
       }
       const actions = phase && Array.isArray(phase.actions) && phase.actions.length ? phase.actions : ['gearSlam'];
@@ -33743,6 +33692,11 @@
       for (let projectileIndex = 0; projectileIndex < initialLength; projectileIndex += 1) {
         const projectile = projectiles[projectileIndex];
         if (!projectile) continue;
+        if (projectile.resumeDelay > 0) {
+          projectile.resumeDelay = Math.max(0, projectile.resumeDelay - delta);
+          projectiles[writeIndex++] = projectile;
+          continue;
+        }
         if (projectile.ttl <= 0) {
           this.finishProjectileFlight(projectile);
           continue;
@@ -34637,6 +34591,7 @@
       const runeFieldProfile = this.getActiveRuneFieldPlayerProfile();
       const cooldownMultiplier = runeFieldProfile ? Math.min(1, Math.max(0.55, Number(runeFieldProfile.playerHasteCooldownMultiplier || 1))) : 1;
       const attackCooldown = baseCooldown * cooldownMultiplier;
+      this.heldSkillFirst = !!this.input.attack;
       player.attackTimer = time + attackCooldown;
       this.startCombatLock(GLOBAL_COMBAT_ACTION_DELAY_SECONDS, {
         movementLock: true,
@@ -35108,7 +35063,7 @@
         this.attackHitboxOverlay?.record(this.getEnemyHurtbox(enemy)?.bounds || enemy, { hit: true });
         // Only an actual one-target Chain Bolt can concentrate its unused
         // jumps. Energy Release arcs and chains through adds stay unchanged.
-        const focused = pulse.skill?.id === 'storm_mage_chain_bolt' && pulse.pulseCount === 1 && enemy.isEncounterBoss;
+        const focused = pulse.skill?.id === 'storm_mage_chain_bolt' && pulse.pulseCount === 1 && this.isBossSkillTarget(enemy);
         if (focused && enemy.marked > 0) this.applyPlayerRecoveryTick({ mp: 3 }, { visual: false });
         this.damageEnemyWithSkillLines(enemy, pulse.damage * (focused ? 2.25 : 1), pulse.skill, {
           lineCount: pulse.lineCount,
@@ -35652,7 +35607,7 @@
       // Check setup before this shot applies any new marks. Refund MP
       // once on contact, independent of the number of damage lines.
       if (enemy.marked > 0 && (id === 'mage_magic_bolt' || id === 'archer_quick_shot')) {
-        const bossBolt = enemy.isEncounterBoss && id === 'mage_magic_bolt';
+        const bossBolt = id === 'mage_magic_bolt' && this.isBossSkillTarget(enemy);
         damage *= bossBolt ? 1.4 : 1.2;
         if (bossBolt) this.applyPlayerRecoveryTick({ mp: 3 }, { visual: false });
       }
@@ -35678,8 +35633,7 @@
       const settings = options || {};
       const stats = this.getStats();
       const modifier = skill ? this.getSkillModifierForSkill(skill) : null;
-      const extraLines = Math.max(0, Math.floor(Number(modifier && modifier.extraLines || 0) || 0));
-      const lineCount = Math.max(1, Math.min(8, Math.floor(Number(settings.lineCount || getSkillLineCount(skill) || 1) || 1) + extraLines));
+      const lineCount = this.getSkillHitLines(settings.lineCount || getSkillLineCount(skill), modifier);
 	      const skillEffectScale = skill ? 1 + Math.max(0, Number(stats.skillEffectPercent || 0)) / 100 : 1;
 	      const adjustedAmount = (Number(amount) || 1) *
 	        (Number(skill && skill.lineDamageScale || 1) || 1) *
@@ -35766,16 +35720,23 @@
       };
     }
 
+    // Include both live Vault targets in boss skills. Arena physics and
+    // arena-specific tuning still use the explicit encounter flag.
+    isBossSkillTarget(enemy) {
+      return !!(enemy && (enemy.isEncounterBoss ||
+        this.isBossSpecies(enemy) && this.bossAttempt?.pending.has(enemy.uid)));
+    }
+
     isBossEnemy(enemy) {
       return !!(enemy && enemy.data && (enemy.data.behavior === 'boss' || enemy.elite));
     }
 
-    isAttunementBossEnemy(enemy) {
+    isBossSpecies(enemy) {
       return !!(enemy && enemy.data && enemy.data.behavior === 'boss');
     }
 
     isAttunementEliteEnemy(enemy) {
-      if (!enemy || this.isAttunementBossEnemy(enemy)) return false;
+      if (!enemy || this.isBossSpecies(enemy)) return false;
       return !!(enemy.elite || (enemy.eliteAffixIds || []).length || enemy.data && enemy.data.behavior === 'elite');
     }
 
@@ -35789,6 +35750,33 @@
 
     getScaledShieldAmount(amount, stats) {
       return getScaledShieldAmount(amount, stats || this.getStats());
+    }
+
+    getSkillHitLines(base, modifier) {
+      const extra = Math.max(0, Math.floor(Number(modifier?.extraLines) || 0));
+      return clamp(Math.floor(Number(base) || 1) + extra, 1, 8);
+    }
+
+    getCastCooldown(skill, modifier, stats, fieldScale = this.getRuneFieldSkillCooldownMultiplier(skill)) {
+      return Math.max(0.25, this.getSkillCooldownDuration(skill, modifier, stats) * fieldScale);
+    }
+
+    getSkillCastPreview(skill, rank, modifier, stats = this.getStats()) {
+      const level = Math.max(1, Number(rank) || 1);
+      if (modifier === undefined) modifier = this.getSkillModifierForSkill(skill, level);
+      const party = Data.ADVANCED_CLASSES[skill.owner]?.partySkillId === skill.id;
+      const field = party ? 1 : this.getRuneFieldSkillCooldownMultiplier(skill);
+      const timing = party ? this.getPartySkillTiming(skill, level, modifier, stats) : {
+        mpCost: this.getRuntimeSkillResourceCost(skill, level, modifier, stats),
+        cooldown: this.getCastCooldown(skill, modifier, stats, field)
+      };
+      const base = getSkillLineCount(skill);
+      const lines = base ? this.getSkillHitLines(base, modifier) : 0;
+      // Per contact, before target, class-resource, critical and conditional effects.
+      const total = lines ? this.getSkillBasePower(skill, level, { power: 1 }) *
+        (Number(skill.lineDamageScale) || 1) * (Number(modifier?.damageScale) || 1) *
+        (1 + Math.max(0, Number(stats.skillEffectPercent) || 0) / 100) : 0;
+      return { ...timing, lines, total, field, rift: this.getActiveRiftRuntimeEffects().playerResourceCostScale };
     }
 
     getSkillResourceCost(skill, rank, modifier, stats) {
@@ -36140,10 +36128,14 @@
       return hits;
     }
 
-    getRoleAreaCenter(distance, yOffset) {
+    getBloodCleaveArea(rank, facing) {
+      return { ...this.getRoleAreaCenter(104, 0, facing), r: 112 + rank * 2.5 };
+    }
+
+    getRoleAreaCenter(distance, yOffset, facing) {
       const player = this.state.player;
       return {
-        x: player.x + player.w / 2 + (player.facing || 1) * Number(distance || 110),
+        x: player.x + player.w / 2 + (facing || player.facing || 1) * Number(distance || 110),
         y: player.y + player.h / 2 + Number(yOffset || 0)
       };
     }
@@ -36259,7 +36251,7 @@
           mechanics.fighterComboUid = target.uid;
           mechanics.fighterComboStacks = sameTarget ? clamp(Number(mechanics.fighterComboStacks || 0) + 1, 1, 3) : 1;
           mechanics.fighterComboExpiresAt = nowSeconds() + 4;
-          const comboBonus = target.isEncounterBoss && mechanics.fighterComboStacks === 3 ? 0.25 : 0;
+          const comboBonus = mechanics.fighterComboStacks === 3 && this.isBossSkillTarget(target) ? 0.25 : 0;
           this.hitRoleTarget(target, skill, power * (0.86 + mechanics.fighterComboStacks * 0.08 + comboBonus), { contactPoint, stagger: 0.8 + mechanics.fighterComboStacks * 0.25, knockback: 65 });
           this.gainResource(7 + rank + mechanics.fighterComboStacks);
         }
@@ -36353,11 +36345,11 @@
       }
       if (id === 'berserker_blood_cleave') {
         const hpPct = clamp(player.hp / Math.max(1, stats.maxHp), 0, 1);
-        const center = this.getRoleAreaCenter(104, 0);
+        const center = this.getBloodCleaveArea(rank);
         // Keep the low-health payoff and the full hit on the nearest target.
         const cleave = 0.62 + (1 - hpPct) * 0.9;
         const secondaryScale = 0.52 + 0.2 * clamp((1 - hpPct) / 0.5, 0, 1);
-        this.roleAreaHit(center.x, center.y, 112 + rank * 2.5, power * cleave, skill,
+        this.roleAreaHit(center.x, center.y, center.r, power * cleave, skill,
           { stagger: 1.2, knockback: 115, resourcePerHit: 7, nearestFirst: true, secondaryScale });
         return true;
       }
@@ -36628,7 +36620,7 @@
       const partyTiming = partySkill ? this.getPartySkillTiming(skill, rank, skillModifier, stats) : null;
       const cost = partyTiming ? partyTiming.mpCost : this.getRuntimeSkillResourceCost(skill, rank, skillModifier, stats);
       if (cost && player.mp < cost) {
-        if (!settings.silent) this.toastSkillBlock(skill, 'MP is too low.', 'mp');
+        if (!settings.silent) this.toastSkillBlock(skill, `This skill costs ${cost} MP. Attack uses none.`, 'mp');
         return false;
       }
       if (skill.targeting && skill.targeting.mode === 'chain') {
@@ -36639,6 +36631,7 @@
         }
       }
       const resourceBeforeSkill = Number(player.mp || 0);
+      if (!teleportSkill) this.heldSkillFirst = false;
       this.spendPlayerMp(cost, time);
       this.recordRiftCounterplayEvent({
         type: 'skill_spent',
@@ -36650,7 +36643,7 @@
         maxResource: Math.max(1, Number(stats.maxMp || 1))
       });
       const cooldown = partyTiming ? partyTiming.cooldown
-        : Math.max(0.25, this.getSkillCooldownDuration(skill, skillModifier, stats) * this.getRuneFieldSkillCooldownMultiplier(skill));
+        : this.getCastCooldown(skill, skillModifier, stats);
       if (skill.id === 'rune_mage_ground_glyph' || skill.id === 'rune_mage_grand_inscription') {
         // Retire the previous cast's refund budget before the new windup.
         // Its field can still pulse and extend, even if this cast is interrupted.
@@ -36976,7 +36969,7 @@
     usePartySkill() {
       const skillId = this.getPartySkillId();
       if (!skillId) {
-        this.toast('Advanced class party skill unlocks at level 25.');
+        this.toast('Choose an advanced class at Level 25, then learn its party skill.');
         return false;
       }
       return this.useSkill(skillId);
@@ -37042,7 +37035,7 @@
         const hpPct = clamp(this.state.player.hp / Math.max(1, stats.maxHp), 0, 1);
         roleBonus *= 1 + (1 - hpPct) * 0.58;
         if (enemy && this.isBossEnemy(enemy)) {
-          const rageBonus = enemy.isEncounterBoss ? Math.min(this.state.player.resource, 100) * 0.0025 : 0;
+          const rageBonus = this.isBossSkillTarget(enemy) ? Math.min(this.state.player.resource, 100) * 0.0025 : 0;
           roleBonus *= skillId === 'berserker_blood_cleave' ? 1.18 + rageBonus : 1.1;
         }
       }
@@ -37066,7 +37059,7 @@
       if (owner === 'stormMage' && enemy && this.isBossEnemy(enemy)) roleBonus *= 0.93;
       if (owner === 'trapper' && enemy && !this.isBossEnemy(enemy)) roleBonus *= 1.08;
       roleBonus *= this.getActiveRiftRuntimeEffects().playerDamageScale;
-      const bossDamageBonus = enemy && this.isAttunementBossEnemy(enemy) ? this.getAttunementBonusScale(stats, 'bossDamagePercent', ATTUNEMENT_DAMAGE_BONUS_CAP) : 1;
+      const bossDamageBonus = enemy && this.isBossSpecies(enemy) ? this.getAttunementBonusScale(stats, 'bossDamagePercent', ATTUNEMENT_DAMAGE_BONUS_CAP) : 1;
       const eliteDamageBonus = enemy && this.isAttunementEliteEnemy(enemy) ? this.getAttunementBonusScale(stats, 'eliteDamagePercent', ATTUNEMENT_DAMAGE_BONUS_CAP) : 1;
       const executeDamageBonus = enemy && Number(enemy.hp || 0) / Math.max(1, Number(enemy.maxHp || 1)) <= 0.35
         ? this.getAttunementBonusScale(stats, 'executeDamagePercent', ATTUNEMENT_DAMAGE_BONUS_CAP)
@@ -37229,6 +37222,7 @@
       this.state.lootDrops.push(drop);
       this.invalidateLootDropCaches();
       this.enforceLootDropCap();
+      if (item.materialId && !drop.playerDropped && drop.sourceMonsterId) this.recordHuntProof({ drop });
       return drop;
     }
 
@@ -37254,7 +37248,7 @@
       this.ensureRuntimeState();
       const id = normalizeId(uid);
       const item = (this.state.inventory || []).find((candidate) => candidate && candidate.uid === id);
-      if (!item) return false;
+      if (!item || this.hasAmbiguousGearId(id)) return false;
       if (item.locked) {
         this.toast('Unlock the item before dropping it.');
         return false;
@@ -37274,7 +37268,7 @@
       const id = normalizeId(uid);
       const entry = Object.entries(this.state.equipment || {})
         .find(([, item]) => item && normalizeId(item.uid) === id);
-      if (!entry) return false;
+      if (!entry || this.hasAmbiguousGearId(id)) return false;
       const [, item] = entry;
       if (item.locked) {
         this.toast('Unlock the item before dropping it.');
@@ -37400,8 +37394,7 @@
       return rollMonsterGlobalRareDropCountForEngine(enemy, this.state, this, bonus);
     }
 
-    generateMonsterLootDrops(enemy, player) {
-      const enemyData = enemy && enemy.data ? enemy.data : enemy;
+    getMonsterLootRates(enemy) {
       const eliteAffixIds = Array.isArray(enemy && enemy.eliteAffixIds) ? enemy.eliteAffixIds : [];
       let affixLootBonus = 0;
       for (let index = 0; index < eliteAffixIds.length; index += 1) {
@@ -37413,10 +37406,40 @@
       const adminDropRate = this.state && this.state.adminSettings && Number.isFinite(Number(this.state.adminSettings.dropRate))
         ? Number(this.state.adminSettings.dropRate)
         : this.getAdminRate('dropRate');
+      const coupon = this.getRateCouponMultiplier('drop');
       const dropTableMultiplier = getMonsterDropTableMultiplier(this, dropBonus, {
         adminMultiplier: adminDropRate,
-        couponMultiplier: this.getRateCouponMultiplier('drop')
+        couponMultiplier: coupon
       });
+      return { dropBonus, dropTableMultiplier, coupon, targetFarmBonus };
+    }
+
+    // The catalog uses the top of the species level range to include all
+    // eligible pieces. A lower level spawn can have a smaller equipment pool.
+    getMonsterGuideOdds(enemyId) {
+      const enemy = getById(Data.ENEMIES, enemyId);
+      if (!enemy) return null;
+      const active = enemy.behavior === 'boss' && this.enemies?.find(actor =>
+        actor.id === enemyId && actor.hp > 0 && !actor.removed);
+      const rates = this.getMonsterLootRates(active || enemy);
+      const affixes = (active?.eliteAffixIds || []).map(id => getById(Data.ELITE_AFFIXES, id)?.name).filter(Boolean).join(', ');
+      const chances = {};
+      let base = 0;
+      let adjusted = 0;
+      for (const table of getMonsterDropTables(enemy, this.state)) {
+        const chance = getEffectiveMonsterDropTableChance(table, enemy, rates.dropBonus, this, rates.dropTableMultiplier);
+        chances[table.id] = chance;
+        base += table.chance;
+        adjusted += chance;
+      }
+      const source = getBossEquipmentSource(enemyId);
+      const set = source && { base: source.dropChance, adjusted: this.getBossSetDropChance(source) };
+      return { ...rates, base, adjusted, chances, set, affixes, level: Math.max(...enemy.levelRange) };
+    }
+
+    generateMonsterLootDrops(enemy, player) {
+      const enemyData = enemy && enemy.data ? enemy.data : enemy;
+      const { dropBonus, dropTableMultiplier } = this.getMonsterLootRates(enemy);
 	      const equipment = [];
 	      const stackable = new Map();
 	      let generatedCount = 0;
@@ -37456,7 +37479,11 @@
           }
         });
 	        this.recordBossSetDropRoll(bossSource, !!bossItem);
-	        addGeneratedItem(bossItem);
+        addGeneratedItem(bossItem);
+        if (fulfilled) {
+          (this.state.pendingBossGear ||= []).push(bossItem);
+          this.notifyRewardToast(`${bossItem.name} secured. Pick it up here or collect in Inventory after leaving.`);
+        }
 	      }
 	      const dropTables = getMonsterDropTables(enemy, this.state);
 	      for (let index = 0; index < dropTables.length; index += 1) {
@@ -37484,71 +37511,22 @@
 	    }
 
     getCurrentMapLootDropCacheContext() {
-      const channelId = this.getCurrentChannelId();
-      if (getEngineLootHelper('createLootDropCacheContext')) {
-        return getEngineLootHelper('createLootDropCacheContext')(this.state, channelId);
-      }
-      if (!this.state) return null;
-      const source = Array.isArray(this.state.lootDrops) ? this.state.lootDrops : (this.state.lootDrops = []);
-      return {
-        source,
-        length: source.length,
-        mapId: this.state.mapId,
-        channelId
-      };
+      return getEngineLootHelper('createLootDropCacheContext')(this.state, this.getCurrentChannelId());
     }
 
     lootDropCacheMatches(cache, context) {
-      if (getEngineLootHelper('lootDropCacheMatches')) {
-        return getEngineLootHelper('lootDropCacheMatches')(cache, context);
-      }
-      return !!(cache &&
-        context &&
-        cache.source === context.source &&
-        cache.length === context.length &&
-        cache.mapId === context.mapId &&
-        cache.channelId === context.channelId);
+      return getEngineLootHelper('lootDropCacheMatches')(cache, context);
     }
 
     rebuildCurrentMapLootDropCaches(context) {
-      if (!context) return null;
-      if (getEngineLootHelper('createCurrentMapLootDropCaches')) {
-        const caches = getEngineLootHelper('createCurrentMapLootDropCaches')(context, {
-          normalizeId,
-          normalizeMapChannelId
-        });
-        if (!caches) return null;
-        this.currentMapLootDropsCache = caches.listCache;
-        this.currentMapLootDropUidMapCache = caches.uidMapCache;
-        return this.currentMapLootDropsCache;
-      }
-      const source = context.source;
-      const result = [];
-      const uidMap = new Map();
-      for (let index = 0; index < source.length; index += 1) {
-        const drop = source[index];
-        if (!drop || drop.mapId !== context.mapId) continue;
-        if (normalizeMapChannelId(drop.channelId) === context.channelId) {
-          result.push(drop);
-          const uid = normalizeId(drop.uid);
-          if (uid && !uidMap.has(uid)) uidMap.set(uid, drop);
-        }
-      }
-      this.currentMapLootDropsCache = {
-        source,
-        length: context.length,
-        mapId: context.mapId,
-        channelId: context.channelId,
-        result
-      };
-      this.currentMapLootDropUidMapCache = {
-        source,
-        length: context.length,
-        mapId: context.mapId,
-        channelId: context.channelId,
-        result: uidMap
-      };
-      return this.currentMapLootDropsCache;
+      const caches = getEngineLootHelper('createCurrentMapLootDropCaches')(context, {
+        normalizeId,
+        normalizeMapChannelId
+      });
+      if (!caches) return null;
+      this.currentMapLootDropsCache = caches.listCache;
+      this.currentMapLootDropUidMapCache = caches.uidMapCache;
+      return caches.listCache;
     }
 
     getCurrentMapLootDropsCache() {
@@ -37568,35 +37546,16 @@
       const context = this.getCurrentMapLootDropCacheContext();
       if (!context) return new Map();
       const cache = this.currentMapLootDropUidMapCache;
-      if (this.lootDropCacheMatches(cache, context)) {
-        return cache.result;
-      }
+      if (this.lootDropCacheMatches(cache, context)) return cache.result;
       const listCache = this.currentMapLootDropsCache;
-      const result = new Map();
       if (this.lootDropCacheMatches(listCache, context)) {
-        const list = Array.isArray(listCache.result) ? listCache.result : [];
-        if (getEngineLootHelper('createLootDropUidMapCache')) {
-          const uidMapCache = getEngineLootHelper('createLootDropUidMapCache')(context, list, { normalizeId });
-          this.currentMapLootDropUidMapCache = uidMapCache;
-          return uidMapCache ? uidMapCache.result : result;
-        }
-        for (let index = 0; index < list.length; index += 1) {
-          const drop = list[index];
-          const uid = normalizeId(drop && drop.uid);
-          if (uid && !result.has(uid)) result.set(uid, drop);
-        }
-        this.currentMapLootDropUidMapCache = {
-          source: context.source,
-          length: context.length,
-          mapId: context.mapId,
-          channelId: context.channelId,
-          result
-        };
-        return result;
+        this.currentMapLootDropUidMapCache = getEngineLootHelper('createLootDropUidMapCache')(
+          context, listCache.result, { normalizeId }
+        );
       } else {
-        const rebuiltCache = this.rebuildCurrentMapLootDropCaches(context);
-        return this.currentMapLootDropUidMapCache && rebuiltCache ? this.currentMapLootDropUidMapCache.result : result;
+        this.rebuildCurrentMapLootDropCaches(context);
       }
+      return this.currentMapLootDropUidMapCache.result;
     }
 
     findCurrentMapLootDropByUid(uid) {
@@ -37606,33 +37565,10 @@
     }
 
     removeLootDropByUid(uid) {
-      const id = normalizeId(uid);
-      const drops = Array.isArray(this.state && this.state.lootDrops) ? this.state.lootDrops : null;
-      if (getEngineLootHelper('removeLootDropByUid')) {
-        const result = getEngineLootHelper('removeLootDropByUid')(drops, id, { normalizeId });
-        if (result && result.removed) {
-          this.invalidateLootDropCaches();
-          return true;
-        }
-        return false;
-      }
-      if (!id || !drops || !drops.length) return false;
-      let writeIndex = 0;
-      let removed = false;
-      for (let index = 0; index < drops.length; index += 1) {
-        const drop = drops[index];
-        if (drop && drop.uid === id) {
-          removed = true;
-          continue;
-        }
-        drops[writeIndex] = drop;
-        writeIndex += 1;
-      }
-      if (removed) {
-        drops.length = writeIndex;
-        this.invalidateLootDropCaches();
-      }
-      return removed;
+      const drops = this.state && this.state.lootDrops;
+      const result = getEngineLootHelper('removeLootDropByUid')(drops, uid, { normalizeId });
+      if (result.removed) this.invalidateLootDropCaches();
+      return result.removed;
     }
 
     updateLootDrops(delta) {
@@ -37641,6 +37577,7 @@
       this.reachableLootCache = null;
       this.ensureRuntimeState();
       const channelId = this.getCurrentChannelId();
+      const elapsed = clamp(Number(delta) || 0, 0, 0.05);
       drops.forEach((drop) => {
         if (!drop) return;
         if (drop.mapId !== this.state.mapId) return;
@@ -37656,97 +37593,87 @@
             return;
           }
         }
-        const step = clamp(Number(delta) || 0, 0, 0.05);
-        const worldHeight = Number(this.runtime && this.runtime.worldHeight || WORLD_HEIGHT);
-        const previousY = Number(drop.y || drop.landY || worldHeight - 44);
-        drop.vy = Number(drop.vy || 0) + LOOT_DROP_GRAVITY * step;
-        drop.x = clamp(Number(drop.x || 0) + Number(drop.vx || 0) * step, 32, this.runtime.worldWidth - 32);
-        // A high loot toss can pass through an overhead bridge. Only land on
-        // surfaces at or below the release point, including a lower ledge.
-        const searchY = Math.max(previousY + LOOT_GROUND_OFFSET - 1, drop.launchY || 0);
-        const landingSurface = this.findDropLandingSurface(drop.x, searchY, { allowNearest: true });
-        const landY = landingSurface ? landingSurface.y : worldHeight - 44;
-        drop.landY = landY;
-        if (landingSurface) drop.landX = landingSurface.x;
-        drop.y = previousY + drop.vy * step;
-        if (drop.y < 60) {
-          drop.y = 60;
-          drop.vy = Math.max(0, drop.vy);
+        // Resolve ledges, drag and the bounce at the same instants on every
+        // display. Each throw carries its own remainder through saves.
+        let remaining = elapsed + clamp(Number(drop.flightRemainder) || 0, 0, LOOT_DROP_STEP);
+        while (drop.airborne && remaining >= LOOT_DROP_STEP - 1e-9) {
+          this.stepLootDrop(drop);
+          remaining -= LOOT_DROP_STEP;
         }
-        if (drop.vy >= 0 && drop.y >= landY) {
-          drop.y = landY;
-          drop.x = clamp(landingSurface ? landingSurface.x : Number(drop.x || 0), 32, this.runtime.worldWidth - 32);
-          if (Number(drop.bounces || 0) < 1 && Math.abs(Number(drop.vy || 0)) > 180) {
-            drop.vy = -Math.abs(drop.vy) * 0.28;
-            drop.vx = 0;
-            drop.bounces = Number(drop.bounces || 0) + 1;
-          } else {
-            drop.vy = 0;
-            drop.vx = 0;
-            drop.airborne = false;
-            drop.settledAt = Date.now();
-            drop.settledX = drop.x;
-            drop.landX = drop.x;
-            drop.landY = drop.y;
-          }
-        } else if (Math.abs(Number(drop.vx || 0)) > LOOT_DROP_SETTLE_SPEED) {
-          drop.vx *= 0.992;
-        }
+        drop.flightRemainder = drop.airborne && remaining > 1e-9 ? remaining : undefined;
       });
     }
 
+    stepLootDrop(drop) {
+      const step = LOOT_DROP_STEP;
+      const worldHeight = Number(this.runtime && this.runtime.worldHeight || WORLD_HEIGHT);
+      const previousY = Number(drop.y || drop.landY || worldHeight - 44);
+      drop.vy = Number(drop.vy || 0) + LOOT_DROP_GRAVITY * step;
+      drop.x = clamp(Number(drop.x || 0) + Number(drop.vx || 0) * step, 32, this.runtime.worldWidth - 32);
+      // A high loot toss can pass through an overhead bridge. Only land on
+      // surfaces at or below the release point, including a lower ledge.
+      const searchY = Math.max(previousY + LOOT_GROUND_OFFSET - 1, drop.launchY || 0);
+      const landingSurface = this.findDropLandingSurface(drop.x, searchY, { allowNearest: true });
+      const landY = landingSurface ? landingSurface.y : worldHeight - 44;
+      drop.landY = landY;
+      if (landingSurface) drop.landX = landingSurface.x;
+      drop.y = previousY + drop.vy * step;
+      if (drop.y < 60) {
+        drop.y = 60;
+        drop.vy = Math.max(0, drop.vy);
+      }
+      if (drop.vy >= 0 && drop.y >= landY) {
+        drop.y = landY;
+        drop.x = clamp(landingSurface ? landingSurface.x : Number(drop.x || 0), 32, this.runtime.worldWidth - 32);
+        if (Number(drop.bounces || 0) < 1 && Math.abs(Number(drop.vy || 0)) > 180) {
+          drop.vy = -Math.abs(drop.vy) * 0.28;
+          drop.vx = 0;
+          drop.bounces = Number(drop.bounces || 0) + 1;
+        } else {
+          drop.vy = 0;
+          drop.vx = 0;
+          drop.airborne = false;
+          drop.settledAt = Date.now();
+          drop.settledX = drop.x;
+          drop.landX = drop.x;
+          drop.landY = drop.y;
+        }
+      } else if (Math.abs(Number(drop.vx || 0)) > LOOT_DROP_SETTLE_SPEED) {
+        drop.vx *= 0.992;
+      }
+    }
+
     isLootCollectible(drop) {
-      if (getEngineLootHelper('isLootCollectible')) return getEngineLootHelper('isLootCollectible')(drop);
-      return !!(drop && !drop.airborne && (Number(drop.settledAt || 0) > 0 || Number(drop.createdAt || 0) > 0));
+      return getEngineLootHelper('isLootCollectible')(drop);
     }
 
     lootDrawBox(drop) {
-      if (getEngineLootHelper('createLootDrawBox')) {
-        return getEngineLootHelper('createLootDrawBox')(drop, { itemShouldShowTierAura });
+      const box = getEngineLootHelper('createLootDrawBox')(drop, { itemShouldShowTierAura });
+      if (drop.airborne && drop.flightRemainder > 0) {
+        // Smooth the shared Canvas and Pixi pose without moving the pickup.
+        const fraction = Math.min(drop.flightRemainder / LOOT_DROP_STEP, 1);
+        const vy = Number(drop.vy || 0) + LOOT_DROP_GRAVITY * LOOT_DROP_STEP;
+        const x = clamp(drop.x + Number(drop.vx || 0) * LOOT_DROP_STEP, 32, this.runtime.worldWidth - 32);
+        const y = clamp(drop.y + vy * LOOT_DROP_STEP, 60, drop.landY || Infinity);
+        box.x += (x - drop.x) * fraction;
+        box.y += (y - drop.y) * fraction;
       }
-      const size = itemShouldShowTierAura(drop.item) ? 24 : 26;
-      return {
-        x: drop.x - size / 2,
-        y: drop.y + LOOT_GROUND_OFFSET + 3 - size,
-        shadowY: Number(drop.landY ?? drop.y) + LOOT_GROUND_OFFSET,
-        w: size,
-        h: size
-      };
+      return box;
     }
 
     lootDrawBoxOverlapsBox(drop, box) {
-      if (!drop || !box) return false;
-      if (getEngineLootHelper('lootDrawBoxOverlapsBox')) {
-        return getEngineLootHelper('lootDrawBoxOverlapsBox')(drop, box, {
-          itemShouldShowTierAura,
-          rectOverlapsBox
-        });
-      }
-      const size = itemShouldShowTierAura(drop && drop.item) ? 44 : 58;
-      return rectOverlapsBox(
-        box,
-        Number(drop.x || 0) - size / 2,
-        Number(drop.y || 0) + LOOT_GROUND_OFFSET - size,
-        size,
-        size
-      );
+      return getEngineLootHelper('lootDrawBoxOverlapsBox')(drop, box, {
+        itemShouldShowTierAura,
+        rectOverlapsBox
+      });
     }
 
     lootDropCouldOverlapBox(drop, box) {
-      if (!drop || !box) return false;
-      if (getEngineLootHelper('lootDropCouldOverlapBox')) {
-        return getEngineLootHelper('lootDropCouldOverlapBox')(drop, box, {
-          broadHalfWidth: LOOT_DRAW_BROAD_HALF_WIDTH,
-          broadTop: LOOT_DRAW_BROAD_TOP,
-          broadBottom: LOOT_DRAW_BROAD_BOTTOM
-        });
-      }
-      const dropX = Number(drop.x || 0);
-      const dropY = Number(drop.y || 0);
-      return dropX >= Number(box.x || 0) - LOOT_DRAW_BROAD_HALF_WIDTH &&
-        dropX <= Number(box.x || 0) + Number(box.w || 0) + LOOT_DRAW_BROAD_HALF_WIDTH &&
-        dropY >= Number(box.y || 0) - LOOT_DRAW_BROAD_BOTTOM &&
-        dropY <= Number(box.y || 0) + Number(box.h || 0) + LOOT_DRAW_BROAD_TOP;
+      return getEngineLootHelper('lootDropCouldOverlapBox')(drop, box, {
+        broadHalfWidth: LOOT_DRAW_BROAD_HALF_WIDTH,
+        broadTop: LOOT_DRAW_BROAD_TOP,
+        broadBottom: LOOT_DRAW_BROAD_BOTTOM
+      });
     }
 
     findLootAtWorldPoint(point) {
@@ -37831,160 +37758,49 @@
     }
 
     createLootInventoryAdmissionContext() {
-      if (getEngineLootHelper('createLootInventoryAdmissionContext')) {
-        return getEngineLootHelper('createLootInventoryAdmissionContext')();
-      }
-      return {
-        capacities: {},
-        usedSlots: {},
-        stackableAddCapacities: {
-          usable: new Map(),
-          etc: new Map()
-        }
-      };
+      return getEngineLootHelper('createLootInventoryAdmissionContext')();
     }
 
     getLootAdmissionContextCapacity(context, tabId) {
-      if (getEngineLootHelper('getLootAdmissionContextCapacity')) {
-        return getEngineLootHelper('getLootAdmissionContextCapacity')(context, tabId, {
-          normalizeInventoryTab,
-          getInventoryCapacity: (tab) => this.getInventoryCapacity(tab)
-        });
-      }
-      const tab = normalizeInventoryTab(tabId);
-      if (!context || typeof context !== 'object') return this.getInventoryCapacity(tab);
-      context.capacities = context.capacities && typeof context.capacities === 'object' ? context.capacities : {};
-      if (!Object.prototype.hasOwnProperty.call(context.capacities, tab)) {
-        context.capacities[tab] = this.getInventoryCapacity(tab);
-      }
-      return Math.max(0, Math.floor(Number(context.capacities[tab] || 0) || 0));
+      return getEngineLootHelper('getLootAdmissionContextCapacity')(context, tabId, {
+        normalizeInventoryTab,
+        getInventoryCapacity: (tab) => this.getInventoryCapacity(tab)
+      });
     }
 
     getLootAdmissionContextUsedSlots(context, tabId) {
-      if (getEngineLootHelper('getLootAdmissionContextUsedSlots')) {
-        return getEngineLootHelper('getLootAdmissionContextUsedSlots')(context, tabId, {
-          normalizeInventoryTab,
-          getInventoryUsedSlots: (tab) => this.getInventoryUsedSlots(tab)
-        });
-      }
-      const tab = normalizeInventoryTab(tabId);
-      if (!context || typeof context !== 'object') return this.getInventoryUsedSlots(tab);
-      context.usedSlots = context.usedSlots && typeof context.usedSlots === 'object' ? context.usedSlots : {};
-      if (!Object.prototype.hasOwnProperty.call(context.usedSlots, tab)) {
-        context.usedSlots[tab] = this.getInventoryUsedSlots(tab);
-      }
-      return Math.max(0, Math.floor(Number(context.usedSlots[tab] || 0) || 0));
+      return getEngineLootHelper('getLootAdmissionContextUsedSlots')(context, tabId, {
+        normalizeInventoryTab,
+        getInventoryUsedSlots: (tab) => this.getInventoryUsedSlots(tab)
+      });
     }
 
     getStackableInventoryAddCapacityForAdmission(tabId, itemId, context) {
-      if (getEngineLootHelper('getStackableInventoryAddCapacityForAdmission')) {
-        return getEngineLootHelper('getStackableInventoryAddCapacityForAdmission')(tabId, itemId, context, {
-          normalizeInventoryTab,
-          normalizeId,
-          getStackableInventoryAddCapacity: (tab, id) => this.getStackableInventoryAddCapacity(tab, id),
-          getLootAdmissionContextUsedSlots: (targetContext, tab) => this.getLootAdmissionContextUsedSlots(targetContext, tab),
-          getLootAdmissionContextCapacity: (targetContext, tab) => this.getLootAdmissionContextCapacity(targetContext, tab),
-          getStackableInventoryAddCapacityFromUsed: (tab, id, usedSlots, capacity) => this.getStackableInventoryAddCapacityFromUsed(tab, id, usedSlots, capacity)
-        });
-      }
-      const tab = normalizeInventoryTab(tabId);
-      const id = normalizeId(itemId);
-      if (tab === 'equipment' || !id) return 0;
-      if (!context || typeof context !== 'object') return this.getStackableInventoryAddCapacity(tab, id);
-      context.stackableAddCapacities = context.stackableAddCapacities && typeof context.stackableAddCapacities === 'object'
-        ? context.stackableAddCapacities
-        : {};
-      let cache = context.stackableAddCapacities[tab];
-      if (!cache || typeof cache.get !== 'function' || typeof cache.set !== 'function') {
-        cache = new Map();
-        context.stackableAddCapacities[tab] = cache;
-      }
-      if (cache.has(id)) return cache.get(id);
-      const usedSlots = this.getLootAdmissionContextUsedSlots(context, tab);
-      const capacity = this.getLootAdmissionContextCapacity(context, tab);
-      const addCapacity = this.getStackableInventoryAddCapacityFromUsed(tab, id, usedSlots, capacity);
-      cache.set(id, addCapacity);
-      return addCapacity;
+      return getEngineLootHelper('getStackableInventoryAddCapacityForAdmission')(tabId, itemId, context, {
+        normalizeInventoryTab,
+        normalizeId,
+        getStackableInventoryAddCapacity: (tab, id) => this.getStackableInventoryAddCapacity(tab, id),
+        getLootAdmissionContextUsedSlots: (targetContext, tab) => this.getLootAdmissionContextUsedSlots(targetContext, tab),
+        getLootAdmissionContextCapacity: (targetContext, tab) => this.getLootAdmissionContextCapacity(targetContext, tab),
+        getStackableInventoryAddCapacityFromUsed: (tab, id, usedSlots, capacity) => this.getStackableInventoryAddCapacityFromUsed(tab, id, usedSlots, capacity)
+      });
     }
 
     getLootDropInventoryAdmission(drop, options) {
       const settings = options || {};
       const admissionContext = settings.inventoryAdmissionContext || settings.admissionContext || null;
-      if (getEngineLootHelper('createLootDropInventoryAdmission')) {
-        return getEngineLootHelper('createLootDropInventoryAdmission')(drop, {
-          admissionContext,
-          normalizeId,
-          getCardDefinition,
-          canAddCardToInventory: (cardId) => this.canAddCardToInventory(cardId),
-          canAddStackableInventoryItem: (tab, itemId, quantity, targetOptions) => this.canAddStackableInventoryItem(tab, itemId, quantity, targetOptions),
-          shouldAutoSellLootItem: (targetDrop, item) => this.shouldAutoSellLootItem(targetDrop, item),
-          getLootAdmissionContextUsedSlots: (targetContext, tab) => this.getLootAdmissionContextUsedSlots(targetContext, tab),
-          getLootAdmissionContextCapacity: (targetContext, tab) => this.getLootAdmissionContextCapacity(targetContext, tab),
-          getEquipmentInventoryCount: () => (this.state.inventory || []).length,
-          getInventoryCapacity: (tab) => this.getInventoryCapacity(tab)
-        });
-      }
-      if (!drop || !drop.item) return { allowed: false, kind: '', quantity: 0, materialId: '', consumableId: '', cardId: '', autoSell: false, fullMessage: '' };
-      const item = drop.item;
-      const rawKind = normalizeId(item.kind || 'equipment');
-      const kind = rawKind === 'material' || rawKind === 'consumable' || rawKind === 'currency' || rawKind === 'card' ? rawKind : 'equipment';
-      const quantity = Math.max(1, Math.floor(Number(item.quantity || item.amount || 1) || 1));
-      const materialId = kind === 'material' ? normalizeId(item.materialId) : '';
-      const consumableId = kind === 'consumable' ? normalizeId(item.consumableId || item.id) : '';
-      const cardId = kind === 'card' ? normalizeId(item.cardId || item.id) : '';
-      if (kind === 'currency') return { allowed: true, kind, quantity, materialId, consumableId, cardId, autoSell: false, fullMessage: '' };
-      if (kind === 'material') {
-        if (!materialId) return { allowed: false, kind, quantity, materialId, consumableId, cardId, autoSell: false, fullMessage: '' };
-        return {
-          allowed: this.canAddStackableInventoryItem('etc', materialId, quantity, { admissionContext }),
-          kind,
-          quantity,
-          materialId,
-          consumableId,
-          cardId,
-          autoSell: false,
-          fullMessage: 'Etc inventory is full.'
-        };
-      }
-      if (kind === 'consumable') {
-        if (!consumableId) return { allowed: false, kind, quantity, materialId, consumableId, cardId, autoSell: false, fullMessage: '' };
-        return {
-          allowed: this.canAddStackableInventoryItem('usable', consumableId, quantity, { admissionContext }),
-          kind,
-          quantity,
-          materialId,
-          consumableId,
-          cardId,
-          autoSell: false,
-          fullMessage: 'Usable inventory is full.'
-        };
-      }
-	      if (kind === 'card') {
-	        return {
-	          allowed: !!(cardId && getCardDefinition(cardId) && this.canAddCardToInventory(cardId)),
-	          kind,
-          quantity,
-          materialId,
-	          consumableId,
-	          cardId,
-	          autoSell: false,
-	          fullMessage: 'Card is unavailable.'
-	        };
-      }
-      const autoSell = this.shouldAutoSellLootItem(drop, item);
-      const equipmentHasRoom = admissionContext
-        ? this.getLootAdmissionContextUsedSlots(admissionContext, 'equipment') < this.getLootAdmissionContextCapacity(admissionContext, 'equipment')
-        : (this.state.inventory || []).length < this.getInventoryCapacity('equipment');
-      return {
-        allowed: autoSell || equipmentHasRoom,
-        kind,
-        quantity,
-        materialId,
-        consumableId,
-        cardId,
-        autoSell,
-        fullMessage: 'Equipment inventory is full.'
-      };
+      return getEngineLootHelper('createLootDropInventoryAdmission')(drop, {
+        admissionContext,
+        normalizeId,
+        getCardDefinition,
+        canAddCardToInventory: (cardId) => this.canAddCardToInventory(cardId),
+        canAddStackableInventoryItem: (tab, itemId, quantity, targetOptions) => this.canAddStackableInventoryItem(tab, itemId, quantity, targetOptions),
+        shouldAutoSellLootItem: (targetDrop, item) => this.shouldAutoSellLootItem(targetDrop, item),
+        getLootAdmissionContextUsedSlots: (targetContext, tab) => this.getLootAdmissionContextUsedSlots(targetContext, tab),
+        getLootAdmissionContextCapacity: (targetContext, tab) => this.getLootAdmissionContextCapacity(targetContext, tab),
+        getEquipmentInventoryCount: () => (this.state.inventory || []).length,
+        getInventoryCapacity: (tab) => this.getInventoryCapacity(tab)
+      });
     }
 
     canLootDropFitInventory(drop, options) {
@@ -38078,10 +37894,9 @@
           source: petLoot ? 'pet-loot' : 'loot'
         }, { persist: true, reason: petLoot ? 'petLootCurrency' : 'lootCurrency' });
       } else {
-        this.state.inventory.push(item);
-        this.state.selectedInventoryUid = item.uid;
-        this.reconcileInventorySlotOrder('equipment');
+        this.receiveEquipmentDrop(item);
       }
+      if (drop.playerDropped || item.source === 'Player drop') return true;
       this.recordMonsterGuideDrop(drop.sourceMonsterId || item.sourceMonsterId, item, { dropKey: drop.sourceDropKey || item.sourceDropKey });
       this.recordCombatLootPickup(kind, 1);
       const progressChanged = this.recordProgressEvent('loot', { kind, materialId, consumableId, cardId, itemId: item.id, mapId: this.state.mapId, channelId: this.getCurrentChannelId(), count: quantity }, { audio: false, noEmit: petLoot });
@@ -38580,6 +38395,7 @@
 
     defeatEnemy(enemy) {
       if (!enemy || enemy.defeatedAt) return;
+      if (enemy.trialId && (enemy.trialId !== this.runtime?.trialId || !this.enemies.includes(enemy))) return;
       enemy.defeatedAt = nowSeconds();
       enemy.removeAt = enemy.defeatedAt + 0.72;
       enemy.hp = 0;
@@ -38619,10 +38435,11 @@
       }, 0);
       const riftRewardScale = this.getActiveRiftRuntimeEffects().rewardScale;
       const challengeReward = DIFFICULTIES[this.getDifficultyId()].reward;
-      const baseXp = Math.max(1, Math.round(getMonsterXp(enemy.level, enemy.data) * this.getFieldProgressionScale(enemy) * challengeReward *
-        (1 + this.getMapModifierBonus('xpBonus') + affixXpBonus) *
-        this.getAdminRate('xpRate') *
-        this.getRateCouponMultiplier('xp') * this.getTrainingXpMultiplier(enemy)));
+      const xpBeforeCoupon = getMonsterXp(enemy.level, enemy.data) * this.getFieldProgressionScale(enemy) * challengeReward *
+        (1 + this.getMapModifierBonus('xpBonus') + affixXpBonus) * this.getAdminRate('xpRate');
+      const xpRate = this.getRateCouponMultiplier('xp');
+      const training = this.getTrainingXpMultiplier(enemy);
+      const baseXp = Math.max(1, Math.round(xpBeforeCoupon * xpRate * training));
       const baseCurrency = Math.max(0, Math.round(this.getMonsterCoinReward(enemy.level, enemy.elite) *
         (1 + this.getMapModifierBonus('currencyBonus') + affixCurrencyBonus)));
       const xp = Math.max(1, Math.round(baseXp * riftRewardScale));
@@ -38641,7 +38458,11 @@
       this.recordMonsterGuideDefeat(enemy);
       this.recordTargetFarmDefeat(enemy);
       this.recordMapMechanicDefeat(enemy);
-      this.recordRiftDefeat(enemy, baseXp, baseCurrency);
+      if (this.state.mapId === 'endlessRift') {
+        const legacy = this.state.rift?.active && this.state.rift.scoreRule !== 'base';
+        const scoreXp = legacy || xpRate === 1 ? baseXp : Math.max(1, Math.round(xpBeforeCoupon * training));
+        this.recordRiftDefeat(enemy, scoreXp, baseCurrency);
+      }
       this.applyRuneFieldKillRewards(enemy);
       this.addClassMasteryXp(Math.max(3, Number(enemy.level || 1) * 0.35), player.advancedClassId || player.classId);
 	      this.recordProgressEvent('defeat', {
@@ -38661,7 +38482,10 @@
 	          mapId: this.state.mapId
 	        }, { noEmit: true });
 	      }
-      this.completeDungeonForBoss(enemy);
+      // Observe only payouts from this kill. Existing inbox entries and earlier
+      // break rewards are separate, and drops still need to be picked up.
+      const receipt = enemy.data?.behavior === 'boss' ? { goals: [] } : null;
+      if (receipt) this.completeDungeonForBoss(enemy, receipt);
       this.queueWaveReplacement(enemy);
       const lootBatch = this.generateMonsterLootDrops(enemy, player);
       const droppedItems = lootBatch.items || [];
@@ -38669,9 +38493,8 @@
       for (let index = 0; index < droppedItems.length; index += 1) {
         this.dropLootItem(droppedItems[index], enemy, { index, total: droppedItems.length, skipRuntimeState: true });
       }
-      if (enemy.data && enemy.data.behavior === 'boss') {
-        this.recordBossClearSummary(enemy, xp, currency, droppedItems);
-      }
+      if (receipt) this.recordBossClearSummary(enemy, xp, currency, droppedItems, receipt);
+      if (!enemy.adminSpawned && !enemy.trialId) this.recordHuntProof({ enemyId: enemy.id, mapId: this.state.mapId });
       this.recordPartyRewardShare(xp, lootBatch.rollCount);
 	      this.checkLevelUp({ noEmit: true });
 	      this.emitUiChange({
@@ -38720,8 +38543,20 @@
         player.mp = stats.maxMp;
         player.resource = stats.secondaryResourceMax;
 	        this.recordProgressEvent('level', { level: player.level }, { noEmit: !!settings.noEmit });
+        this.resolveQuestGuide();
         this.pushLevelUpEffect(gained);
-        this.toast(`Level ${player.level}. Skill points available.`);
+        const { available } = getSkillTraining(this.state);
+        const spec = player.advancedClassId && !this.state.specializations?.selectedByAdvancedId?.[player.advancedClassId] &&
+          this.getSpecializationSnapshot().specializations.find(entry => entry.available);
+        const ready = spec && !spec.lockedReason;
+        const next = ready ? `${spec.name} ready · Character → Class` :
+          available ? `${available} SP to spend` :
+          spec ? `${spec.name} at level ${spec.levelRequirement}` :
+          !player.advancedClassId ? 'See trials in Character → Class' : 'HP and MP restored';
+        const level = `Level ${player.level}`;
+        this.toast(`${level}. ${next}`, ready && player.level - gained < spec.levelRequirement
+          ? { placement: 'top', kind: 'specialization' }
+          : { placement: 'top', kind: 'level', bagNotice: level });
       }
       if (Number.isFinite(LEVEL_CAP) && player.level >= LEVEL_CAP) {
         player.xp = Math.min(player.xp, Math.max(0, getLevelXp(LEVEL_CAP) - 1));
@@ -38846,11 +38681,18 @@
         player.hp = Math.max(1, Math.round(stats.maxHp * 0.45));
         player.mp = Math.round(stats.maxMp * 0.35);
         player.resource = Math.round(stats.secondaryResourceMax * 0.35);
-        player.x = 140;
-        player.y = 360;
-        this.changeMap('starfallCrossing', { riftExitReason: 'death' });
+        const trial = this.isTrialInstanceActive() && this.getActiveTrial();
+        if (trial) {
+          this.returnFromClassTrialInstance({ silent: true });
+          this.toast('Recovered at Starfall Crossing. Trial credit saved.');
+          this.onTrialDefeat?.(trial);
+        } else {
+          player.x = 140;
+          player.y = 360;
+          this.changeMap('starfallCrossing', { riftExitReason: 'death' });
+          this.toast(`Recovered at Starfall Crossing after ${source || 'danger'}.`);
+        }
         this.playAudioCue('damage', 1.4);
-        this.toast(`Recovered at Starfall Crossing after ${source || 'danger'}.`);
       }
       if (recovered) this.emitChange();
       else this.emitHudChange({ skipOverlayInvalidate: true });
@@ -38904,102 +38746,29 @@
       ].join('|');
     }
 
-    getShopRewardInventoryBlockReason(reward) {
-      const demand = this.getPlinkoRewardInventoryDemand(reward || {});
-	      if (demand.equipment && !this.canAddEquipmentToInventory(demand.equipment)) return 'Equipment inventory is full.';
-	      const usableFull = Object.entries(demand.usable || {}).some(([id, amount]) => !this.canAddStackableInventoryItem('usable', id, amount));
-      if (usableFull) return 'Use inventory is full.';
-      const etcFull = Object.entries(demand.etc || {}).some(([id, amount]) => !this.canAddStackableInventoryItem('etc', id, amount));
-      if (etcFull) return 'Etc inventory is full.';
-      return '';
+    // Quote from the catalog only. A receipt always starts at the same base,
+    // never at a previously adjusted offer or an item in the bag.
+    getShopItemPreview(itemId, vendor) {
+      const base = getById(Data.SHOP_ITEMS || [], itemId);
+      if (!base) return null;
+      return {
+        ...clonePlain(base), source: vendor?.name || base.source, upgrade: 0, baseStats: cloneStats(base.stats),
+        stats: getItemDeliveryStats(base, getItemRarityRollMultiplier(base))
+      };
     }
 
     createShopEntrySnapshot(entry, vendor) {
-      if (getEngineInventoryHelper('createShopEntrySnapshot')) {
-        return getEngineInventoryHelper('createShopEntrySnapshot')(entry, vendor, {
-          player: this.state.player,
-          shopItems: Data.SHOP_ITEMS,
-          getConsumableDefinitionById,
-          clonePlain,
-          canUseItem: (item) => this.canUseItem(item),
-          canAddEquipmentToInventory: (count) => this.canAddEquipmentToInventory(count),
-          canAddStackableInventoryItem: (tabId, itemId, quantity) => this.canAddStackableInventoryItem(tabId, itemId, quantity),
-          getShopRewardInventoryBlockReason: (reward) => this.getShopRewardInventoryBlockReason(reward),
-          formatRewardSummary: (reward) => this.formatRewardSummary(reward)
-        });
-      }
-      const kind = normalizeId(entry && entry.kind || entry && entry.type);
-      if (kind === 'equipment') {
-        const item = getById(Data.SHOP_ITEMS || [], entry.itemId);
-        const cost = Math.max(0, Number(entry.cost || item && item.cost || 0));
-        let disabledReason = '';
-        if (!item) disabledReason = 'Unavailable.';
-        else if (!this.canUseItem(item)) disabledReason = this.state.player.level < Number(item.level || 1) ? `Level ${item.level} required.` : 'Wrong class.';
-        else if (this.state.player.currency < cost) disabledReason = 'Not enough coins.';
-        else if (!this.canAddEquipmentToInventory(1)) disabledReason = 'Equipment inventory is full.';
-        return {
-          id: normalizeId(entry.id || entry.itemId),
-          kind: 'equipment',
-          itemId: item && item.id || normalizeId(entry.itemId),
-          name: item && item.name || normalizeId(entry.itemId),
-          cost,
-          quantity: 1,
-          item: item ? clonePlain(item) : null,
-          vendorId: vendor && vendor.id || '',
-          disabled: !!disabledReason,
-          disabledReason
-        };
-      }
-      if (kind === 'consumable') {
-        const item = getConsumableDefinitionById(entry.consumableId);
-        const quantity = Math.max(1, Math.floor(Number(entry.quantity || 1) || 1));
-        const cost = Math.max(0, Number(entry.cost || item && item.cost || 0));
-        let disabledReason = '';
-        if (!item) disabledReason = 'Unavailable.';
-        else if (this.state.player.currency < cost) disabledReason = 'Not enough coins.';
-        else if (!this.canAddStackableInventoryItem('usable', item.id, quantity)) disabledReason = 'Use inventory is full.';
-        return {
-          id: normalizeId(entry.id || entry.consumableId),
-          kind: 'consumable',
-          consumableId: item && item.id || normalizeId(entry.consumableId),
-          name: item && item.name || normalizeId(entry.consumableId),
-          cost,
-          quantity,
-          item: item ? clonePlain(item) : null,
-          vendorId: vendor && vendor.id || '',
-          disabled: !!disabledReason,
-          disabledReason
-        };
-      }
-      if (kind === 'bundle') {
-        const reward = clonePlain(entry.reward || {});
-        const cost = Math.max(0, Number(entry.cost || 0));
-        let disabledReason = '';
-        if (this.state.player.currency < cost) disabledReason = 'Not enough coins.';
-        else disabledReason = this.getShopRewardInventoryBlockReason(reward);
-        return {
-          id: normalizeId(entry.id),
-          kind: 'bundle',
-          name: entry.name || 'Shop Bundle',
-          cost,
-          quantity: 1,
-          summary: entry.summary || this.formatRewardSummary(reward),
-          reward,
-          vendorId: vendor && vendor.id || '',
-          disabled: !!disabledReason,
-          disabledReason
-        };
-      }
-      return {
-        id: normalizeId(entry && entry.id),
-        kind,
-        name: 'Unavailable',
-        cost: 0,
-        quantity: 1,
-        vendorId: vendor && vendor.id || '',
-        disabled: true,
-        disabledReason: 'Unavailable.'
-      };
+      return getEngineInventoryHelper('createShopEntrySnapshot')(entry, vendor, {
+        player: this.state.player,
+        getShopItemById: (id) => this.getShopItemPreview(id, vendor),
+        getConsumableDefinitionById,
+        clonePlain,
+        canUseItem: (item) => this.canUseItem(item),
+        canAddEquipmentToInventory: (count) => this.canAddEquipmentToInventory(count),
+        canAddStackableInventoryItem: (tabId, itemId, quantity) => this.canAddStackableInventoryItem(tabId, itemId, quantity),
+        getShopRewardInventoryBlockReason: (reward) => this.getProgressRewardInventoryBlockReason(reward),
+        formatRewardSummary: (reward) => this.formatRewardSummary(reward)
+      });
     }
 
     getInventoryProtectedUidSet() {
@@ -39033,31 +38802,24 @@
       };
     }
 
-    getShopSellInventoryItems(mode) {
+    getShopSellInventoryItems(mode, fresh = false) {
       let context = this.getShopSellInventoryCacheContext(mode);
       const cache = this.shopSellInventoryItemsCache = this.shopSellInventoryItemsCache || new Map();
       const cached = cache.get(context.mode);
-      if (cached && cached.key === context.key) return cached.items;
+      if (!fresh && cached && cached.key === context.key) return cached.items;
       this.ensureRuntimeState();
       context = this.getShopSellInventoryCacheContext(mode);
       const refreshedCached = cache.get(context.mode);
-      if (refreshedCached && refreshedCached.key === context.key) return refreshedCached.items;
+      if (!fresh && refreshedCached && refreshedCached.key === context.key) return refreshedCached.items;
       const protectedUids = this.getInventoryProtectedUidSet();
       const sellMode = context.mode;
-      const items = getEngineInventoryHelper('createShopSellInventoryItems')
-        ? getEngineInventoryHelper('createShopSellInventoryItems')(this.state.inventory || [], sellMode, {
-          player: context.player,
-          protectedUids,
-          isInventorySellProtected: (item, uids) => this.isInventorySellProtected(item, uids),
-          itemMatchesPlayerClass,
-          getInventoryItemPowerDelta: (item) => this.getInventoryItemPowerDelta(item)
-        })
-        : (this.state.inventory || []).filter((item) => {
-          if (this.isInventorySellProtected(item, protectedUids)) return false;
-          if (sellMode === 'all') return true;
-          if (sellMode === 'nonClass') return !itemMatchesPlayerClass(item, context.player);
-          return this.getInventoryItemPowerDelta(item) <= 0;
-        });
+      const items = getEngineInventoryHelper('createShopSellInventoryItems')(this.state.inventory || [], sellMode, {
+        player: context.player,
+        protectedUids,
+        isInventorySellProtected: (item, uids) => this.isInventorySellProtected(item, uids),
+        itemMatchesPlayerClass,
+        getInventoryItemPowerDelta: (item) => (fresh ? getItemPowerDelta(this.state, item) : this.getInventoryItemPowerDelta(item))
+      });
       cache.set(sellMode, { key: context.key, source: context.inventory, items });
       return items;
     }
@@ -39072,14 +38834,9 @@
       const cache = this.shopSellPreviewCache = this.shopSellPreviewCache || new Map();
       const cached = cache.get(sellMode);
       if (cached && cached.key === key && cached.items === items) return cached.preview;
-      const preview = getEngineInventoryHelper('createShopSellPreview')
-        ? getEngineInventoryHelper('createShopSellPreview')(items, {
-          getItemSellValue: (item) => this.getItemSellValue(item)
-        })
-        : {
-          count: items.length,
-          coins: items.reduce((sum, item) => sum + this.getItemSellValue(item), 0)
-        };
+      const preview = getEngineInventoryHelper('createShopSellPreview')(items, {
+        getItemSellValue: (item) => this.getItemSellValue(item)
+      });
       cache.set(sellMode, {
         key,
         source: sourceCache && sourceCache.source || null,
@@ -39090,19 +38847,12 @@
     }
 
     getShopSellItemSnapshot(item) {
-      if (getEngineInventoryHelper('createShopSellItemSnapshot')) {
-        return getEngineInventoryHelper('createShopSellItemSnapshot')(item, {
-          player: this.state.player,
-          clonePlain,
-          getItemSellValue: (sellItem) => this.getItemSellValue(sellItem),
-          getInventoryItemPowerDelta: (sellItem) => this.getInventoryItemPowerDelta(sellItem),
-          itemMatchesPlayerClass
-        });
-      }
-      return Object.assign(clonePlain(item), {
-        sellValue: this.getItemSellValue(item),
-        powerDelta: this.getInventoryItemPowerDelta(item),
-        classMatch: itemMatchesPlayerClass(item, this.state.player)
+      return getEngineInventoryHelper('createShopSellItemSnapshot')(item, {
+        player: this.state.player,
+        clonePlain,
+        getItemSellValue: (sellItem) => this.getItemSellValue(sellItem),
+        getInventoryItemPowerDelta: (sellItem) => this.getInventoryItemPowerDelta(sellItem),
+        itemMatchesPlayerClass
       });
     }
 
@@ -39114,11 +38864,9 @@
         : `fallback:${items.length}`;
       const cached = this.shopSellItemSnapshotCache;
       if (cached && cached.key === key && cached.items === items) return cached.snapshots;
-      const snapshots = getEngineInventoryHelper('createShopSellItemSnapshots')
-        ? getEngineInventoryHelper('createShopSellItemSnapshots')(items, {
-          createShopSellItemSnapshot: (item) => this.getShopSellItemSnapshot(item)
-        })
-        : items.map((item) => this.getShopSellItemSnapshot(item));
+      const snapshots = getEngineInventoryHelper('createShopSellItemSnapshots')(items, {
+        createShopSellItemSnapshot: (item) => this.getShopSellItemSnapshot(item)
+      });
       this.shopSellItemSnapshotCache = {
         key,
         source: sourceCache && sourceCache.source || null,
@@ -39140,36 +38888,68 @@
       if (cached && cached.key === cacheKey) return cached.snapshot;
       const vendor = this.getShopVendorCatalog(activeVendorId);
       if (!vendor) {
-        const emptySnapshot = getEngineInventoryHelper('createShopVendorSnapshot')
-          ? getEngineInventoryHelper('createShopVendorSnapshot')(activeVendorId, null)
-          : {
-            activeVendorId,
-            vendor: null,
-            entries: [],
-            sell: { weak: { count: 0, coins: 0 }, nonClass: { count: 0, coins: 0 }, items: [] }
-          };
+        const emptySnapshot = getEngineInventoryHelper('createShopVendorSnapshot')(activeVendorId, null);
         this.shopVendorSnapshotCache = { key: cacheKey, snapshot: emptySnapshot };
         return emptySnapshot;
       }
-      const snapshot = getEngineInventoryHelper('createShopVendorSnapshot')
-        ? getEngineInventoryHelper('createShopVendorSnapshot')(activeVendorId, vendor, {
-          clonePlain,
-          createShopEntrySnapshot: (entry, sourceVendor) => this.createShopEntrySnapshot(entry, sourceVendor),
-          getShopSellPreview: (mode) => this.getShopSellPreview(mode),
-          getShopSellItemSnapshots: () => this.getShopSellItemSnapshots()
-        })
-        : {
-          activeVendorId: vendor.id,
-          vendor: clonePlain(vendor),
-          entries: (vendor.entries || []).map((entry) => this.createShopEntrySnapshot(entry, vendor)),
-          sell: {
-            weak: this.getShopSellPreview('weak'),
-            nonClass: this.getShopSellPreview('nonClass'),
-            items: this.getShopSellItemSnapshots()
-          }
-        };
+      const snapshot = getEngineInventoryHelper('createShopVendorSnapshot')(activeVendorId, vendor, {
+        clonePlain,
+        createShopEntrySnapshot: (entry, sourceVendor) => this.createShopEntrySnapshot(entry, sourceVendor),
+        getShopSellPreview: (mode) => this.getShopSellPreview(mode),
+        getShopSellItemSnapshots: () => this.getShopSellItemSnapshots()
+      });
+      const branch = this.state.player.advancedClassId;
+      if (branch && vendor.typeId === 'special') {
+        const index = snapshot.entries.findIndex(entry => entry.item?.slot === 'offhand' && entry.item.classId === branch);
+        if (index > 0) snapshot.entries.unshift(...snapshot.entries.splice(index, 1));
+      }
       this.shopVendorSnapshotCache = { key: cacheKey, snapshot };
       return snapshot;
+    }
+
+    getRefillQuote(amounts = {}) {
+      const { player, session, mapId, consumables } = this.state;
+      const vendor = this.getShopVendorCatalog(player.activeShopVendorId);
+      if (session.selectedPanel !== 'shop' || vendor?.typeId !== 'supply' || mapId !== vendor.townId + 'SupplyShop') {
+        return { reason: 'Visit a Supply Shop.' };
+      }
+      const lines = [];
+      const additions = {};
+      let total = 0;
+      for (const entry of vendor.entries) {
+        const id = entry.consumableId;
+        const item = id && getConsumableDefinitionById(id);
+        if (entry.quantity !== 1 || !(item?.hpFlat || item?.resourceFlat)) continue;
+        const count = amounts[id] ?? 0;
+        if (!Number.isSafeInteger(count) || count < 0 || !Number.isSafeInteger(total + entry.cost * count)) {
+          return { reason: 'Enter whole quantities.' };
+        }
+        if (count) additions[id] = count;
+        total += entry.cost * count;
+        lines.push({ id, name: item.name, price: entry.cost, owned: consumables[id] || 0, count });
+      }
+      if (Object.keys(amounts).some(id => !lines.some(line => line.id === id))) return { reason: 'Stock changed.' };
+      const reason = !total ? 'Enter amounts to buy.' : player.currency < total ? 'Not enough coins.' :
+        this.getProgressRewardInventoryBlockReason({ consumables: additions });
+      return { vendorId: vendor.id, lines, additions, total, reason };
+    }
+
+    buyRefill(quote) {
+      const current = this.getRefillQuote(quote?.additions);
+      if (current.reason || current.vendorId !== quote.vendorId || current.total !== quote.total ||
+          JSON.stringify(current.lines) !== JSON.stringify(quote.lines)) {
+        this.toast(current.reason || 'Supplies changed. Review the refill again.');
+        return false;
+      }
+      // The whole order fits, including new stacks sharing the last slots.
+      this.state.player.currency -= current.total;
+      this.recordCombatCurrencySpend(current.total, 'shop:consumable');
+      for (const [id, count] of Object.entries(current.additions)) {
+        this.addStackableInventoryItem('usable', id, count, { source: 'shop' });
+      }
+      this.toast(`Restocked for ${current.total.toLocaleString('en-US')} coins.`, { noEmit: true });
+      this.emitUiChange({ domains: ['hud', 'inventory', 'shop', 'pet'], reason: 'shopBuy', persist: true });
+      return true;
     }
 
     buyShopVendorEntry(entryId) {
@@ -39241,6 +39021,36 @@
       return itemMatchesPlayerClass(item, player);
     }
 
+    // Project a single swap with the real caps, buffs and set thresholds.
+    // Never equip it temporarily or replace a live stats cache.
+    getGearComparison(item) {
+      const current = this.getStats();
+      const classMatch = itemMatchesPlayerClass(item, this.state.player);
+      const equipped = this.state.equipment[item.slot];
+      if (!classMatch) return { current, equipped, classMatch, eligible: false, projected: null };
+      const equipment = { ...this.state.equipment, [item.slot]: item };
+      const projected = this.computeStatsWithUpgrades(this.getStatUpgradeBonuses(), equipment);
+      const from = getEquippedSetCounts(this.state);
+      const to = getEquippedSetCounts({ equipment });
+      const thresholds = [];
+      for (const set of Data.EQUIPMENT_SETS) {
+        for (const bonus of set.pieceBonuses) {
+          const had = (from[set.id] || 0) >= bonus.pieces;
+          const has = (to[set.id] || 0) >= bonus.pieces;
+          if (had !== has) thresholds.push({ name: set.name, ...bonus, gained: has });
+        }
+      }
+      const ranges = {};
+      const roll = getEngineEquipmentHelper('rollDroppedStatValue');
+      if (roll && item.statRoll?.meanMultiplier > 0) {
+        for (const [key, base] of Object.entries(item.baseStats || {})) {
+          ranges[key] = [-2.35, 2.35].map(limit =>
+            roll(base, item.statRoll.meanMultiplier, { rollNormalStatVariance: () => limit }));
+        }
+      }
+      return { current, equipped, classMatch, eligible: this.canUseItem(item), projected, thresholds, ranges };
+    }
+
     getEquipmentInventoryRevisionKey() {
       const revisions = this.overlaySnapshotDomainRevisions || {};
       return [
@@ -39284,7 +39094,10 @@
       const rules = createInventorySellRules(this.state.inventorySellRules);
       if (!rules.autoSell) return false;
       if (drop && drop.playerDropped || String(item && item.source || '') === 'Player drop') return false;
-      return this.getInventorySellMatch(item, rules).sellable;
+      if (!this.getInventorySellMatch(item, rules).sellable) return false;
+      const last = item.setId && ![...Object.values(this.state.equipment), ...this.state.inventory]
+        .some(gear => gear?.id === item.id && gear.uid !== item.uid);
+      return !this.getGearSaleFlags(item, last).length;
     }
 
     getInventorySectionCount(tabId) {
@@ -39316,11 +39129,14 @@
           nextSlots: currentSlots
         };
       }
+      const cost = getInventorySectionCoinCost(tab, currentSections);
+      // The final section exceeds exact integer arithmetic on every tab.
+      const available = Number.isSafeInteger(cost) && cost > 0;
       return {
         tab,
-        available: true,
-        reason: '',
-        cost: getInventorySectionCoinCost(tab, currentSections),
+        available,
+        reason: available ? '' : 'Use a slot coupon.',
+        cost: available ? cost : 0,
         slotsAdded: INVENTORY_SECTION_SIZE,
         currentSections,
         nextSections: currentSections + 1,
@@ -39646,7 +39462,7 @@
 	      const slots = createCardDeckSlots(deck);
 	      deck.slots = slots;
 	      const existingIndex = slots.findIndex((slotUid) => normalizeId(slotUid) === card.uid);
-	      let targetIndex = Number.isFinite(Number(slotIndex)) ? Math.floor(Number(slotIndex)) : -1;
+	      let targetIndex = getCardSlotIndex(slotIndex);
 	      if (targetIndex < 0 || targetIndex >= CARD_DECK_SLOT_COUNT) {
 	        if (existingIndex >= 0) {
 	          this.state.cards.selectedUid = card.uid;
@@ -39689,13 +39505,11 @@
 	      const deck = this.getActiveCardDeckState(settings.deckId);
 	      if (!deck) return false;
 	      const slots = createCardDeckSlots(deck);
-	      const value = normalizeId(slotIndexOrUid);
-	      let index = Number.isFinite(Number(slotIndexOrUid)) && value !== ''
-	        ? Math.floor(Number(slotIndexOrUid))
-	        : -1;
-	      if (index < 0 || index >= CARD_DECK_SLOT_COUNT) {
-	        index = slots.findIndex((uid) => normalizeId(uid) === value);
-	      }
+      let index = getCardSlotIndex(slotIndexOrUid);
+      if (index < 0 || index >= CARD_DECK_SLOT_COUNT) {
+        const value = normalizeId(slotIndexOrUid);
+        index = slots.findIndex((uid) => normalizeId(uid) === value);
+      }
 	      if (index < 0 || index >= CARD_DECK_SLOT_COUNT || !slots[index]) return false;
 	      const card = this.findCard(slots[index]);
 	      slots[index] = '';
@@ -39740,7 +39554,7 @@
 		          materialId,
 		          assetId,
 		          asset: Data.ITEM_ASSETS && Data.ITEM_ASSETS[assetId] || '',
-		          name: material.name || formatStatName(materialId),
+		          name: getMaterialDisplayName(materialId),
 		          icon: material.icon || materialId.slice(0, 3).toUpperCase(),
 		          rarity: material.rarity || 'Common',
 		          count: Math.max(0, Math.floor(Number(this.state.materials && this.state.materials[materialId] || 0) || 0))
@@ -39748,7 +39562,22 @@
 		      });
 		    }
 
-	    getStarCardExchangeSnapshot() {
+    canFitStarExchange(from, to, spend, output) {
+      const stock = this.state.materials[from];
+      const freed = this.getStackSlotCount('etc', from, stock) -
+        this.getStackSlotCount('etc', from, stock - spend);
+      const used = this.getInventoryUsedSlots('etc') - freed;
+      return this.getStackableInventoryAddCapacityFromUsed('etc', to, used, this.getInventoryCapacity('etc')) >= output;
+    }
+
+    getStarCardExchangeSnapshot() {
+      return this.getStarCardExchangeRates().map(offer => {
+        if (!offer.canExchange || this.canFitStarExchange(offer.from.id, offer.to.id, offer.rate, 1)) return offer;
+        return { ...offer, canExchange: false, reason: 'Free an Etc slot to exchange these Stars.' };
+      });
+    }
+
+    getStarCardExchangeRates() {
 	      this.ensureRuntimeState();
 	      const wallet = this.getStarCardWallet();
 	      if (getEngineCardHelper('createStarCardExchangeSnapshot')) {
@@ -39785,15 +39614,17 @@
 		        if (!settings.silent) this.toast('That Star Card cannot be exchanged upward.');
 		        return false;
 		      }
-		      const requested = Math.max(1, Math.floor(Number(quantity || 1) || 1));
-		      const available = Math.max(0, Math.floor(Number(this.state.materials[rate.from] || 0) || 0));
-		      const maxCreate = Math.floor(available / Math.max(1, Number(rate.rate || 1)));
-		      const output = Math.min(requested, maxCreate);
-		      if (output <= 0) {
-		        if (!settings.silent) this.toast(`Need ${rate.rate} ${getMaterialDisplayName(rate.from)} to exchange.`);
-		        return false;
-		      }
-		      this.state.materials[rate.from] = Math.max(0, available - output * rate.rate);
+      const output = quantity === undefined ? 1 : quantity;
+      const available = this.state.materials[rate.from] || 0;
+      if (!Number.isSafeInteger(output) || output < 1 || output * rate.rate > available) {
+        if (!settings.silent) this.toast('Check the amount and your Star Cards.');
+        return false;
+      }
+	      if (!this.canFitStarExchange(rate.from, rate.to, output * rate.rate, output)) {
+        if (!settings.silent) this.toast('Free an Etc slot to exchange these Stars.');
+        return false;
+      }
+      this.state.materials[rate.from] = available - output * rate.rate;
 		      this.state.materials[rate.to] = Math.max(0, Math.floor(Number(this.state.materials[rate.to] || 0) || 0)) + output;
 		      this.reconcileInventorySlotOrder('etc');
 		      this.invalidateCardSnapshotCache();
@@ -39803,222 +39634,174 @@
 		      return { count: output, spent: output * rate.rate, from: rate.from, to: rate.to };
 		    }
 
-		    getCardCombinePreview(uid, options) {
-		      const settings = options || {};
-		      this.ensureRuntimeState();
-		      const card = this.findCard(uid);
-		      const definition = getCardDefinition(card && card.cardId);
-		      if (getEngineCardHelper('createCardCombinePreview')) {
-		        return getEngineCardHelper('createCardCombinePreview')(card, definition, {
-		          includeLocked: settings.includeLocked,
-		          ignoreLocked: settings.ignoreLocked,
-		          upgradeCopyCount: CARD_UPGRADE_COPY_COUNT
-		        });
-		      }
-		      if (!card || !definition) {
-		        return { card: null, definition: null, available: 0, needed: CARD_UPGRADE_COPY_COUNT, maxRank: 5, canUpgrade: false, canCombine: false, maxCreate: 0, outputRank: 0, cost: {}, costEntries: [], missing: [], costLabel: '', reason: 'Missing card' };
-		      }
-		      const maxRank = Math.max(1, Math.floor(Number(definition.maxRank || 5) || 5));
-		      const available = Math.max(1, Math.floor(Number(card.quantity || 1) || 1));
-		      if (card.rank >= maxRank) {
-		        return { card, definition, available, needed: CARD_UPGRADE_COPY_COUNT, maxRank, canUpgrade: false, canCombine: false, maxCreate: 0, outputRank: maxRank, cost: {}, costEntries: [], missing: [], costLabel: `${CARD_UPGRADE_COPY_COUNT} copies`, reason: 'Max rank' };
-		      }
-		      const includeLocked = settings.includeLocked === true || settings.ignoreLocked === true;
-		      const maxCreate = card.locked && !includeLocked ? 0 : Math.floor(available / CARD_UPGRADE_COPY_COUNT);
-		      const outputRank = normalizeCardRank(Number(card.rank || 1) + 1, definition);
-		      return {
-		        card,
-		        definition,
-		        available,
-		        needed: CARD_UPGRADE_COPY_COUNT,
-		        maxRank,
-		        canUpgrade: maxCreate > 0,
-		        canCombine: maxCreate > 0,
-		        maxCreate,
-		        outputRank,
-		        cost: {},
-		        costEntries: [],
-		        missing: [],
-		        costLabel: `${CARD_UPGRADE_COPY_COUNT} copies`,
-		        reason: card.locked && !includeLocked ? 'Unlock before combining' : maxCreate > 0 ? '' : `Need ${CARD_UPGRADE_COPY_COUNT} cards`
-		      };
-		    }
+    getCardCombinePreview(uid, options) {
+      return this.checkCardUpgradeSpace(this.getCardCombineRecipe(uid, options));
+    }
 
-		    getCardUpgradePreview(uid) {
-		      this.ensureRuntimeState();
-		      const card = this.findCard(uid);
-		      const definition = getCardDefinition(card && card.cardId);
-		      if (getEngineCardHelper('createCardUpgradePreview')) {
-		        return getEngineCardHelper('createCardUpgradePreview')(card, definition, this.state.materials, {
-		          getCardUpgradeCostForRank,
-		          getMaterialCostCounts,
-		          getMaterialCostLabel,
-		          getMaxAffordableMaterialCost
-		        });
-		      }
-		      if (!card || !definition) {
-		        return { card: null, definition: null, available: 0, needed: 1, maxRank: 5, canUpgrade: false, canCombine: false, maxCreate: 0, outputRank: 0, cost: {}, costEntries: [], missing: [], costLabel: '', reason: 'Missing card' };
-		      }
-		      const maxRank = Math.max(1, Math.floor(Number(definition.maxRank || 5) || 5));
-		      const available = Math.max(1, Math.floor(Number(card.quantity || 1) || 1));
-		      if (card.rank >= maxRank) {
-		        return { card, definition, available, needed: 1, maxRank, canUpgrade: false, canCombine: false, maxCreate: 0, outputRank: maxRank, cost: {}, costEntries: [], missing: [], costLabel: '', reason: 'Max rank' };
-		      }
-		      const outputRank = normalizeCardRank(Number(card.rank || 1) + 1, definition);
-		      const cost = getCardUpgradeCostForRank(card.rank);
-		      const costEntries = Object.values(getMaterialCostCounts(this.state.materials, cost));
-		      const missing = costEntries.filter((entry) => entry.missing > 0);
-		      const maxAffordable = getMaxAffordableMaterialCost(this.state.materials, cost);
-		      const maxCreate = card.locked || !costEntries.length ? 0 : Math.min(available, maxAffordable);
-		      const reason = card.locked
-		        ? 'Unlock before combining'
-		        : !costEntries.length
-		          ? 'No Star Card recipe'
-		          : maxCreate > 0 ? '' : `Need ${missing.map((entry) => `${entry.missing} ${entry.name}`).join(', ') || 'more Star Cards'}`;
-		      return {
-		        card,
-		        definition,
-		        available,
-		        needed: 1,
-		        maxRank,
-		        canUpgrade: maxCreate > 0,
-		        canCombine: maxCreate > 0,
-		        maxCreate,
-		        maxAffordable,
-		        outputRank,
-		        cost,
-		        costEntries,
-		        missing,
-		        costLabel: getMaterialCostLabel(cost),
-		        reason
-		      };
-		    }
+    getCardCombineRecipe(uid, options) {
+      const settings = options || {};
+      this.ensureRuntimeState();
+      const card = this.findCard(uid);
+      const definition = getCardDefinition(card && card.cardId);
+      if (getEngineCardHelper('createCardCombinePreview')) {
+        return getEngineCardHelper('createCardCombinePreview')(card, definition, {
+          includeLocked: settings.includeLocked,
+          ignoreLocked: settings.ignoreLocked,
+          upgradeCopyCount: CARD_UPGRADE_COPY_COUNT
+        });
+      }
+      if (!card || !definition) {
+        return { card: null, definition: null, available: 0, needed: CARD_UPGRADE_COPY_COUNT, maxRank: 5, canUpgrade: false, canCombine: false, maxCreate: 0, outputRank: 0, cost: {}, costEntries: [], missing: [], costLabel: '', reason: 'Missing card' };
+      }
+      const maxRank = Math.max(1, Math.floor(Number(definition.maxRank || 5) || 5));
+      const available = Math.max(1, Math.floor(Number(card.quantity || 1) || 1));
+      if (card.rank >= maxRank) {
+        return { card, definition, available, needed: CARD_UPGRADE_COPY_COUNT, maxRank, canUpgrade: false, canCombine: false, maxCreate: 0, outputRank: maxRank, cost: {}, costEntries: [], missing: [], costLabel: `${CARD_UPGRADE_COPY_COUNT} copies`, reason: 'Max rank' };
+      }
+      const includeLocked = settings.includeLocked === true || settings.ignoreLocked === true;
+      const maxCreate = card.locked && !includeLocked ? 0 : Math.floor(available / CARD_UPGRADE_COPY_COUNT);
+      const outputRank = normalizeCardRank(Number(card.rank || 1) + 1, definition);
+      return {
+        card,
+        definition,
+        available,
+        needed: CARD_UPGRADE_COPY_COUNT,
+        maxRank,
+        canUpgrade: maxCreate > 0,
+        canCombine: maxCreate > 0,
+        maxCreate,
+        outputRank,
+        cost: {},
+        costEntries: [],
+        missing: [],
+        costLabel: `${CARD_UPGRADE_COPY_COUNT} copies`,
+        reason: card.locked && !includeLocked ? 'Unlock before combining' : maxCreate > 0 ? '' : `Need ${CARD_UPGRADE_COPY_COUNT} cards`
+      };
+    }
 
-		    upgradeCardStack(uid, quantity, options) {
-		      const settings = options || {};
-		      this.ensureRuntimeState();
-		      const preview = this.getCardUpgradePreview(uid);
-		      const requested = Math.max(1, Math.floor(Number(quantity || 1) || 1));
-		      if (!preview.canUpgrade || !preview.card || requested > Number(preview.maxCreate || 0)) {
-		        if (!settings.silent) this.toast(preview.reason || 'Card cannot be upgraded.');
-		        return false;
-		      }
-		      const source = preview.card;
-		      const sourceUid = normalizeId(source.uid);
-		      const outputRank = normalizeCardRank(preview.outputRank, preview.definition);
-		      const totalCost = multiplyMaterialCost(preview.cost, requested);
-		      if (!spendMaterialCost(this.state.materials, totalCost)) {
-		        if (!settings.silent) this.toast(`Need ${getMaterialCostLabel(totalCost)}.`);
-		        return false;
-		      }
-		      const remaining = Math.max(0, Math.floor(Number(source.quantity || 1) || 1) - requested);
-		      let output = this.findCardStack(source.cardId, outputRank);
-		      const canReuseSource = remaining <= 0 && !output;
-		      const collection = getCardCollection(this.state.cards);
-		      if (canReuseSource) {
-		        source.rank = outputRank;
-		        source.quantity = requested;
-		        output = source;
-		      } else {
-		        source.quantity = remaining;
-		        if (output) {
-		          output.quantity = Math.max(1, Math.floor(Number(output.quantity || 1) || 1)) + requested;
-		          output.acquiredAt = Math.min(Number(output.acquiredAt || source.acquiredAt), Number(source.acquiredAt || output.acquiredAt));
-		        } else {
-		          output = createCardInstance(source.cardId, {
-		            rank: outputRank,
-		            quantity: requested,
-		            acquiredAt: source.acquiredAt
-		          });
-		          if (output) collection.push(output);
-		        }
-		        if (remaining <= 0) {
-		          const nextCollection = collection.filter((card) => normalizeId(card && card.uid) !== sourceUid);
-		          this.state.cards.collection = nextCollection;
-		          this.state.cards.inventory = nextCollection;
-		        }
-		      }
-		      if (!output) return false;
-		      this.replaceCardDeckReferences(sourceUid, output.uid);
-		      if (normalizeId(this.state.cards.selectedUid) === sourceUid || !this.findCard(this.state.cards.selectedUid)) this.state.cards.selectedUid = output.uid;
-		      this.reconcileInventorySlotOrder('cards');
-		      this.reconcileInventorySlotOrder('etc');
-		      this.statsFrameValue = null;
-		      this.recalculateVitals();
-		      this.invalidateCardSnapshotCache();
-		      if (!settings.noCue) this.playAudioCue('uiConfirm');
-		      if (!settings.silent) this.toast(`Upgraded ${getCardDisplayName(output)} to tier ${output.rank} x${requested}.`, { noEmit: true });
-		      if (!settings.noEmit) this.emitUiChange({ domains: ['hud', 'cards', 'inventory'], reason: 'cardUpgrade', persist: true });
-		      return true;
-		    }
+    getCardUpgradePreview(uid) {
+      return this.checkCardUpgradeSpace(this.getStarCardRecipe(uid));
+    }
 
-		    combineCardStack(uid, quantity, options) {
-		      const settings = options || {};
-		      this.ensureRuntimeState();
-		      const preview = this.getCardCombinePreview(uid, { includeLocked: settings.includeLocked === true || settings.ignoreLocked === true });
-		      const requested = Math.max(1, Math.floor(Number(quantity || 1) || 1));
-		      if (!preview.canCombine || !preview.card || requested > Number(preview.maxCreate || 0)) {
-		        if (!settings.silent) this.toast(preview.reason || 'Card cannot be combined.');
-		        return false;
-		      }
-		      const source = preview.card;
-		      const sourceUid = normalizeId(source.uid);
-		      const sourceWasEquipped = this.isCardInAnyDeck(source.uid);
-		      const outputRank = normalizeCardRank(preview.outputRank, preview.definition);
-		      const consumed = requested * CARD_UPGRADE_COPY_COUNT;
-		      const remaining = Math.max(0, Math.floor(Number(source.quantity || 1) || 1) - consumed);
-		      const collection = getCardCollection(this.state.cards);
-		      let output = this.findCardStack(source.cardId, outputRank);
-		      const canReuseSource = remaining <= 0 && !output;
-		      if (!canReuseSource && !output && collection.length >= this.getInventoryCapacity('cards')) {
-		        if (!settings.silent) this.toast('Cards inventory is full.');
-		        return false;
-		      }
-		      if (canReuseSource) {
-		        source.rank = outputRank;
-		        source.quantity = requested;
-		        output = source;
-		      } else {
-		        source.quantity = remaining;
-		        if (output) {
-		          output.quantity = Math.max(1, Math.floor(Number(output.quantity || 1) || 1)) + requested;
-		          output.locked = !!(output.locked || source.locked);
-		          output.acquiredAt = Math.min(Number(output.acquiredAt || source.acquiredAt), Number(source.acquiredAt || output.acquiredAt));
-		        } else {
-		          output = createCardInstance(source.cardId, {
-		            rank: outputRank,
-		            quantity: requested,
-		            locked: !!source.locked,
-		            acquiredAt: source.acquiredAt
-		          });
-		          if (output) collection.push(output);
-		        }
-		        if (remaining <= 0) {
-		          const nextCollection = collection.filter((card) => normalizeId(card && card.uid) !== sourceUid);
-		          this.state.cards.collection = nextCollection;
-		          this.state.cards.inventory = nextCollection;
-		        } else {
-		          this.state.cards.collection = collection;
-		          this.state.cards.inventory = collection;
-		        }
-		      }
-		      if (!output) return false;
-		      this.replaceCardDeckReferences(sourceUid, sourceWasEquipped ? output.uid : '');
-		      if (normalizeId(this.state.cards.selectedUid) === sourceUid || !this.findCard(this.state.cards.selectedUid)) this.state.cards.selectedUid = output.uid;
-		      this.reconcileInventorySlotOrder('cards');
-		      this.statsFrameValue = null;
-		      this.recalculateVitals();
-		      this.invalidateCardSnapshotCache();
-		      if (!settings.noCue) this.playAudioCue('uiConfirm');
-		      if (!settings.silent) this.toast(`Combined ${getCardDisplayName(output)} into ${requested} tier ${output.rank} card${requested === 1 ? '' : 's'}.`, { noEmit: true });
-		      if (!settings.noEmit) this.emitUiChange({ domains: ['hud', 'cards', 'inventory'], reason: 'cardCombine', persist: true });
-		      return true;
-		    }
+    getStarCardRecipe(uid) {
+      this.ensureRuntimeState();
+      const card = this.findCard(uid);
+      const definition = getCardDefinition(card && card.cardId);
+      if (getEngineCardHelper('createCardUpgradePreview')) {
+        return getEngineCardHelper('createCardUpgradePreview')(card, definition, this.state.materials, {
+          getCardUpgradeCostForRank,
+          getMaterialCostCounts,
+          getMaterialCostLabel,
+          getMaxAffordableMaterialCost
+        });
+      }
+      if (!card || !definition) {
+        return { card: null, definition: null, available: 0, needed: 1, maxRank: 5, canUpgrade: false, canCombine: false, maxCreate: 0, outputRank: 0, cost: {}, costEntries: [], missing: [], costLabel: '', reason: 'Missing card' };
+      }
+      const maxRank = Math.max(1, Math.floor(Number(definition.maxRank || 5) || 5));
+      const available = Math.max(1, Math.floor(Number(card.quantity || 1) || 1));
+      if (card.rank >= maxRank) {
+        return { card, definition, available, needed: 1, maxRank, canUpgrade: false, canCombine: false, maxCreate: 0, outputRank: maxRank, cost: {}, costEntries: [], missing: [], costLabel: '', reason: 'Max rank' };
+      }
+      const outputRank = normalizeCardRank(Number(card.rank || 1) + 1, definition);
+      const cost = getCardUpgradeCostForRank(card.rank);
+      const costEntries = Object.values(getMaterialCostCounts(this.state.materials, cost));
+      const missing = costEntries.filter((entry) => entry.missing > 0);
+      const maxAffordable = getMaxAffordableMaterialCost(this.state.materials, cost);
+      const maxCreate = card.locked || !costEntries.length ? 0 : Math.min(available, maxAffordable);
+      const reason = card.locked
+        ? 'Unlock before combining'
+        : !costEntries.length
+          ? 'No Star Card recipe'
+          : maxCreate > 0 ? '' : `Need ${missing.map((entry) => `${entry.missing} ${entry.name}`).join(', ') || 'more Star Cards'}`;
+      return {
+        card,
+        definition,
+        available,
+        needed: 1,
+        maxRank,
+        canUpgrade: maxCreate > 0,
+        canCombine: maxCreate > 0,
+        maxCreate,
+        maxAffordable,
+        outputRank,
+        cost,
+        costEntries,
+        missing,
+        costLabel: getMaterialCostLabel(cost),
+        reason
+      };
+    }
 
-		    upgradeCard(uid, quantityOrOptions, options) {
-		      if (quantityOrOptions && typeof quantityOrOptions === 'object') return this.upgradeCardStack(uid, 1, quantityOrOptions);
-		      return this.upgradeCardStack(uid, quantityOrOptions || 1, options);
-		    }
+    checkCardUpgradeSpace(preview) {
+      if (!preview.maxCreate || getCardCollection(this.state.cards).length < this.getInventoryCapacity('cards') ||
+          this.findCardStack(preview.card.cardId, preview.outputRank)) return preview;
+      // A full tab can reuse its source only if the entire stack is spent.
+      if (preview.maxCreate * preview.needed === preview.available) {
+        return { ...preview, minCreate: preview.maxCreate };
+      }
+      return { ...preview, maxCreate: 0, canUpgrade: false, canCombine: false, reason: 'Free one Cards slot' };
+    }
+
+    upgradeCardStack(uid, quantity, options) {
+      return this.promoteCardStack(uid, quantity, options, true);
+    }
+
+    combineCardStack(uid, quantity, options) {
+      return this.promoteCardStack(uid, quantity, options, false);
+    }
+
+    promoteCardStack(uid, quantity, options, useStars) {
+      const settings = options || {};
+      const preview = useStars ? this.getCardUpgradePreview(uid) : this.getCardCombinePreview(uid, settings);
+      const requested = Number(quantity ?? 1);
+      if (!preview.canUpgrade || !Number.isSafeInteger(requested) ||
+          requested < (preview.minCreate || 1) || requested > preview.maxCreate) {
+        if (!settings.silent) this.toast(preview.reason || 'Review the number of cards to upgrade.');
+        return false;
+      }
+      const { card, outputRank } = preview;
+      const remaining = preview.available - requested * preview.needed;
+      const collection = getCardCollection(this.state.cards);
+      const existing = this.findCardStack(card.cardId, outputRank);
+      const output = existing || (!remaining ? card : createCardInstance(card.cardId, {
+        rank: outputRank, quantity: requested, locked: !!card.locked, acquiredAt: card.acquiredAt
+      }));
+      if (!output) return false;
+      if (useStars && !spendMaterialCost(this.state.materials, multiplyMaterialCost(preview.cost, requested))) return false;
+
+      if (output === card) {
+        card.rank = outputRank;
+        card.quantity = requested;
+      } else {
+        if (existing) {
+          output.quantity += requested;
+          output.locked = !!(output.locked || card.locked);
+          output.acquiredAt = Math.min(output.acquiredAt, card.acquiredAt);
+        } else collection.push(output);
+        if (remaining) card.quantity = remaining;
+        else collection.splice(collection.indexOf(card), 1);
+        this.state.cards.collection = this.state.cards.inventory = collection;
+        this.replaceCardDeckReferences(card.uid, output.uid);
+      }
+      this.invalidateCardSnapshotCache();
+      if (this.state.cards.selectedUid === card.uid || !this.findCard(this.state.cards.selectedUid)) {
+        this.state.cards.selectedUid = output.uid;
+      }
+      this.reconcileInventorySlotOrder('cards');
+      if (useStars) this.reconcileInventorySlotOrder('etc');
+      this.statsFrameValue = null;
+      this.recalculateVitals();
+      if (!settings.noCue) this.playAudioCue('uiConfirm');
+      if (!settings.silent) this.toast(`Upgraded ${getCardDisplayName(output)} to tier ${output.rank} ×${requested}.`, { noEmit: true });
+      if (!settings.noEmit) this.emitUiChange({ domains: ['hud', 'cards', 'inventory'], reason: useStars ? 'cardUpgrade' : 'cardCombine', persist: true });
+      return true;
+    }
+
+    upgradeCard(uid, quantityOrOptions, options) {
+      if (quantityOrOptions && typeof quantityOrOptions === 'object') return this.upgradeCardStack(uid, 1, quantityOrOptions);
+      return this.upgradeCardStack(uid, quantityOrOptions, options);
+    }
 
 		    getCardBulkUpgradePreview(options) {
 		      const settings = options || {};
@@ -40674,6 +40457,30 @@
       return this.state && this.state.player && this.state.player.activeStation === 'slots';
     }
 
+    getInventoryExpansionReview(tabId) {
+      const offer = this.getInventorySlotExpansionCost(tabId);
+      const couponId = Data.CONSUMABLE_ITEMS.find(item => item.inventorySectionTab === offer.tab)?.id;
+      return {
+        ...offer, couponId, coupons: this.state.consumables[couponId] || 0,
+        used: this.getInventoryUsedSlots(offer.tab), broker: this.canUseInventorySlotBroker(),
+        balance: this.state.player.currency
+      };
+    }
+
+    confirmInventoryExpansion(review, payment) {
+      if (!review || !review.slotsAdded) return false;
+      if (review.broker) this.updateActiveStation();
+      const offer = this.getInventoryExpansionReview(review.tab);
+      if (offer.currentSections !== review.currentSections || offer.broker !== review.broker ||
+          offer.cost !== review.cost || offer.coupons !== review.coupons || offer.couponId !== review.couponId ||
+          (payment === 'coins' && offer.balance !== review.balance)) {
+        this.toast('Expansion changed. Check the slots and payment again.');
+        return false;
+      }
+      if (payment === 'coupon') return this.useConsumable(offer.couponId, { inventoryTab: offer.tab });
+      return payment === 'coins' && offer.broker && this.purchaseInventorySlots(offer.tab);
+    }
+
     purchaseInventorySlots(tabId, options) {
       const settings = options || {};
       this.ensureRuntimeState();
@@ -40683,19 +40490,19 @@
         return false;
       }
       const offer = this.getInventorySlotExpansionCost(tab);
-      if (!offer.available) {
-        if (!settings.silent) this.toast(`${getInventoryTabLabel(tab)} inventory slots are fully unlocked.`, { noEmit: true });
+      if (!offer.available || !Number.isSafeInteger(this.state.player.currency)) {
+        if (!settings.silent) this.toast(offer.reason || 'Use a slot coupon.', { noEmit: true });
         return false;
       }
       const cost = Math.max(0, Math.round(Number(offer.cost || 0)));
       if (this.state.player.currency < cost) {
-        if (!settings.silent) this.toast(`Need ${formatIntegerWithCommas(cost)} coins for the next ${getInventoryTabLabel(tab)} slot expansion.`, { noEmit: true });
+        if (!settings.silent) this.toast(`Need ${cost.toLocaleString('en-US')} coins for the next ${getInventoryTabLabel(tab)} slot expansion.`, { noEmit: true });
         return false;
       }
+      if (!this.unlockNextInventorySection(tab, { silent: true, maxSections: INVENTORY_MAX_SECTIONS })) return false;
       this.state.player.currency -= cost;
       this.recordCombatCurrencySpend(cost, 'inventorySlots');
-      if (!this.unlockNextInventorySection(tab, { silent: true, maxSections: INVENTORY_MAX_SECTIONS })) return false;
-      if (!settings.silent) this.toast(`${getInventoryTabLabel(tab)} inventory expanded to ${offer.nextSlots} slots for ${formatIntegerWithCommas(cost)} coins.`, { noEmit: true });
+      if (!settings.silent) this.toast(`${getInventoryTabLabel(tab)} inventory expanded to ${offer.nextSlots} slots for ${cost.toLocaleString('en-US')} coins.`, { noEmit: true });
       this.emitUiChange({ domains: ['hud', 'inventory'], reason: 'inventorySlotPurchase', persist: true });
       return true;
     }
@@ -40787,6 +40594,10 @@
 
     getCardSnapshotCacheKey(cards) {
       this.ensureRuntimeState();
+      return this.getOverlaySnapshotRevisionKey(['cards', 'inventory', 'equipment']) + '|' + this.getCardPaymentKey(cards);
+    }
+
+    getCardPaymentKey(cards) {
       const source = cards && typeof cards === 'object' ? cards : this.state.cards || {};
       const collectionKey = getCardCollection(source)
         .map((card) => [normalizeId(card && card.uid), card && card.cardId, Number(card && card.rank || 1), Number(card && card.quantity || 1), card && card.locked ? 1 : 0].join(':'))
@@ -40798,7 +40609,6 @@
         .map((id) => `${id}:${Math.max(0, Math.floor(Number(this.state.materials && this.state.materials[id] || 0) || 0))}`)
         .join(',');
       return [
-        this.getOverlaySnapshotRevisionKey(['cards', 'inventory', 'equipment']),
         this.getInventoryCapacity('cards'),
         normalizeId(source.activeDeckId),
         collectionKey,
@@ -40877,6 +40687,7 @@
               available: Number(combinePreview.available || quantity),
               needed: Number(combinePreview.needed || CARD_UPGRADE_COPY_COUNT),
               maxRank: Number(combinePreview.maxRank || definition && definition.maxRank || 5),
+              minCreate: combinePreview.minCreate || 1,
               maxCreate: Number(combinePreview.maxCreate || 0),
               outputRank: Number(combinePreview.outputRank || card.rank || 1),
               cost: {},
@@ -40894,6 +40705,7 @@
               available: Number(upgradePreview.available || quantity),
               needed: Number(upgradePreview.needed || 1),
               maxRank: Number(upgradePreview.maxRank || definition && definition.maxRank || 5),
+              minCreate: upgradePreview.minCreate || 1,
               maxCreate: Number(upgradePreview.maxCreate || 0),
               outputRank: Number(upgradePreview.outputRank || card.rank || 1),
               cost: clonePlain(upgradePreview.cost || {}),
@@ -40991,13 +40803,13 @@
       return this.getInventorySellMatch(item, rules).sellable;
     }
 
-    getBulkSellInventoryItems() {
+    getBulkSellInventoryItems(fresh = false) {
       let context = this.getBulkSellInventoryCacheContext();
       const cached = this.bulkSellInventoryItemsCache;
-      if (cached && cached.key === context.key && cached.source === context.inventory) return cached.items;
+      if (!fresh && cached && cached.key === context.key && cached.source === context.inventory) return cached.items;
       this.ensureRuntimeState();
       context = this.getBulkSellInventoryCacheContext();
-      if (cached && cached.key === context.key && cached.source === context.inventory) return cached.items;
+      if (!fresh && cached && cached.key === context.key && cached.source === context.inventory) return cached.items;
       const inventory = context.inventory;
       const rules = context.rules;
       const player = context.player;
@@ -41007,12 +40819,12 @@
           player,
           protectedUids,
           isInventorySellProtected: (item, uids) => this.isInventorySellProtected(item, uids),
-          getInventoryItemPowerDelta: (item) => this.getInventoryItemPowerDelta(item),
+          getInventoryItemPowerDelta: (item) => (fresh ? getItemPowerDelta(this.state, item) : this.getInventoryItemPowerDelta(item)),
           itemMatchesPlayerClass
         })
         : inventory.filter((item) => {
           if (this.isInventorySellProtected(item, protectedUids)) return false;
-          if (rules.matchWeak && this.getInventoryItemPowerDelta(item) <= 0) return true;
+          if (rules.matchWeak && (fresh ? getItemPowerDelta(this.state, item) : this.getInventoryItemPowerDelta(item)) <= 0) return true;
           if (rules.matchNonClass && !itemMatchesPlayerClass(item, player)) return true;
           const rarity = normalizeInventorySellRarity(item && item.rarity);
           return !!(rarity && rules.rarities[rarity]);
@@ -41025,77 +40837,89 @@
       return this.getBulkSellInventoryItems();
     }
 
-    sellShopInventoryItem(uid) {
-      this.ensureRuntimeState();
-      if (!this.canUseShopVendor()) return { count: 0, coins: 0 };
-      const id = normalizeId(uid);
-      const item = (this.state.inventory || []).find((candidate) => candidate && candidate.uid === id);
-      if (!item) {
-        this.toast('Item is not in your bag.', { noEmit: true });
-        return { count: 0, coins: 0 };
+    getGearSaleFlags(item, lastCopy) {
+      const flags = [];
+      const equipped = this.state.equipment[item.slot];
+      if (item.bossGearTarget) flags.push('Boss target');
+      if (lastCopy) flags.push('Last set copy');
+      if (item.level > this.state.player.level) flags.push('Above your level');
+      if (equipped) {
+        const delta = getItemPowerDelta(this.state, item);
+        if (delta === 0) flags.push('Power tie');
+        const base = gear => getItemStrength({ ...gear, upgrade: 0 }, { includePotential: false });
+        if (delta < 0 && base(item) > base(equipped)) flags.push('Better base power');
       }
-      if (this.isInventorySellProtected(item)) {
-        this.toast(`${item.name} is locked.`, { noEmit: true });
-        return { count: 0, coins: 0 };
-      }
-      const coins = this.getItemSellValue(item);
-      this.state.inventory = this.state.inventory.filter((candidate) => candidate && candidate.uid !== id);
-      if (this.state.selectedInventoryUid === id) this.state.selectedInventoryUid = '';
-      if (this.state.selectedUpgradeUid === id) this.state.selectedUpgradeUid = '';
-      this.state.player.currency += coins;
-      this.recordCombatCurrencyGain(coins);
-      this.reconcileInventorySlotOrder('equipment');
-      this.toast(`Sold ${item.name} for ${coins} coins.`, { noEmit: true });
-      this.emitUiChange({ domains: ['hud', 'shop', 'inventory', 'equipment'], reason: 'shopSell', persist: true });
-      return { count: 1, coins };
+      return flags;
     }
 
-    sellShopInventoryItems(mode) {
+    // Quotes live only in this engine. Read live prices, locks and comparisons
+    // at both ends, even when the display cache still has the same revision.
+    getGearSaleQuote(mode, uid = '') {
       this.ensureRuntimeState();
-      if (!this.canUseShopVendor()) return { count: 0, coins: 0 };
-      const sellItems = this.getShopSellInventoryItems(mode || 'weak');
-      if (!sellItems.length) {
-        this.toast('No gear matches this sell option.', { noEmit: true });
-        return { count: 0, coins: 0 };
+      this.pendingGearSale = null;
+      const { inventory, player, equipment, mapId } = this.state;
+      const configured = mode === 'rules';
+      if (!configured && (!['single', 'weak', 'nonClass'].includes(mode) || !this.canUseShopVendor({ silent: true }))) return null;
+      const gear = [...inventory, ...Object.values(equipment)].filter(Boolean);
+      if (new Set(gear.map(item => normalizeId(item.uid))).size !== gear.length) return null;
+      const candidates = configured ? this.getBulkSellInventoryItems(true)
+        : mode === 'single' ? inventory.filter(item => item?.uid === uid && !this.isInventorySellProtected(item))
+          : this.getShopSellInventoryItems(mode, true);
+      const selling = new Set(candidates);
+      const retained = new Set();
+      for (const item of gear) {
+        if (item.setId && !selling.has(item)) retained.add(item.id);
       }
-      const sellIds = new Set(sellItems.map((item) => item.uid));
-      const coins = sellItems.reduce((sum, item) => sum + this.getItemSellValue(item), 0);
-      this.state.inventory = this.state.inventory.filter((item) => !sellIds.has(item.uid));
+      const keepers = new Map();
+      for (const gear of candidates) {
+        if (!gear.setId || retained.has(gear.id)) continue;
+        const saved = keepers.get(gear.id);
+        if (!saved || getItemStrength(gear) > getItemStrength(saved)) keepers.set(gear.id, gear);
+      }
+      const items = candidates.map(item => ({
+        uid: item.uid, id: item.id, name: item.name, rarity: item.rarity, level: item.level || 1,
+        setName: getEquipmentSetDefinition(item.setId)?.name || item.setId || '', upgrade: item.upgrade || 0,
+        coins: this.getItemSellValue(item), flags: this.getGearSaleFlags(item, keepers.get(item.id) === item),
+        slot: item.slot, classId: item.classId, classIds: Array.isArray(item.classIds) ? item.classIds.slice() : undefined,
+        traitId: item.traitId,
+        stats: { ...item.stats }, potential: item.potential ? clonePlain(item.potential) : null,
+        bossGearTarget: item.bossGearTarget
+      }));
+      const quote = {
+        mode, uid, mapId, vendor: configured ? '' : player.activeShopVendorId,
+        rules: configured ? createInventorySellRules(this.state.inventorySellRules) : null,
+        hero: [player.classId, player.advancedClassId, player.level],
+        bag: inventory.map(item => [item?.uid, !!item?.locked]), items
+      };
+      this.pendingGearSale = { quote, state: this.state, expected: JSON.stringify(quote) };
+      return quote;
+    }
+
+    confirmGearSale(quote, selected) {
+      const empty = { count: 0, coins: 0 };
+      const pending = this.pendingGearSale;
+      this.pendingGearSale = null;
+      if (!quote || pending?.quote !== quote || pending.state !== this.state ||
+          !Array.isArray(selected) || !selected.length || pending.expected !== JSON.stringify(quote)) return empty;
+      const fresh = this.getGearSaleQuote(quote.mode, quote.uid);
+      this.pendingGearSale = null;
+      if (!fresh || JSON.stringify(fresh) !== pending.expected) return empty;
+      const sellIds = new Set(selected);
+      const items = fresh.items.filter(item => sellIds.has(item.uid));
+      if (items.length !== selected.length || items.length !== sellIds.size) return empty;
+      const coins = items.reduce((sum, item) => sum + item.coins, 0);
+      if (!Number.isSafeInteger(coins) || coins < 0) return empty;
+      this.state.inventory = this.state.inventory.filter(item => !sellIds.has(item.uid));
       if (sellIds.has(this.state.selectedInventoryUid)) this.state.selectedInventoryUid = '';
       if (sellIds.has(this.state.selectedUpgradeUid)) this.state.selectedUpgradeUid = '';
       this.state.player.currency += coins;
       this.recordCombatCurrencyGain(coins);
       this.reconcileInventorySlotOrder('equipment');
-      this.toast(`Sold ${sellItems.length} gear for ${coins} coins.`, { noEmit: true });
-      this.emitUiChange({ domains: ['hud', 'shop', 'inventory', 'equipment'], reason: 'shopSellBulk', persist: true });
-      return { count: sellItems.length, coins };
-    }
-
-    bulkSellInventoryItems(mode) {
-      this.ensureRuntimeState();
-      const sellMode = normalizeId(mode || '');
-      const sellItems = sellMode && sellMode !== 'weak'
-        ? this.getShopSellInventoryItems(sellMode)
-        : this.getBulkSellInventoryItems();
-      if (!sellItems.length) {
-        this.toast('No gear matches your bulk sell rules.', { noEmit: true });
-        return { count: 0, coins: 0 };
-      }
-      const sellIds = new Set(sellItems.map((item) => item.uid));
-      const coins = sellItems.reduce((sum, item) => sum + this.getItemSellValue(item), 0);
-      this.state.inventory = this.state.inventory.filter((item) => !sellIds.has(item.uid));
-      if (sellIds.has(this.state.selectedInventoryUid)) this.state.selectedInventoryUid = '';
-      if (sellIds.has(this.state.selectedUpgradeUid)) this.state.selectedUpgradeUid = '';
-      this.state.player.currency += coins;
-      this.recordCombatCurrencyGain(coins);
-      this.reconcileInventorySlotOrder('equipment');
-      this.toast(`Sold ${sellItems.length} gear for ${coins} coins.`, { noEmit: true });
-      this.emitUiChange({ domains: ['hud', 'inventory', 'equipment'], reason: 'bulkSell', persist: true });
-      return { count: sellItems.length, coins };
-    }
-
-    bulkSellWeakInventoryItems() {
-      return this.bulkSellInventoryItems();
+      this.toast(`Sold ${items.length === 1 ? items[0].name : items.length + ' gear'} for ${coins} coins.`, { noEmit: true });
+      const shop = fresh.mode !== 'rules';
+      const domains = shop ? ['hud', 'shop', 'inventory', 'equipment'] : ['hud', 'inventory', 'equipment'];
+      this.emitUiChange({ domains, reason: !shop ? 'bulkSell' : fresh.mode === 'single' ? 'shopSell' : 'shopSellBulk', persist: true });
+      return { count: items.length, coins };
     }
 
     setInventorySellRule(ruleId, active) {
@@ -41103,9 +40927,9 @@
       const id = normalizeId(ruleId);
       const keyMap = { autoSell: 'autoSell', autosell: 'autoSell', matchWeak: 'matchWeak', matchweak: 'matchWeak', matchNonClass: 'matchNonClass', matchnonclass: 'matchNonClass' };
       const key = keyMap[id];
-      if (!key) return false;
+      if (!key || typeof active !== 'boolean') return false;
       const before = !!this.state.inventorySellRules[key];
-      this.state.inventorySellRules[key] = !!active;
+      this.state.inventorySellRules[key] = active;
       if (before !== this.state.inventorySellRules[key]) this.emitUiChange({ domains: ['inventory'], reason: 'inventorySellRule', persist: true });
       return true;
     }
@@ -41135,9 +40959,9 @@
     setInventorySellRarity(rarity, active) {
       this.ensureRuntimeState();
       const selected = normalizeInventorySellRarity(rarity);
-      if (!selected) return false;
+      if (!selected || typeof active !== 'boolean') return false;
       const before = !!this.state.inventorySellRules.rarities[selected];
-      this.state.inventorySellRules.rarities[selected] = !!active;
+      this.state.inventorySellRules.rarities[selected] = active;
       if (before !== this.state.inventorySellRules.rarities[selected]) this.emitUiChange({ domains: ['inventory'], reason: 'inventorySellRarity', persist: true });
       return true;
     }
@@ -41158,7 +40982,7 @@
     equipItem(uid, options) {
       const settings = options || {};
       const item = this.state.inventory.find((candidate) => candidate.uid === uid);
-      if (!item) return false;
+      if (!item || this.hasAmbiguousGearId(uid)) return false;
       if (!itemMatchesPlayerClass(item, this.state.player)) {
         this.toastTransient("This isn't for your class.", `equip-class-${item.uid || item.id || 'item'}`, {
           placement: 'center',
@@ -41192,7 +41016,7 @@
       if (!id) return false;
       const entry = Object.entries(this.state.equipment || {})
         .find(([, item]) => item && normalizeId(item.uid) === id);
-      if (!entry) return false;
+      if (!entry || this.hasAmbiguousGearId(id)) return false;
       const [, item] = entry;
       if (this.getInventoryUsedSlots('equipment') >= this.getInventoryCapacity('equipment')) {
         this.toast('Equipment inventory is full.', { noEmit: true });
@@ -41215,7 +41039,7 @@
     toggleItemLock(uid, options) {
       const settings = options || {};
       const item = this.findItem(uid);
-      if (!item) return false;
+      if (!item || this.hasAmbiguousGearId(uid)) return false;
       item.locked = !item.locked;
       this.toast(`${item.locked ? 'Locked' : 'Unlocked'} ${item.name}.`, { noEmit: true });
       if (!settings.noEmit) this.emitUiChange({ domains: ['inventory', 'equipment'], reason: 'itemLock', persist: true });
@@ -41282,8 +41106,9 @@
 	        if (!settings.silent) this.toast('Choose the pending Echo Prism result first.', { noEmit: true });
 	        return false;
 	      }
-	      const item = this.findItem(uid || (this.getSelectedPotentialItem() || {}).uid);
-	      if (!item || !item.slot) {
+      const item = this.findItem(uid || (this.getSelectedPotentialItem() || {}).uid);
+      if (item && this.hasAmbiguousGearId(item.uid)) return false;
+      if (!item || !item.slot) {
 	        if (!settings.silent) this.toast('Select gear to attune first.', { noEmit: true });
 	        return false;
 	      }
@@ -41328,8 +41153,9 @@
 	        if (!settings.silent) this.toast('Choose the pending Echo Prism result first.', { noEmit: true });
 	        return false;
 	      }
-	      const item = this.findItem(uid || (this.getSelectedPotentialItem() || {}).uid);
-	      if (!item || !item.slot) {
+      const item = this.findItem(uid || (this.getSelectedPotentialItem() || {}).uid);
+      if (item && this.hasAmbiguousGearId(item.uid)) return false;
+      if (!item || !item.slot) {
 	        if (!settings.silent) this.toast('Select gear to attune first.', { noEmit: true });
 	        return false;
 	      }
@@ -41366,7 +41192,8 @@
 	        if (!settings.silent) this.toast('No Echo Prism result is pending.', { noEmit: true });
 	        return false;
 	      }
-	      const item = this.findItem(choice.itemUid);
+      if (this.hasAmbiguousGearId(choice.itemUid)) return false;
+      const item = this.findItem(choice.itemUid);
 	      if (!item || !item.slot) {
 	        this.state.pendingPotentialChoice = null;
 	        if (!settings.silent) this.toast('The pending attuned item is no longer available.', { noEmit: true });
@@ -41424,8 +41251,9 @@
 	        if (!settings.silent) this.toast('Choose the pending Echo Prism result first.', { noEmit: true });
 	        return false;
 	      }
-	      const item = this.findItem(uid || (this.getSelectedPotentialItem() || {}).uid);
-	      if (!item || !item.slot) {
+      const item = this.findItem(uid || (this.getSelectedPotentialItem() || {}).uid);
+      if (item && this.hasAmbiguousGearId(item.uid)) return false;
+      if (!item || !item.slot) {
 	        if (!settings.silent) this.toast('Select gear to upgrade attunement lines first.', { noEmit: true });
 	        return false;
 	      }
@@ -41632,23 +41460,25 @@
       return refunded;
     }
 
+    getSkillManualBlockReason(item) {
+      const poolId = item?.skillPointPool;
+      if (!poolId) return '';
+      const advanced = poolId === 'advancedSkillPoints';
+      if (advanced && !this.state.player.advancedClassId) return 'Choose an advanced class first.';
+      return isSkillPointPoolAtTarget(this.state, poolId)
+        ? `${advanced ? 'Advanced' : 'Base'} SP target already reached.` : '';
+    }
+
     grantSkillPointManual(item) {
-      const poolId = item && item.skillPointPool === 'advancedSkillPoints' ? 'advancedSkillPoints' : 'baseSkillPoints';
-      const player = this.state.player;
-      if (poolId === 'advancedSkillPoints' && !player.advancedClassId) {
-        this.toast('Choose an advanced class before using Advanced SP Manuals.', { noEmit: true });
+      if (!item?.skillPointPool) return 0;
+      const reason = this.getSkillManualBlockReason(item);
+      if (reason) {
+        this.toast(reason, { noEmit: true });
         return 0;
       }
-      const target = getSkillPointPoolTarget(this.state, poolId);
-      if (!target) {
-        this.toast('No skills are available for that SP manual.', { noEmit: true });
-        return 0;
-      }
+      const poolId = item.skillPointPool;
+      const target = getSkillTraining(this.state).byPool[poolId]?.target ?? getSkillPointPoolTarget(this.state, poolId);
       const earned = getSkillPointPoolEarned(this.state, poolId);
-      if (earned >= target) {
-        this.toast(poolId === 'advancedSkillPoints' ? 'Advanced SP target already reached.' : 'Base SP target already reached.', { noEmit: true });
-        return 0;
-      }
       return grantSkillPointsToPool(this.state, poolId, Math.min(Math.max(1, Math.floor(Number(item.skillPointAmount || 1) || 1)), target - earned));
     }
 
@@ -41740,7 +41570,12 @@
       if (this.blockClimbingAction('consumable', { item }, { silent: !!settings.silent })) return false;
 	      const count = Number(this.state.consumables[item.id] || 0);
 	      if (count <= 0) {
-	        if (!settings.silent) this.toast(`${item.name} is out of stock.`, { noEmit: true });
+	        if (!settings.silent) {
+          const message = `${item.name} is out of stock.`;
+          if (item.hpFlat || item.resourceFlat) {
+            this.reportEmptySupply(item.id, false, { message, brief: item.name + ' out' });
+          } else this.toast(message, { noEmit: true });
+        }
 	        return false;
 	      }
 	      if (item.opensAdminConsole) {
@@ -41829,7 +41664,12 @@
         this.state.pet.mpThreshold = PET_DEFAULT_MP_THRESHOLD;
         this.state.pet.starterWhistleGranted = true;
         this.petRuntime = createPetRuntime();
-        changes.push('Pet Assist unlocked');
+        const pet = this.state.pet;
+        const line = kind => {
+          const id = pet[kind + 'PotionId'];
+          return `${getConsumableDefinitionById(id).name} ×${this.state.consumables[id] || 0} ≤${pet[kind + 'Threshold']}%`;
+        };
+        changes.push(`Pet Assist unlocked. Auto ${line('hp')} · ${line('mp')}`);
       }
       if (item.returnMapId) {
         const destination = this.getConsumableReturnDestination(item);
@@ -41877,7 +41717,14 @@
         inventorySectionCoupon: !!(item.inventorySectionCoupon || item.equipmentSlotExpansion),
         buffId: item.buffId || ''
       }, { audio: false, noEmit: true });
-	      if (!settings.silent) this.toast(`${item.name}: ${changes.join(' and ')}.`, { noEmit: true });
+      if (!settings.silent) {
+        const message = `${item.name}: ${changes.join(' and ')}.`;
+        if (item.hpFlat || item.resourceFlat) {
+          const gain = changes.join(' + ');
+          if (afterCount) this.announceSupply(message, gain);
+          else this.reportEmptySupply(item.id, true, { message: 'Last ' + message, brief: 'Last ' + gain });
+        } else this.toast(message, { noEmit: true });
+      }
 	      if (!settings.noEmit) {
 	        if (item.returnMapId) {
 	          this.emitChange();
@@ -41941,7 +41788,7 @@
 
     upgradeItem(uid, options) {
       const item = this.findItem(uid);
-      if (!item) return false;
+      if (!item || this.hasAmbiguousGearId(uid)) return false;
       if (Number(item.upgrade || 0) >= MAX_GEAR_UPGRADE) {
         this.toast('This item is already at its maximum upgrade.', { noEmit: true });
         return false;
@@ -42035,6 +41882,16 @@
       return outcomes[outcomes.length - 1] || Data.UPGRADE_OUTCOMES[0];
     }
 
+    hasAmbiguousGearId(uid) {
+      // Older or damaged saves can contain distinct pieces with the same
+      // instance ID. Keep the character playable without guessing a target.
+      const id = normalizeId(uid);
+      const gear = [...this.state.inventory, ...Object.values(this.state.equipment)];
+      if (gear.filter(item => item && normalizeId(item.uid) === id).length < 2) return false;
+      this.toast('Two items share an ID. No gear changed.');
+      return true;
+    }
+
     findItem(uid) {
       const id = normalizeId(uid);
       if (!id) return null;
@@ -42046,7 +41903,8 @@
     removeItem(uid) {
       const id = normalizeId(uid);
       const item = this.findItem(id);
-      if (item && item.locked) {
+      if (!item || this.hasAmbiguousGearId(id)) return false;
+      if (item.locked) {
         this.toast(`${item.name} is locked.`);
         return false;
       }
@@ -42060,6 +41918,35 @@
       return true;
     }
 
+    getMasteryReturn(skillId) {
+      const skill = getSkillDefinitionById(skillId);
+      const plan = getSkillTraining(this.state).bySkill[skillId];
+      if (!skill || !plan?.refund || !Number.isInteger(plan.rank) || plan.rank > skill.maxRank) return null;
+      const skills = getSkillDefinitionsByOwner(skill.owner);
+      const projected = { ...this.state, skills: { ...this.state.skills, [skillId]: plan.rank - plan.refund } };
+      if (getClassSkills(this.state).some(other => getRank(this.state, other.id) > 0 &&
+        skillUnlocked(this.state, other) && !skillUnlocked(projected, other))) return null;
+      const alternatives = skills.filter(other => other !== skill && getRank(this.state, other.id) < other.maxRank &&
+        skillUnlocked(projected, other)).map(other => other.name);
+      const balance = this.state.player[plan.poolId];
+      const bank = Math.max(0, balance + plan.refund - plan.room);
+      return { skillId, poolId: plan.poolId, rank: plan.rank, refund: plan.refund, balance, bank, alternatives };
+    }
+
+    returnMasteryRanks(offer) {
+      const current = offer && this.getMasteryReturn(offer.skillId);
+      if (!current || JSON.stringify(offer) !== JSON.stringify(current)) return false;
+      const { skillId, poolId, refund } = current;
+      const player = this.state.player;
+      this.state.skills[skillId] -= refund;
+      player[poolId] += refund;
+      player.skillPoints = getTotalSkillPoints(player);
+      this.invalidateStatsCache();
+      this.toast('Returned ' + refund + (poolId === 'baseSkillPoints' ? ' Base SP.' : ' Advanced SP.'), { noEmit: true });
+      this.emitUiChange({ domains: ['hud', 'skills'], reason: 'masteryReturn', persist: true });
+      return true;
+    }
+
     rankSkill(skillId) {
       const skill = getSkillDefinitionById(skillId);
       if (!skill || (skill.owner !== this.state.player.classId && skill.owner !== this.state.player.advancedClassId) ||
@@ -42070,6 +41957,10 @@
       const current = getRank(this.state, skillId);
       if (current >= skill.maxRank) {
         this.toast('Skill is already max level.');
+        return false;
+      }
+      if (skill.passiveStats?.damageFloor && getSkillTraining(this.state).bySkill[skillId]?.capped) {
+        this.toast('Damage Mastery already reaches the ' + DAMAGE_FLOOR_MAX_PERCENT + '% shared cap.');
         return false;
       }
       const poolId = getSkillPoolId(this.state, skill);
@@ -42146,20 +42037,22 @@
       if (this.blockClimbingAction('interact', null, { silent: !!settings.silent })) return false;
       if (this.blockActionLock('interact', { silent: !!settings.silent })) return false;
       this.updateActiveStation();
+      if (this.requestNearbyNpc(settings)) return true;
+      if (!settings.silent && !this.state.player.activeQuestNpcId) this.toast('No NPC nearby.');
+      return false;
+    }
+
+    requestNearbyNpc(settings) {
+      const questNpcId = this.state.player.activeQuestNpcId;
       this.lastInteractionOpenedPanel = false;
       this.lastInteractionOpenedQuestPrompt = false;
       this.lastInteractionPanelId = '';
       this.pendingQuestNpcPrompt = null;
-      const questNpcId = this.state.player.activeQuestNpcId;
-      if (!questNpcId) {
-        if (!settings.silent) this.toast('No NPC nearby.');
-        return false;
-      }
-      const questNpc = this.getQuestNpcById(questNpcId);
-      if (this.getQuestNpcServicePanelId(questNpc)) {
-        return this.openQuestNpcServicePanel(questNpc, settings);
-      }
-      const prompt = this.getQuestNpcPrompt(questNpcId, '', '', { silent: !!settings.silent });
+      if (!questNpcId) return false;
+      const npc = this.getQuestNpcById(questNpcId);
+      const service = this.getQuestNpcServicePanelId(npc);
+      if (service && this.getNearbyQuestActions().length === 1) return this.openQuestNpcServicePanel(npc, settings);
+      const prompt = this.getQuestNpcPrompt(questNpcId, service ? 'service' : '', '', settings);
       if (!prompt) return false;
       this.pendingQuestNpcPrompt = prompt;
       this.lastInteractionOpenedQuestPrompt = true;
@@ -42170,23 +42063,7 @@
       const settings = options || {};
       if (this.blockClimbingAction('interact', null, { silent: !!settings.silent })) return false;
       if (this.blockActionLock('interact', { silent: !!settings.silent })) return false;
-      this.lastInteractionOpenedPanel = false;
-      this.lastInteractionOpenedQuestPrompt = false;
-      this.lastInteractionPanelId = '';
-      this.pendingQuestNpcPrompt = null;
-      const questNpcId = this.state.player.activeQuestNpcId;
-      if (questNpcId) {
-        const questNpc = this.getQuestNpcById(questNpcId);
-        if (this.getQuestNpcServicePanelId(questNpc)) {
-          return this.openQuestNpcServicePanel(questNpc, settings);
-        }
-        const prompt = this.getQuestNpcPrompt(questNpcId, '', '', { silent: !!settings.silent });
-        if (prompt) {
-          this.pendingQuestNpcPrompt = prompt;
-          this.lastInteractionOpenedQuestPrompt = true;
-          return true;
-        }
-      }
+      if (this.requestNearbyNpc(settings)) return true;
       const station = this.state.player.activeStation;
       if (!station && this.state.player.activePortalId) {
         return this.usePortal(this.state.player.activePortalId);
@@ -42210,6 +42087,16 @@
       return this.state.channelId;
     }
 
+    keepsChannelEncounter() {
+      return this.bossAttempt?.mapId === this.state.mapId ||
+        this.state.mapId === 'endlessRift' && this.state.rift?.active;
+    }
+
+    getChannelChangeNote() {
+      return this.runtime?.isTrialInstance ? 'Trial locked' : this.keepsChannelEncounter() ? 'Fight continues'
+        : getMapDefinitionById(this.state.mapId)?.safeZone ? 'Town' : 'New spawns';
+    }
+
     getMapChannelSnapshot() {
       const currentId = this.getCurrentChannelId();
       return createMapChannelSnapshotFromChannels(currentId);
@@ -42219,7 +42106,12 @@
       const player = this.state.player;
       const channelLandingSearch = getChannelPositionLandingSearchPlanForMovement(player, previousPlayer, this.runtime.worldWidth);
       const landingSurface = this.findDropLandingSurface(channelLandingSearch.centerX, channelLandingSearch.floorY, { allowNearest: true });
-      const platform = landingSurface && landingSurface.platform || this.runtime.platforms[0] || null;
+      const { centerX, floorY } = channelLandingSearch;
+      // On crossing slopes prefer the actual foothold over any other surface in tolerance.
+      const support = previousPlayer?.grounded && this.runtime.platforms.find(candidate =>
+        candidate.id === previousPlayer.groundedPlatformId && platformContainsX(candidate, centerX, 0) &&
+        Math.abs(getPlatformSurfaceY(candidate, centerX) - floorY) <= 8);
+      const platform = support || landingSurface?.platform || this.runtime.platforms[0] || null;
       const channelPlacementState = getChannelPositionPlacementStatePlanForMovement(player, previousPlayer, landingSurface, platform, this.runtime.worldWidth, WORLD_HEIGHT, channelLandingSearch);
       player.x = channelPlacementState.x;
       player.y = channelPlacementState.y;
@@ -42267,6 +42159,13 @@
         const settings = options || {};
         const previousPlayer = clonePlain(this.state.player);
         this.state.channelId = nextId;
+        if (this.keepsChannelEncounter()) {
+          // Channels share an active encounter. Preserve the actual enemies,
+          // telegraphs, hits in flight and each boss's first-break payment.
+          if (!settings.silent) this.toast(`${getMapChannelLabel(nextId)} loaded. Fight continues.`, { noEmit: true });
+          this.emitUiChange({ domains: ['hud', 'session', 'world'], reason: 'channelChange', persist: true });
+          return true;
+        }
         this.resetRiftCounterplay(this.state.mapId);
         this.resetBossSpatialResponses();
         this.runtime = createMapRuntime(this.state.mapId, this.getViewportMetrics());
@@ -42320,6 +42219,7 @@
       return this.profilePerformancePhase('ui', 'ui:changeMap', () => this.withBatchedChange(() => {
         const map = getMapDefinitionById(mapId);
         if (!map) return false;
+        if ((map.isDungeon || map.id === 'endlessRift') && this.blockRunForRewards()) return false;
         if (this.isTrialInstanceActive()) {
           this.toast('Finish the advancement trial before traveling.');
           return false;
@@ -42334,13 +42234,14 @@
             silent: settings.silent
           });
         }
+        if (map.id !== 'starfallCrossing') this.riftArrival = null;
         this.finishMapAnalyticsVisit(map.id);
         this.resetPlayerFeelRuntime('map-change');
         this.fieldHunt = null;
         this.state.mapId = map.id;
         this.resetRiftCounterplay(map.id);
         if (map.id === 'endlessRift') {
-          this.startRiftOperation({ nowMs: riftNowMs, force: true, silent: settings.silent });
+          this.startRiftOperation({ nowMs: riftNowMs, force: true, silent: settings.silent, admitted: true });
         }
         this.resetBossSpatialResponses();
         this.state.channelId = this.getCurrentChannelId();
@@ -42382,7 +42283,8 @@
         this.maybeSchedulePixiPrewarm({ includeIdle: false, force: true });
         this.queueCurrentAssetPreload(`map-change:${map.id}`);
         this.recordProgressEvent('travel', { mapId: map.id, channelId: this.getCurrentChannelId() });
-        this.recordDebugEvent('map', 'change-complete', { fromMapId: previousMapId, toMapId: map.id, channelId: this.getCurrentChannelId() });
+        this.resolveQuestGuide();
+      this.recordDebugEvent('map', 'change-complete', { fromMapId: previousMapId, toMapId: map.id, channelId: this.getCurrentChannelId() });
         this.toast(`${map.name} loaded on ${getMapChannelLabel(this.state.channelId)}.`, { noEmit: true });
         this.emitUiChange({ domains: ['hud', 'session', 'world', 'quests', 'guide', 'shop', 'party', 'pet', 'debug'], reason: 'mapChange', persist: true });
         return true;
@@ -42390,6 +42292,7 @@
     }
 
     saveGame() {
+      if (this.performanceBenchmark?.active) return false;
       if (!this.state.player.classId) {
         this.toast('Choose a class before saving.');
         return false;
@@ -42410,6 +42313,7 @@
     }
 
     loadGame() {
+      if (this.performanceBenchmark?.active) return false;
       try {
         if (!isStorageAvailable()) {
           this.toast('localStorage is unavailable.');
@@ -42454,32 +42358,62 @@
     }
 
     serialize() {
+      if (this.performanceBenchmark?.active) return null;
+      this.settlePausedClocks();
       const state = clonePlain(this.state);
       // Placed traps and their occupants belong to the live encounter.
       state.player.activeSkillObjects = [];
       stripActorAnimationState(state.player);
+      for (const member of state.party?.members || []) {
+        member.targetEnemyUid = '';
+        member.targetClaimUntil = 0;
+        stripActorAnimationState(member);
+      }
       const payload = {
         version: 1,
         savedAt: Date.now(),
         state
       };
       if (this.bossAttempt) {
-        const { mapId, startedAt, pending, damage, dodges, responses, missed, breaks } = this.bossAttempt;
-        state.expeditions = state.expeditions || {};
-        state.expeditions.checkpoint = {
-          mapId, damage, dodges, responses, missed, breaks,
-          elapsedMs: Math.max(0, payload.savedAt - startedAt),
-          pendingIds: this.enemies.filter((enemy) => pending.has(enemy.uid)).map((enemy) => enemy.id)
-        };
+        const checkpoint = getEngineDungeonHelper('createBossCheckpoint')(
+          this.bossAttempt, this.enemies, payload.savedAt, this.projectiles, this.bossSpatialProjectileResponses
+        );
+        if (checkpoint.bosses.length) {
+          state.expeditions = state.expeditions || {};
+          checkpoint.responseSequence = this.bossSpatialResponseSequence || 0;
+          state.expeditions.checkpoint = checkpoint;
+        }
       }
       const ui = this.getProvidedSaveData();
       if (ui && Object.keys(ui).length) payload.ui = ui;
       return payload;
     }
 
+    // Check the same versioned records before accepting a recovery choice
+    // and before installing a character. Neither check mutates the save.
+    static acceptsSavePayload(payload) {
+      const state = payload?.state;
+      const checkpoint = state?.expeditions?.checkpoint;
+      return !!state?.player && (payload.version === undefined || payload.version === 1) &&
+        (state.version === undefined || state.version === 1) &&
+        getEngineLootHelper('validPendingBossGear')(state, Data) &&
+        getEngineSeasonHelper('validWaitingWeeks')(state.season, { data: Data }) &&
+        getEngineInventoryHelper('validRewardInbox')(state.rewardInbox, MATERIAL_DROP_DEFINITIONS) &&
+        (!checkpoint || (checkpoint.mapId === state.mapId && getEngineDungeonHelper('isBossCheckpointValid')(checkpoint, Data)));
+    }
+
     restore(payload) {
-      if (!payload || !payload.state || !payload.state.player) return false;
+      if (this.performanceBenchmark?.active || !ProjectStarfallEngine.acceptsSavePayload(payload)) return false;
       this.state = clonePlain(payload.state);
+      if (!this.state.pendingBossGear) {
+        // Recover surviving floor targets from saves made before reservations.
+        const pending = this.state.pendingBossGear = [];
+        for (const drop of Array.isArray(this.state.lootDrops) ? this.state.lootDrops : []) {
+          if (!drop?.item?.bossGearTarget || drop.playerDropped) continue;
+          pending.push(drop.item);
+          if (!getEngineLootHelper('validPendingBossGear')(this.state, Data)) pending.pop();
+        }
+      }
       if (!this.developerTools) {
         // Legacy builds granted the console to every hero. Retire just that item
         // and reset its rate overrides without changing earned gear or currency.
@@ -42496,7 +42430,8 @@
         first: sample?.first && typeof sample.first === 'object' ? { ...sample.first } : {},
         returning: !sample || !!sample.returning, assisted: this.developerTools || !!sample?.assisted
       };
-      if (Number(payload.savedAt) > 0) this.holdExpeditionClocks(Date.now() - Number(payload.savedAt));
+      const offlineMs = Number(payload.savedAt) > 0 ? Math.max(0, Date.now() - Number(payload.savedAt)) : 0;
+      this.holdExpeditionClocks(offlineMs, true);
       this.resetPlayerFeelRuntime('game-restore');
       stripActorAnimationState(this.state.player);
       this.state.channelId = normalizeMapChannelId(this.state.channelId || this.state.session && this.state.session.mapChannelId);
@@ -42517,11 +42452,17 @@
       if (this.developerTools) ensureAdminConsoleItem(this.state);
       this.beginMapAnalyticsVisit(this.state.mapId, { preserveCurrent: true });
       this.setActorAnimation(this.state.player, 'idle', 0, { force: true, loop: true });
-      if (!this.restoreTrialInstanceRuntime()) this.restoreExpeditionEnemies();
+      const previousFight = this.state.expeditions?.checkpoint;
+      if (!this.restoreTrialInstanceRuntime()) this.restoreExpeditionEnemies(offlineMs);
+      this.resolveQuestGuide();
       this.recalculateVitals();
       this.snapCameraToPlayer();
       this.queueCurrentAssetPreload(`restore:${this.state.mapId || 'map'}`);
-      this.toast(this.state.player.name ? `Welcome back, ${this.state.player.name}.` : 'Character loaded.');
+      if (this.getWaitingBossGear().length) this.notifyRewardToast('Boss gear waiting in Inventory.');
+      else if (this.state.season.waitingWeeks?.length) this.notifyRewardToast('Weekly cache waiting in Inventory.');
+      else if (this.state.rewardInbox?.entries.length) this.showRewardPopup('Collect in Inventory', { materials: this.state.rewardInbox.entries[0].materials });
+      if (previousFight && !previousFight.version) this.toast('Older save. Boss health restarted and recorded objectives were kept.');
+      else this.toast(this.state.player.name ? `Welcome back, ${this.state.player.name}.` : 'Character loaded.');
       return true;
     }
 
@@ -42566,6 +42507,7 @@
         needsPet: hasPanel('pet'),
         needsParty: hasPanel('partyPanel'),
         needsBeta,
+        needsRoster: needsBeta || hasPanel('character'),
         needsDaily,
         needsCashShop,
         needsShop,
@@ -42591,6 +42533,7 @@
         requirements.needsPet ? 'pet' : '',
         requirements.needsParty ? 'party' : '',
         requirements.needsBeta ? 'beta' : '',
+        requirements.needsRoster ? 'roster' : '',
         requirements.needsDaily ? 'daily' : '',
         requirements.needsCashShop ? 'cashShop' : '',
         requirements.needsShop ? 'shop' : '',
@@ -42948,6 +42891,9 @@
       snapshot.nextLevelXp = getLevelXp(this.state.player.level);
       this.refreshOverlaySnapshotCachedField(snapshot, 'activeBuffs', nowMs, OVERLAY_SNAPSHOT_DYNAMIC_STATUS_MS, () => this.getActiveBuffs());
       this.refreshOverlaySnapshotCachedField(snapshot, 'activeCooldowns', nowMs, OVERLAY_SNAPSHOT_DYNAMIC_STATUS_MS, () => this.getActiveCooldowns());
+      if (requirements.needsParty) {
+        this.refreshOverlaySnapshotCachedField(snapshot, 'party', nowMs, OVERLAY_SNAPSHOT_DYNAMIC_STATUS_MS, () => this.getPartySnapshot());
+      }
       snapshot.enemies = [];
       this.refreshOverlaySnapshotCachedField(snapshot, 'minimapEnemies', nowMs, OVERLAY_SNAPSHOT_DYNAMIC_FAST_MS, () => this.getMinimapEnemySnapshot());
       this.refreshOverlaySnapshotCachedField(snapshot, 'minimapPartyMembers', nowMs, OVERLAY_SNAPSHOT_DYNAMIC_FAST_MS, () => this.getMinimapPartySnapshot());
@@ -43015,7 +42961,7 @@
         cacheRevision: Number(this.overlaySnapshotRevision || 0),
         domainRevisions: this.getOverlaySnapshotDomainRevisionSnapshot(),
         state: this.state,
-        map: getMapDefinitionById(this.state.mapId),
+        map: this.runtime?.isTrialInstance ? this.runtime : getMapDefinitionById(this.state.mapId),
         channel: this.getMapChannelSnapshot(),
         levelCap: Number.isFinite(LEVEL_CAP) ? LEVEL_CAP : null,
         nextLevelXp: getLevelXp(this.state.player.level),
@@ -43029,7 +42975,7 @@
         resourceTargets,
         markedEnemyCount: resourceTargets.markedEnemyCount,
         bossEncounter: this.getBossEncounterSnapshot(),
-        mapModifiers: this.getMapModifierSnapshot(),
+        mapModifiers: this.withLiveRift(this.getMapModifierSnapshot()),
         mapAnalytics: this.getMapAnalyticsSnapshot(),
         onboarding: this.getOnboardingSnapshot(),
         audio: Object.assign({}, this.getAudioState()),
@@ -43049,7 +42995,7 @@
         cacheRevision: Number(this.overlaySnapshotRevision || 0),
         domainRevisions: this.getOverlaySnapshotDomainRevisionSnapshot(),
         state: this.state,
-        map: getMapDefinitionById(this.state.mapId),
+        map: this.runtime?.isTrialInstance ? this.runtime : getMapDefinitionById(this.state.mapId),
         channel: this.getMapChannelSnapshot(),
         levelCap: Number.isFinite(LEVEL_CAP) ? LEVEL_CAP : null,
         nextLevelXp: getLevelXp(this.state.player.level),
@@ -43059,6 +43005,7 @@
         statBreakdown: this.getStatBreakdown(),
         statUpgrades: this.getStatUpgradeSnapshot(),
         skills: getClassSkills(this.state),
+        skillTraining: getSkillTraining(this.state),
         activeBuffs: this.getActiveBuffs(),
         activeCooldowns: this.getActiveCooldowns(),
         enemies: this.enemies.slice(),
@@ -43077,7 +43024,7 @@
         mapKillQuest: this.getMapKillQuestSnapshot(),
         questGuidance: this.getQuestGuidanceSnapshot(),
         monsterGuide: this.getMonsterGuideSnapshot(),
-        mapModifiers: this.getMapModifierSnapshot(),
+        mapModifiers: this.withLiveRift(this.getMapModifierSnapshot()),
         mapAnalytics: this.getMapAnalyticsSnapshot(),
         skillModifiers: this.getSkillModifierSnapshot(),
         classMastery: this.getClassMasterySnapshot(),
@@ -43194,7 +43141,7 @@
           cacheRevision: Number(this.overlaySnapshotRevision || 0),
           domainRevisions: this.getOverlaySnapshotDomainRevisionSnapshot(),
           state: this.state,
-          map: getMapDefinitionById(this.state.mapId),
+          map: this.runtime?.isTrialInstance ? this.runtime : getMapDefinitionById(this.state.mapId),
           channel: this.getMapChannelSnapshot(),
           levelCap: Number.isFinite(LEVEL_CAP) ? LEVEL_CAP : null,
           nextLevelXp: getLevelXp(this.state.player.level),
@@ -43203,6 +43150,8 @@
           stats: this.getStats(),
           statUpgrades: this.getStatUpgradeSnapshot(),
           skills: needsSkills ? getClassSkills(this.state) : [],
+          skillTraining: needsSkills || (this.state.player.advancedClassId && this.state.player.skillPoints) || this.state.player.advancedSkillPoints
+            ? getSkillTraining(this.state) : null,
           activeBuffs: this.getActiveBuffs(),
           activeCooldowns: this.getActiveCooldowns(),
           enemies: [],
@@ -43290,7 +43239,7 @@
           }))
         } : { maps: [] };
         snapshot.party = needsParty ? this.getPartySnapshot() : { members: [], activeMembers: [] };
-        snapshot.roster = needsBeta ? this.getRosterSnapshot() : { traits: [], activeTraitIds: [], slots: 0 };
+        snapshot.roster = requirements.needsRoster ? this.getRosterSnapshot() : { traits: [], activeTraitIds: [], slots: 0 };
         snapshot.specializations = needsBeta ? this.getSpecializationSnapshot() : { options: [] };
         snapshot.market = needsBeta ? this.getMarketSnapshot() : { listings: [] };
         snapshot.cosmetics = needsBeta || needsCashShop ? this.getCosmeticSnapshot() : { cosmetics: [] };
@@ -43318,7 +43267,13 @@
     }
 
     getOverlaySnapshot(options) {
-      return this.withRuntimeStateBatch(() => this.createOverlaySnapshot(options));
+      return this.withRuntimeStateBatch(() => {
+        const snapshot = this.createOverlaySnapshot(options);
+        if (this.state.rift?.active || snapshot.mapModifiers?.rift?.active) {
+          snapshot.mapModifiers = this.withLiveRift(snapshot.mapModifiers);
+        }
+        return snapshot;
+      });
     }
 
     updateCamera(delta) {
@@ -44325,12 +44280,16 @@
       };
     }
 
+    getPartyRecoveryLabel(member, time = nowSeconds()) {
+      const seconds = Math.max(1, Math.ceil(Number(member.defeatedUntil || 0) - time));
+      return `Down ${seconds}s`;
+    }
+
     getPartyMemberIndicator(member) {
       const name = String(member.name || 'Ally').split(' ')[0];
       const down = member.hp <= 0;
-      const seconds = Math.max(1, Math.ceil(Number(member.defeatedUntil || 0) - nowSeconds()));
       return {
-        text: down ? `${name} · Down ${seconds}s` : name,
+        text: down ? `${name} · ${this.getPartyRecoveryLabel(member)}` : name,
         color: down ? '#ffd9ac' : '#f4f7ff',
         x: member.x + member.w / 2,
         y: member.y - 19,
@@ -44660,28 +44619,17 @@
       const visualDrawLists = this.prepareVisualDrawLists(width, playfieldHeight);
       const map = this.runtime && this.runtime.isTrialInstance ? this.runtime : getMapDefinitionById(this.state.mapId) || Data.MAPS[0];
       const zoom = this.getWorldZoom();
-      this.profilePerformancePhase('draw', 'clear', () => ctx.clearRect(0, 0, width, height));
       const rendererSnapshot = this.buildRendererSnapshot(width, height, playfieldHeight, map, visualDrawLists);
       try {
         const timings = this.profilePerformancePhase('draw', 'pixiRenderer', () => this.rendererBackend.renderFrame(rendererSnapshot));
         this.recordRendererTimings(timings);
       } catch (error) {
-        this.rendererPacing.finished = true;
-        this.rendererBackendStatus = 'canvas';
-        this.rendererBackendInfo = {
-          backend: 'Canvas 2D',
-          ready: false,
-          failed: true,
-          active: false,
-          error: error && error.message ? error.message : 'Pixi renderer failed'
-        };
-        if (this.rendererBackend && this.rendererBackend.setActive) this.rendererBackend.setActive(false);
-        if (typeof console !== 'undefined' && console.warn) {
-          console.warn('Project Starfall Pixi render failed; using Canvas 2D fallback.', error);
-        }
-        this.draw();
+        this.useCanvasFallback(error);
         return;
       }
+      // Keep the previous backend visible until the new stage has presented.
+      if (this.frameId <= this.canvasCoverThrough) return this.drawCanvasFrame();
+      this.profilePerformancePhase('draw', 'clear', () => ctx.clearRect(0, 0, width, height));
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 0, width, playfieldHeight);
@@ -44718,10 +44666,11 @@
 
     draw() {
       if (!this.ctx || !this.canvas) return;
-      if (this.shouldUseRendererBackend()) {
-        this.drawRendererFrame();
-        return;
-      }
+      if (this.shouldUseRendererBackend()) return this.drawRendererFrame();
+      this.drawCanvasFrame();
+    }
+
+    drawCanvasFrame() {
       const ctx = this.ctx;
       const width = this.canvas.width || this.getViewportWidth();
       const height = this.canvas.height || this.getViewportHeight();
@@ -48953,6 +48902,15 @@
       const drawState = getEngineVisualHelper('createBossHazardEffectDrawState')
         ? getEngineVisualHelper('createBossHazardEffectDrawState')(effect)
         : null;
+      if (drawState?.residue) {
+        const { x, y, count, width } = drawState.residue;
+        ctx.save();
+        ctx.fillStyle = drawState.color;
+        ctx.globalAlpha = drawState.alpha;
+        for (let i = 0; i < count; i += 1) ctx.fillRect(x + i * 64, y, width, 3);
+        ctx.restore();
+        return;
+      }
       const duration = drawState ? drawState.duration : Math.max(0.01, Number(effect.duration || 0.62));
       const progress = drawState ? drawState.progress : clamp(1 - Number(effect.ttl || 0) / duration, 0, 1);
       const alpha = drawState ? drawState.alpha : clamp(Number(effect.ttl || 0) / duration, 0, 1);
@@ -49170,7 +49128,11 @@
             }
           }
         } else {
-        ctx.fillStyle = colorWithAlpha(color, effect.telegraph ? 0.12 + pulse * 0.14 : 0.28);
+        if (drawState?.iceWarning) {
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.shadowBlur = 0;
+        }
+        ctx.fillStyle = colorWithAlpha(color, drawState?.iceWarning ? 0.26 : effect.telegraph ? 0.12 + pulse * 0.14 : 0.28);
         ctx.beginPath();
         ctx.ellipse(0, 20, radius, radius, 0, 0, Math.PI * 2);
         ctx.fill();

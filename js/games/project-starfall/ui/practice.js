@@ -3,7 +3,7 @@
 
   // A separate, disposable simulation keeps temporary ranks, loot, time,
   // input, mastery and vitals out of the hero's save and autosave paths.
-  const modes = { target: 'Stationary target', moving: 'Moving target', pack: 'Group of four', boss: 'Brambleking' };
+  const modes = { target: 'Stationary target', moving: 'Moving target', pack: 'Group of four', boss: 'Brambleking', tempo: 'Tempo drill' };
   const practiceSkills = { Digit1: '0', Digit2: '1', Digit3: '2', Digit4: '3' };
 
   function createPracticeEngine(canvas, source) {
@@ -33,6 +33,22 @@
         this.clearEnemyAttackTelegraphs(enemy);
         this.stopEnemyCharge(enemy);
       }
+      resolvePreparedSkill(skill, ...args) {
+        const lesson = this.tempoLesson;
+        if (!lesson) return super.resolvePreparedSkill(skill, ...args);
+        const before = this.state.player.classMechanics;
+        const stacks = before.duelistTempoExpiresAt > Date.now() / 1000 ? before.duelistTempo : 0;
+        const target = before.duelistTargetUid;
+        const result = super.resolvePreparedSkill(skill, ...args);
+        const after = this.state.player.classMechanics;
+        if (skill.id === 'duelist_flash_step') lesson.stepped = true;
+        if (skill.id === 'duelist_quick_cut' && stacks && after.duelistTempo && after.duelistTargetUid !== target) {
+          lesson.switched = stacks;
+        }
+        // The live Burst consumes Tempo only on contact.
+        if (skill.id === 'fighter_momentum_burst' && stacks && !after.duelistTempo) lesson.spent = stacks;
+        return result;
+      }
       updateEnemies(delta) {
         if (this.practiceMode === 'boss' || this.practiceMode === 'pack') return super.updateEnemies(delta);
         const enemy = this.enemies[0];
@@ -57,7 +73,8 @@
     const data = engine.data;
     const advanced = data.ADVANCED_CLASSES[hero];
     const base = advanced?.baseClass || hero;
-    if (!data.BASE_CLASSES[base] || !Object.hasOwn(modes, mode)) return null;
+    if (!data.BASE_CLASSES[base] || !Object.hasOwn(modes, mode) || (mode === 'tempo' && hero !== 'duelist')) return null;
+    engine.tempoLesson = mode === 'tempo' ? {} : null;
     engine.practiceMode = mode;
     engine.practiceTime = 0;
     engine.chooseClass(base, { name: 'Practice' });
@@ -85,10 +102,10 @@
     const distance = hero === 'sniper' ? 380 : base === 'fighter' ? 96 : 235;
     const ids = mode === 'boss' ? ['brambleking'] : mode === 'pack'
       ? ['briarStag', 'vineSnapper', 'thornSprout', 'glowcapHealer']
-      : [mode === 'moving' ? 'vineSnapper' : 'thornSprout'];
+      : mode === 'tempo' ? ['thornSprout', 'thornSprout'] : [mode === 'moving' ? 'vineSnapper' : 'thornSprout'];
     engine.enemies = ids.map((id, i) => {
       const template = data.ENEMIES.find(enemy => enemy.id === id);
-      const x = player.x + distance + i * 75;
+      const x = player.x + distance + i * (mode === 'tempo' ? 392 : 75);
       const enemy = engine.createEnemy(template, { x, platformIndex: 0, platformId: floor.id });
       const hp = mode === 'boss' ? 6500 : mode === 'pack' ? 1250 : 4000;
       // Keep encounter bonuses and knockback rules in the boss preview.
@@ -96,6 +113,18 @@
         groundedPlatformId: floor.id, hp, maxHp: hp, defense: 0, facing: -1 });
     });
     return bar;
+  }
+
+  function tempoHint(engine) {
+    const { switched, stepped, spent } = engine.tempoLesson;
+    const stacks = engine.state.player.classMechanics.duelistTempo;
+    const change = switched ? `New target reset Tempo from ${switched} to 1. ` : '';
+    if (spent) return change + `Burst spent ${spent} ${spent === 1 ? 'stack' : 'stacks'} for range and damage. ` +
+      (switched ? 'Restart and try 1, 1, 1, 2, 4.' : 'Restart and switch early with 1, 1, 2, 1, 4.');
+    if (!stacks) return 'MP pays for skills. Hit one foe with three Quick Cuts (1) to build Tempo.';
+    if (stepped) return change + 'Face the second foe and use Momentum Burst (4) before Tempo expires.';
+    if (stacks >= 3) return 'Flash Step (2) to the next foe. Keep your stacks for Momentum Burst (4).';
+    return 'Quick Cut (1) again. Stored power adds damage. Tempo adds range and damage.';
   }
 
   function openPracticeArena(ui, helpers) {
@@ -119,7 +148,9 @@
     }
     for (const [id, title] of Object.entries(modes)) opponents.add(new Option(title, id));
     const player = ui.engine.state.player;
-    classes.value = player.advancedClassId || player.classId;
+    classes.value = helpers.lesson === 'tempo' ? 'duelist' : player.advancedClassId || player.classId;
+    if (helpers.lesson === 'tempo') opponents.value = 'tempo';
+    const lesson = dialog.querySelector('[data-lesson]');
     const canvas = dialog.querySelector('canvas');
     const output = dialog.querySelector('output');
     const result = dialog.querySelector('[data-result]');
@@ -166,9 +197,12 @@
       releaseAll();
       finished = false;
       result.hidden = true;
+      const tempo = opponents.querySelector('[value="tempo"]');
+      tempo.disabled = classes.value !== 'duelist';
+      if (tempo.disabled && opponents.value === 'tempo') opponents.value = 'target';
       bar = startRound(engine, classes.value, opponents.value, helpers.getSkillBar);
       const preview = helpers.getPreview(classes.value);
-      dialog.querySelector('[data-lesson]').textContent = helpers.getHint(classes.value) || preview.tip;
+      lesson.textContent = engine.tempoLesson ? tempoHint(engine) : helpers.getHint(classes.value) || preview.tip;
       totalHp = engine.enemies.reduce((sum, enemy) => sum + enemy.maxHp, 0);
       nextReadout = 0;
       controls.replaceChildren();
@@ -208,9 +242,13 @@
           const widget = global.ProjectStarfallUiModules.resourceWidgets.getResourceWidgetData({
             state: engine.state, stats, resourceTargets: engine.getClassResourceTargets()
           });
+          if (engine.tempoLesson) {
+            const hint = tempoHint(engine);
+            if (lesson.textContent !== hint) lesson.textContent = hint;
+          }
           const line = 'HP ' + Math.ceil(hero.hp) + '/' + stats.maxHp + ' · MP ' + Math.ceil(hero.mp) +
-            ' · ' + engine.getResourceName() + ' ' + Math.round(hero.resource) +
-            (widget.status ? ' · ' + widget.status : '') + ' · Damage ' + Math.max(0, Math.round(totalHp - remaining));
+            ' · ' + (engine.tempoLesson ? 'Power stored' : engine.getResourceName()) + ' ' + Math.round(hero.resource) +
+            (widget.status ? (engine.tempoLesson ? ' · Tempo ' : ' · ') + widget.status : '') + ' · Damage ' + Math.max(0, Math.round(totalHp - remaining));
           if (output.textContent !== line) output.textContent = line;
           const cooldowns = engine.getActiveCooldowns();
           bar.forEach((entry, i) => {
@@ -243,6 +281,7 @@
     });
     dialog.addEventListener('keyup', event => release(event.code));
     controls.addEventListener('pointerdown', event => {
+      if (event.button !== 0) return;
       const button = event.target.closest('[data-input]');
       if (!button) return;
       event.preventDefault();

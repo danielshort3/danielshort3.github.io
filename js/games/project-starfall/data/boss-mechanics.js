@@ -15,9 +15,9 @@
     quakeAnchor: Object.freeze({ type: 'avoidHazard', label: 'Avoid the quake-anchor lane.' }),
     corePulse: Object.freeze({ type: 'reachSection', label: 'Reach the called core-control section without being hit.', requireNoHit: true }),
     fireCrack: Object.freeze({ type: 'avoidHazard', label: 'Cross clear of the fire-crack lane before eruption.' }),
-    lavaCharge: Object.freeze({ type: 'reachSection', label: 'Reach the safe-pocket section without being hit.', requireNoHit: true }),
+    lavaCharge: Object.freeze({ type: 'reachSection', label: 'Reach the safe pocket unhit. Jump over the stripe before impact.', requireNoHit: true }),
     overheat: Object.freeze({ type: 'damageWindow', label: 'Reach the called vent section and damage the boss during overheat.', requireSection: true, windowSeconds: 2.5 }),
-    iceShockwave: Object.freeze({ type: 'avoidHazard', label: 'Jump or move clear of the frost ring.' }),
+    iceShockwave: Object.freeze({ type: 'avoidHazard', label: 'Sprint out now or use a movement skill.' }),
     iceWall: Object.freeze({ type: 'avoidHazard', label: 'Clear the ice-wall impact line.' }),
     whiteout: Object.freeze({ type: 'avoidHazard', label: 'Leave the whiteout lane before impact.' }),
     windBolt: Object.freeze({ type: 'dodgeProjectiles', label: 'Avoid every projectile in the wind-bolt volley.' }),
@@ -163,7 +163,7 @@
       partyRoleHook: 'Frontline controls the vent lane, ranged clears overheat shelf adds, and support calls safe-pocket moves.',
       hooks: {
         fireCrack: { sectionId: 'emberjawLair_west_vent', role: 'vent-hazard', targetTier: 'ground', label: 'West Furnace Vent', response: 'The furnace vent cracks before fire erupts.', objective: 'Leave the vent lane before the flare.' },
-        lavaCharge: { sectionId: 'emberjawLair_safe_pockets', role: 'safe-pocket', targetTier: 'mid', label: 'Safe Pocket Charge', response: 'Safe pockets define where the charge can be crossed.', objective: 'Cross through the safe pocket after the charge tell.' },
+        lavaCharge: { sectionId: 'emberjawLair_safe_pockets', role: 'safe-pocket', targetTier: 'mid', label: 'Safe Pocket Charge', response: 'Safe pockets define where the charge can be crossed.', objective: 'Clear the stripe on the middle ledge as the charge hits.' },
         overheat: { sectionId: 'emberjawLair_overheat_shelf', role: 'overheat-burst', targetTier: 'high', label: 'Overheat Shelf', response: 'The overheat shelf opens for burst damage.', objective: 'Climb for overheat pressure without camping it early.' },
         addWave: { sectionId: 'emberjawLair_west_vent', role: 'vent-adds', targetTier: 'ground', label: 'Vent Adds', response: 'Furnace vent adds spill from the side lane.', objective: 'Clear vent adds before the safe pocket collapses.' }
       }
@@ -190,7 +190,7 @@
       rewardAbuseControl: 'Ice wall and whiteout calls alternate shelves so the party cannot hide on one low-risk tier.',
       partyRoleHook: 'Tank holds brute lane, ranged clears oracle and sentinel shelves, and support calls wall-safe resets.',
       hooks: {
-        iceShockwave: { sectionId: 'rimewardenSanctum_brute_lane', role: 'frontline-ring', targetTier: 'ground', label: 'Brute Lane Ring', response: 'The brute lane receives the frost ring.', objective: 'Jump or leave the brute lane before the ring closes.' },
+        iceShockwave: { sectionId: 'rimewardenSanctum_brute_lane', role: 'frontline-ring', targetTier: 'ground', label: 'Brute Lane Ring', response: 'The frost pulse hits inside the marked circle.', objective: 'Sprint out of the circle or use a movement skill.' },
         iceWall: { sectionId: 'rimewardenSanctum_sentinel_shelf', role: 'ice-wall-lock', targetTier: 'high', label: 'Sentinel Ice Wall', response: 'An ice wall locks the sentinel shelf lane.', objective: 'Rotate around the ice wall lane lock.' },
         whiteout: { sectionId: 'rimewardenSanctum_oracle_shelf', role: 'whiteout-shelf', targetTier: 'mid', label: 'Oracle Whiteout', response: 'Whiteout sweeps the oracle shelf.', objective: 'Move oracle players before the shelf whites out.' },
         addWave: { sectionId: 'rimewardenSanctum_sentinel_shelf', role: 'sentinel-clear', targetTier: 'high', label: 'Sentinel Adds', response: 'Sentinel shelf adds arrive behind the wall.', objective: 'Clear sentinel adds before the next whiteout.' }
@@ -204,7 +204,7 @@
       rewardAbuseControl: 'Wall, whiteout, and sentinel calls rotate across all vault sections instead of rewarding one shelf.',
       partyRoleHook: 'Frontline owns the brute lane, ranged handles oracle and sentinel shelves, and support calls safe resets.',
       hooks: {
-        iceShockwave: { sectionId: 'rimewardenVault_brute_lane', role: 'frontline-ring', targetTier: 'ground', label: 'Brute Lane Ring', response: 'The frost ring expands through the brute lane.', objective: 'Jump or leave the brute lane before impact.' },
+        iceShockwave: { sectionId: 'rimewardenVault_brute_lane', role: 'frontline-ring', targetTier: 'ground', label: 'Brute Lane Ring', response: 'The frost pulse hits inside the marked circle.', objective: 'Sprint out of the circle or use a movement skill.' },
         iceWall: { sectionId: 'rimewardenVault_sentinel_shelf', role: 'ice-wall-lock', targetTier: 'high', label: 'Sentinel Ice Wall', response: 'An ice wall locks the sentinel shelf lane.', objective: 'Rotate around the ice wall lane lock.' },
         whiteout: { sectionId: 'rimewardenVault_oracle_shelf', role: 'whiteout-shelf', targetTier: 'mid', label: 'Oracle Whiteout', response: 'Whiteout sweeps the oracle shelf.', objective: 'Move oracle players before the shelf whites out.' },
         addWave: { sectionId: 'rimewardenVault_sentinel_shelf', role: 'sentinel-clear', targetTier: 'high', label: 'Sentinel Adds', response: 'Adds reinforce the sentinel shelf.', objective: 'Clear sentinel adds before walls overlap.' }

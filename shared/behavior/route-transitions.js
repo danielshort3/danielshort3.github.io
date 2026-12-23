@@ -751,7 +751,7 @@
           ...(previous.siteRoute || {}),
           category: manifest?.category ?? previous.siteRoute?.category ?? '',
           id: manifest?.id || previous.siteRoute?.id || '',
-          index: Number(previous.siteRoute?.index ?? historySequence),
+          index: Number(previous.siteRoute?.index ?? committedHistoryIndex),
           returnFocus: returnFocus || previous.siteRoute?.returnFocus || '',
           scroll: captureScroll(),
           url: window.location.href,

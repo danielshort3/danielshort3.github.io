@@ -415,17 +415,18 @@
       const lowerKey = normalizeId(rarity).toLowerCase();
       const sourceKey = Object.keys(source).find((key) => normalizeId(key).toLowerCase() === lowerKey);
       const direct = sourceKey ? source[sourceKey] : false;
-      rarities[rarity] = !!direct;
+      rarities[rarity] = direct === true;
       return rarities;
     }, {});
   }
 
   function createInventorySellRules(value) {
     const source = value && typeof value === 'object' ? value : {};
+    // A malformed save must never turn a string such as "false" into a pickup sale.
     return {
-      autoSell: Object.prototype.hasOwnProperty.call(source, 'autoSell') ? !!source.autoSell : DEFAULT_INVENTORY_SELL_RULES.autoSell,
-      matchWeak: Object.prototype.hasOwnProperty.call(source, 'matchWeak') ? !!source.matchWeak : DEFAULT_INVENTORY_SELL_RULES.matchWeak,
-      matchNonClass: Object.prototype.hasOwnProperty.call(source, 'matchNonClass') ? !!source.matchNonClass : DEFAULT_INVENTORY_SELL_RULES.matchNonClass,
+      autoSell: Object.prototype.hasOwnProperty.call(source, 'autoSell') ? source.autoSell === true : DEFAULT_INVENTORY_SELL_RULES.autoSell,
+      matchWeak: Object.prototype.hasOwnProperty.call(source, 'matchWeak') ? source.matchWeak === true : DEFAULT_INVENTORY_SELL_RULES.matchWeak,
+      matchNonClass: Object.prototype.hasOwnProperty.call(source, 'matchNonClass') ? source.matchNonClass === true : DEFAULT_INVENTORY_SELL_RULES.matchNonClass,
       rarities: createInventorySellRarityMap(source.rarities)
     };
   }
@@ -749,7 +750,64 @@
     };
   }
 
+  // Reserve per-event detail for admitted runs. Exploration can keep awarding
+  // materials indefinitely, so use a final combined balance instead of eviction.
+  const INBOX_LIMIT = 64;
+  const RUN_RESERVE = 16;
+
+  function validRewardInbox(inbox, definitions) {
+    if (inbox === undefined) return true;
+    if (!inbox || inbox.version !== 1 || !Number.isSafeInteger(inbox.sequence) || inbox.sequence < 0 ||
+        !Array.isArray(inbox.entries) || inbox.entries.length > INBOX_LIMIT) return false;
+    let prior = 0;
+    return inbox.entries.every((entry) => {
+      if (!entry || !Number.isSafeInteger(entry.id) || entry.id <= prior || entry.id > inbox.sequence ||
+          typeof entry.source !== 'string' || !entry.source || entry.source.length > 128 ||
+          !entry.materials || typeof entry.materials !== 'object' || Array.isArray(entry.materials)) return false;
+      prior = entry.id;
+      const items = Object.entries(entry.materials);
+      return items.length > 0 && items.every(([id, n]) =>
+        Object.prototype.hasOwnProperty.call(definitions, id) && Number.isSafeInteger(n) && n > 0);
+    });
+  }
+
+  function rewardInboxNeedsSpace(inbox) {
+    return !!inbox && inbox.entries.length >= INBOX_LIMIT - RUN_RESERVE;
+  }
+
+  function holdEarnedMaterials(state, source, materials) {
+    const inbox = state.rewardInbox || (state.rewardInbox = { version: 1, sequence: 0, entries: [] });
+    const id = ++inbox.sequence;
+    if (inbox.entries.length < INBOX_LIMIT) {
+      inbox.entries.push({ id, source, materials });
+    } else {
+      const entry = inbox.entries[INBOX_LIMIT - 1];
+      entry.source = 'Combined rewards';
+      for (const [key, n] of Object.entries(materials)) entry.materials[key] = (entry.materials[key] || 0) + n;
+    }
+  }
+
+  function collectEarnedMaterials(inbox, entryId, add) {
+    let total = 0;
+    if (!inbox) return total;
+    inbox.entries = inbox.entries.filter((entry) => {
+      if (entryId !== undefined && entryId !== entry.id) return true;
+      for (const [id, amount] of Object.entries(entry.materials)) {
+        const { added, rejected } = add(id, amount);
+        if (rejected) entry.materials[id] = rejected;
+        else delete entry.materials[id];
+        total += added;
+      }
+      return Object.keys(entry.materials).length > 0;
+    });
+    return total;
+  }
+
   const api = {
+    validRewardInbox,
+    rewardInboxNeedsSpace,
+    holdEarnedMaterials,
+    collectEarnedMaterials,
     INVENTORY_SECTION_SIZE,
     INVENTORY_COUPON_MAX_SECTIONS,
     INVENTORY_MAX_SECTIONS,

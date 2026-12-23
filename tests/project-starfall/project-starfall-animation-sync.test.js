@@ -55,6 +55,92 @@ function testParty(fps, classId, interrupt) {
   else assert.strictEqual(firstContact, Math.ceil(release * fps), 'melee damage starts on the strike frame');
 }
 
+function testPartyLifetime(classId, mode) {
+  const engine = setup();
+  engine.state.player.level = 45;
+  engine.changeMap('greenrootMeadow');
+  const target = engine.createEnemy(data.ENEMIES.find(enemy => enemy.id === 'glassback'), { x: 420, platformIndex: 0 });
+  target.maxHp = target.hp = 50000;
+  engine.enemies = [target];
+  const member = engine.createGeneratedPartyMember(classId, 0);
+  engine.state.party.members = [member];
+  engine.normalizePartyMemberRuntime(member, 0);
+  const distance = classId === 'guardian' ? 50 : 165;
+  Object.assign(member, {
+    x: target.x - distance, y: target.y + target.h - member.h, hp: member.maxHp,
+    grounded: true, groundedPlatformIndex: 0, groundedPlatformId: engine.runtime.platforms[0].id,
+    facing: 1, nextSkillAt: 0, nextAttackAt: 0, nextBuffAt: clock / 1000 + 100
+  });
+  const drop = engine.dropLootItem({ name: 'Dust', uid: 'party_drop', materialId: 'upgradeDust', quantity: 1 }, target);
+  drop.mapId = mode === 'local' ? engine.state.mapId : 'orebackQuarry';
+  engine.invalidateLootDropCaches();
+  engine.updateEnemies = () => {};
+  let contacts = 0;
+  const apply = engine.applyPartySkillContact.bind(engine);
+  engine.applyPartySkillContact = (...args) => {
+    contacts += 1;
+    return apply(...args);
+  };
+  assert(engine.usePartyMemberSkill(member, target, clock / 1000, distance));
+  assert(engine.pendingPartySkills.has(member));
+  assert.strictEqual(target.hp, 50000);
+  const saved = engine.serialize();
+  assert(!saved.state.party.members[0].targetEnemyUid);
+  assert(!saved.state.party.members[0].animationState);
+  if (mode === 'reload') {
+    saved.state.party.__projectStarfallPartyStateNormalized = true;
+    assert(engine.restore(saved));
+    assert(!engine.pendingPartySkills.has(member));
+    assert.strictEqual(engine.state.party.members[0].hp, member.hp);
+    assert(!Object.keys(engine.state.party).includes('__projectStarfallPartyStateNormalized'));
+    return;
+  }
+  if (mode === 'replace') {
+    engine.getActivePrototypePartyMembers();
+    const replacement = { ...member };
+    engine.state.party.members[0] = replacement;
+    assert.strictEqual(engine.getActivePrototypePartyMembers()[0], replacement);
+    assert(!engine.advancePartySkill(member, 1));
+    assert(!engine.pendingPartySkills.has(replacement));
+    assert.strictEqual(target.hp, 50000);
+    return;
+  }
+  if (mode === 'travel') {
+    assert(engine.changeMap('starfallCrossing'));
+    assert(!engine.pendingPartySkills.has(member));
+    return;
+  }
+  if (mode === 'lost') engine.enemies = [];
+  if (mode === 'dodge') target.x += 700;
+  if (mode === 'climb') member.climbing = true;
+  if (mode === 'death') engine.damagePartyMember(member, member.hp * 100, 'lethal');
+  if (mode === 'interrupt') engine.damagePartyMember(member, 1, 'hit');
+  const hit = ['moving', 'local'].includes(mode);
+  if (!hit) {
+    engine.advancePartySkill(member, 0.3);
+    engine.updateProjectiles(0.3);
+    assert(!engine.pendingPartySkills.has(member));
+    assert.strictEqual(target.hp, 50000);
+    assert.strictEqual(contacts, 0);
+    assert(!engine.projectiles.length);
+    return;
+  }
+  for (let index = 0; index < 22; index += 1) {
+    clock += 1000 / 30;
+    if (mode === 'moving') target.x += 0.25;
+    engine.getQuestNpcSnapshot();
+    engine.update(1 / 30);
+    assert.strictEqual(engine.getActivePrototypePartyMembers()[0], member);
+    if (index < 2) assert.strictEqual(target.hp, 50000);
+  }
+  assert.strictEqual(contacts, 1);
+  assert(target.hp < 50000);
+  assert(!engine.pendingPartySkills.has(member));
+  assert(member.nextSkillAt > 0);
+  if (classId === 'fireMage') assert(target.burning > 0);
+  if (classId === 'sniper') assert(target.marked > 0);
+}
+
 function playerFixture(classId, facing) {
   const engine = createProjectStarfallEngine(null, data);
   const branch = data.ADVANCED_CLASSES[classId];
@@ -242,6 +328,11 @@ function testRenderClock() {
 try {
   Date.now = () => clock;
   testRenderClock();
+  for (const family of ['guardian', 'fireMage', 'sniper']) {
+    for (const mode of ['moving', 'local', 'reload', 'replace', 'travel', 'lost', 'dodge', 'climb', 'death', 'interrupt']) {
+      testPartyLifetime(family, mode);
+    }
+  }
   testInterruptedCast();
   for (const fps of [30, 60, 100, 120, 144, 240]) {
     for (const id of Object.keys(data.PLAYER_ANIMATION_ASSETS)) {

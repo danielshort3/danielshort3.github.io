@@ -34,6 +34,7 @@
   const revealControls = () => {
     window.clearTimeout(idleTimer);
     stage.classList.remove('is-idle');
+    stage.classList.remove('is-immersive');
     if (!isFullscreen() || !settings.hidden || disposed) return;
     idleTimer = window.setTimeout(() => {
       if (!disposed && settings.hidden && !hud.contains(document.activeElement)) stage.classList.add('is-idle');
@@ -50,18 +51,30 @@
     revealControls();
   };
   on(settingsButton, 'click', () => setSettingsOpen(settings.hidden, !settings.hidden));
+  const hideButton = find('hide');
+  if (hideButton) on(hideButton, 'click', () => {
+    setSettingsOpen(false);
+    stage.focus({ preventScroll: true });
+    window.clearTimeout(idleTimer);
+    stage.classList.add('is-immersive');
+    announce('Controls hidden. Tap the water or press Escape to show them.');
+  });
   on(find('settings-close'), 'click', () => setSettingsOpen(false, true));
   on(stage, 'pointerdown', (event) => {
     if (!settings.hidden && !settings.contains(event.target) && !settingsButton.contains(event.target)) setSettingsOpen(false);
     revealControls();
   });
-  on(stage, 'pointermove', revealControls, { passive: true });
+  on(stage, 'pointermove', () => {
+    if (isFullscreen() && settings.hidden && !stage.classList.contains('is-immersive')) revealControls();
+  }, { passive: true });
   on(stage, 'focusin', revealControls);
   on(stage, 'focusout', revealControls);
   on(find('controls'), 'submit', (event) => event.preventDefault());
 
   const syncFullscreen = () => {
     const active = isFullscreen();
+    // The fullscreen promise and fullscreenchange can report the same transition.
+    if (fullscreenButton.getAttribute('aria-pressed') === String(active)) return;
     fullscreenButton.setAttribute('aria-pressed', String(active));
     fullscreenButton.setAttribute('aria-label', active ? 'Exit fullscreen' : 'Enter fullscreen');
     fullscreenButton.title = active ? 'Exit fullscreen (Esc)' : 'Fullscreen (F)';
@@ -121,6 +134,10 @@
     if (!disposed) syncFullscreen();
   });
   on(stage, 'keydown', (event) => {
+    if (stage.classList.contains('is-immersive')) {
+      revealControls();
+      if (event.key === 'Escape') { event.preventDefault(); return; }
+    }
     if (event.key === 'Tab' && isFullscreen()) {
       revealControls();
       const controls = Array.from(stage.querySelectorAll('button, input, select, textarea, a[href], [tabindex]'))
@@ -202,6 +219,10 @@
     wind: find('wind').value,
     waveHeight: find('height').value,
     shore: stage.dataset.oceanShore,
+    pan: stage.dataset.oceanPan,
+    wash: stage.dataset.oceanWash,
+    rain: stage.dataset.oceanRain,
+    submerged: stage.dataset.oceanSubmerged === undefined ? undefined : stage.dataset.oceanSubmerged === 'true',
   });
   syncAudioVisibility();
   on(soundButton, 'click', () => { setSound(!soundEnabled).catch(() => {}); });
@@ -214,14 +235,21 @@
   on(document, 'visibilitychange', syncAudioVisibility);
   on(stage, 'ocean:visibility', syncAudioVisibility);
 
+  let lastFade = null;
+  let lastMinutes = null;
   const sessionTimer = window.OceanWaveTimer.create({
     onTick: ({ active, remainingMs, fade }) => {
       if (disposed) return;
-      stage.style.setProperty('--ocean-rest-fade', String(fade));
-      audio.setFade(1 - fade);
+      if (fade !== lastFade) {
+        lastFade = fade;
+        stage.style.setProperty('--ocean-rest-fade', String(fade));
+        audio.setFade(1 - fade);
+      }
+      const minutes = active ? Math.ceil(remainingMs / 60000) : 0;
+      if (minutes === lastMinutes) return;
+      lastMinutes = minutes;
       timerStatus.hidden = !active;
       if (active) {
-        const minutes = Math.ceil(remainingMs / 60000);
         timerStatus.textContent = `${minutes} min · Cancel`;
         timerStatus.setAttribute('aria-label', `Cancel timer, ${minutes} minutes remaining`);
       }
@@ -232,6 +260,7 @@
       setSound(false).catch(() => {});
       setSettingsOpen(false);
       stage.classList.add('is-resting');
+      stage.classList.remove('is-immersive');
       stage.classList.remove('is-idle');
       restScreen.hidden = false;
       stage.dispatchEvent(new CustomEvent('ocean:rest'));
@@ -266,6 +295,7 @@
     listeners.forEach((remove) => remove());
     exitFallback();
     stage.classList.remove('is-idle');
+    stage.classList.remove('is-immersive');
     if (document.fullscreenElement === stage) document.exitFullscreen().catch(() => {});
     sessionTimer.dispose();
     audio.dispose();

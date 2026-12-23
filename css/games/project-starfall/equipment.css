@@ -54,7 +54,7 @@
     font-weight: 900;
   }
 
-  .project-starfall-equipment-tabs button[aria-pressed="true"] {
+  .project-starfall-equipment-tabs button[aria-selected="true"] {
     border-color: rgba(47,125,214,0.42);
     background: #ffffff;
     color: var(--starfall-ink);

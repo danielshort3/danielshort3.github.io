@@ -7,8 +7,7 @@
     AUTOSAVE_MS,
     TICK_MS,
     LIVE_UI_REFRESH_MS,
-    DECK_EV_BASELINE_SAMPLES,
-    DECK_EV_DELTA_SAMPLES,
+    DECK_TEST_SAMPLES,
     MIN_DECK_SIZE,
     MAX_DECK_SIZE,
     PITY_LIMIT,
@@ -32,6 +31,9 @@
 const dom = {
   body: document.body,
   stats: document.getElementById("stats"),
+  moreStats: document.getElementById("more-stats"),
+  reserveNotice: document.getElementById("reserve-notice"),
+  recoveryButton: document.getElementById("recovery-spin-button"),
   workspaceTablist: document.querySelector(".workspace-tabs"),
   workspaceTabs: Array.from(document.querySelectorAll("[data-workspace-tab]")),
   workspacePanels: Array.from(document.querySelectorAll("[data-workspace-panel]")),
@@ -50,7 +52,13 @@ const dom = {
   spinResultStatus: document.getElementById("spin-result-status"),
   machineList: document.getElementById("machine-list"),
   deckList: document.getElementById("deck-list"),
-  deckEvSummary: document.getElementById("deck-ev-summary"),
+  testDeck: document.getElementById("test-deck"),
+  testRemove: document.getElementById("test-remove"),
+  testAdd: document.getElementById("test-add"),
+  testStatus: document.getElementById("test-status"),
+  testResults: document.getElementById("test-results"),
+  applyDeck: document.getElementById("apply-deck"),
+  deckSummary: document.getElementById("deck-summary"),
   inventoryList: document.getElementById("inventory-list"),
   packCost: document.getElementById("pack-cost"),
   packOdds: document.getElementById("pack-odds"),
@@ -74,8 +82,8 @@ const dom = {
   claimOfflineButton: document.getElementById("claim-offline-button")
 };
 let lastLiveUiRenderAt = 0;
-let deckInsightCacheKey = "";
-let deckInsightCacheValue = null;
+let deckTest = null;
+let replacingSave = false;
 let lastFocusedBeforeOffline = null;
 const reducedMotionQuery = typeof window.matchMedia === "function"
   ? window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -89,8 +97,8 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
-function randomInt(maxExclusive) {
-  return Math.floor(Math.random() * maxExclusive);
+function randomInt(maxExclusive, random = Math.random) {
+  return Math.floor(random() * maxExclusive);
 }
 
 function chooseWeighted(items) {
@@ -215,7 +223,6 @@ function createMachineState(index, owned) {
     grid: [],
     spinning: false,
     spinTimer: null,
-    spinInterval: null,
     lastSpinAt: 0,
     lastReward: Big.zero(),
     averageWin: Big.from(9),
@@ -339,8 +346,9 @@ function deserializeMachine(raw, fallback) {
     ...raw,
     id: fallback.id,
     name: fallback.name,
-    deck: Array.isArray(raw.deck) ? raw.deck.filter((id) => SYMBOLS[id]) : fallback.deck,
-    grid: Array.isArray(raw.grid) ? raw.grid.filter((id) => SYMBOLS[id]) : fallback.grid,
+    links: null,
+    deck: Array.isArray(raw.deck) ? raw.deck.filter((id) => Object.hasOwn(SYMBOLS, id)) : fallback.deck,
+    grid: Array.isArray(raw.grid) ? raw.grid.filter((id) => Object.hasOwn(SYMBOLS, id)) : fallback.grid,
     lastReward: Big.from(raw.lastReward || fallback.lastReward),
     averageWin: Big.from(raw.averageWin || fallback.averageWin),
     totalEarned: Big.from(raw.totalEarned || fallback.totalEarned),
@@ -353,8 +361,8 @@ function deserializeMachine(raw, fallback) {
         jackpotActive: Boolean(raw.lastOutcome.jackpotActive)
       }
       : null,
-    spinTimer: null,
-    spinInterval: null
+    spinning: false,
+    spinTimer: null
   };
   return machine;
 }
@@ -387,6 +395,7 @@ function buildSavePayload(state) {
 }
 
 function saveGame(state) {
+  if (replacingSave) return;
   try {
     const payload = buildSavePayload(state);
     localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
@@ -464,7 +473,8 @@ function loadGame() {
       }
     }
 
-    state.selectedMachine = clamp(state.selectedMachine, 0, state.machines.length - 1);
+    state.machines[0].owned = true;
+    if (!state.machines[state.selectedMachine]?.owned) state.selectedMachine = 0;
     for (const machine of state.machines) {
       ensureGrid(state, machine);
     }
@@ -510,6 +520,16 @@ function getSpinCost(state, machineIndex) {
   return Big.from(base * scale);
 }
 
+// Machine 1 is always owned and has the lowest price in both grid sizes.
+function canPurchase(state, cost) {
+  return state.wallet.gte(cost.add(getSpinCost(state, 0)));
+}
+
+function needsRecovery(state) {
+  return state.wallet.lt(getSpinCost(state, 0)) && !state.offline.pendingGain.gt(0)
+    && !state.machines.some((machine) => machine.spinning);
+}
+
 function getSpinDelayMs(state) {
   const level = state.upgrades.spinSpeed || 0;
   const overclockMult = isBuffActive(state, "overclock") ? 0.7 : 1;
@@ -539,13 +559,21 @@ function getSynergyChance(state) {
 
 function isBuffActive(state, buffId) {
   const endKey = `${buffId}End`;
-  return Number(state.buffs[endKey] || 0) > Date.now();
+  return Number(state.buffs[endKey] || 0) > (state.sampleTime ?? Date.now());
 }
 
 function getBigWinThreshold(state, machine) {
   const base = Big.from(36 + machine.id * 14);
   const sizeBoost = getGridSize(state) === 4 ? 1.45 : 1;
   return base.mul(sizeBoost);
+}
+
+function advanceJackpot(state, machine, reward) {
+  machine.badLuck = reward.gte(getBigWinThreshold(state, machine)) ? 0 : machine.badLuck + 1;
+  if (machine.badLuck >= PITY_LIMIT) {
+    machine.badLuck = 0;
+    machine.jackpotReady = true;
+  }
 }
 
 function getNeighbors(index, size) {
@@ -567,23 +595,23 @@ function getNeighbors(index, size) {
   return neighbors;
 }
 
-function drawFromDeck(state, machine) {
+function drawFromDeck(state, machine, random) {
   if (machine.deck.length === 0) {
     return "coin";
   }
   const luckBias = getLuckBias(state);
-  let selected = machine.deck[randomInt(machine.deck.length)];
+  let selected = machine.deck[randomInt(machine.deck.length, random)];
   const checks = 1 + Math.floor(luckBias * 3);
   for (let i = 0; i < checks; i += 1) {
-    const alternate = machine.deck[randomInt(machine.deck.length)];
-    if (Math.random() < luckBias && rarityScore(alternate) > rarityScore(selected)) {
+    const alternate = machine.deck[randomInt(machine.deck.length, random)];
+    if (random() < luckBias && rarityScore(alternate) > rarityScore(selected)) {
       selected = alternate;
     }
   }
   return selected;
 }
 
-function generateRandomGrid(state, machine, jackpotActive) {
+function generateRandomGrid(state, machine, jackpotActive, random = Math.random) {
   const size = getGridSize(state);
   const total = size * size;
   const grid = new Array(total);
@@ -593,26 +621,22 @@ function generateRandomGrid(state, machine, jackpotActive) {
     if (canLock && machine.grid[i]) {
       grid[i] = machine.grid[i];
     } else {
-      grid[i] = drawFromDeck(state, machine);
+      grid[i] = drawFromDeck(state, machine, random);
     }
   }
 
   if (jackpotActive) {
     const jackpotOptions = machine.deck.filter((id) => rarityScore(id) >= 2);
     const guaranteedSymbol = jackpotOptions.length > 0
-      ? jackpotOptions[randomInt(jackpotOptions.length)]
+      ? jackpotOptions[randomInt(jackpotOptions.length, random)]
       : "diamond";
     const replacements = Math.max(2, Math.floor(size / 2) + 1);
     for (let i = 0; i < replacements; i += 1) {
-      grid[randomInt(total)] = guaranteedSymbol;
+      grid[randomInt(total, random)] = guaranteedSymbol;
     }
   }
 
   return grid;
-}
-
-function shouldTrigger(state, multiplier = 1) {
-  return Math.random() < clamp(getSynergyChance(state) * multiplier, 0, 1);
 }
 
 function createSynergyCounter() {
@@ -632,8 +656,10 @@ function createSynergyCounter() {
   };
 }
 
-function evaluateGrid(state, machine, grid, jackpotActive) {
+function evaluateGrid(state, machine, grid, jackpotActive, random = Math.random, links = null) {
   const size = getGridSize(state);
+  const chance = getSynergyChance(state);
+  const triggers = (multiplier) => random() < clamp(chance * multiplier, 0, 1);
   const cells = grid.map((symbolId) => ({
     id: symbolId,
     removed: false,
@@ -657,8 +683,9 @@ function evaluateGrid(state, machine, grid, jackpotActive) {
         if (neighbor.removed || neighbor.id !== "sheep") {
           continue;
         }
-        if (shouldTrigger(state, 1.02)) {
+        if (triggers(1.02)) {
           neighbor.removed = true;
+          links?.push([i, neighborIndex]);
           bonus += 12;
           synergies.add("wolf_sheep", "Wolf devoured Sheep", 1);
         }
@@ -671,8 +698,9 @@ function evaluateGrid(state, machine, grid, jackpotActive) {
         if (neighbor.removed || neighbor.id !== "sprout") {
           continue;
         }
-        if (shouldTrigger(state, 1.02)) {
+        if (triggers(1.02)) {
           neighbor.removed = true;
+          links?.push([i, neighborIndex]);
           bonus += 9;
           synergies.add("farmer_sprout", "Farmer harvested Sprout", 1);
         }
@@ -689,8 +717,9 @@ function evaluateGrid(state, machine, grid, jackpotActive) {
         if (target.rarity !== "Common") {
           continue;
         }
-        if (shouldTrigger(state, 1.1)) {
+        if (triggers(1.1)) {
           neighbor.removed = true;
+          links?.push([i, neighborIndex]);
           bonus += 20;
           synergies.add("singularity_consume", "Singularity consumed Common", 1);
         }
@@ -710,13 +739,14 @@ function evaluateGrid(state, machine, grid, jackpotActive) {
         }
         targets.push(neighborIndex);
       }
-      if (targets.length > 0 && shouldTrigger(state, 1.06)) {
+      if (targets.length > 0 && triggers(1.06)) {
         cell.bombTriggered = true;
         bombExplosion = true;
         let blastValue = 0;
         for (const targetIndex of targets) {
           if (!cells[targetIndex].removed) {
             cells[targetIndex].removed = true;
+            links?.push([i, targetIndex]);
             blastValue += getSymbolById(cells[targetIndex].id).value * 1.5 + 3;
           }
         }
@@ -744,40 +774,42 @@ function evaluateGrid(state, machine, grid, jackpotActive) {
       }
       const neighborSymbol = getSymbolById(neighbor.id);
 
-      if (symbol.id === "coal" && neighborSymbol.id === "gear" && shouldTrigger(state, 0.98)) {
+      const previous = synergies.total;
+      if (symbol.id === "coal" && neighborSymbol.id === "gear" && triggers(0.98)) {
         mult += 0.35;
         synergies.add("coal_gear", "Coal + Gear", 1);
       }
 
-      if (symbol.id === "coin" && neighborSymbol.id === "magnet" && shouldTrigger(state, 0.98)) {
+      if (symbol.id === "coin" && neighborSymbol.id === "magnet" && triggers(0.98)) {
         mult += 0.45;
         synergies.add("coin_magnet", "Coin + Magnet", 1);
       }
 
-      if (symbol.id === "diamond" && neighborSymbol.id === "magnet" && shouldTrigger(state, 1.03)) {
+      if (symbol.id === "diamond" && neighborSymbol.id === "magnet" && triggers(1.03)) {
         mult += 0.7;
         synergies.add("diamond_magnet", "Diamond resonance", 1);
       }
 
-      if (symbol.id === "reactor" && neighborSymbol.id === "battery" && shouldTrigger(state, 1.05)) {
+      if (symbol.id === "reactor" && neighborSymbol.id === "battery" && triggers(1.05)) {
         mult += 0.6;
         synergies.add("reactor_battery", "Reactor charged", 1);
       }
 
-      if (symbol.id === "sheep" && neighborSymbol.id === "farmer" && shouldTrigger(state, 0.96)) {
+      if (symbol.id === "sheep" && neighborSymbol.id === "farmer" && triggers(0.96)) {
         mult += 0.32;
         synergies.add("sheep_farmer", "Farm loop", 1);
       }
 
-      if (symbol.id === "oracle" && RARITY_SCORE[neighborSymbol.rarity] >= 2 && shouldTrigger(state, 0.95)) {
+      if (symbol.id === "oracle" && RARITY_SCORE[neighborSymbol.rarity] >= 2 && triggers(0.95)) {
         mult += 0.25;
         synergies.add("oracle_future", "Oracle foresight", 1);
       }
 
-      if (symbol.id === "chronos" && neighborSymbol.tags.includes("Multiplier") && shouldTrigger(state, 0.95)) {
+      if (symbol.id === "chronos" && neighborSymbol.tags.includes("Multiplier") && triggers(0.95)) {
         mult += 0.28;
         synergies.add("chronos_phase", "Chronos phase shift", 1);
       }
+      if (synergies.total > previous) links?.push([i, neighborIndex]);
     }
 
     payout += symbol.value * mult;
@@ -847,34 +879,20 @@ function runSpin(state, machineIndex, isAuto = false) {
   machine.lastSpinAt = Date.now();
   if (state.selectedMachine === machineIndex) {
     dom.spinResultStatus.textContent = `${machine.name} spinning.`;
+    renderGrid(state);
+    renderOutcomeSummary(state);
   }
   renderLiveUi(state, true);
-
-  if (machine.spinInterval) {
-    clearInterval(machine.spinInterval);
-  }
-
-  if (!prefersReducedMotion()) {
-    machine.spinInterval = setInterval(() => {
-      machine.grid = generateRandomGrid(state, machine, false);
-      if (state.selectedMachine === machineIndex) {
-        renderGrid(state);
-      }
-    }, 70);
-  }
 
   const jackpotNow = machine.jackpotReady;
   machine.jackpotReady = false;
 
   machine.spinTimer = setTimeout(() => {
-    if (machine.spinInterval) {
-      clearInterval(machine.spinInterval);
-      machine.spinInterval = null;
-    }
-
     const finalGrid = generateRandomGrid(state, machine, jackpotNow);
     machine.grid = finalGrid;
-    const result = evaluateGrid(state, machine, finalGrid, jackpotNow);
+    const links = [];
+    const result = evaluateGrid(state, machine, finalGrid, jackpotNow, Math.random, links);
+    machine.links = links;
     machine.spinning = false;
 
     machine.lastReward = result.reward;
@@ -893,16 +911,8 @@ function runSpin(state, machineIndex, isAuto = false) {
       state.entropy = Math.max(0, state.entropy - result.efficiency * 0.0012);
     }
 
-    const bigWinThreshold = getBigWinThreshold(state, machine);
-    if (result.reward.gte(bigWinThreshold)) {
-      machine.badLuck = 0;
-    } else {
-      machine.badLuck += 1;
-    }
-
-    if (machine.badLuck >= PITY_LIMIT) {
-      machine.badLuck = 0;
-      machine.jackpotReady = true;
+    advanceJackpot(state, machine, result.reward);
+    if (machine.jackpotReady) {
       addLog(state, `${machine.name} entered Jackpot Mode.`, "good");
     }
 
@@ -919,8 +929,6 @@ function runSpin(state, machineIndex, isAuto = false) {
     };
 
     if (result.jackpotActive) {
-      spawnFloatingText("JACKPOT", "#ffd166");
-      spawnParticles(20, "#ffd166");
       addLog(state, `${machine.name} hit Jackpot Mode for ${formatBig(result.reward)} Credits.`, "good");
     } else {
       addLog(
@@ -930,14 +938,17 @@ function runSpin(state, machineIndex, isAuto = false) {
       );
     }
 
-    if (result.bombExplosion) {
-      triggerBoardShake();
-      spawnParticles(18, "#ff8a3d");
-    } else if (result.synergies.total > 0) {
-      spawnParticles(9, "#6efacc");
-    }
-
     if (state.selectedMachine === machineIndex) {
+      if (result.jackpotActive) {
+        spawnFloatingText("JACKPOT", "#ffd166");
+        spawnParticles(20, "#ffd166");
+      }
+      if (result.bombExplosion) {
+        triggerBoardShake();
+        spawnParticles(18, "#ff8a3d");
+      } else if (result.synergies.total > 0) {
+        spawnParticles(9, "#6efacc");
+      }
       const synergyMessage = result.synergies.total > 0
         ? `${result.synergies.total} synergy activations${topSynergies ? `: ${topSynergies}` : ""}`
         : "no synergy activations";
@@ -964,8 +975,8 @@ function getPackWeights(state) {
 
 function openSymbolPack(state) {
   const cost = getPackCost(state);
-  if (!state.wallet.gte(cost)) {
-    addLog(state, "Not enough Credits for pack purchase.", "bad");
+  if (!canPurchase(state, cost)) {
+    addLog(state, "Keep enough Credits for one spin on Machine 1.", "warn");
     return;
   }
 
@@ -1004,8 +1015,8 @@ function openSymbolPack(state) {
 
 function buyUpgrade(state, upgradeId) {
   const cost = getUpgradeCost(upgradeId, state);
-  if (!state.wallet.gte(cost)) {
-    addLog(state, "Insufficient Credits for upgrade.", "bad");
+  if (!canPurchase(state, cost)) {
+    addLog(state, "Keep enough Credits for one spin on Machine 1.", "warn");
     return;
   }
 
@@ -1028,8 +1039,8 @@ function buyMachine(state, machineIndex) {
   }
 
   const cost = getMachineCost(machineIndex);
-  if (!state.wallet.gte(cost)) {
-    addLog(state, "Not enough Credits to purchase machine.", "bad");
+  if (!canPurchase(state, cost)) {
+    addLog(state, "Keep enough Credits for one spin on Machine 1.", "warn");
     return;
   }
 
@@ -1275,6 +1286,7 @@ function buySkillNode(state, nodeId) {
     for (const machine of state.machines) {
       ensureGrid(state, machine);
       machine.grid = generateRandomGrid(state, machine, false);
+      machine.links = null;
     }
   }
 
@@ -1382,15 +1394,21 @@ function renderStats(state) {
     ["Total Spins", state.totalSpins.toLocaleString()]
   ];
 
-  dom.stats.innerHTML = entries.map(([label, value]) => `
+  const renderEntry = ([label, value]) => `
     <div class="stat">
       <div class="label">${label}</div>
       <div class="value">${value}</div>
     </div>
-  `).join("");
+  `;
+  dom.stats.innerHTML = entries.slice(0, 4).map(renderEntry).join("");
+  dom.moreStats.innerHTML = entries.slice(4).map(renderEntry).join("");
 }
 
-function renderGrid(state) {
+function symbolArt(symbol) {
+  return `<img class="symbol-art" src="/img/games/probability-engine/symbols/${symbol.id}.webp" alt="" width="80" height="80" draggable="false">`;
+}
+
+function renderGrid(state, settled = false) {
   const machine = state.machines[state.selectedMachine];
   if (!machine || !machine.owned) {
     dom.slotGrid.innerHTML = "";
@@ -1400,14 +1418,26 @@ function renderGrid(state) {
   const size = getGridSize(state);
   dom.slotGrid.style.gridTemplateColumns = `repeat(${size}, minmax(0, 1fr))`;
 
-  dom.slotGrid.innerHTML = machine.grid.map((symbolId) => {
+  dom.slotGrid.dataset.size = size;
+  dom.slotGrid.classList.toggle("settled", settled);
+  const joins = machine.grid.map(() => []);
+  if (!machine.spinning) {
+    for (const [from, to] of machine.links || []) {
+      joins[from].push(to - from);
+      joins[to].push(from - to);
+    }
+  }
+  const direction = { 1: "right", "-1": "left", [size]: "down", [-size]: "up" };
+  dom.slotGrid.innerHTML = machine.grid.map((symbolId, index) => {
     const symbol = getSymbolById(symbolId);
-    const spinClass = machine.spinning ? "spinning" : "";
+    const locked = state.skillTree.symbolLocking && machine.lockedCols[index % size];
+    const spinClass = locked ? "locked" : machine.spinning ? "spinning" : "";
+    const edges = joins[index].map((delta) => `<i class="join join-${direction[delta]}" aria-hidden="true"></i>`).join("");
     return `
-      <div class="symbol-cell ${rarityClass(symbol.rarity)} ${spinClass}">
-        <div class="glyph">${symbol.glyph}</div>
-        <div class="name">${symbol.name}</div>
-        <div class="value">+${symbol.value}</div>
+      <div class="symbol-cell ${rarityClass(symbol.rarity)} ${spinClass} ${edges ? "linked" : ""}" style="--reel:${index % size}">
+        <div class="reel-window">${symbolArt(symbol)}</div>
+        <div class="name">${symbol.name} <span class="value">+${symbol.value}</span></div>
+        ${edges}
       </div>
     `;
   }).join("");
@@ -1469,7 +1499,7 @@ function renderOutcomeSummary(state) {
 
   if (!machine.lastOutcome) {
     dom.spinOutcomeTitle.textContent = "Ready for the first spin";
-    dom.spinOutcomeDetail.textContent = "Payouts combine symbol values, adjacency effects, patrons, entropy, and any active buffs.";
+    dom.spinOutcomeDetail.textContent = "Watch for linked neighbors. A Wolf can eat an adjacent Sheep for a 12-credit bonus. Try a new combination in Deck.";
     return;
   }
 
@@ -1510,7 +1540,7 @@ function renderMachineList(state) {
         <div class="line"><strong>${machine.name}</strong><span class="pill">Locked</span></div>
         <div class="line"><span>Purchase Cost</span><span>${formatBig(cost)}</span></div>
         <div class="line"><span>Requirement</span><span>${previousOwned ? "Ready" : "Buy prior machine"}</span></div>
-        <button type="button" data-action="buy-machine" data-machine="${index}" ${previousOwned ? "" : "disabled"}>Buy</button>
+        <button type="button" data-action="buy-machine" data-machine="${index}" ${previousOwned && canPurchase(state, cost) ? "" : "disabled"}>Buy</button>
       </div>
     `;
   }).join("");
@@ -1532,204 +1562,230 @@ function symbolSort(a, b) {
   return getSymbolById(a).name.localeCompare(getSymbolById(b).name);
 }
 
-function getDeltaMeta(delta, prefix) {
-  if (delta == null) {
-    return {
-      text: `${prefix}: --`,
-      className: "ev-neutral"
-    };
-  }
-  const big = Big.from(delta);
-  let sign = "±";
-  let className = "ev-neutral";
-  if (big.gt(0)) {
-    sign = "+";
-    className = "ev-good";
-  } else if (big.lt(0)) {
-    sign = "-";
-    className = "ev-bad";
-  }
-  return {
-    text: `${prefix}: ${sign}${formatBig(big.abs())} / spin`,
-    className
+// Restart the local random stream for each pair. Different numbers of triggers
+// in one pair cannot shift the draws for the following pair or live play.
+function trialRandom(index) {
+  let seed = 0x1309ab83 ^ index;
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
 
-function estimateExpectedRewardForDeck(state, machine, testDeck, sampleCount) {
-  if (!Array.isArray(testDeck) || testDeck.length === 0 || sampleCount <= 0) {
-    return Big.zero();
+function proposedDeck(state, remove, add) {
+  const deck = state.machines[state.selectedMachine].deck.slice();
+  if (remove) {
+    const index = deck.indexOf(remove);
+    if (index < 0) return null;
+    deck.splice(index, 1);
   }
+  if (add) {
+    if (!(state.inventory[add] > 0) || !Object.hasOwn(SYMBOLS, add)) return null;
+    deck.push(add);
+  }
+  if (deck.length < MIN_DECK_SIZE || deck.length > MAX_DECK_SIZE) return null;
+  return deck;
+}
 
-  const simMachine = {
+function createDeckTest(state, deck) {
+  const machine = state.machines[state.selectedMachine];
+  const snapshot = {
+    upgrades: { ...state.upgrades },
+    skillTree: { ...state.skillTree },
+    buffs: { ...state.buffs },
+    entropy: state.entropy,
+    sampleTime: Date.now()
+  };
+  const track = (symbols) => ({
+    deck: symbols.slice(),
     id: machine.id,
-    deck: testDeck,
     grid: machine.grid.slice(),
-    lockedCols: machine.lockedCols.slice()
+    lockedCols: machine.lockedCols.slice(),
+    patrons: machine.patrons,
+    badLuck: machine.badLuck,
+    jackpotReady: machine.jackpotReady,
+    net: 0,
+    squares: 0,
+    hits: 0,
+    frequencies: new Map()
+  });
+  return {
+    snapshot,
+    cost: getSpinCost(snapshot, machine.id).toNumber(),
+    current: track(machine.deck),
+    proposed: track(deck),
+    count: 0,
+    batchStart: 0,
+    batchMeans: []
   };
-  ensureGrid(state, simMachine);
-
-  let total = Big.zero();
-  for (let i = 0; i < sampleCount; i += 1) {
-    const simGrid = generateRandomGrid(state, simMachine, false);
-    const outcome = evaluateGrid(state, simMachine, simGrid, false);
-    total = total.add(outcome.reward);
-    simMachine.grid = simGrid;
-  }
-  return total.div(sampleCount);
 }
 
-function buildDeckInsightCacheKey(state, machine, inventorySymbolIds, deckSymbolIds) {
-  const size = getGridSize(state);
-  const lockSlice = machine.lockedCols.slice(0, size).map((locked) => (locked ? "1" : "0")).join("");
-  const locksActive = state.skillTree.symbolLocking && lockSlice.includes("1");
-  const parts = [
-    machine.id,
-    size,
-    state.upgrades.luck || 0,
-    state.entropy.toFixed(5),
-    isBuffActive(state, "liquidLuck") ? 1 : 0,
-    isBuffActive(state, "overclock") ? 1 : 0,
-    state.skillTree.symbolLocking ? 1 : 0,
-    lockSlice,
-    machine.deck.join(","),
-    inventorySymbolIds.join(","),
-    deckSymbolIds.join(",")
-  ];
-  if (locksActive) {
-    parts.push(machine.grid.join(","));
+function runDeckTrial(test, machine, index) {
+  const random = trialRandom(index);
+  const jackpot = machine.jackpotReady;
+  machine.jackpotReady = false;
+  machine.grid = generateRandomGrid(test.snapshot, machine, jackpot, random);
+  const outcome = evaluateGrid(test.snapshot, machine, machine.grid, jackpot, random);
+  advanceJackpot(test.snapshot, machine, outcome.reward);
+  const net = outcome.reward.toNumber() - test.cost;
+  machine.net += net;
+  machine.squares += net * net;
+  if (outcome.synergies.total) machine.hits += 1;
+  for (const record of Object.values(outcome.synergies.records)) {
+    machine.frequencies.set(record.label, (machine.frequencies.get(record.label) || 0) + 1);
   }
-  return parts.join("|");
 }
 
-function buildDeckBuilderContext(state) {
+function runDeckBatch(test) {
+  // Use contiguous batches to account for the jackpot cycle in the comparison.
+  const size = 100;
+  for (let i = 0; i < size; i += 1) {
+    runDeckTrial(test, test.current, test.count);
+    runDeckTrial(test, test.proposed, test.count);
+    test.count += 1;
+  }
+  const difference = test.proposed.net - test.current.net;
+  test.batchMeans.push((difference - test.batchStart) / size);
+  test.batchStart = difference;
+}
+
+function reportDeckTest(test) {
+  const { current, proposed, count, batchMeans } = test;
+  const delta = (proposed.net - current.net) / count;
+  const variance = batchMeans.reduce((sum, value) => sum + (value - delta) ** 2, 0) / (batchMeans.length - 1);
+  const margin = 1.96 * Math.sqrt(variance / batchMeans.length);
+  const mean = (machine) => machine.net / count;
+  const volatility = (machine) => Math.sqrt(Math.max(0, machine.squares / count - mean(machine) ** 2));
+  const row = (label, format) => `<tr><th scope="row">${label}</th><td>${format(current)}</td><td>${format(proposed)}</td></tr>`;
+  const synergies = new Set([...current.frequencies.keys(), ...proposed.frequencies.keys()]);
+  const rates = [...synergies].map((label) => row(label, (m) => formatPercent((m.frequencies.get(label) || 0) / count)));
+  dom.testResults.innerHTML = `
+    <table>
+      <thead><tr><th scope="col">Per spin</th><th scope="col">Current</th><th scope="col">Proposed</th></tr></thead>
+      <tbody>
+        ${row("Net credits", (m) => mean(m).toFixed(2))}
+        ${row("Volatility", (m) => volatility(m).toFixed(2))}
+        ${row("Any synergy", (m) => formatPercent(m.hits / count))}
+        ${rates.join("")}
+      </tbody>
+    </table>
+    <p class="small">Net subtracts ${test.cost} credits per spin. Volatility is the standard deviation in credits. Each synergy counts once per spin, even when it triggers twice.</p>`;
+  const verdict = Math.abs(delta) <= margin || Math.abs(delta) < 0.005
+    ? "Too close to call"
+    : delta > 0 ? "Higher estimated net" : "Lower estimated net";
+  dom.testStatus.textContent = `${verdict} after 10,000 spins per deck. Change ${delta > 0 ? "+" : ""}${delta.toFixed(2)} ± ${margin.toFixed(2)} credits per spin (approx. 95% margin).`;
+  dom.applyDeck.hidden = false;
+}
+
+function resetDeckTest(state) {
+  deckTest = null;
+  dom.testResults.replaceChildren();
+  dom.applyDeck.hidden = true;
+  const remove = dom.testRemove.value;
+  const add = dom.testAdd.value;
+  const valid = remove !== add && proposedDeck(state, remove, add);
+  dom.testDeck.disabled = !valid;
+  dom.testStatus.textContent = valid ? "" : remove === add
+    ? "Choose a symbol to add, remove or swap."
+    : `Keep between ${MIN_DECK_SIZE} and ${MAX_DECK_SIZE} symbols. Try a swap.`;
+}
+
+function startDeckTest(state) {
+  const add = dom.testAdd.value;
+  const remove = dom.testRemove.value;
+  const deck = proposedDeck(state, remove, add);
+  if (!deck || remove === add) return;
+  const test = createDeckTest(state, deck);
+  deckTest = test;
+  dom.testDeck.disabled = true;
+  dom.applyDeck.hidden = true;
+  dom.testResults.replaceChildren();
+  dom.testStatus.textContent = "Testing 10,000 matched spins per deck…";
+  function step() {
+    if (test !== deckTest || !dom.testDeck.isConnected) return;
+    const stop = performance.now() + 8;
+    do {
+      runDeckBatch(test);
+    } while (test.count < DECK_TEST_SAMPLES && performance.now() < stop);
+    if (test.count < DECK_TEST_SAMPLES) {
+      window.setTimeout(step, 0);
+    } else {
+      dom.testDeck.disabled = false;
+      reportDeckTest(test);
+    }
+  }
+  window.setTimeout(step, 0);
+}
+
+function applyDeckTest(state) {
   const machine = state.machines[state.selectedMachine];
-  if (!machine || !machine.owned) {
-    return null;
-  }
-
-  const inventorySymbolIds = Object.entries(state.inventory)
-    .filter(([, count]) => count > 0)
-    .map(([symbolId]) => symbolId)
-    .sort(symbolSort);
-  const deckSymbolIds = [...new Set(machine.deck)].sort(symbolSort);
-  const key = buildDeckInsightCacheKey(state, machine, inventorySymbolIds, deckSymbolIds);
-  if (deckInsightCacheKey === key && deckInsightCacheValue) {
-    return deckInsightCacheValue;
-  }
-
-  const baseline = estimateExpectedRewardForDeck(state, machine, machine.deck, DECK_EV_BASELINE_SAMPLES);
-  const addDeltas = {};
-  const removeDeltas = {};
-
-  for (const symbolId of inventorySymbolIds) {
-    if (machine.deck.length >= MAX_DECK_SIZE) {
-      addDeltas[symbolId] = null;
-      continue;
-    }
-    const testDeck = machine.deck.concat(symbolId);
-    const expected = estimateExpectedRewardForDeck(state, machine, testDeck, DECK_EV_DELTA_SAMPLES);
-    addDeltas[symbolId] = expected.sub(baseline);
-  }
-
-  for (const symbolId of deckSymbolIds) {
-    if (machine.deck.length <= MIN_DECK_SIZE) {
-      removeDeltas[symbolId] = null;
-      continue;
-    }
-    const index = machine.deck.indexOf(symbolId);
-    if (index === -1) {
-      removeDeltas[symbolId] = null;
-      continue;
-    }
-    const testDeck = machine.deck.slice();
-    testDeck.splice(index, 1);
-    const expected = estimateExpectedRewardForDeck(state, machine, testDeck, DECK_EV_DELTA_SAMPLES);
-    removeDeltas[symbolId] = expected.sub(baseline);
-  }
-
-  const context = {
-    baseline,
-    addDeltas,
-    removeDeltas
-  };
-  deckInsightCacheKey = key;
-  deckInsightCacheValue = context;
-  return context;
+  const add = dom.testAdd.value;
+  const remove = dom.testRemove.value;
+  const deck = proposedDeck(state, remove, add);
+  if (!deckTest || deckTest.count !== DECK_TEST_SAMPLES || !deck ||
+      machine.id !== deckTest.current.id || deck.join() !== deckTest.proposed.deck.join()) return;
+  if (remove) state.inventory[remove] = (state.inventory[remove] || 0) + 1;
+  if (add) state.inventory[add] -= 1;
+  machine.deck = deck;
+  addLog(state, `Applied the tested deck to ${machine.name}.`, "good");
+  saveGame(state);
+  renderAll(state);
+  dom.testStatus.textContent = `Applied the tested deck to ${machine.name}.`;
+  dom.testAdd.focus();
 }
 
-function renderDeck(state, deckContext) {
+function renderDeck(state) {
   const machine = state.machines[state.selectedMachine];
-  if (!machine || !machine.owned) {
-    dom.deckEvSummary.textContent = "Expected return per spin: --";
-    dom.deckList.innerHTML = "";
-    return;
-  }
-
-  dom.deckEvSummary.textContent = `Expected return per spin: ${formatBig(deckContext ? deckContext.baseline : Big.zero())}`;
   const counts = symbolCountMap(machine.deck);
-  const rows = [...counts.keys()].sort(symbolSort).map((symbolId) => {
+  const symbols = [...counts.keys()].sort(symbolSort);
+  const available = Object.keys(SYMBOLS).filter((id) => state.inventory[id] > 0).sort(symbolSort);
+  const options = (ids) => ['<option value="">None</option>', ...ids.map((id) =>
+    `<option value="${id}">${SYMBOLS[id].name}</option>`)].join("");
+  dom.testRemove.innerHTML = options(symbols);
+  dom.testAdd.innerHTML = options(available);
+  if (available.length && machine.deck.length < MAX_DECK_SIZE) {
+    dom.testAdd.value = available.includes("sheep") ? "sheep" : available[0];
+  } else if (machine.deck.length > MIN_DECK_SIZE) {
+    dom.testRemove.value = symbols[0];
+  }
+  resetDeckTest(state);
+  dom.deckSummary.textContent = `${machine.name} · ${machine.deck.length} symbols · Allowed range ${MIN_DECK_SIZE}–${MAX_DECK_SIZE}`;
+  dom.deckList.innerHTML = symbols.map((symbolId) => {
     const symbol = getSymbolById(symbolId);
-    const count = counts.get(symbolId);
     const canRemove = machine.deck.length > MIN_DECK_SIZE;
-    const removeDelta = deckContext && Object.prototype.hasOwnProperty.call(deckContext.removeDeltas, symbolId)
-      ? deckContext.removeDeltas[symbolId]
-      : null;
-    const removeDeltaMeta = canRemove
-      ? getDeltaMeta(removeDelta, "Expected Δ if removed")
-      : {
-        text: "Expected Δ if removed: -- (minimum deck size)",
-        className: "ev-neutral"
-      };
     return `
       <div class="list-row ${rarityClass(symbol.rarity)}">
-        <div class="glyph">${symbol.glyph}</div>
+        ${symbolArt(symbol)}
         <div class="meta">
-          <strong>${symbol.name} x${count}</strong>
-          <small>${symbol.rarity} | Value ${symbol.value} | ${symbol.tags.join("/")}</small>
-          <small class="ev-hint ${removeDeltaMeta.className}">${removeDeltaMeta.text}</small>
+          <strong>${symbol.name} ×${counts.get(symbolId)}</strong>
+          <small>${symbol.rarity} · Value ${symbol.value}</small>
+          <small>${symbol.effect}</small>
         </div>
         <div class="actions">
-          <button type="button" data-action="unequip" data-symbol="${symbolId}" ${canRemove ? "" : "disabled"}>- Deck</button>
+          <button type="button" data-action="unequip" data-symbol="${symbolId}" aria-label="Remove ${symbol.name} from deck" ${canRemove ? "" : "disabled"}>− Deck</button>
         </div>
       </div>
     `;
   }).join("");
 
-  dom.deckList.innerHTML = rows || "<p class='small'>Deck is empty.</p>";
-}
-
-function renderInventory(state, deckContext) {
-  const entries = Object.entries(state.inventory)
-    .filter(([, count]) => count > 0)
-    .sort((a, b) => symbolSort(a[0], b[0]));
-
-  const machine = state.machines[state.selectedMachine];
   const deckFull = machine.deck.length >= MAX_DECK_SIZE;
-
-  dom.inventoryList.innerHTML = entries.map(([symbolId, count]) => {
+  dom.inventoryList.innerHTML = available.map((symbolId) => {
     const symbol = getSymbolById(symbolId);
-    const scrapAllowed = count > 0 && totalOwnedSymbolCount(state, symbolId) > 1;
+    const scrapAllowed = totalOwnedSymbolCount(state, symbolId) > 1;
     const scrapYield = getShardYield(symbolId);
-    const addDelta = deckContext && Object.prototype.hasOwnProperty.call(deckContext.addDeltas, symbolId)
-      ? deckContext.addDeltas[symbolId]
-      : null;
-    const addDeltaMeta = deckFull
-      ? {
-        text: "Expected Δ if added: -- (deck full)",
-        className: "ev-neutral"
-      }
-      : getDeltaMeta(addDelta, "Expected Δ if added");
     return `
       <div class="list-row ${rarityClass(symbol.rarity)}">
-        <div class="glyph">${symbol.glyph}</div>
+        ${symbolArt(symbol)}
         <div class="meta">
-          <strong>${symbol.name} x${count}</strong>
-          <small>${symbol.rarity} | Value ${symbol.value}</small>
-          <small class="ev-hint ${addDeltaMeta.className}">${addDeltaMeta.text}</small>
+          <strong>${symbol.name} ×${Number(state.inventory[symbolId])}</strong>
+          <small>${symbol.rarity} · Value ${symbol.value}</small>
+          <small>${symbol.effect}</small>
         </div>
         <div class="actions">
-          <button type="button" data-action="equip" data-symbol="${symbolId}" ${deckFull ? "disabled" : ""}>+ Deck</button>
-          <button type="button" data-action="scrap" data-symbol="${symbolId}" ${scrapAllowed ? "" : "disabled"}>Scrap +${scrapYield}</button>
+          <button type="button" data-action="equip" data-symbol="${symbolId}" aria-label="Add ${symbol.name} to deck" ${deckFull ? "disabled" : ""}>+ Deck</button>
+          <button type="button" data-action="scrap" data-symbol="${symbolId}" aria-label="Scrap ${symbol.name} for ${scrapYield} shards" ${scrapAllowed ? "" : "disabled"}>Scrap +${scrapYield}</button>
         </div>
       </div>
     `;
@@ -1741,7 +1797,8 @@ function renderShop(state) {
   const weights = getPackWeights(state);
   dom.packCost.textContent = `${formatBig(packCost)} Credits`;
   dom.packOdds.textContent = `Odds: Common ${weights.Common.toFixed(1)} | Rare ${weights.Rare.toFixed(1)} | Epic ${weights.Epic.toFixed(1)} | Legendary ${weights.Legendary.toFixed(1)}`;
-  dom.buyPackButton.disabled = !state.wallet.gte(packCost);
+  dom.buyPackButton.disabled = !canPurchase(state, packCost);
+  dom.reserveNotice.textContent = `Purchases keep ${formatBig(getSpinCost(state, 0))} credits available for a spin on Machine 1.`;
 
   dom.upgradeList.innerHTML = Object.entries(UPGRADE_DEFS).map(([id, def]) => {
     const level = state.upgrades[id] || 0;
@@ -1753,10 +1810,17 @@ function renderShop(state) {
           <span class="cost">${formatBig(cost)}</span>
         </div>
         <p class="small">${def.description}</p>
-        <button type="button" data-action="upgrade" data-upgrade="${id}" ${state.wallet.gte(cost) ? "" : "disabled"}>Upgrade</button>
+        <button type="button" data-action="upgrade" data-upgrade="${id}" ${canPurchase(state, cost) ? "" : "disabled"}>Upgrade</button>
       </div>
     `;
   }).join("");
+}
+
+function refreshPurchases(state) {
+  dom.buyPackButton.disabled = !canPurchase(state, getPackCost(state));
+  for (const button of dom.upgradeList.querySelectorAll("[data-upgrade]")) {
+    button.disabled = !canPurchase(state, getUpgradeCost(button.dataset.upgrade, state));
+  }
 }
 
 function renderRecipes(state) {
@@ -1855,13 +1919,12 @@ function renderEventLog(state) {
 }
 
 function renderButtons(state) {
-  const machine = state.machines[state.selectedMachine];
   const spinCost = getSpinCost(state, state.selectedMachine);
-  const canSpin = machine && machine.owned && machine.deck.length >= MIN_DECK_SIZE && state.wallet.gte(spinCost) && !machine.spinning;
-
-  dom.spinButton.disabled = !canSpin;
+  dom.spinButton.disabled = !machineCanSpin(state, state.selectedMachine);
+  dom.recoveryButton.hidden = !needsRecovery(state);
   dom.spinButton.textContent = `Spin (${formatBig(spinCost)})`;
   dom.autoButton.textContent = `Auto: ${state.autoSpin ? "On" : "Off"}`;
+  dom.autoButton.setAttribute("aria-pressed", String(state.autoSpin));
 
   const nextIndex = state.machines.findIndex((item) => !item.owned);
   if (nextIndex === -1) {
@@ -1869,7 +1932,7 @@ function renderButtons(state) {
     dom.buyMachineButton.textContent = "All Machines Owned";
   } else {
     const nextCost = getMachineCost(nextIndex);
-    dom.buyMachineButton.disabled = !state.wallet.gte(nextCost);
+    dom.buyMachineButton.disabled = !canPurchase(state, nextCost);
     dom.buyMachineButton.textContent = `Buy ${state.machines[nextIndex].name} (${formatBig(nextCost)})`;
   }
 }
@@ -1896,9 +1959,10 @@ function renderLiveUi(state, force = false) {
 function renderSpinOutcomeUi(state, machineIndex) {
   renderLiveUi(state, true);
   renderMachineList(state);
+  refreshPurchases(state);
   renderEventLog(state);
   if (state.selectedMachine === machineIndex) {
-    renderGrid(state);
+    renderGrid(state, true);
     renderLockControls(state);
     renderOutcomeSummary(state);
   }
@@ -1906,13 +1970,11 @@ function renderSpinOutcomeUi(state, machineIndex) {
 
 function renderAll(state) {
   renderLiveUi(state, true);
-  const deckContext = buildDeckBuilderContext(state);
   renderGrid(state);
   renderLockControls(state);
   renderOutcomeSummary(state);
   renderMachineList(state);
-  renderDeck(state, deckContext);
-  renderInventory(state, deckContext);
+  renderDeck(state);
   renderShop(state);
   renderRecipes(state);
   renderIngredients(state);
@@ -2047,7 +2109,73 @@ function exportSave(state) {
   dom.saveStatus.textContent = "Save exported.";
 }
 
+function bindFullscreen() {
+  const game = document.getElementById("engine-playground");
+  const button = document.getElementById("engine-fullscreen");
+  const original = game.parentElement;
+  const dialog = document.createElement("dialog");
+  dialog.className = "app-shell engine-expanded";
+  dialog.setAttribute("aria-label", "Probability Engine");
+  function update() {
+    const active = document.fullscreenElement === game || dialog.open;
+    button.textContent = active ? "Exit fullscreen" : "Fullscreen";
+    button.setAttribute("aria-pressed", String(active));
+  }
+  function restore() {
+    if (!dialog.isConnected) return;
+    original.append(game);
+    dialog.remove();
+    update();
+    button.focus({ preventScroll: true });
+  }
+  dialog.addEventListener("close", restore);
+  document.addEventListener("fullscreenchange", update);
+  button.addEventListener("click", async () => {
+    if (dialog.open) {
+      dialog.close();
+      return;
+    }
+    if (document.fullscreenElement === game) {
+      await document.exitFullscreen();
+      return;
+    }
+    try {
+      await game.requestFullscreen();
+    } catch {
+      // Browsers without native element fullscreen still get a modal play area.
+      if (!game.isConnected) return;
+      original.append(dialog);
+      dialog.append(game);
+      dialog.showModal();
+      button.focus();
+    }
+    update();
+  });
+  window.SiteRoutes?.addCleanup(() => {
+    deckTest = null;
+    document.removeEventListener("fullscreenchange", update);
+    if (dialog.open) dialog.close();
+    restore();
+    if (document.fullscreenElement === game) document.exitFullscreen().catch(() => {});
+  });
+}
+
 function bindEvents(stateRef) {
+  bindFullscreen();
+  dom.testRemove.addEventListener("change", () => resetDeckTest(stateRef.current));
+  dom.testAdd.addEventListener("change", () => resetDeckTest(stateRef.current));
+  dom.testDeck.addEventListener("click", () => startDeckTest(stateRef.current));
+  dom.applyDeck.addEventListener("click", () => applyDeckTest(stateRef.current));
+  dom.recoveryButton.addEventListener("click", () => {
+    const state = stateRef.current;
+    if (!needsRecovery(state)) return;
+    state.selectedMachine = 0;
+    state.wallet = getSpinCost(state, 0);
+    addLog(state, "Machine 1 received a recovery spin.", "good");
+    renderAll(state);
+    runSpin(state, 0);
+    dom.autoButton.focus();
+  });
   dom.workspaceTablist.addEventListener("click", (event) => {
     const target = event.target instanceof Element
       ? event.target.closest("[data-workspace-tab]")
@@ -2098,6 +2226,7 @@ function bindEvents(stateRef) {
       const payload = JSON.parse(await file.text());
       validateImportedSave(payload);
       localStorage.setItem(SAVE_KEY, JSON.stringify(payload));
+      replacingSave = true;
       dom.saveStatus.textContent = "Save imported. Reloading the engine.";
       window.setTimeout(() => window.location.reload(), 350);
     } catch (error) {
@@ -2113,6 +2242,7 @@ function bindEvents(stateRef) {
       return;
     }
     localStorage.removeItem(SAVE_KEY);
+    replacingSave = true;
     window.location.reload();
   });
 
@@ -2134,7 +2264,13 @@ function bindEvents(stateRef) {
 
   dom.spinButton.addEventListener("click", () => {
     runSpin(stateRef.current, stateRef.current.selectedMachine, false);
-    renderAll(stateRef.current);
+    const stage = dom.spinButton.closest(".machine-stage");
+    const clip = stage.closest(".personal-accordion__content");
+    const limit = document.fullscreenElement || stage.closest("dialog") || !clip
+      ? window.innerHeight : Math.min(window.innerHeight, clip.getBoundingClientRect().bottom);
+    if (dom.spinOutcomeDetail.getBoundingClientRect().bottom > limit) {
+      stage.scrollIntoView({ block: "start", behavior: prefersReducedMotion() ? "instant" : "smooth" });
+    }
   });
 
   dom.autoButton.addEventListener("click", () => {

@@ -182,6 +182,35 @@
     align: 'center'
   });
 
+  // Soft navigation does not execute page-level vendor scripts. Both
+  // entry paths use this same optional, retryable dependency chain.
+  const runtimeRequests = new Map();
+  function loadRendererScript(src, ready, label) {
+    if (runtimeRequests.has(src)) return runtimeRequests.get(src);
+    const request = new Promise((resolve, reject) => {
+      const script = global.document.createElement('script');
+      script.src = src;
+      const finish = (loaded) => {
+        clearTimeout(timer);
+        script.onload = script.onerror = null;
+        script.remove?.();
+        if (loaded && ready()) resolve();
+        else reject(new Error(`Pixi ${label} unavailable`));
+      };
+      const timer = setTimeout(() => finish(false), 8000);
+      script.onload = () => finish(true);
+      script.onerror = () => finish(false);
+      global.document.head.appendChild(script);
+    }).finally(() => { runtimeRequests.delete(src); });
+    runtimeRequests.set(src, request);
+    return request;
+  }
+
+  function loadPixiInterpreter(pixi) {
+    const ready = () => typeof pixi.generateUniformsSyncPolyfill === 'function';
+    if (!ready()) return loadRendererScript('js/vendor/pixi-unsafe-eval.min.js?v=8.18.1', ready, 'shader interpreter');
+  }
+
   function createRenderer(options) {
     return new ProjectStarfallPixiRenderer(options || {});
   }
@@ -228,6 +257,11 @@
         return frame && frame.path || '';
       };
 
+  // Pixi shares this parser across applications. The site's connect-src
+  // blocks its data URL worker probe, so use the existing ImageBitmap
+  // fallback until the last Starfall renderer releases it.
+  const textureParserUsers = new WeakMap();
+
   class ProjectStarfallPixiRenderer {
     constructor(options) {
       this.PIXI = options.PIXI || global.PIXI;
@@ -236,6 +270,7 @@
       this.data = options.data || {};
       this.assetBackupPaths = this.data && this.data.ASSET_BACKUP_PATHS || {};
       this.getPreviewImage = options.getPreviewImage;
+      this.onContextLost = options.onContextLost;
       this.previewTextures = new WeakSet();
       this.assetPaths = Array.isArray(options.assetPaths) ? options.assetPaths.slice() : [];
       this.getRenderScale = typeof options.getRenderScale === 'function'
@@ -259,6 +294,9 @@
       this.textureRevision = 0;
       this.staticMapCache = null;
       this.loadingTextures = new Map();
+      this.textureRecoveries = new Map();
+      this.textureRetries = new Map();
+      this.textureUrls = new WeakMap();
       this.runtimeTextures = new Map();
       this.idlePrewarmQueue = [];
       this.idlePrewarmKeys = new Set();
@@ -390,7 +428,7 @@
       const assets = this.PIXI && this.PIXI.Assets;
       if (assets && typeof assets.unload === 'function') {
         try {
-          const result = assets.unload(getAssetRequestUrl(src));
+          const result = assets.unload(this.textureUrls.get(texture) || getAssetRequestUrl(src));
           if (result && typeof result.catch === 'function') result.catch(() => undefined);
           return true;
         } catch {
@@ -433,6 +471,7 @@
         }
       }
       this.textures.set(src, texture);
+      this.textureRetries.delete(src);
       this.textureRevision += 1;
       const maxSize = Math.max(1, Number(limit || this.baseTextureCacheLimit || BASE_TEXTURE_CACHE_LIMIT));
       while (this.textures.size > maxSize) {
@@ -515,42 +554,63 @@
     }
 
     async init() {
-      if (!this.PIXI || !this.PIXI.Application || !this.anchorCanvas) {
-        this.failed = true;
-        return false;
-      }
+      if (!this.anchorCanvas || this.destroyed) return false;
       const parent = this.anchorCanvas.parentElement;
-      if (!parent) {
-        this.failed = true;
-        return false;
+      if (!parent) return false;
+      if (!this.PIXI?.Application || !this.PIXI.AbstractRenderer) {
+        const src = this.anchorCanvas.closest?.('[data-starfall-root]')?.dataset?.starfallPixiSrc;
+        if (!src) {
+          this.failed = true;
+          return false;
+        }
+        await loadRendererScript(src, () => global.PIXI?.Application && global.PIXI.AbstractRenderer, 'runtime');
+        if (this.destroyed || this.anchorCanvas.parentElement !== parent) return false;
+        this.PIXI = global.PIXI;
       }
+      await loadPixiInterpreter(this.PIXI);
+      if (this.destroyed || this.anchorCanvas.parentElement !== parent) return false;
       this.parent = parent;
       const rect = this.anchorCanvas.getBoundingClientRect ? this.anchorCanvas.getBoundingClientRect() : null;
       this.width = Math.max(1, Math.round(this.anchorCanvas.width || rect && rect.width || 1));
       this.height = Math.max(1, Math.round(this.anchorCanvas.height || rect && rect.height || 1));
       this.resolution = this.getSafeResolution();
       this.configurePixelArtRendering();
-      this.app = new this.PIXI.Application();
-      await this.app.init({
-        width: this.width,
-        height: this.height,
-        resolution: this.resolution,
-        autoDensity: true,
-        autoStart: false,
-        antialias: false,
-        backgroundAlpha: 0,
-        clearBeforeRender: true,
-        powerPreference: 'high-performance',
-        preference: 'webgl'
-      });
+      const app = new this.PIXI.Application();
+      try {
+        await app.init({
+          width: this.width,
+          height: this.height,
+          resolution: this.resolution,
+          autoDensity: true,
+          autoStart: false,
+          antialias: false,
+          backgroundAlpha: 0,
+          clearBeforeRender: true,
+          powerPreference: 'high-performance',
+          preference: 'webgl'
+        });
+      } catch (error) {
+        if (app.renderer) app.destroy(true);
+        throw error;
+      }
+      if (this.destroyed || this.anchorCanvas.parentElement !== parent) {
+        app.destroy(true);
+        return false;
+      }
+      this.app = app;
       this.configurePixelArtRendering();
       if (this.app.ticker && typeof this.app.ticker.stop === 'function') this.app.ticker.stop();
+      if (this.onContextLost) {
+        this.app.canvas.addEventListener('webglcontextlost', this.onContextLost, { once: true });
+        if (this.isContextLost()) throw new Error('WebGL context lost during startup');
+      }
       this.app.canvas.className = 'project-starfall-pixi-stage';
       this.app.canvas.setAttribute('aria-hidden', 'true');
       this.syncCanvasStyle();
       parent.insertBefore(this.app.canvas, this.anchorCanvas);
       this.setupScene();
       await this.primeTextures(this.assetPaths);
+      if (this.failed || this.destroyed) return false;
       this.ready = true;
       this.setActive(true);
       return true;
@@ -761,6 +821,13 @@
     }
 
     primeTextures(paths) {
+      const config = this.PIXI?.loadTextures?.config;
+      const users = textureParserUsers.get(config) || 0;
+      if (!this.destroyed && !this.textureParser && (users || config?.preferWorkers === true)) {
+        if (!users) config.preferWorkers = false;
+        textureParserUsers.set(config, users + 1);
+        this.textureParser = config;
+      }
       return this.prewarmTextures(paths);
     }
 
@@ -907,13 +974,41 @@
       this.getRigFrameTexture(rigRender, safeBox);
     }
 
+    acceptRecoveredImage(path, image) {
+      if (!image || !this.PIXI?.Texture?.from || this.textures.has(path)) return;
+      // The URL loader may still be waiting on the original request. Let the
+      // successful retry satisfy that same waiter, including initial priming.
+      try {
+        const texture = this.PIXI.Texture.from(image, true);
+        if (!texture) return;
+        this.previewTextures.add(texture);
+        const finish = this.textureRecoveries?.get(path);
+        if (finish) finish(texture);
+        else this.setBaseTextureValue(path, this.applyPixelArtTextureSettings(texture));
+      } catch {
+        // A URL-only renderer continues to use its normal fallback.
+      }
+    }
+
+    retryDeferredTextures() {
+      // Only retry missing sheets if drawn again. A fresh URL lets an
+      // explicit Retry art recover from a cacheable error response.
+      if (!this.textureRetries.size) return;
+      for (const retry of this.textureRetries.values()) retry.after = 0;
+      this.textureRevision += 1;
+    }
+
     loadTexture(path) {
       const src = String(path || '').trim();
       if (!src) return Promise.resolve(null);
       if (this.textures.has(src)) return Promise.resolve(this.textures.get(src));
       if (this.loadingTextures.has(src)) return this.loadingTextures.get(src);
-      const promise = Promise.resolve()
+      const retry = this.textureRetries.get(src);
+      if (retry && nowMs() < retry.after) return Promise.resolve(null);
+      const recovered = new Promise(resolve => this.textureRecoveries.set(src, resolve));
+      const requested = Promise.resolve()
         .then(() => {
+          if (this.loadingTextures.get(src) !== promise) return null;
           // Character select already decoded the actor and worn gear for Canvas.
           // Skip Pixi's global cache so eviction only releases our own texture.
           if (this.getPreviewImage && /\/(?:animations\/players|equipment-atlases)\//.test(src)) {
@@ -930,23 +1025,35 @@
               }
             }
           }
-          const requestUrl = getAssetRequestUrl(src);
-          if (this.PIXI.Assets && typeof this.PIXI.Assets.load === 'function') return this.PIXI.Assets.load(requestUrl);
-          return this.PIXI.Texture.from(requestUrl);
-        })
-        .then((texture) => {
-          if (texture) this.setBaseTextureValue(src, this.applyPixelArtTextureSettings(texture));
-          this.loadingTextures.delete(src);
-          return texture || null;
-        })
-        .catch(() => {
-          this.loadingTextures.delete(src);
-          const backupPath = this.getAssetBackupPath(src);
-          if (!backupPath || backupPath === src) return null;
-          return this.loadTexture(backupPath).then((texture) => {
-            if (texture) this.setBaseTextureValue(src, texture);
-            return texture || null;
+          let url = getAssetRequestUrl(src);
+          if (retry?.after === 0) url += (url.includes('?') ? '&' : '?') + 'retry=' + Date.now();
+          const load = this.PIXI.Assets?.load ? this.PIXI.Assets.load(url) : this.PIXI.Texture.from(url);
+          return Promise.resolve(load).then(texture => {
+            if (texture) this.textureUrls.set(texture, url);
+            return texture;
           });
+        })
+        .catch(() => null)
+        .then(texture => {
+          if (texture || this.loadingTextures.get(src) !== promise) return texture;
+          const backup = this.getAssetBackupPath(src);
+          return backup && backup !== src ? this.loadTexture(backup) : null;
+        });
+      // Keep both paths under one in-flight request. A recovered image
+      // can finish the wait even while the backup is pending.
+      const promise = Promise.race([requested, recovered])
+        .then(texture => texture && this.applyPixelArtTextureSettings(texture))
+        .catch(() => null)
+        .then(texture => {
+          if (this.loadingTextures.get(src) !== promise) return null;
+          this.textureRecoveries.delete(src);
+          this.loadingTextures.delete(src);
+          if (texture) return this.setBaseTextureValue(src, texture);
+          // Give a transient miss one quick retry. Repeated misses back
+          // off without a timer or any work after leaving the scene.
+          const delay = retry ? Math.min(30000, Math.max(5000, retry.delay * 2)) : 400;
+          this.textureRetries.set(src, { after: nowMs() + delay, delay });
+          return null;
         });
       this.loadingTextures.set(src, promise);
       return promise;
@@ -1067,7 +1174,7 @@
       } else {
         ctx.fillStyle = 'rgba(255,255,255,0.95)';
         ctx.beginPath();
-        ctx.arc(size.w / 2, size.h / 2, size.w / 2 - 2, 0, Math.PI * 2);
+        ctx.arc(size.w / 2, size.h / 2, size.w / 2 - (kind === 'disc' ? 0 : 2), 0, Math.PI * 2);
         ctx.fill();
       }
       return this.PIXI.Texture.from(canvas);
@@ -1374,6 +1481,10 @@
       this.resolution = resolution;
       this.app.renderer.resize(safeWidth, safeHeight, resolution);
       this.syncCanvasStyle();
+    }
+
+    isContextLost() {
+      return !!this.app?.renderer?.gl?.isContextLost?.();
     }
 
     setActive(active) {
@@ -3056,6 +3167,13 @@
       if (!drawState) return false;
       const alpha = drawState.alpha;
       const primary = colorToNumber(drawState.primaryColor, 0xffbe55);
+      if (drawState.residue) {
+        const { x, y, count, width } = drawState.residue;
+        for (let i = 0; i < count; i += 1) {
+          this.drawSolidRect('vfx', x + i * 64, y, width, 3, { tint: primary, alpha });
+        }
+        return true;
+      }
       const secondary = colorToNumber(drawState.secondaryColor, 0xffffff);
       const x = drawState.x;
       const y = drawState.y;
@@ -3192,10 +3310,11 @@
           );
         }
       } else if (shape === 'pulse' || shape === 'sigils' || shape === 'circle') {
-        this.drawShape('vfx', 'glow', x, centerY, drawState.boundaryWidth, drawState.boundaryHeight * 1.25, {
-          tint: primary,
-          alpha: simplified ? 0.12 * alpha : 0.22 * alpha
-        });
+        this.drawShape('vfx', drawState.iceWarning ? 'disc' : 'glow', x, centerY,
+          drawState.boundaryWidth, drawState.boundaryHeight * (drawState.iceWarning ? 1 : 1.25), {
+            tint: primary,
+            alpha: (drawState.iceWarning ? 0.26 : simplified ? 0.12 : 0.22) * alpha
+          });
         this.drawShape('damage', 'boundary', x, centerY, drawState.boundaryWidth, drawState.boundaryHeight, {
           tint: primary,
           alpha: lineAlpha
@@ -4151,8 +4270,12 @@
     }
 
     getInfo() {
+      const type = this.app?.renderer?.type;
+      const types = this.PIXI?.RendererType;
+      const driver = !types || type == null ? '' : type === types.CANVAS ? ' Canvas 2D' :
+        type === types.WEBGPU ? ' WebGPU' : type === types.WEBGL ? ' WebGL' : '';
       return {
-        backend: 'PixiJS WebGL',
+        backend: 'PixiJS' + driver,
         ready: !!this.ready,
         failed: !!this.failed,
         active: !!this.active,
@@ -4182,8 +4305,20 @@
     }
 
     destroy() {
+      this.destroyed = true;
+      if (this.textureParser) {
+        const config = this.textureParser;
+        this.textureParser = null;
+        const remaining = textureParserUsers.get(config) - 1;
+        if (remaining) textureParserUsers.set(config, remaining);
+        else {
+          textureParserUsers.delete(config);
+          config.preferWorkers = true;
+        }
+      }
       this.setActive(false);
       if (this.app && this.app.renderer && typeof this.app.destroy === 'function') {
+        if (this.onContextLost) this.app.canvas.removeEventListener('webglcontextlost', this.onContextLost);
         this.app.destroy(true);
       }
       this.clearOwnedCache(this.compositeTextures);
@@ -4197,6 +4332,9 @@
       this.idlePrewarmKeys.clear();
       this.idlePrewarmScheduled = false;
       if (this.mapSceneryPlacementCache) this.mapSceneryPlacementCache.clear();
+      this.textureRecoveries.forEach(resolve => resolve(null));
+      this.textureRecoveries.clear();
+      this.textureRetries.clear();
       this.loadingTextures.clear();
       this.staticMapCache = null;
       this.staticMapAssetCollector = null;

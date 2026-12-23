@@ -51,7 +51,9 @@
   }
 
   function isPartyStateNormalized(party, options) {
-    return !!(party && typeof party === 'object' && party[getPartyNormalizedKey(options)] === true);
+    const key = getPartyNormalizedKey(options);
+    return !!(party && typeof party === 'object' && party[key] === true &&
+      !Object.prototype.propertyIsEnumerable.call(party, key));
   }
 
   function getPartyClassData(classId, options) {

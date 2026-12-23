@@ -96,13 +96,13 @@
       color: '#79e7ff',
       accent: '#f7fbff',
       roomAmbient: 'rime',
-      mechanic: 'Rotate around ice walls, clear whiteout lanes, and jump frost rings before they close.',
+      mechanic: 'Rotate around ice walls, clear whiteout lanes, and sprint out of frost circles before impact.',
       intro: 'The vault seals behind you. Ice walls will narrow the room before the whiteout lands.',
       clearText: 'The vault thaw cracks and the Rimewarden fades.',
       summary: 'Ice walls close training lanes, whiteout blasts sweep one platform tier, and frost rings punish slow rotations.',
       adds: Object.freeze(['frostlingScout', 'snowglareWisp', 'icebloomOracle']),
       phases: Object.freeze([
-        Object.freeze({ id: 'coldSeal', name: 'Cold Seal', threshold: 1, description: 'Frost rings expand while walls mark blocked space.', actions: Object.freeze(['iceShockwave', 'iceWall']) }),
+        Object.freeze({ id: 'coldSeal', name: 'Cold Seal', threshold: 1, description: 'Frost pulses strike inside marked circles. Walls block lanes.', actions: Object.freeze(['iceShockwave', 'iceWall']) }),
         Object.freeze({ id: 'whiteVault', name: 'White Vault', threshold: 0.7, description: 'Whiteout sweeps one tier while frost adds close in.', actions: Object.freeze(['whiteout', 'addWave', 'iceShockwave']) }),
         Object.freeze({ id: 'absoluteZero', name: 'Absolute Zero', threshold: 0.38, description: 'Walls and whiteout overlap, forcing clean rotations.', actions: Object.freeze(['iceWall', 'whiteout', 'iceShockwave']) })
       ])

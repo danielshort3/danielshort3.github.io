@@ -375,7 +375,12 @@
       }
     } else {
       for (let index = -1; index <= 1; index += 1) {
-        const ox = x + index * radius * 0.48, oy = y - 14 - progress * 28 - (index === 0 ? 9 : 0), size = index === 0 ? 5 : 4;
+        // Frame the caster's face. Keep the recipient's marks close to its feet.
+        const span = effect.caster ? 0.88 : enemy ? 0.7 : 0.48;
+        const ox = x + index * radius * span;
+        const oy = y - (enemy && index === 0 ? 6 : 14) - progress * (enemy && index === 0 ? 10 : 28)
+          - (index === 0 && !enemy ? 9 : 0);
+        const size = effect.caster ? 6 : index === 0 ? 5 : 4;
         lines.push({ layer: 'symbol', x1: ox - size, y1: oy, x2: ox + size, y2: oy, width: 3 });
         lines.push({ layer: 'symbol', x1: ox, y1: oy - size, x2: ox, y2: oy + size, width: 3 });
       }
@@ -386,7 +391,8 @@
   function getWorldEffectPriority(effect) {
     const type = effect && effect.type || '';
     let score = 0;
-    if (type === 'telegraph' || effect.phase === 'prepare' || type === 'bossHazard') score = 1400;
+    if (type === 'telegraph' || effect.phase === 'prepare' || (type === 'bossHazard' && !effect.spent)) score = 1400;
+    else if (type === 'recoveryPulse' && effect.caster) score = 900;
     else if (type === 'lootPickup' || type === 'upgradeResult' || type === 'potentialCubeResult') score = 800;
     else if (type === 'recoveryPulse') score = 650;
     else if (type === 'skillImpact' || type === 'shockBurst') score = 500;
@@ -1131,7 +1137,7 @@
     const progress = clamp(1 - Number(effect.ttl || 0) / duration, 0, 1);
     const alpha = clamp(Number(effect.ttl || 0) / duration, 0, 1);
     const radius = Math.max(72, Number(effect.r || 110));
-    const color = safeZone ? '#63D7E8' : '#F06A60';
+    const color = effect.color || '#ffbe55';
     const accent = effect.accentColor || '#ffffff';
     const pulse = Math.sin(progress * Math.PI);
     const motes = [];
@@ -1205,6 +1211,20 @@
     const boundaryScale = 1;
     const sectionLabel = String(effect.spatialSectionLabel || '').trim();
     const label = String(effect.label || '').trim().toUpperCase().slice(0, 24);
+    if (!telegraph && effect.spent) {
+      // Broken neutral strokes leave the ground passable at a glance.
+      const span = effect.w || radius * 1.6;
+      const count = Math.max(1, Math.floor(span / 64));
+      const width = 22 * lifeRatio;
+      const x = Number(effect.x || 0) + (effect.w || 0) / 2 - ((count - 1) * 64 + width) / 2;
+      const y = Number(effect.y || 0) + (effect.h || radius * 0.25);
+      return {
+        duration, progress, alpha: lifeRatio * 0.6, color: '#DED5C5', primaryColor: '#DED5C5',
+        residue: { x, y, count, width }, shape, actionId, telegraph, safeZone: false,
+        label: '', callout: '', labelAlpha: 0, spatialInstruction: ''
+      };
+    }
+    const iceWarning = telegraph && actionId === 'iceShockwave';
     const callout = effect.spatialResponseType === 'reachSection' && effect.hitOrigin !== 'target'
       ? label
       : sectionLabel
@@ -1224,6 +1244,7 @@
       shape,
       actionId,
       family,
+      iceWarning,
       safeZone,
       color,
       accent,
@@ -1237,8 +1258,8 @@
       innerWidth: radius * (safeZone ? 1.5 : 1.05),
       innerHeight: Math.max(22, radius * (safeZone ? 0.32 : 0.24)),
       rotation: progress * Math.PI * 2,
-      label,
-      callout,
+      label: iceWarning ? '' : label,
+      callout: iceWarning ? '' : callout,
       labelAlpha: telegraph ? clamp(0.78 + urgency * 0.22, 0, 1) : alpha,
       spatialInstruction: String(effect.spatialInstruction || effect.spatialObjective || '').trim()
     };

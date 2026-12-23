@@ -789,6 +789,256 @@ test("website chats carry server-owned tracking in the local transcript, separat
   assert.equal(created.at(-1), undefined);
 });
 
+test("editing a website prompt forks only its own prefix once and keeps the original accessible", async (t) => {
+  const sessions = new Map();
+  const h = await harness(t, 3600, { createChat: async (input, id = newWebsiteSessionID()) => {
+    const info = { ...workspace, ...input, id, model: { providerID: "strata", id: "qwen4-35b-a3b-ud-q4_k_xl" } };
+    sessions.set(id, info);
+    return info;
+  } });
+  async function open(sub) {
+    const login = await h.login(signed({ sub }), site, h.port, "/opencode-embed");
+    const cookie = login.h["set-cookie"][0].split(";")[0];
+    const list = async () => JSON.parse((await h.request("/website-session", { headers: { cookie } })).text);
+    const headers = { cookie, origin, "content-type": "application/json" };
+    const edit = (id, input, suffix = "") => h.request("/api/session/" + id + "/fork" + suffix,
+      { method: "POST", headers, body: JSON.stringify(input) });
+    return { id: (await list()).sessionID, list, edit, headers };
+  }
+  const a = await open("admin-a");
+  const b = await open("admin-b");
+  const child = JSON.parse((await h.request("/api/session", { method: "POST", headers: a.headers,
+    body: JSON.stringify({ parentID: a.id }) })).text).data.id;
+  const requests = [];
+  let change = {};
+  h.upstream.removeAllListeners("request");
+  h.upstream.on("request", async (req, res) => {
+    const [, , , source, action, message] = req.url.split("/");
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = chunks.length ? JSON.parse(Buffer.concat(chunks)) : null;
+    requests.push([req.method, source, action, message, body]);
+    res.setHeader("Content-Type", "application/json");
+    if (action === "message") return res.end(JSON.stringify({ data: {
+      id: message, type: message === "msg_reply" ? "assistant" : "user", text: "private text",
+    } }));
+    const id = "ses_" + randomBytes(13).toString("hex");
+    const info = { ...sessions.get(source), id, fork: {
+      sessionID: source, boundary: { type: "before", messageID: body.before },
+    }, ...change };
+    sessions.set(id, info);
+    res.end(JSON.stringify({ data: info }));
+  });
+  const edit = (before = "msg_turn") => ({ before, requestID: "ses_" + randomBytes(16).toString("hex") });
+  const request = edit();
+  assert.equal((await b.edit(a.id, request)).code, 404);
+  assert.equal((await a.edit(child, request)).code, 404);
+  assert.equal((await a.edit(a.id, request, "?directory=other")).code, 404);
+  for (const invalid of [[], { ...request, id: b.id }, { ...request, metadata: {} },
+    { ...request, before: "msg_../bad" }, { ...request, requestID: "bad" }]) {
+    assert.equal((await a.edit(a.id, invalid)).code, 400);
+  }
+  assert.deepEqual(requests, []);
+  const [first, second] = await Promise.all([a.edit(a.id, request), a.edit(a.id, request)]);
+  assert.equal(first.code, 200);
+  const branch = JSON.parse(first.text).data.id;
+  assert.notEqual(branch, request.requestID);
+  assert.doesNotMatch(first.text, /private text/);
+  assert.equal(second.text, first.text);
+  assert.equal((await a.edit(a.id, request)).text, first.text);
+  assert.equal((await a.edit(a.id, { ...request, before: "msg_other" })).code, 409);
+  assert.deepEqual(requests, [
+    ["GET", a.id, "message", request.before, null],
+    ["POST", a.id, "fork", undefined, { before: request.before }],
+  ]);
+  assert.equal((await b.edit(branch, edit())).code, 404);
+  const nested = await a.edit(branch, edit("msg_copy_3"));
+  assert.equal(nested.code, 200);
+  const chats = [a.id, branch, JSON.parse(nested.text).data.id];
+  assert.deepEqual((await a.list()).chatIDs, chats);
+  assert.deepEqual((await b.list()).chatIDs, [b.id]);
+  const rejected = await a.edit(a.id, edit("msg_reply"));
+  assert.equal(rejected.code, 502);
+  assert.doesNotMatch(rejected.text, /private text/);
+  assert.equal(requests.at(-1)[2], "message");
+  for (change of [{ metadata: sessions.get(b.id).metadata }, { location: workspace.location }, { projectID: "other" },
+    { parentID: a.id }, { fork: null }, { permissions: [] }, { model: { providerID: "other" } }, { id: a.id }]) {
+    assert.equal((await a.edit(a.id, edit())).code, 502);
+    assert.deepEqual((await a.list()).chatIDs, chats);
+  }
+});
+
+async function followUpHarness(t, options = {}) {
+  const answer = "How does velocity change after two seconds?";
+  const telemetry = {
+    instance: { server: "strata", state: "ready" },
+    model: { id: "qwen4-35b-a3b-ud-q4_k_xl", loaded: true },
+    work: { active: 0, queued: 0, admission_reserved: 0 },
+  };
+  const latest = { type: "assistant", id: "msg_reply", time: { completed: 4 }, content: [
+    { type: "reasoning", text: "private thoughts" }, { type: "text", text: "Velocity is the derivative" },
+    { type: "tool", text: "private tool output" }, { type: "text", text: "of position." },
+  ] };
+  const messages = [
+    { type: "idle" }, latest,
+    { type: "user", text: "What changes?", files: [{ name: "private file" }] },
+    { type: "synthetic", text: "private system notification" },
+    { type: "assistant", id: "msg_before", time: { completed: 2 }, content: [{ type: "text", text: "Try a graph." }] },
+    { type: "user", text: "Explain position with calculus." },
+  ];
+  const calls = [];
+  const completions = [];
+  const active = {};
+  const strata = http.createServer(async (req, res) => {
+    calls.push([req.method, req.url]);
+    assert.equal(req.headers.authorization, undefined);
+    assert.equal(req.headers.cookie, undefined);
+    res.setHeader("Content-Type", "application/json");
+    if (req.url === "/v1/telemetry") return res.end(JSON.stringify(telemetry));
+    if (req.url !== "/v1/chat/completions") return res.writeHead(404).end();
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    completions.push(JSON.parse(Buffer.concat(chunks)));
+    if (strata.emit("completion", res)) return; // A cancellation test holds the response open.
+    res.end(JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: answer } }] }));
+  });
+  const followUpPort = await listen(strata);
+  t.after(() => new Promise(resolve => { strata.close(resolve); strata.closeAllConnections(); }));
+  const h = await harness(t, 3600, { ...options, followUpPort });
+  h.upstream.removeAllListeners("request");
+  h.upstream.on("request", (req, res) => {
+    calls.push([req.method, req.url]);
+    assert.equal(req.headers.authorization, "Basic " + Buffer.from("opencode:" + password).toString("base64"));
+    res.setHeader("Content-Type", "application/json");
+    if (req.url === "/api/session/active") return res.end(JSON.stringify({ data: active }));
+    if (req.url.endsWith("/message?order=desc&limit=16")) return res.end(JSON.stringify({ data: messages }));
+    if (req.url.endsWith("/prompt")) return res.end("{}");
+    res.writeHead(404).end();
+  });
+  async function open(sub = "admin", route = "/opencode-embed") {
+    const login = await h.login(signed({ sub }), site, h.port, route);
+    const cookie = login.h["set-cookie"][0].split(";")[0];
+    const headers = { cookie, origin, "content-type": "application/json" };
+    const { sessionID } = JSON.parse((await h.request("/website-session", { headers })).text);
+    const base = "/api/session/" + sessionID;
+    const post = (body = { replyID: latest.id }, url = base + "/follow-up", custom = headers) =>
+      h.request(url, { method: "POST", headers: custom, body: JSON.stringify(body) });
+    return { sessionID, base, headers, post };
+  }
+  return { ...h, open, strata, active, latest, messages, telemetry, calls, completions, answer };
+}
+
+test("follow-ups require an owned top-level embedded chat and only accept a reply ID", async (t) => {
+  const h = await followUpHarness(t);
+  const a = await h.open();
+  const b = await h.open("second");
+  const desktop = await h.open("desktop", "/opencode-launch");
+  const child = JSON.parse((await a.post({ parentID: a.sessionID }, "/api/session")).text).data.id;
+  const url = a.base + "/follow-up";
+  assert.equal((await a.post(undefined, url, { origin })).code, 401);
+  assert.equal((await a.post(undefined, url, { ...a.headers, origin: site })).code, 403);
+  assert.equal((await b.post(undefined, url)).code, 404);
+  assert.equal((await a.post(undefined, "/api/session/" + child + "/follow-up")).code, 404);
+  assert.equal((await desktop.post()).code, 404);
+  assert.equal((await h.request(url, { headers: a.headers })).code, 400);
+  assert.equal((await a.post(undefined, url + "?prompt=test")).code, 400);
+  for (const body of [{ replyID: "msg_reply", prompt: "Write an essay" }, { replyID: "msg_../bad" }, [], {}])
+    assert.equal((await a.post(body)).code, 400);
+  assert.equal((await a.post({ replyID: "msg_" + "x".repeat(512) })).code, 413);
+  assert.deepEqual(h.calls, []);
+});
+
+test("follow-ups use only visible turns from the selected chat and one Strata completion per reply", async (t) => {
+  const h = await followUpHarness(t);
+  const a = await h.open();
+  const pair = await Promise.all([a.post(), a.post()]);
+  for (const result of [...pair, await a.post()]) {
+    assert.equal(result.code, 200);
+    assert.deepEqual(JSON.parse(result.text), { suggestion: h.answer });
+  }
+  assert.deepEqual(h.calls, [
+    ["GET", "/api/session/active"], ["GET", a.base + "/message?order=desc&limit=16"],
+    ["GET", "/v1/telemetry"], ["POST", "/v1/chat/completions"],
+  ]);
+  const [request] = h.completions;
+  assert.equal(request.model, h.telemetry.model.id);
+  assert.equal(request.tool_choice, "none");
+  assert.equal(request.strata_mcp, false);
+  assert.equal(request.strata_checkpoint, false);
+  assert.equal(request.chat_template_kwargs.enable_thinking, false);
+  assert.deepEqual(request.messages.map(m => m.role), ["system", "user"]);
+  assert.deepEqual(JSON.parse(request.messages[1].content), [
+    { role: "user", text: "Explain position with calculus." }, { role: "assistant", text: "Try a graph." },
+    { role: "user", text: "What changes?" }, { role: "assistant", text: "Velocity is the derivative\nof position." },
+  ]);
+  assert.doesNotMatch(JSON.stringify(request), /private (?:thoughts|tool output|file|system notification)/);
+  assert.deepEqual(JSON.parse((await a.post({ replyID: "msg_before" })).text), { suggestion: "" });
+  assert.deepEqual(JSON.parse((await a.post()).text), { suggestion: h.answer });
+  assert.equal(h.completions.length, 1, "stale requests cannot evict a completed suggestion");
+  h.latest.id = "msg_new_reply";
+  assert.deepEqual(JSON.parse((await a.post()).text), { suggestion: h.answer });
+  assert.equal(h.completions.length, 2);
+});
+
+test("follow-ups skip stale or unfinished replies and never wake or queue behind a busy PC", async (t) => {
+  const h = await followUpHarness(t);
+  const a = await h.open();
+  async function skip(replyID) {
+    const result = await a.post({ replyID });
+    assert.equal(result.code, 200);
+    assert.deepEqual(JSON.parse(result.text), { suggestion: "" });
+  }
+  function skipLatest(replyID) {
+    h.latest.id = replyID;
+    return skip(replyID);
+  }
+  await skip("msg_before");
+  h.latest.time = {};
+  await skip(h.latest.id);
+  h.latest.time = { completed: 6 };
+  h.messages.unshift({ type: "user", text: "A newer question" });
+  await skipLatest("msg_superseded");
+  h.messages.shift();
+  h.active.ses_other = { type: "running" };
+  await skipLatest("msg_active");
+  delete h.active.ses_other;
+  assert(!h.calls.some(([, url]) => url.startsWith("/v1/")));
+  h.telemetry.model.loaded = false;
+  await skipLatest("msg_asleep");
+  h.telemetry.model.loaded = true;
+  for (const field of ["active", "queued", "admission_reserved"]) {
+    h.telemetry.work[field]++;
+    await skipLatest("msg_" + field);
+    h.telemetry.work[field]--;
+  }
+  assert.equal(h.calls.filter(([, url]) => url === "/v1/telemetry").length, 4);
+  assert.deepEqual(h.completions, []);
+});
+
+test("follow-ups yield to a new prompt and are cancelled before releasing the last session", async (t) => {
+  let unloads = 0;
+  const h = await followUpHarness(t, { unloadStrata: async () => ++unloads === 1 ? "kept-busy" : "unloaded" });
+  const a = await h.open();
+  const hold = async () => {
+    const signal = AbortSignal.timeout(3000);
+    const started = once(h.strata, "completion", { signal });
+    const pending = a.post();
+    const [response] = await started;
+    return { pending, closed: once(response, "close", { signal }) };
+  };
+  const first = await hold();
+  assert.equal((await a.post({ text: "Next prompt" }, a.base + "/prompt")).code, 200);
+  await first.closed;
+  assert.deepEqual(JSON.parse((await first.pending).text), { suggestion: "" });
+  h.latest.id = "msg_next";
+  const next = await hold();
+  const end = await h.request("/opencode-embed/logout", { method: "POST", headers: { origin: site, cookie: a.headers.cookie } });
+  await next.closed;
+  assert.equal((await next.pending).code, 401);
+  assert.match(end.text, /data-strata="unloaded"/);
+  assert.equal(unloads, 2, "the PC retries guarded release after a cancelled suggestion drains");
+});
+
 test("a website launch must verify the backing chat retained its tracking metadata", async (t) => {
   const h = await harness(t, 3600, { createChat: async input => ({
     ...workspace, location: input.location, id: newWebsiteSessionID(),

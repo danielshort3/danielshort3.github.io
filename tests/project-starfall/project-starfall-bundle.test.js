@@ -34,8 +34,10 @@ assert(buildScript.includes("baseName: 'project-starfall'") && buildScript.inclu
   'shared JS build should publish the Project Starfall bundle');
 assert(injector.includes("projectStarfall: resolveHref('project-starfall.js', manifest.projectStarfall)"),
   'script injector should resolve the hashed Project Starfall bundle');
-assert(scriptPaths.filter((scriptPath) => scriptPath === '/js/vendor/pixi.min.js').length === 1,
-  'Project Starfall page should load Pixi exactly once');
+const injected = require('../../build/inject-script-bundles.js').processHtml(page, 'pages/games/project-starfall.html').html;
+assert((injected.match(/data-starfall-pixi-src="js\/vendor\/pixi\.min\.js[^"]*"/g) || []).length === 1 &&
+  !/<script[^>]+src="js\/vendor\/pixi\.min\.js/.test(injected),
+  'the game root supplies one optional Pixi URL for both direct and client-side visits');
 assert(scriptPaths.filter((scriptPath) => /^\/dist\/project-starfall(?:\.[0-9a-f]{8})?\.js$/.test(scriptPath)).length === 1,
   'Project Starfall page should load one production game bundle');
 assert(!scriptPaths.some((scriptPath) => scriptPath.startsWith('/js/games/project-starfall/')),

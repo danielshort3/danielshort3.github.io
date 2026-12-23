@@ -5,7 +5,8 @@ const { createUpgradePlan } = require('../../js/games/project-starfall/engine/up
 const {
   getTrainingXpMultiplier, getMonsterCoinReward, getLevelXp: getEstimatedLevelXp,
   getMonsterHp: getEstimatedMonsterHp, getMonsterXp: getEstimatedMonsterXp,
-  getMonsterDamage: getEstimatedMonsterDamage, mitigatePlayerDamage: mitigateEstimatedPlayerDamage
+  getMonsterDamage: getEstimatedMonsterDamage, mitigatePlayerDamage: mitigateEstimatedPlayerDamage,
+  getAttunementReductionScale, ATTUNEMENT_DAMAGE_REDUCTION_CAP
 } = require('../../js/games/project-starfall/engine/combat-formulas.js');
 
 const BASE_CLASS_IDS = Object.freeze(['fighter', 'mage', 'archer']);
@@ -954,10 +955,19 @@ function estimateCasts(data, classId, scenario) {
   return casts;
 }
 
+function createFormulaEngine(data, createProjectStarfallEngine) {
+  // These disposable instances only read stats. Publishing a guide snapshot
+  // and queuing art keeps each entire engine alive until the next turn.
+  const engine = createProjectStarfallEngine(null, data);
+  engine.emitChange = () => {};
+  engine.queueCurrentAssetPreload = () => Promise.resolve(false);
+  return engine;
+}
+
 function runBalanceScenario(data, createProjectStarfallEngine, classId, scenario, options = {}) {
   const rank = Math.max(1, Math.floor(Number(options.rank || 10) || 10));
   const level = Math.max(1, Math.floor(Number(options.level || 50) || 50));
-  const engine = createProjectStarfallEngine(null, data);
+  const engine = createFormulaEngine(data, createProjectStarfallEngine);
   const baseId = getClassBaseId(data, classId);
   if (!engine.chooseClass(baseId)) throw new Error(`Unable to choose balance class ${baseId}`);
   const stats = prepareBalancePlayer(data, engine, classId, level, rank);
@@ -2067,7 +2077,7 @@ function getClassStatsForLevel(data, createProjectStarfallEngine, classId, level
   if (typeof createProjectStarfallEngine !== 'function') {
     return { maxHp: 1, defense: 0, avoid: 0, block: 0, damageReductionPercent: 0 };
   }
-  const engine = createProjectStarfallEngine(null, data);
+  const engine = createFormulaEngine(data, createProjectStarfallEngine);
   const baseId = getClassBaseId(data, classId);
   if (!engine.chooseClass(baseId)) return { maxHp: 1, defense: 0, avoid: 0, block: 0, damageReductionPercent: 0 };
   return prepareBalancePlayer(data, engine, classId, level, rank);
@@ -2087,13 +2097,6 @@ function getMapIncomingHitPressure(profile) {
   );
 }
 
-function getClassAvoidMitigation(stats) {
-  const avoidChance = clamp(Number(stats.avoid || 0) / 180, 0, 0.32);
-  const blockReduction = clamp(Number(stats.block || 0) / 180, 0, 0.24);
-  const damageReduction = clamp(Number(stats.damageReductionPercent || 0) / 100, 0, 0.35);
-  return (1 - avoidChance) * (1 - blockReduction) * (1 - damageReduction);
-}
-
 function estimateClassMapSurvivability(data, createProjectStarfallEngine, classId, map, profile, enemies, result, rank) {
   const level = Math.max(1, Number(map.level || 1) || 1);
   const stats = getClassStatsForLevel(data, createProjectStarfallEngine, classId, level, rank);
@@ -2101,7 +2104,10 @@ function estimateClassMapSurvivability(data, createProjectStarfallEngine, classI
   const avgRawHit = getMapWeightedEnemyMetric(data, map, (enemy) => getEstimatedMonsterDamage(level, enemy));
   const mitigatedHit = mitigateEstimatedPlayerDamage(avgRawHit, stats.defense);
   const exposure = getMapIncomingHitPressure(profile) * Number(survival.exposure || 1);
-  const effectiveHit = mitigatedHit * getClassAvoidMitigation(stats);
+  // Match damagePlayer on one connected, unshielded hit before active buffs.
+  // Movement and recovery are modeled separately by exposure and sustain.
+  const effectiveHit = Math.ceil(mitigatedHit * getAttunementReductionScale(stats,
+    'damageReductionPercent', ATTUNEMENT_DAMAGE_REDUCTION_CAP));
   const damageTakenPerHour = Math.max(0, Number(result.killsPerHour || 0)) * exposure * effectiveHit;
   const potionId = getHealthPotionIdForLevel(level);
   const potionRecovery = getPotionRecovery(data, potionId);
@@ -2111,7 +2117,7 @@ function estimateClassMapSurvivability(data, createProjectStarfallEngine, classI
   const potionCostPerHour = expectedPotionUsesPerHour * potionCost;
   const earnings = Math.max(1, Number(result.currencyPerHour || 0));
   const spikePressure = exposure * effectiveHit * (1 + Number(profile.threat || 0) * 1.4 + Number(profile.eliteRatio || 0) * 2);
-  const effectiveHp = Math.max(1, Number(stats.maxHp || 1)) * (1 + clamp(Number(stats.block || 0) / 120, 0, 0.3));
+  const effectiveHp = Math.max(1, Number(stats.maxHp || 1));
   const deathRiskPerHour = Math.max(0, (spikePressure / effectiveHp - 0.16) * 2.4 * Number(survival.spikeControl || 1));
   return {
     classId,
@@ -2121,6 +2127,7 @@ function estimateClassMapSurvivability(data, createProjectStarfallEngine, classI
     block: Math.round(Number(stats.block || 0)),
     avgRawHit: roundNumber(avgRawHit, 1),
     mitigatedHit: roundNumber(mitigatedHit, 1),
+    hitAfterReduction: effectiveHit,
     exposureIndex: roundNumber(exposure, 3),
     damageTakenPerHour: Math.round(damageTakenPerHour),
     expectedPotionUsesPerHour: roundNumber(expectedPotionUsesPerHour, 1),
@@ -2181,6 +2188,7 @@ function createFieldSurvivabilitySummary(maps) {
   });
   return {
     mapCount: reports.length,
+    assumptions: `Average connected hit after defense and up to ${ATTUNEMENT_DAMAGE_REDUCTION_CAP}% reduction. Avoid and Block do not reduce HP loss. Exposure, sustain and ${PURCHASED_POTION_HEALING_SHARE * 100}% purchased healing are estimates.`,
     issueCount: issues.length,
     issues,
     medianDamageTakenPerHour: Math.round(medianNumber(reports.map((report) => report.medianDamageTakenPerHour))),
@@ -3219,7 +3227,7 @@ function collectMaterialRewardIds(reward, ids = new Set()) {
 }
 
 function createFormulaStatsSample(data, createProjectStarfallEngine, classId, level) {
-  const engine = createProjectStarfallEngine(null, data);
+  const engine = createFormulaEngine(data, createProjectStarfallEngine);
   const baseId = getClassBaseId(data, classId);
   if (!engine.chooseClass(baseId)) throw new Error(`Unable to choose formula class ${baseId}`);
   engine.state.player.level = Math.max(1, Math.floor(Number(level || 1) || 1));
@@ -4329,6 +4337,7 @@ module.exports = {
   getScenarioResults,
   getSkillRuntimeDamageFactor,
   getTargetLevelMinutes,
+  estimateClassMapSurvivability,
   estimateClassScenarioDps,
   runBalanceScenario
 };

@@ -291,6 +291,51 @@
     function requirementName(requirement) {
       return stationRequirement(requirement).replace(/^[\d.,]+[KMBT]?\s+/,'').replace(/^lifetime /i,'Lifetime ');
     }
+    function stationGateRatio(requirement) {
+      if (requirement.met) return 1;
+      const numbers = root.WayfarersCore.Numbers;
+      return Math.min(1, numbers.toNumber(requirement.current) / Math.max(1, numbers.toNumber(requirement.required)));
+    }
+    function stationGates(station) {
+      return station.requirements.map(req => '<div class="wx-station-gate" data-met="' + req.met + '"><span>' +
+        (req.met ? '✓ ' : '') + esc(stationRequirement(req)) + '</span><span class="wx-station-gate-meter"><progress aria-label="' +
+        esc(stationRequirement(req)) + '" value="' + stationGateRatio(req) + '" max="1"></progress><small>' +
+        esc(root.WayfarersCore.format(req.current)) + ' / ' + esc(root.WayfarersCore.format(req.required)) + '</small></span></div>').join('');
+    }
+    function renderConstruction(continuation, next, art) {
+      if (!next) {
+        continuation.replaceChildren();
+        continuation.setAttribute('aria-hidden', 'true');
+        return;
+      }
+      continuation.removeAttribute('aria-hidden');
+      let site = continuation.querySelector('.wx-construction');
+      if (site?.dataset.stationId !== next.id) {
+        site = document.createElement('section');
+        site.className = 'wx-construction';
+        site.dataset.stationId = next.id;
+        const sprite = (kind, file) => file ? '<img class="wx-site-' + kind + '" src="img/wayfarers-guild/' + esc(file) + '" alt="">' : '';
+        site.innerHTML = '<div class="wx-site-art" aria-hidden="true">' + sprite('structure', art?.background) +
+          '<span class="wx-site-scaffold"></span>' + sprite('equipment', art?.machine) +
+          sprite('materials', 'station-workshop-workbench-addition.webp') + '</div>' +
+          '<button type="button" class="wx-site-sign" data-wx-site="' + esc(next.id) + '">' +
+          '<small>Next station</small><strong>' + esc(next.name) + '</strong><span class="wx-site-gates"></span><b></b></button>';
+        continuation.replaceChildren(site);
+      }
+      // The art illustrates progress only. A project can still block construction
+      // after both the rank and lifetime production targets have been reached.
+      const progress = next.requirements.filter(req => root.WayfarersCore.Numbers.cmp(req.required, 1) > 0);
+      const fraction = progress.reduce((sum, req) => sum + stationGateRatio(req), 0) / Math.max(1, progress.length);
+      const ready = next.status === 'ready';
+      site.dataset.phase = ready ? 'ready' : fraction >= .6 ? 'equipment' : fraction >= .25 ? 'scaffold' : 'materials';
+      const rows = next.requirements.filter(req => !req.met || progress.includes(req));
+      markup(site.querySelector('.wx-site-gates'), rows.map(req => {
+        const label = requirementName(req).replace(' purchased ranks', ' ranks');
+        const amount = req.met ? '✓' : progress.includes(req) ? requirementProgress(req) : '';
+        return '<span data-met="' + req.met + '"><span>' + esc(label) + '</span><strong>' + esc(amount) + '</strong></span>';
+      }).join(''));
+      text(site.querySelector('b'), ready ? 'Ready to build ›' : 'Review requirements ›');
+    }
     function inspectStationStarter(stationId,id) {
       const station=stationModel().currentArea?.stations?.find(item=>item.id===stationId);
       const rows=stationStarters(station);
@@ -342,7 +387,7 @@
       if(!nodes.includes(focus))focus.style.visibility='hidden';
       if(!available){for(const node of [focus,cacheButton,boostChip,cacheReward])node.style.visibility='hidden';return;}
       const bounds=stationWorld.getBoundingClientRect(),height=bounds.height;
-      const blocked=Array.from(stationWorld.querySelectorAll('.wx-station-controls,.wx-station-heading,.wx-station-rate')).map(node=>node.getBoundingClientRect()).map(rect=>({top:Math.max(0,rect.top-bounds.top-6),bottom:Math.min(height,rect.bottom-bounds.top+6)})).filter(rect=>rect.bottom>0 && rect.top<height && rect.bottom>rect.top).sort((a,b)=>a.top-b.top);
+      const blocked=Array.from(stationWorld.querySelectorAll('.wx-station-controls,.wx-station-heading,.wx-station-rate,.wx-site-sign')).map(node=>node.getBoundingClientRect()).map(rect=>({top:Math.max(0,rect.top-bounds.top-6),bottom:Math.min(height,rect.bottom-bounds.top+6)})).filter(rect=>rect.bottom>0 && rect.top<height && rect.bottom>rect.top).sort((a,b)=>a.top-b.top);
       const free=[];let cursor=0;
       for(const rect of blocked){if(rect.top>cursor)free.push({top:cursor,bottom:rect.top});cursor=Math.max(cursor,rect.bottom);}
       if(cursor<height)free.push({top:cursor,bottom:height});
@@ -450,7 +495,8 @@
       });
       let continuation=stationWorld.querySelector('.wx-world-continuation');
       if(!continuation){continuation=document.createElement('div');continuation.className='wx-world-continuation';continuation.setAttribute('aria-hidden','true');stationWorld.append(continuation);}
-      const depth=root.WayfarersStationArt?.areas?.[area.id]?.underground;
+      const art=root.WayfarersStationArt?.areas?.[area.id],depth=art?.underground;
+      renderConstruction(continuation, model.legacy ? null : area.nextStation, art?.stations?.[area.nextStation?.id]);
       continuation.style.backgroundImage=depth ? 'linear-gradient(#102b4600,#071e3575),url("img/wayfarers-guild/'+depth+'")' : '';
       continuation.style.setProperty('--wx-built-height',String((built.length ? 320+(built.length-1)*208 : 0)/384*100)+'cqw');
       if(!selectedStation || !built.some(item=>item.id===selectedStation))selectedStation=model.selectedStation || built[0]?.id;
@@ -503,7 +549,7 @@
         if(projects.length && (stationScope==='area' || !knownArea && stationScope==='station'))content+='<h3 class="wx-techniques-title">Area projects</h3>'+upgradeRows(projects);
         const next=area.nextStation;
         if(next && stationScope==='station') {
-          content+='<section class="wx-station-next"><h3>Next station</h3>'+button(stationGlyph(next)+'<strong>'+esc(next.name)+'</strong><b>›</b>',()=>open({kind:'station-proposal',id:next.id}),{key:'station-proposal:'+next.id,className:'wx-station-next-title',aria:'Review '+next.name+' construction requirements'})+(next.requirements || []).map(req=>{const target=req.target ?? req.required,progress=req.current!=null && target!=null ? Math.max(0,Math.min(100,root.WayfarersCore.Numbers.toNumber(req.current)/Math.max(1,root.WayfarersCore.Numbers.toNumber(target))*100)) : null;return '<div class="wx-station-gate" data-met="'+!!req.met+'"><span>'+esc(stationRequirement(req))+'</span>'+(progress!=null ? '<span class="wx-station-gate-meter"><progress value="'+progress+'" max="100"></progress><small>'+esc(compact(req.current))+' / '+esc(compact(target))+'</small></span>' : '')+'</div>';}).join('')+(next.status==='ready' && next.buildAction ? button('Build '+esc(next.name),()=>{const result=execute(next.buildAction);if(result?.ok){screen='expedition';update(view);jumpStation(next.id,true);}},{key:'station-build:'+next.id,className:'wx-build-station',aria:'Build '+next.name}) : '')+'</section>';
+          content+='<section class="wx-station-next"><h3>Next station</h3>'+button(stationGlyph(next)+'<strong>'+esc(next.name)+'</strong><b>›</b>',()=>open({kind:'station-proposal',id:next.id}),{key:'station-proposal:'+next.id,className:'wx-station-next-title',aria:'Review '+next.name+' construction requirements'})+stationGates(next)+(next.status==='ready' && next.buildAction ? button('Build '+esc(next.name),next.buildAction,{key:'station-build:'+next.id,className:'wx-build-station',aria:'Build '+next.name}) : '')+'</section>';
         }
       }
       const contentNode=q('[data-wx-station-content]');
@@ -1632,6 +1678,12 @@
       if (result?.ok && appliedAction.type === 'expedition-batch') back();
       if (result?.ok && appliedAction.type === 'expedition-focus') close();
       if (result?.ok && appliedAction.type === 'upgrade-tier-unlock') { close(); notify('Upgrade tier unlocked'); }
+      if (result?.ok && appliedAction.type === 'station-build') {
+        close();
+        screen = 'expedition';
+        update(view);
+        jumpStation(appliedAction.id, true);
+      }
       if (result?.ok && ['expedition-next','expedition-expand'].includes(appliedAction.type)) { close(); screen = 'expedition'; update(view); }
       if (result?.ok && action.type === 'route') { close(); screen = 'expedition'; update(view); }
       if (result?.ok && ['card-fuse','card-recycle','card-craft','gear-scroll','gear-forge','gear-reforge'].includes(appliedAction.type)) {
@@ -1776,6 +1828,55 @@
       html += catalog('Planning licences', planning?.capabilities);
       return html || '<p>Expedition helpers unlock after restoring Watchtower.</p>';
     }
+    function showReturn(offline) {
+      if (!offline || offline.seconds < 60) return true;
+      if (!view || !onboardingSafe() || mandatoryLesson() || practice()) return false;
+      const summary = offline.summary || {};
+      const notice = onboarding()?.notice;
+      const discoveries = notice?.items || [];
+      const gains = currencies().filter(item => root.WayfarersCore.Numbers.cmp(offline.gains?.[item.id] || 0, 0) > 0)
+        .map(item => ({id:item.id, name:item.name || item.label, amount:root.WayfarersCore.format(offline.gains[item.id])}));
+      const highlights = new Set([...(summary.changes || []), ...(summary.completed || []).filter(line => !line.includes('discovered:'))]);
+      const notes = [...highlights].slice(0, 2);
+      if (summary.discoveries) notes.push(summary.discoveries + (summary.discoveries === 1 ? ' find' : ' finds') + ' added to the journal');
+      if (summary.spending?.length) notes.push(summary.spending.at(-1).message);
+      const plan = view.planning;
+      if (plan?.unlocked && (plan.goal || plan.queue.length || plan.kit !== 'off')) notes.push(summary.blockedReason);
+      const minutes = Math.floor(offline.seconds / 60);
+      open({
+        kind:'return', time:minutes >= 60 ? Math.floor(minutes / 60) + 'h ' + minutes % 60 + 'm' : minutes + 'm',
+        gains, notes:notes.filter(Boolean), discoveries
+      });
+      // Announce the same earned discoveries here, leaving them unread in
+      // the inbox. Only the explicit unlock controls can claim a tier.
+      if (notice && onboardingAction(notice.deferAction)?.ok) onboardingNoticePresented = true;
+      return true;
+    }
+    function renderReturn(model) {
+      const next = stationModel().currentArea?.nextStation;
+      const ready = next?.status === 'ready';
+      const discoveries = model.discoveries;
+      const news = ready ? [next.name + ' is ready to build', ...model.notes] : model.notes.slice();
+      if (discoveries.length) {
+        news.push(discoveries[0].label + (discoveries.length > 1 ? ' · ' + (discoveries.length - 1) + ' more ' + (discoveries.length === 2 ? 'discovery' : 'discoveries') : ''));
+      }
+      const html = '<p class="wx-return-time">' + esc(model.time) + ' of guild work</p>' +
+        (news.length ? '<ul class="wx-return-news">' + news.map(line => '<li>' + esc(line) + '</li>').join('') + '</ul>' : '') +
+        (model.gains.length ? '<p class="wx-return-caption">Gains after automatic spending</p><div class="wx-stockpile">' +
+          model.gains.map(item => '<div data-wx-gain="' + esc(item.id) + '">' + icon(item.id) + '<span>' + esc(item.name) + '</span><strong>+' +
+            esc(item.amount) + '</strong></div>').join('') + '</div>' : '<p>No balance increased after automatic spending.</p>');
+      let label = 'View objective', destination = {kind:'objective'};
+      if (ready || next && !discoveries.length) {
+        label = 'Review ' + next.name;
+        destination = {kind:'station-proposal', id:next.id};
+      } else if (discoveries.length) {
+        label = 'Review discoveries';
+        destination = {kind:'onboarding-notice', ids:discoveries.map(item => item.id)};
+      }
+      detailFooter = '<div class="wx-tier-actions">' + button('Continue', close, {key:'return-close',className:'wx-tier-later'}) +
+        button(esc(label), () => open(destination, true), {key:'return-review',className:'wx-confirm',disabled:currentContext.saveFailure || currentContext.awaitingWallet}) + '</div>';
+      return html;
+    }
     function renderSheet() {
       if (!sheet || !view) return;
       const e = view.expedition;
@@ -1857,7 +1958,11 @@
       else if(model.kind==='station-proposal') {
         const item=stationModel().currentArea?.stations?.find(entry=>entry.id===model.id);
         title=item?.name || 'New station';
-        if(item){html='<div class="wx-detail-hero">'+stationGlyph(item)+'</div><p>'+esc(item.description || 'Adds an independent work site. Your earlier stations keep producing.')+'</p>'+(item.requirements || []).map(req=>'<div class="wx-station-gate" data-met="'+!!req.met+'">'+esc(stationRequirement(req))+'</div>').join('');detailFooter=button('Build '+esc(item.name),item.buildAction,{key:'station-proposal-build:'+item.id,className:'wx-confirm',disabled:item.status!=='ready' || !item.buildAction || currentContext.saveFailure || currentContext.awaitingWallet});}
+        if (item) {
+          html = '<div class="wx-detail-hero">' + stationGlyph(item) + '</div><p>' +
+            esc(item.description || 'Earlier stations keep working. Spending resources leaves lifetime progress intact.') + '</p>' + stationGates(item);
+          detailFooter = button('Build ' + esc(item.name), item.buildAction, {key:'station-proposal-build:' + item.id, className:'wx-confirm', disabled:item.status !== 'ready' || !item.buildAction || currentContext.saveFailure || currentContext.awaitingWallet});
+        }
       }
       else if(model.kind==='station-help') {
         const content=stationHelpBody(model);title=content.title;html=content.html;
@@ -2021,7 +2126,7 @@
         }
       } else if (model.kind === 'return') {
         title = 'Welcome back';
-        html = '<p>' + esc(model.time) + ' of guild work</p><div class="wx-stockpile">' + model.gains.map(item => '<div>' + icon(item.id) + '<span>' + esc(item.id) + '</span><strong>+' + esc(item.amount) + '</strong></div>').join('') + '</div>' + button('Continue expedition', close, { key:'return-close', className:'wx-confirm' });
+        html = renderReturn(model);
       }
       text(dialog.querySelector('h2'), title);
       dialog.dataset.kind = model.kind;
@@ -2240,6 +2345,7 @@
       else if (target.dataset.wxArea) selectArea(target.dataset.wxArea);
       else if (target.dataset.wxNav) { if(mandatoryLesson()&&!target.hasAttribute('data-guide-target')){showGuide();return;}close(); guildOrigin = null; if(target.dataset.wxNav==='upgrades'&&screen==='expedition'){upgradeArea='current';stationScope='station';} screen = target.dataset.wxNav; update(view); }
       else if (target.dataset.wxStationOpen) openStation(target.dataset.wxStationOpen);
+      else if (target.dataset.wxSite) open({kind:'station-proposal', id:target.dataset.wxSite});
       else if (target.dataset.wxStationHelp) inspectStationStarter(target.dataset.wxStationHelp);
       else if (target.hasAttribute('data-wx-station-cache')) execute(stationModel().encounter?.action);
       else if (target.hasAttribute('data-wx-drawer-close')) closeStationDrawer();
@@ -2282,11 +2388,7 @@
       update, notify, close,
       isOpen: () => dialog.open || !!guide?.isOpen(),
       handleBack() { if (guide?.handleBack()) return true; if (dialog.open) { back(); return true; } if (screen === 'guild' && guildOrigin) { const origin=guildOrigin; guildOrigin=null; screen=origin.screen; guildPage=origin.page; update(view); q('[data-wx-destination]').scrollTop=origin.scroll; return true; } if (screen !== 'expedition') { screen = 'expedition'; update(view); return true; } return false; },
-      showReturn(offline) {
-        if (!offline || offline.seconds < 60 || !view || dialog.open || options.overlayOpen()) return;
-        const gains = Object.entries(offline.gains || {}).slice(0,4).map(([id, amount]) => ({ id, amount:root.WayfarersCore.format(amount) }));
-        open({ kind:'return', time:offline.seconds >= 3600 ? (offline.seconds / 3600).toFixed(1) + ' hours' : Math.floor(offline.seconds / 60) + ' minutes', gains });
-      },
+      showReturn,
       dispose() { saveStationScroll();disposed = true; controller.abort(); root.clearTimeout(toastTimer); root.clearTimeout(tierNoticeTimer); root.clearTimeout(onboardingTimer);root.clearTimeout(stationScrollTimer); guide?.dispose(); motion?.dispose(); scene.dispose();stationScenes.forEach(entry=>entry.scene.dispose());stationScenes.clear(); dialog.remove(); shell.remove(); delete host.dataset.expeditionMode; }
     };
   }

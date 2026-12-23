@@ -71,8 +71,8 @@
       }),
       Object.freeze({
         id: 'emberjaw_lair',
-        title: 'Emberjaw Vertical Slice',
-        summary: 'Enter the first dungeon, test advanced-class power, and defeat the Emberjaw Golem.',
+        title: 'Stop the Emberjaw Golem',
+        summary: 'Claim Ready for Advancement to unlock this quest. Lair entry requires Level 25 and an advanced class. Earlier clears count.',
         objectives: Object.freeze([
           Object.freeze({ id: 'reach_25', type: 'level', level: 25, label: 'Reach Level 25' }),
           Object.freeze({ id: 'clear_emberjaw', type: 'dungeonComplete', dungeonId: 'emberjaw_lair', count: 1, label: 'Clear Emberjaw Lair' })
@@ -84,11 +84,11 @@
         id: 'greenroot_samples',
         chainId: 'greenroot_relief',
         title: 'Verge Field Samples',
-        summary: 'Recover stable star-glass so the repair crew can reinforce the frontier beacon.',
+        summary: 'Survey the Glassbacks for star-glass. The beacon crew only needs your findings.',
         requiredQuestIds: ['first_steps'],
         objectives: [
           { id: 'defeat_glassbacks', type: 'defeat', enemyId: 'glassback', mapId: 'greenrootMeadow', count: 4, label: 'Defeat 4 Glassbacks' },
-          { id: 'collect_star_glass', type: 'loot', materialId: 'starGlassChip', count: 2, label: 'Collect 2 Star-glass Chips' }
+          { id: 'collect_star_glass', type: 'loot', huntProof: true, materialId: 'starGlassChip', count: 2, label: 'Star-glass traces · targets or drops' }
         ],
         rewards: { xp: 140, currency: 80, materials: { upgradeDust: 3, starGlassChip: 1 }, consumables: { minor_health_potion: 2 } }
       }),
@@ -108,13 +108,13 @@
         id: 'ridge_cleanup',
         chainId: 'thornpath_ridge',
         title: 'Ridge Cleanup',
-        summary: 'Break the bandit camp foothold and recover upgrade supplies from the ridge.',
+        summary: 'Track stolen dust through the bandit camp. The two patrols carry all the evidence you need.',
         requiredQuestIds: ['ridge_courier'],
         requiredLevel: 18,
         objectives: [
           { id: 'defeat_cutters', type: 'defeat', enemyId: 'banditCutter', mapId: 'banditRidgeCamp', count: 6, label: 'Defeat 6 Bandit Cutters' },
           { id: 'defeat_throwers', type: 'defeat', enemyId: 'banditThrower', mapId: 'banditRidgeCamp', count: 4, label: 'Defeat 4 Bandit Throwers' },
-          { id: 'recover_upgrade_dust', type: 'loot', materialId: 'upgradeDust', count: 2, label: 'Recover 2 Upgrade Dust' }
+          { id: 'recover_upgrade_dust', type: 'loot', huntProof: true, materialId: 'upgradeDust', count: 2, label: 'Dust traces · targets or drops' }
         ],
         rewards: { xp: 520, currency: 240, materials: { upgradeDust: 7 }, consumables: { guard_tonic: 1 } }
       }),
@@ -146,12 +146,12 @@
         id: 'rustcoil_reclamation',
         chainId: 'rustcoil_front',
         title: 'Rustcoil Reclamation',
-        summary: 'Disable the first construct patrols and recover upgrade dust from the ruined machinery.',
+        summary: 'Disable the construct patrols and record dust traces on their machinery.',
         requiredQuestIds: ['rustcoil_relay'],
         objectives: [
           { id: 'defeat_ratchets', type: 'defeat', enemyId: 'rustRatchet', mapId: 'rustcoilRuins', count: 5, label: 'Defeat 5 Rust Ratchets' },
           { id: 'defeat_clockbugs', type: 'defeat', enemyId: 'clockbug', mapId: 'rustcoilRuins', count: 4, label: 'Defeat 4 Clockbugs' },
-          { id: 'collect_rust_dust', type: 'loot', materialId: 'upgradeDust', count: 3, label: 'Collect 3 Upgrade Dust' }
+          { id: 'collect_rust_dust', type: 'loot', huntProof: true, materialId: 'upgradeDust', count: 3, label: 'Dust traces · targets or drops' }
         ],
         rewards: { xp: 620, currency: 300, materials: { upgradeDust: 10, upgradeCatalyst: 1 }, consumables: { guard_tonic: 1 } }
       }),
@@ -159,12 +159,12 @@
         id: 'quarry_contract',
         chainId: 'rustcoil_front',
         title: 'Oreback Quarry Contract',
-        summary: 'Help the quarry crew reclaim ore lanes and ship raw ore back to Rustcoil Outpost.',
+        summary: 'Survey ore deposits on the beetles so the quarry crew can reopen its lanes.',
         requiredQuestIds: ['rustcoil_reclamation'],
         requiredLevel: 24,
         objectives: [
           { id: 'defeat_orebacks', type: 'defeat', enemyId: 'orebackBeetle', mapId: 'orebackQuarry', count: 6, label: 'Defeat 6 Oreback Beetles' },
-          { id: 'collect_ore_chunks', type: 'loot', materialId: 'oreChunks', count: 4, label: 'Collect 4 Ore Chunks' }
+          { id: 'collect_ore_chunks', type: 'loot', huntProof: true, materialId: 'oreChunks', count: 4, label: 'Ore deposits · targets or drops' }
         ],
         rewards: { xp: 880, currency: 430, materials: { oreChunks: 8, upgradeCatalyst: 2 }, consumables: { camp_ration: 2 } }
       }),
@@ -197,12 +197,12 @@
         id: 'cinder_samples',
         chainId: 'cinder_front',
         title: 'Cinder Samples',
-        summary: 'Gather volatile cinder samples while cutting down the fast volcanic packs.',
+        summary: 'Track volatile catalyst traces on the volcanic packs.',
         requiredQuestIds: ['cinder_dispatch'],
         objectives: [
           { id: 'defeat_lava_ticks', type: 'defeat', enemyId: 'lavaTick', mapId: 'cinderHollow', count: 6, label: 'Defeat 6 Lava Ticks' },
           { id: 'defeat_spitters', type: 'defeat', enemyId: 'cinderSpitter', mapId: 'cinderHollow', count: 4, label: 'Defeat 4 Cinder Spitters' },
-          { id: 'collect_catalyst', type: 'loot', materialId: 'upgradeCatalyst', count: 1, label: 'Collect 1 Upgrade Catalyst' }
+          { id: 'collect_catalyst', type: 'loot', huntProof: true, materialId: 'upgradeCatalyst', count: 1, label: 'Catalyst traces · targets or drops' }
         ],
         rewards: { xp: 820, currency: 420, materials: { upgradeDust: 10, upgradeCatalyst: 2 }, consumables: { swiftstep_oil: 1 } }
       }),
@@ -223,13 +223,13 @@
         id: 'ashglass_crossing',
         chainId: 'cinder_front',
         title: 'Ashglass Crossing',
-        summary: 'Open the ashglass route by meeting the courier and clearing the elite glass trail.',
+        summary: 'Meet the courier and chart catalyst traces along the Ashglass route.',
         requiredQuestIds: ['emberjaw_report'],
         requiredLevel: 40,
         objectives: [
           { id: 'talk_ashglass_courier', type: 'talk', npcId: 'ashglass_courier', mapId: 'ashglassPass', count: 1, label: 'Meet the Ashglass Courier' },
           { id: 'clear_ashglass_wisps', type: 'defeat', enemyId: 'emberWisp', mapId: 'ashglassPass', count: 6, label: 'Defeat 6 Ember Wisps in Ashglass Pass' },
-          { id: 'collect_ash_catalysts', type: 'loot', materialId: 'upgradeCatalyst', count: 2, label: 'Collect 2 Upgrade Catalysts' }
+          { id: 'collect_ash_catalysts', type: 'loot', huntProof: true, materialId: 'upgradeCatalyst', count: 2, label: 'Catalyst traces · targets or drops' }
         ],
         rewards: { xp: 1400, currency: 760, materials: { upgradeDust: 16, upgradeCatalyst: 4 }, consumables: { guard_tonic: 2 } }
       }),
@@ -249,12 +249,12 @@
         id: 'frostfen_field_notes',
         chainId: 'frostfen_front',
         title: 'Frostfen Field Notes',
-        summary: 'Document frost packs and recover prism shards for the quartermaster.',
+        summary: 'Document frost packs and map prism traces for the quartermaster.',
         requiredQuestIds: ['frostfen_relay'],
         objectives: [
           { id: 'defeat_shardlings', type: 'defeat', enemyId: 'shardling', mapId: 'frostfenOutskirts', count: 7, label: 'Defeat 7 Shardlings' },
           { id: 'defeat_scouts', type: 'defeat', enemyId: 'frostlingScout', mapId: 'frostfenOutskirts', count: 5, label: 'Defeat 5 Frostling Scouts' },
-          { id: 'collect_prism_shard', type: 'loot', materialId: 'cubeFragment', count: 1, label: 'Recover 1 Prism Shard' }
+          { id: 'collect_prism_shard', type: 'loot', huntProof: true, materialId: 'cubeFragment', count: 1, label: 'Prism readings · targets or drops' }
         ],
         rewards: { xp: 1580, currency: 860, materials: { upgradeDust: 18, cubeFragment: 2 }, consumables: { potential_cube: 1 } }
       }),
@@ -300,12 +300,12 @@
         id: 'stormbreak_rods',
         chainId: 'stormbreak_front',
         title: 'Stormbreak Rods',
-        summary: 'Clear storm packs and recover prism shards to tune the lightning rods.',
+        summary: 'Use prism readings from storm packs to tune the lightning rods.',
         requiredQuestIds: ['stormbreak_orders'],
         objectives: [
           { id: 'defeat_harriers', type: 'defeat', enemyId: 'galeHarrier', mapId: 'stormbreakCliffs', count: 7, label: 'Defeat 7 Gale Harriers' },
           { id: 'defeat_archers', type: 'defeat', enemyId: 'stormboundArcher', mapId: 'stormbreakCliffs', count: 6, label: 'Defeat 6 Stormbound Archers' },
-          { id: 'collect_rod_shards', type: 'loot', materialId: 'cubeFragment', count: 2, label: 'Collect 2 Prism Shards' }
+          { id: 'collect_rod_shards', type: 'loot', huntProof: true, materialId: 'cubeFragment', count: 2, label: 'Prism readings · targets or drops' }
         ],
         rewards: { xp: 2600, currency: 1450, materials: { upgradeCatalyst: 5, cubeFragment: 4 }, consumables: { potential_cube: 2 } }
       }),
@@ -326,12 +326,12 @@
         id: 'astral_indexing',
         chainId: 'astral_front',
         title: 'Astral Indexing',
-        summary: 'Rebuild damaged archive indices by defeating living entries and recovering prism shards.',
+        summary: 'Record prism readings from living entries to rebuild the damaged indices.',
         requiredQuestIds: ['astral_liaison'],
         objectives: [
           { id: 'defeat_scribes', type: 'defeat', enemyId: 'indexScribe', mapId: 'astralArchive', count: 8, label: 'Defeat 8 Index Scribes' },
           { id: 'defeat_sentinels', type: 'defeat', enemyId: 'lumenSentinel', mapId: 'astralArchive', count: 6, label: 'Defeat 6 Lumen Sentinels' },
-          { id: 'collect_archive_shards', type: 'loot', materialId: 'cubeFragment', count: 3, label: 'Collect 3 Prism Shards' }
+          { id: 'collect_archive_shards', type: 'loot', huntProof: true, materialId: 'cubeFragment', count: 3, label: 'Prism readings · targets or drops' }
         ],
         rewards: { xp: 3400, currency: 1900, materials: { cubeFragment: 6, refinementCore: 1 }, consumables: { preservation_cube: 1 } }
       }),
@@ -351,12 +351,12 @@
         id: 'eclipse_frontier_patrol',
         chainId: 'eclipse_front',
         title: 'Eclipse Frontier Patrol',
-        summary: 'Hold the outer frontier by thinning elite duelists and recovering enough prism shards to reinforce the line.',
+        summary: 'Hold the outer frontier and report prism traces from the Duelists and Motes.',
         requiredQuestIds: ['eclipse_frontier_message'],
         objectives: [
           { id: 'defeat_duelists', type: 'defeat', enemyId: 'eclipseDuelist', mapId: 'eclipseFrontier', count: 9, label: 'Defeat 9 Eclipse Duelists' },
           { id: 'defeat_void_motes', type: 'defeat', enemyId: 'voidMote', mapId: 'eclipseFrontier', count: 7, label: 'Defeat 7 Void Motes' },
-          { id: 'collect_frontier_shards', type: 'loot', materialId: 'cubeFragment', count: 4, label: 'Collect 4 Prism Shards' }
+          { id: 'collect_frontier_shards', type: 'loot', huntProof: true, materialId: 'cubeFragment', count: 4, label: 'Prism readings · targets or drops' }
         ],
         rewards: { xp: 4300, currency: 2400, materials: { cubeFragment: 8, refinementCore: 2 }, consumables: { potential_cube: 2, preservation_cube: 1 } }
       }),
@@ -364,12 +364,12 @@
         id: 'rift_watch',
         chainId: 'eclipse_front',
         title: 'Rift Watch',
-        summary: 'Test the endless rift front and recover refined cores from the most unstable enemies.',
+        summary: 'Record a core reading from eight Rift Aberrations or a fresh Sanctum clear. Keep all crafting materials.',
         requiredQuestIds: ['eclipse_frontier_patrol'],
         requiredLevel: 100,
         objectives: [
           { id: 'defeat_aberrations', type: 'defeat', enemyId: 'riftAberration', mapId: 'endlessRift', count: 8, label: 'Defeat 8 Rift Aberrations' },
-          { id: 'collect_rift_cores', type: 'loot', materialId: 'refinementCore', count: 1, label: 'Recover 1 Refinement Core' }
+          { id: 'collect_rift_cores', type: 'loot', huntProof: true, proofDungeonId: 'rimewarden_sanctum', materialId: 'refinementCore', count: 1, label: 'Core reading · targets or Sanctum' }
         ],
         rewards: { xp: 5600, currency: 3200, materials: { cubeFragment: 10, refinementCore: 3 }, consumables: { preservation_cube: 2 } }
       }),
@@ -429,7 +429,7 @@
         id: 'rimewarden_echo',
         chainId: 'boss_echoes',
         title: 'Echo: Rimewarden Vault',
-        summary: 'Enter the Rimewarden echo and hold position through whiteout lanes and frost rings.',
+        summary: 'Enter the Rimewarden echo and dodge whiteout lanes and sprint out of frost circles.',
         requiredQuestIds: ['rimewarden_sanctum_report'],
         requiredLevel: 66,
         objectives: [

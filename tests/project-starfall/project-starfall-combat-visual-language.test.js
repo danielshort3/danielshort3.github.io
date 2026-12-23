@@ -20,15 +20,26 @@ for (const id of ['icebloomOracle', 'glowcapHealer', 'cloudcallAcolyte']) {
 }
 recipient.hp = Math.floor(recipient.maxHp / 2);
 engine.enemies = [oracle, recipient];
+const cues = [];
+const playCue = engine.playAudioCue;
+engine.playAudioCue = (id, intensity, options) => cues.push({ id, pan: options?.pan });
 const before = recipient.hp;
 assert(engine.healNearby(oracle));
 assert.strictEqual(recipient.hp, before, 'Healing cannot precede its visible restorative pulse.');
 oracle.telegraph = 0.001;
 engine.resolveEnemyPendingAttack(oracle, []);
 assert.strictEqual(recipient.hp, before, 'The last preparation millisecond remains harmless.');
+assert.deepStrictEqual(cues, []);
 oracle.telegraph = 0;
 engine.resolveEnemyPendingAttack(oracle, []);
 assert(recipient.hp > before);
+assert.strictEqual(cues.length, 1);
+assert.strictEqual(cues[0].id, 'enemyHeal');
+assert(cues[0].pan > 0 && cues[0].pan <= 0.8);
+assert.strictEqual(oracle.lastAttackOutcome, 'healed');
+const caster = engine.effects.find((effect) => effect.caster);
+assert(caster && caster.sourceEnemyUid === oracle.uid);
+assert(Visuals.getWorldEffectPriority(caster) > Visuals.getWorldEffectPriority({ type: 'lootPickup', ttl: 2 }));
 assert(engine.effects.some((effect) => effect.recipientEnemyUid === recipient.uid && effect.recoveryKind === 'heal' && effect.color === '#62D995'));
 assert(!engine.effects.some((effect) => effect.phase === 'prepare' && effect.sourceEnemyUid === oracle.uid));
 const healed = recipient.hp;
@@ -39,6 +50,36 @@ engine.resolveEnemyPendingAttack(oracle, []);
 assert.strictEqual(recipient.hp, healed, 'An interrupted cast grants no healing.');
 assert.strictEqual(oracle.pendingAttack, null);
 assert(!engine.effects.some((effect) => effect.phase === 'prepare' && effect.sourceEnemyUid === oracle.uid));
+
+assert.strictEqual(oracle.lastAttackOutcome, 'interrupted');
+const second = enemy('slimelet', 450);
+oracle.staggered = 0;
+for (const invalidate of [
+  () => { recipient.x += 500; }, () => { recipient.hp = recipient.maxHp; },
+  () => { recipient.hp = 0; }, () => { engine.enemies = [oracle]; }
+]) {
+  engine.effects = [];
+  engine.enemies = [oracle, recipient];
+  recipient.x = 440;
+  recipient.hp = healed;
+  assert(engine.healNearby(oracle));
+  invalidate();
+  oracle.telegraph = 0;
+  engine.resolveEnemyPendingAttack(oracle, []);
+  assert.strictEqual(oracle.lastAttackOutcome, 'whiff');
+  assert.strictEqual(engine.effects.length, 0);
+  assert.strictEqual(cues.length, 1);
+}
+oracle.x = 80;
+recipient.x = second.x = 170;
+recipient.hp = second.hp = 10;
+engine.enemies = [oracle, recipient, second];
+assert(engine.healNearby(oracle));
+oracle.telegraph = 0;
+engine.resolveEnemyPendingAttack(oracle, []);
+assert(recipient.hp > 10 && second.hp > 10);
+assert(cues.length === 2 && cues[1].pan < 0, 'One cue per successful cast, on the caster side.');
+engine.playAudioCue = playCue;
 
 const thrower = enemy('banditThrower', 700);
 for (const [id, windup, commitment] of [['slimelet', 0.42, 0.2], ['banditThrower', 0.54, 0.2], ['brambleking', 1, 0.3]]) {
@@ -103,7 +144,45 @@ engine.effects = [];
 engine.pushSkillImpactEffect(100, 100, skill);
 assert.strictEqual(engine.effects[0].activationDelay, 0, 'Impact FX has no second hidden delay after contact.');
 
+// A missing combat sheet takes this path even when all requested images loaded.
+for (const [text, color, expected] of [
+  ['Thorn Canopy', '#559946', '#559946'],
+  ['BREAK', '#ffbe55', '#ffbe55'],
+  ['Boss Cleared', undefined, '#ffbe55']
+]) {
+  const phase = Visuals.createBossPhaseEffectDrawState({
+    type: 'bossPhase', text, color, subtitle: 'Opening', ttl: 0.5, duration: 1, r: 96
+  });
+  assert.strictEqual(phase.color, expected);
+  assert.strictEqual(phase.text, text.toUpperCase());
+  assert.strictEqual(phase.subtitle, 'Opening');
+  assert.strictEqual(phase.alpha, 0.5);
+  assert.strictEqual(phase.radius, 96);
+}
+
 const heal = Visuals.createSemanticRecoveryDrawState({ recoveryKind: 'heal', ownership: 'enemy', ttl: 0.4, duration: 0.5 });
+const pulse = {
+  profile: { shape: 'lane', label: 'Roots', telegraph: 0.78 },
+  footprint: { x: 80, y: 450, w: 1300, h: 24 }, actionId: 'rootWave'
+};
+const warning = engine.createBossFootprintEffect(oracle, pulse, true);
+const spent = engine.createBossFootprintEffect(oracle, pulse, false);
+const earlier = Visuals.createBossHazardEffectDrawState(spent);
+const later = Visuals.createBossHazardEffectDrawState({ ...spent, ttl: 0.05 });
+assert(!warning.spent && spent.spent && earlier.residue);
+assert(earlier.alpha > later.alpha && earlier.residue.width > later.residue.width);
+assert(!earlier.label && !earlier.callout && !earlier.safeZone);
+assert(Visuals.getWorldEffectPriority(warning) > Visuals.getWorldEffectPriority(spent));
+assert(!Visuals.createBossHazardEffectDrawState(warning).residue);
+assert(!Visuals.createBossHazardEffectDrawState({ ...spent, spent: false }).residue);
+const frost = Visuals.createBossHazardEffectDrawState({
+  actionId: 'iceShockwave', shape: 'pulse', r: 215, ttl: 0.17, duration: 0.74, telegraph: true,
+  label: 'Ice Ring', spatialSectionLabel: 'Brute Lane'
+});
+assert(frost.iceWarning);
+assert.strictEqual(frost.boundaryWidth, 430);
+assert.strictEqual(frost.boundaryHeight, 430);
+assert.strictEqual(frost.callout, '', 'The live countdown replaces the misleading lane callout.');
 for (const actionId of ['solarFlare', 'lunarMark', 'ordinaryArea']) {
   const warning = Visuals.createBossHazardEffectDrawState({ actionId, shape: 'circle', color: '#ffbe55', r: 90, ttl: 0.2, duration: 1, telegraph: true });
   const active = Visuals.createBossHazardEffectDrawState({ actionId, shape: 'circle', color: '#7bdff2', r: 90, ttl: 0.8, duration: 1 });

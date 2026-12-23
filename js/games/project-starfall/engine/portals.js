@@ -165,6 +165,7 @@
       const dungeon = getDungeonDefinitionByMapId(map.id, data);
       const dungeonReason = createDungeonStartBlockReason(dungeon, player);
       if (dungeonReason) return dungeonReason;
+      if (settings.dungeons?.completedDungeonIds?.includes(dungeon.id)) return '';
       const route = dungeon ? getRouteForDungeon(dungeon.id, settings) : getRouteForBossMap(map.id, settings);
       return route ? createRouteBossLockReason(route, routeState, settings) : '';
     }
@@ -198,6 +199,7 @@
       const dungeon = getDungeonDefinitionById(portal.dungeonId, data);
       const dungeonReason = createDungeonStartBlockReason(dungeon, player);
       if (dungeonReason) return dungeonReason;
+      if (settings.dungeons?.completedDungeonIds?.includes(dungeon.id)) return '';
       const route = getRouteForDungeon(portal.dungeonId, settings);
       return route ? createRouteBossLockReason(route, routeState, settings) : '';
     }

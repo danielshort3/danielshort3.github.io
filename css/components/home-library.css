@@ -1349,6 +1349,20 @@
 
   .site-frame .home-library__group [data-catalog-tiles] { padding-top: 12px; }
 
+  [data-catalog-tiles] .home-library__card:has(.home-library__game-preview) {
+    grid-template-rows: minmax(var(--tile-icon), max-content) 1fr auto;
+  }
+
+  .home-library__card .home-library__game-preview {
+    grid-area: 3 / 1 / 4 / -1;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    align-self: end;
+    object-fit: cover;
+    border-radius: 6px;
+  }
+
   [data-catalog-tiles] > li {
     min-inline-size: 0;
     container: catalog-slot / inline-size;

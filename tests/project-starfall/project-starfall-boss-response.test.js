@@ -99,6 +99,78 @@ function assertResponseAddPlacement(engine, pending, adds) {
   });
 }
 
+// The charge can cover the entire part of the ledge that earns credit.
+// Being on the right platform is insufficient, and an immediate jump lands too early.
+for (const fps of [30, 60, 120]) {
+  for (const jump of ['hold', 'early', 'timed']) {
+    const engine = createProjectStarfallEngine(null, data);
+    assert(engine.chooseClass('fighter'));
+    Object.assign(engine.state.player, { level: 25, advancedClassId: 'guardian' });
+    engine.invalidateStatsCache();
+    engine.recalculateVitals();
+    assert(engine.startDungeon('emberjaw_lair', { silent: true }));
+    const boss = engine.enemies.find((enemy) => enemy.id === 'emberjawGolem');
+    engine.enemies = [boss];
+    const pending = beginAction(engine, boss, engine.getBossEncounterForEnemy(boss), 'lavaCharge');
+    assert.match(pending.spatialResponseCheck.label, /jump/i);
+    assert.match(engine.getBossHazardWarning().instruction, /stay clear/i);
+    placePlayerOnResponsePlatform(engine, pending);
+    assert(engine.setEnemyAggro(boss, engine.getCombatCharacters()[0], 'hit', 8));
+    const warning = engine.getBossHazardWarning();
+    assert.strictEqual(warning.title, 'Lava Charge');
+    assert.strictEqual(warning.remaining, boss.telegraph);
+    assert.match(warning.instruction, /jump.*0\.4s/i);
+    const hp = engine.state.player.hp;
+    let jumped = false;
+    for (let i = 0; i < fps && boss.bossPendingAction; i += 1) {
+      if (!jumped && (jump === 'early' || jump === 'timed' && boss.telegraph <= 0.4)) {
+        engine.setInput('jump', true);
+        jumped = true;
+      }
+      engine.update(1 / fps);
+    }
+    const avoided = jump === 'timed';
+    assert.strictEqual(engine.getBossHazardWarning(), null);
+    assert.strictEqual(engine.state.player.hp < hp, !avoided);
+    assert.strictEqual(engine.bossAttempt.responses, Number(avoided));
+    assert.strictEqual(engine.bossAttempt.missed, Number(!avoided));
+    assert.strictEqual(spatialProgress(engine), Number(avoided));
+  }
+}
+
+for (const scenario of ['center', 'outside', 'shield', 'break']) {
+  const engine = createProjectStarfallEngine(null, data);
+  engine.chooseClass('fighter');
+  const player = engine.state.player;
+  Object.assign(player, { level: 58, advancedClassId: 'guardian' });
+  engine.invalidateStatsCache();
+  engine.recalculateVitals();
+  assert(engine.startDungeon('rimewarden_sanctum', { silent: true }));
+  const boss = engine.enemies.find((target) => target.id === 'rimewarden');
+  const encounter = engine.getBossEncounterForEnemy(boss);
+  Object.assign(player, { x: boss.x, y: boss.y + boss.h - player.h, invulnerableUntil: 0 });
+  const pending = beginAction(engine, boss, encounter, 'iceShockwave');
+  const area = pending.footprint;
+  player.x = area.x - player.w / 2;
+  const warning = engine.getBossHazardWarning();
+  assert.strictEqual(warning.remaining, boss.telegraph);
+  assert.match(warning.instruction, /sprint.*movement skill/i);
+  boss.x += area.r * 2;
+  assert.deepStrictEqual(engine.getBossHazardWarning(), warning, 'The danger stays locked to the cast.');
+  if (scenario === 'outside') {
+    player.x += area.r + 12;
+    assert.match(engine.getBossHazardWarning().instruction, /stay outside/i);
+  }
+  if (scenario === 'shield') Object.assign(player, { shield: 500, shieldUntil: Date.now() / 1000 + 20 });
+  if (scenario === 'break') boss.staggered = 1;
+  const hp = player.hp;
+  engine.resolveBossEncounterAction(boss, encounter, pending);
+  assert.strictEqual(engine.getBossHazardWarning(), null);
+  assert.strictEqual(player.hp < hp, scenario === 'center');
+  assert.strictEqual(engine.bossAttempt.responses, scenario === 'outside' ? 1 : 0);
+  assert.strictEqual(engine.bossAttempt.missed, ['center', 'shield'].includes(scenario) ? 1 : 0);
+}
+
 Object.entries(data.BOSS_SPATIAL_MECHANICS).forEach(([mapId, mechanic]) => {
   const hook = mechanic.hooks.addWave;
   if (!hook) return;

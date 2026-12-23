@@ -32,7 +32,7 @@
 
   const EVOLUTION_SOURCE = `
     precision highp float;
-    uniform sampler2D uSpectrum;
+    uniform highp sampler2D uSpectrum;
     uniform float uSize;
     uniform float uLength;
     uniform float uTime;
@@ -62,39 +62,44 @@
 
   const FFT_SOURCE = `
     precision highp float;
-    uniform sampler2D uInput;
+    uniform highp sampler2D uInput;
     uniform float uSize;
     uniform float uSubSize;
     uniform vec2 uAxis;
+    uniform float uPackScale;
     varying vec2 vUv;
     vec2 multiplyComplex(vec2 a, vec2 b) {
       return vec2(a.x * b.x - a.y * b.y, a.x * b.y + a.y * b.x);
     }
-    void main() {
-      float index = floor(dot(vUv, uAxis) * uSize);
-      float halfSize = uSubSize * 0.5;
-      float sourceIndex = floor(index / uSubSize) * halfSize + mod(index, halfSize);
-      float original = dot(vUv, uAxis);
-      vec2 evenUv = vUv + uAxis * ((sourceIndex + 0.5) / uSize - original);
-      vec2 oddUv = evenUv + uAxis * 0.5;
-      vec4 evenValue = texture2D(uInput, evenUv);
-      vec4 oddValue = texture2D(uInput, oddUv);
-      float angle = 6.28318530718 * mod(index, uSubSize) / uSubSize;
-      vec2 twiddle = vec2(cos(angle), sin(angle));
-      gl_FragColor = evenValue + vec4(
+    vec2 twiddleAt(float index, float size) {
+      float angle = 6.28318530718 * mod(index, size) / size;
+      return vec2(cos(angle), sin(angle));
+    }
+    vec4 butterfly(vec4 evenValue, vec4 oddValue, vec2 twiddle) {
+      return evenValue + vec4(
         multiplyComplex(twiddle, oddValue.xy),
         multiplyComplex(twiddle, oddValue.zw));
     }
-  `;
-
-  const PACK_SOURCE = `
-    precision highp float;
-    uniform sampler2D uInput;
-    uniform float uScale;
-    varying vec2 vUv;
     void main() {
-      vec4 spatial = texture2D(uInput, vUv);
-      gl_FragColor = vec4(spatial.r, spatial.b, spatial.a, 0.0) * uScale;
+      float original = dot(vUv, uAxis);
+      float index = floor(original * uSize);
+      float stride = uSubSize == 2.0 ? 1.0 : uSubSize * 0.25;
+      float sourceIndex = floor(index / uSubSize) * stride + mod(index, stride);
+      vec2 uv = vUv + uAxis * ((sourceIndex + 0.5) / uSize - original);
+      vec4 a = texture2D(uInput, uv);
+      vec4 b = texture2D(uInput, uv + uAxis * 0.5);
+      if (uSubSize > 2.0) {
+        // Fuse two Stockham stages. The two intermediate butterflies
+        // share a twiddle and start a quarter of a texture apart.
+        vec2 first = twiddleAt(index, uSubSize * 0.5);
+        vec4 c = texture2D(uInput, uv + uAxis * 0.25);
+        vec4 d = texture2D(uInput, uv + uAxis * 0.75);
+        a = butterfly(a, b, first);
+        b = butterfly(c, d, first);
+      }
+      vec4 result = butterfly(a, b, twiddleAt(index, uSubSize));
+      // The final vertical stage writes height and both slopes directly.
+      gl_FragColor = uPackScale < 0.0 ? result : vec4(result.rba, 0.0) * uPackScale;
     }
   `;
 
@@ -156,17 +161,27 @@
       float shape = clamp(wave.x / sigma,-2.5,2.5);
       wave.x += sigma * .12 * (shape * shape - 1.0) * smoothstep(0.0,.15,uHeight);
       wave.yz *= max(.4,1.0 + .24 * shape);
-      vec3 shore = shoreGeometry(world);
-      if (uScene > .5) wave = nearshoreSurfaceGeometry(world,shore,wave,uTime,uHeight);
+      vec3 shore = vec3(0.0);
+      if (uScene > .5) {
+        shore = shoreGeometry(world);
+        wave = nearshoreSurfaceGeometry(world,shore,wave,uTime,uHeight);
+      }
       float crest = smoothstep(.12,.95,wave.x / sigma);
       float source = smoothstep(.38,.9,length(wave.yz)) * smoothstep(4.0,14.0,uWind) * crest;
       vec2 drift = vec2(.436,.900) * (.035 + uWind * .013);
       float wet = 1.0;
       if (uScene > .5) {
-        float width = max(.24,uHeight * .3);
-        float breaker = exp(-pow((shore.x - max(.1,uHeight * .35)) / width,2.0));
-        source = max(source,breaker * smoothstep(.015,.13,wave.x) * .65 * smoothstep(.03,.2,uHeight));
-        drift -= normalize(shore.yz) * .11 * exp(-max(0.0,shore.x));
+        float width = .16 + min(uHeight,3.0) * .37;
+        float zone = (shore.x - width * .68) / width;
+        float breaker = exp(-zone * zone);
+        vec2 offshore = normalize(shore.yz);
+        // Slope into the beach marks the rolling front. Send newly aerated
+        // water up the sand, then carry the remaining froth out in the trough.
+        float front = smoothstep(-.018,.055,dot(offshore,wave.yz));
+        float plunging = smoothstep(.03,.86,wave.x / sigma) * (.36 + .64 * front);
+        float rim = 1.0 - smoothstep(.02,.15,abs(shore.x + wave.x));
+        source = max(source,(breaker * plunging + rim * .45) * smoothstep(.03,.2,uHeight));
+        drift += offshore * (.32 - .93 * front) * exp(-max(0.0,shore.x));
         wet = smoothstep(-.22,.02,shore.x + wave.x);
       }
       vec2 previousUv = (world - drift * uDelta - uPreviousOrigin) / uLength;
@@ -314,29 +329,35 @@
         texture: makeTexture(true),
         initial: makeTexture(false),
         gaussian: makeGaussian(size, config.seed),
-        coefficients: new Float32Array(size * size * 2),
-        upload: new Float32Array(size * size * 4),
+        waveNumbers: Float64Array.from({ length: size }, (_, i) => (i < size / 2 ? i : i - size) * TAU / config.length),
+        basePower: new Float64Array(size * size),
       }));
+      // Uploads are sequential. Sharing the scratch arrays leaves room to
+      // cache each profile's wind-independent power without increasing memory.
+      const coefficients = new Float32Array(size * size * 2);
+      const upload = new Float32Array(size * size * 4);
       const fields = cascades.map((cascade) => ({ texture: cascade.texture, size, length: cascade.length }));
       const evolution = makeProgram(EVOLUTION_SOURCE, ['uSpectrum', 'uSize', 'uLength', 'uTime']);
-      const fft = makeProgram(FFT_SOURCE, ['uInput', 'uSize', 'uSubSize', 'uAxis']);
-      const pack = makeProgram(PACK_SOURCE, ['uInput', 'uScale']);
+      const fft = makeProgram(FFT_SOURCE, ['uInput', 'uSize', 'uSubSize', 'uAxis', 'uPackScale']);
+      // Odd exponents (128, 512) need one radix-2 stage before radix-4 pairs.
+      const firstStage = Math.log2(size) % 2 ? 2 : 4;
       const shoreSource = window.OceanWaveShaders?.shoreSource || `
         vec3 shoreGeometry(vec2 p) { return vec3(100.0,.085,0.0); }
         vec3 nearshoreSurfaceGeometry(vec2 p, vec3 shore, vec3 wave, float seconds, float height) { return wave; }
       `;
       const foamProgram = makeProgram(FOAM_SOURCE.replace('/* OCEAN_SHORE */', shoreSource), [
         'uPrevious', 'uSwell', 'uRipple', 'uLengths', 'uFieldSizes', 'uLinear', 'uOrigin', 'uPreviousOrigin', 'uLength',
-        'uSize', 'uPreviousSize', 'uDelta', 'uTime', 'uWind', 'uHeight', 'uScene', 'uReset',
+        'uSize', 'uPreviousSize', 'uDelta', 'uTime', 'uWind', 'uHeight', 'uScene', 'uReset', 'tideLevel',
       ]);
       let foamPrevious = makeTexture(true, false, false, foamSize);
       let foamTarget = makeTexture(true, false, false, foamSize);
       // Stable descriptor; texture swaps after update. World mapping is
       // uv = (worldXZ - vec2(originX, originZ)) / length, with no rotation.
-      const foam = { texture: foamPrevious, size: foamSize, length: 180, originX: -90, originZ: -90 };
+      const foam = { texture: foamPrevious, size: foamSize, length: 180, originX: -90, originZ: -90, tideLevel: 0 };
       let viewX = -90;
       let viewZ = -90;
       let scene = 'ocean';
+      let tideLevel = 0;
       let viewVersion = 0;
       let previousViewVersion = -1;
       let previousScene = scene;
@@ -354,40 +375,63 @@
         inheritedFoam = { ...history };
         foam.originX = history.originX;
         foam.originZ = history.originZ;
+        foam.tideLevel = history.tideLevel;
         previousTime = Number.isFinite(seconds) ? seconds : 0;
         previousScene = scene;
       };
 
-      const initialize = (cascade, wind, profile) => {
-        const effectiveWind = cascade.swell ? 7.6 + wind * 0.25 : Math.max(0.8, wind);
-        const largestWave = effectiveWind * effectiveWind / GRAVITY * (cascade.swell ? profile.lengthScale : 1);
+      const prepareProfile = (cascade, profile) => {
+        const { waveNumbers, basePower } = cascade;
         const damping = cascade.swell ? 0.7 : 0.028;
         const direction = WIND_ANGLE + (cascade.swell ? -0.3 : 0.16);
         const windX = Math.cos(direction);
         const windZ = Math.sin(direction);
+        // A second, oblique wave train shares the swell transform. Blend its
+        // energy into the directional spectrum before height normalization.
+        const crossX = Math.cos(direction + 1.21);
+        const crossZ = Math.sin(direction + 1.21);
+        for (let y = 0; y < size; y++) {
+          const kz = waveNumbers[y];
+          for (let x = 0; x < size; x++) {
+            const kx = waveNumbers[x];
+            const k2 = kx * kx + kz * kz;
+            if (k2 === 0) continue;
+            const k = Math.sqrt(k2);
+            const alignment = (kx * windX + kz * windZ) / k;
+            // Complementary broad bands retain a continuous range of scales.
+            const ratio = k / profile.cutoff;
+            const longBand = Math.exp(-(ratio * ratio * ratio * ratio));
+            const band = cascade.swell ? longBand : 1 - longBand;
+            const directionality = 0.07 + 0.93 * Math.pow(alignment * alignment, cascade.swell ? profile.spread : 1);
+            const travel = alignment > 0 ? 0.12 : 1;
+            let power = directionality * travel;
+            if (cascade.swell) {
+              const across = (kx * crossX + kz * crossZ) / k;
+              const lobe = across * across;
+              power += .52 * lobe * lobe * lobe * (across > 0 ? .12 : 1);
+            }
+            basePower[y * size + x] = Math.exp(-k2 * damping * damping) * power * band / (k2 * k2);
+          }
+        }
+      };
+
+      const initialize = (cascade, wind, profile) => {
+        const { waveNumbers, basePower, gaussian } = cascade;
+        const effectiveWind = cascade.swell ? 7.6 + wind * 0.25 : Math.max(0.8, wind);
+        const largestWave = effectiveWind * effectiveWind / GRAVITY * (cascade.swell ? profile.lengthScale : 1);
         let energy = 0;
         for (let y = 0; y < size; y++) {
-          const kz = (y < size / 2 ? y : y - size) * TAU / cascade.length;
+          const kz = waveNumbers[y];
           for (let x = 0; x < size; x++) {
-            const kx = (x < size / 2 ? x : x - size) * TAU / cascade.length;
+            const kx = waveNumbers[x];
             const k2 = kx * kx + kz * kz;
-            const index = (y * size + x) * 2;
-            let power = 0;
-            if (k2 > 0) {
-              const k = Math.sqrt(k2);
-              const alignment = (kx * windX + kz * windZ) / k;
-              // Complementary broad bands retain a continuous range of scales.
-              const longBand = Math.exp(-Math.pow(k / profile.cutoff, 4));
-              const band = cascade.swell ? longBand : 1 - longBand;
-              const directionality = 0.07 + 0.93 * Math.pow(alignment * alignment, cascade.swell ? profile.spread : 1);
-              const travel = alignment > 0 ? 0.12 : 1;
-              power = Math.exp(-1 / (k2 * largestWave * largestWave))
-                * Math.exp(-k2 * damping * damping)
-                * directionality * travel * band / (k2 * k2);
-            }
+            const bin = y * size + x;
+            const base = basePower[bin];
+            const power = base === 0 ? 0 : base * Math.exp(-1 / (k2 * largestWave * largestWave));
             const scale = Math.sqrt(power * 0.5);
-            cascade.coefficients[index] = cascade.gaussian[index] * scale;
-            cascade.coefficients[index + 1] = cascade.gaussian[index + 1] * scale;
+            const index = bin * 2;
+            coefficients[index] = gaussian[index] * scale;
+            coefficients[index + 1] = gaussian[index + 1] * scale;
             energy += power;
           }
         }
@@ -398,14 +442,14 @@
             const index = (y * size + x) * 2;
             const mirror = (((size - y) % size) * size + (size - x) % size) * 2;
             const output = index * 2;
-            cascade.upload[output] = cascade.coefficients[index] * normalize;
-            cascade.upload[output + 1] = cascade.coefficients[index + 1] * normalize;
-            cascade.upload[output + 2] = cascade.coefficients[mirror] * normalize;
-            cascade.upload[output + 3] = -cascade.coefficients[mirror + 1] * normalize;
+            upload[output] = coefficients[index] * normalize;
+            upload[output + 1] = coefficients[index + 1] * normalize;
+            upload[output + 2] = coefficients[mirror] * normalize;
+            upload[output + 3] = -coefficients[mirror + 1] * normalize;
           }
         }
         gl.bindTexture(gl.TEXTURE_2D, cascade.initial);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, size, size, gl.RGBA, gl.FLOAT, cascade.upload);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, size, size, gl.RGBA, gl.FLOAT, upload);
       };
 
       const drawTo = (texture) => {
@@ -419,9 +463,10 @@
       // attribute 0 and texture units 0-2, and disables blend/depth/scissor/cull.
       // The caller must bind its framebuffer, viewport, program and vertex data
       // after update(), then bind fields[].texture and foam.texture for its
-      // own rendering pass. Call setView(scene, cameraX, cameraZ) beforehand.
-      const setView = (value = 'ocean', x = 0, z = 0) => {
+      // own rendering pass. Call setView(scene, cameraX, cameraZ, tideLevel) beforehand.
+      const setView = (value = 'ocean', x = 0, z = 0, level = 0) => {
         const nextScene = value === 'cove' ? 'cove' : 'ocean';
+        tideLevel = nextScene === 'cove' && Number.isFinite(level) ? level : 0;
         const texel = foam.length / foamSize;
         const nextX = Math.floor((Number.isFinite(x) ? x : 0) / texel) * texel - foam.length * .5;
         const nextZ = Math.floor((Number.isFinite(z) ? z : 0) / texel) * texel - foam.length * .5;
@@ -437,8 +482,11 @@
         const waveHeight = clamp(Number.isFinite(significantWaveHeightMetres) ? significantWaveHeightMetres : 0.65, 0, 8);
         const swellName = Object.prototype.hasOwnProperty.call(SWELL_PROFILES, swell) ? swell : 'balanced';
         const profile = SWELL_PROFILES[swellName];
-        if (time === previousTime && wind === previousWind && waveHeight === previousHeight
-          && swellName === previousSwell && viewVersion === previousViewVersion) return true;
+        // Panning a paused cove or changing its tide adjusts the foam map.
+        // Both wave fields are independent of the view, so reuse their FFTs.
+        const sameWaves = time === previousTime && wind === previousWind
+          && waveHeight === previousHeight && swellName === previousSwell;
+        if (sameWaves && viewVersion === previousViewVersion && tideLevel === foam.tideLevel) return true;
         gl.disable(gl.BLEND);
         gl.disable(gl.DEPTH_TEST);
         gl.disable(gl.SCISSOR_TEST);
@@ -451,11 +499,14 @@
         gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
         gl.activeTexture(gl.TEXTURE0);
         if (wind !== previousWind || swellName !== previousSwell) {
-          for (let index = 0; index < cascades.length; index++) initialize(cascades[index], wind, profile);
+          for (const cascade of cascades) {
+            if (swellName !== previousSwell) prepareProfile(cascade, profile);
+            initialize(cascade, wind, profile);
+          }
         }
 
         const rippleShare = clamp(clamp(0.12 + wind * 0.025, 0.12, 0.38) * profile.ripple, .07, .62);
-        for (let index = 0; index < cascades.length; index++) {
+        for (let index = 0; !sameWaves && index < cascades.length; index++) {
           const cascade = cascades[index];
           gl.useProgram(evolution.program);
           gl.uniform1i(evolution.uniforms.uSpectrum, 0);
@@ -469,23 +520,24 @@
           gl.useProgram(fft.program);
           gl.uniform1i(fft.uniforms.uInput, 0);
           gl.uniform1f(fft.uniforms.uSize, size);
+          gl.uniform1f(fft.uniforms.uPackScale, -1);
           for (let axis = 0; axis < 2; axis++) {
             gl.uniform2f(fft.uniforms.uAxis, axis === 0 ? 1 : 0, axis === 1 ? 1 : 0);
-            for (let subSize = 2; subSize <= size; subSize *= 2) {
+            for (let subSize = firstStage; subSize <= size; subSize *= 4) {
               gl.uniform1f(fft.uniforms.uSubSize, subSize);
               gl.bindTexture(gl.TEXTURE_2D, source);
+              if (axis === 1 && subSize === size) {
+                const share = cascade.swell ? Math.sqrt(1 - rippleShare * rippleShare) : rippleShare;
+                gl.uniform1f(fft.uniforms.uPackScale, waveHeight * 0.25 * share);
+                drawTo(cascade.texture);
+                break;
+              }
               drawTo(target);
               const next = source;
               source = target;
               target = next;
             }
           }
-          gl.useProgram(pack.program);
-          gl.uniform1i(pack.uniforms.uInput, 0);
-          const share = cascade.swell ? Math.sqrt(1 - rippleShare * rippleShare) : rippleShare;
-          gl.uniform1f(pack.uniforms.uScale, waveHeight * 0.25 * share);
-          gl.bindTexture(gl.TEXTURE_2D, source);
-          drawTo(cascade.texture);
           if (mipmapped) {
             gl.bindTexture(gl.TEXTURE_2D, cascade.texture);
             gl.generateMipmap(gl.TEXTURE_2D);
@@ -493,7 +545,10 @@
           }
         }
         validateUpdatedMipmaps = false;
-        const resetFoam = !Number.isFinite(previousTime) || time < previousTime || scene !== previousScene;
+        // Preserve advection through gradual tides. An abrupt manual jump can
+        // put the former breaker line metres inland or out at sea.
+        const resetFoam = !Number.isFinite(previousTime) || time < previousTime || scene !== previousScene
+          || Math.abs(tideLevel - foam.tideLevel) > .20;
         // Advection is a backtrace and decay is exponential, so a slower frame
         // can consume its full elapsed time without Euler-integration drift.
         const delta = resetFoam ? 1 / 30 : Math.max(0, time - previousTime);
@@ -515,6 +570,7 @@
         gl.uniform1f(uniforms.uWind, wind);
         gl.uniform1f(uniforms.uHeight, waveHeight);
         gl.uniform1f(uniforms.uScene, scene === 'cove' ? 1 : 0);
+        gl.uniform1f(uniforms.tideLevel, tideLevel);
         gl.uniform1f(uniforms.uReset, resetFoam ? 1 : 0);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, inheritedFoam?.texture || foamPrevious);
@@ -530,6 +586,7 @@
         foam.texture = completedFoam;
         foam.originX = viewX;
         foam.originZ = viewZ;
+        foam.tideLevel = tideLevel;
         inheritedFoam = null;
         previousWind = wind;
         previousTime = time;

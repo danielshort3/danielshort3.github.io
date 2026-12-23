@@ -133,6 +133,27 @@ const betaOnlyStabilization = ProjectStarfallUi.prototype.getFractureStabilizati
 assert.deepStrictEqual(betaOnlyStabilization, { areaId: 'greenroot', label: 'Greenroot relay stabilization', level: 2, max: 3 },
   'the beta overlay should preserve and label a nonzero stabilized area without an active directive or world map snapshot');
 assert(ProjectStarfallUi.prototype.renderFractureStabilizationSeals.call(betaOnlyUi, betaOnlySeason, null).includes('Greenroot relay stabilization: 2 of 3 seals'));
+function testAtlasSealFallback(nodeMax, selectedMax, directiveMax, expected) {
+  const node = { mapId: 'greenrootMeadow', name: 'Greenroot Meadow', current: true, directiveRoute: true,
+    stabilizationLevel: 2, stabilizationMax: nodeMax, x: 50, y: 50 };
+  const labels = [];
+  const ui = Object.assign(Object.create(ProjectStarfallUi.prototype), {
+    snapshot: { worldMap: { directive: { stabilizationMax: directiveMax }, nodes: [node],
+      selectedNode: { ...node, stabilizationMax: selectedMax } } },
+    engine: {},
+    drawRoundRect() {}, drawCanvasButton() {},
+    drawCanvasText(ctx, text) { labels.push(text); },
+    addCanvasRegion(region) { labels.push(...region.tooltipLines || []); }
+  });
+  const ctx = new Proxy({ createLinearGradient: () => ({ addColorStop() {} }) }, { get: (obj, key) => obj[key] ?? (() => {}) });
+  ui.drawWorldMapCanvas(ctx, 0, 0, 900);
+  assert(labels.some(text => text.includes('stabilization 2/' + (nodeMax || expected))));
+  assert(labels.some(text => text.includes('2/' + (selectedMax || expected) + ' visual seals')));
+}
+testAtlasSealFallback(null, 5, 4, 4);
+testAtlasSealFallback(5, null, 4, 4);
+testAtlasSealFallback(null, null, null, 3);
+
 const initialState = seasonEngine.createSeasonState(null, { data, nowMs: referenceNow });
 assert.strictEqual(initialState.selectedDirectiveId, '');
 assert.deepStrictEqual(initialState.stabilizationByAreaId, {});
@@ -333,4 +354,60 @@ assert.strictEqual(legacySnapshot.rewardClaimed, true,
 assert.strictEqual(legacySnapshot.objectives.length, season.objectives.length,
   'legacy saves should keep the fixed checklist until the integrated engine opts into selection');
 
+// All three input methods use the same six routes and the same lock point.
+{
+  const { createProjectStarfallEngine } = require('../../js/games/project-starfall/project-starfall-engine.js');
+  const engine = createProjectStarfallEngine(null, data);
+  engine.chooseClass('fighter');
+  const view = Object.assign(Object.create(ProjectStarfallUi.prototype), {
+    engine,
+    elements: {},
+    drawRoundRect() {}, addCanvasRegion() {},
+    drawCanvasText(ctx, text, x, y) { this.labels.push(text); return y + 12; },
+    drawCanvasButton(ctx, label, x, y, w, h, region, disabled) {
+      if (region.type === 'directive-select' && !disabled) this.offers.push(region.directiveId);
+    }
+  });
+  function review() {
+    view.labels = [];
+    view.offers = [];
+    view.snapshot = engine.snapshot();
+    const weekly = view.snapshot.season;
+    view.drawFractureOpsCanvas({}, 0, 0, 452);
+    const html = view.renderFractureOpsPanel();
+    const enabled = weekly.directiveChoices.filter(item => item.canSelect && !item.selected).map(item => item.id);
+    assert.deepStrictEqual(view.offers, enabled);
+    assert(!/\d+ min\b/.test(html + view.labels.join(' ')), 'the estimates in the balance model are not play times');
+    for (const id of enabled) assert(html.includes('data-starfall-directive-select="' + id + '"'));
+    return html;
+  }
+  review();
+  assert.strictEqual(view.offers.length, 0, 'level gates apply before any choice');
+  Object.assign(engine.state.player, { level: 80, advancedClassId: 'guardian' });
+  for (const route of data.WORLD_ROUTES) {
+    for (const field of route.fieldGoals || []) engine.state.routeProgress[route.id].killsByMap[field.mapId] = field.count;
+  }
+  engine.state.dungeons.completedDungeonIds = data.DUNGEONS.map(room => room.id);
+  engine.invalidateStatsCache();
+  const before = review();
+  assert.strictEqual(view.offers.length, 6);
+  for (const item of directives) {
+    for (const step of item.objectives) {
+      assert(view.labels.includes(step.label));
+      assert(before.includes(step.label));
+    }
+  }
+  for (const item of directives) {
+    view.handleWeeklyAction({ type: 'selectSeasonDirective', directiveId: item.id });
+    assert.strictEqual(view.snapshot.season.selectedDirectiveId, item.id);
+    assert(review().includes('Switch until first credit'));
+    assert.strictEqual(view.offers.length, 5);
+  }
+  assert(engine.selectSeasonDirective('greenroot_expedition_relay'));
+  engine.recordProgressEvent('dungeonComplete', { dungeonId: 'bramble_depths', count: 1 });
+  assert(review().includes('Locked until reset'));
+  assert(view.labels.some(label => label.includes('Locked until reset')));
+  assert.strictEqual(view.offers.length, 0);
+  assert(!engine.selectSeasonDirective('greenroot_echo_breach'));
+}
 console.log('Project Starfall Fracture Directives tests passed.');

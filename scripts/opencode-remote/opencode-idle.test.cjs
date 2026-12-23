@@ -92,6 +92,24 @@ test("each undelivered inbox kind blocks unloading even if no agent runs", async
   }
 });
 
+test("a branch with a modified fork notice or queued prompt still blocks release", async (t) => {
+  const item = {
+    id: "msg_fork_notice_ses_work", sessionID: "ses_work", type: "synthetic", delivery: "steer",
+    time: { created: 3000 }, payload: { description: "Fork notice", text: "<fork-notice>".padEnd(1054, "x") },
+  };
+  const f = await fixture(t, (url) => {
+    if (url === "/api/session/active") return { data: {} };
+    if (url === "/api/session?limit=100") return {
+      ...page([]), data: [{ id: "ses_work", fork: { sessionID: "ses_source" } }],
+    };
+    return { data: items };
+  });
+  let items = [item];
+  assert.deepEqual(await f.check(), { idle: false, reason: "queued" });
+  items = [item, { type: "user", delivery: "queue" }];
+  assert.deepEqual(await f.check(), { idle: false, reason: "queued" });
+});
+
 test("a verified passive user-shell completion permits release without deleting or delivering its context", async (t) => {
   for (const truncated of [false, true]) {
     await t.test(truncated ? "truncated output" : "full output", async (t) => {

@@ -409,7 +409,7 @@ function copyStatic(){
   // Copy asset and content directories used by the site, including the nested
   // demos/data snapshots and the browser calculation scripts under js/demos.
   // Dist artifacts are handled separately via an explicit whitelist.
-  // Recursive img copying includes library icons, ocean HDR skies, social cards and the resume picker's personal page previews.
+  // Recursive img copying includes game previews, reel symbols, arena art, ocean HDR skies and resume previews.
   // Recorded ocean soundscapes are loaded on demand from audio/ocean.
   const dirs = ['img', 'js', 'css', 'pages', 'demos', 'audio'];
   dirs.forEach(d => copyDir(path.join(root, d), path.join(outDir, d)));

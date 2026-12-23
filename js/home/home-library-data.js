@@ -483,7 +483,7 @@
         {
           "id": "stellar-dogfight",
           "title": "Stellar Dogfight",
-          "summary": "Duel enemy pilots and upgrade your fighter between runs.",
+          "summary": "Choose a flight path, duel flagships or try the daily challenge.",
           "href": "/games/stellar-dogfight",
           "image": "/img/home-previews/games/stellar-dogfight.webp",
           "imageAlt": "",
@@ -499,7 +499,7 @@
         {
           "id": "ocean-wave-simulation",
           "title": "Ocean Wave Simulator",
-          "summary": "Adjust the wind and swell, then watch the waves.",
+          "summary": "Watch the weather roll in, spot dolphins and save a favorite view.",
           "href": "/games/ocean-wave-simulation",
           "image": "/img/home-previews/games/ocean-wave-simulation.webp",
           "imageAlt": "",
@@ -515,7 +515,7 @@
         {
           "id": "roulette",
           "title": "Double-Zero Roulette",
-          "summary": "Place a bet and track the last spins on a double-zero wheel.",
+          "summary": "See what each pocket pays and compare two wheels over 10,000 spins.",
           "href": "/games/roulette",
           "image": "/img/home-previews/games/roulette.webp",
           "imageAlt": "",
@@ -531,7 +531,7 @@
         {
           "id": "probability-engine",
           "title": "Probability Engine",
-          "summary": "Build custom reels and test their odds over thousands of spins.",
+          "summary": "Build a reel, chain symbols and test your deck over 10,000 spins.",
           "href": "/games/probability-engine",
           "image": "/img/home-previews/games/probability-engine.webp",
           "imageAlt": "",
@@ -547,7 +547,7 @@
         {
           "id": "stormbreak",
           "title": "Stormbreak: Idle Olympus",
-          "summary": "Wield Zeus’s lightning and collect loot as your power grows.",
+          "summary": "Choose a blessing and lead Zeus through three mythic arenas.",
           "href": "/games/stormbreak",
           "image": "/img/home-previews/games/stormbreak.webp",
           "imageAlt": "",
@@ -563,7 +563,7 @@
         {
           "id": "wayfarers-guild",
           "title": "Wayfarers' Guild",
-          "summary": "Send your guild on expeditions and craft gear from what you gather.",
+          "summary": "Build stations, send out expeditions and collect progress while away.",
           "href": "/games/wayfarers-guild",
           "image": "/img/home-previews/games/wayfarers-guild.webp",
           "imageAlt": "",

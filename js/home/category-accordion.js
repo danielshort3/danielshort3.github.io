@@ -127,6 +127,19 @@
     return copy;
   }
 
+  function appendGamePreview(link, item) {
+    if (item.contentType !== 'game' || !item.image) return;
+    const image = document.createElement('img');
+    image.className = 'home-library__game-preview';
+    image.alt = '';
+    image.width = 640;
+    image.height = 360;
+    image.loading = 'lazy';
+    image.decoding = 'async';
+    image.src = item.image;
+    link.append(image);
+  }
+
   function notifyRouteComplete() {
     const url = window.location.href;
     const previousUrl = lastCompletedUrl;
@@ -204,6 +217,7 @@
         arrow.setAttribute('aria-hidden', 'true');
         arrow.append(createSectionArrow());
         link.append(media, createLibraryCopy(entry), arrow);
+        appendGamePreview(link, entry);
         item.append(link);
         return item;
       });
@@ -650,6 +664,7 @@
     const media = createLibraryMedia(item, categoryId);
     if (shortcut) return renderShortcut(listItem, link, media, item.title);
     link.append(media, createLibraryCopy(item), createLibraryArrow(categoryId));
+    appendGamePreview(link, item);
     listItem.append(link);
     return listItem;
   }

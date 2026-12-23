@@ -21,7 +21,7 @@
   const DUNGEON_OBJECTIVES = Object.freeze([
     Object.freeze({ id: 'break_boss', name: 'Break the Boss', summary: 'Trigger at least one boss break window before the clear.', type: 'bossBreak', goal: 1, reward: Object.freeze({ materials: Object.freeze({ upgradeDust: 2 }) }) }),
     Object.freeze({ id: 'elite_control', name: 'Elite Control', summary: 'Defeat an elite or affixed enemy during the run.', type: 'defeatElite', goal: 1, reward: Object.freeze({ currency: 80 }) }),
-    Object.freeze({ id: 'party_survival', name: 'Keep the Party Up', summary: 'Clear with no visible AI ally defeated during the run.', type: 'partySurvival', goal: 1, reward: Object.freeze({ materials: Object.freeze({ upgradeCatalyst: 1 }) }) }),
+    Object.freeze({ id: 'party_survival', name: 'Keep the Party Up', summary: 'No new ally falls this run. Solo counts.', type: 'partySurvival', goal: 1, reward: Object.freeze({ materials: Object.freeze({ upgradeCatalyst: 1 }) }) }),
     Object.freeze({ id: 'spatial_control', name: 'Spatial Control', summary: 'Answer dungeon boss lane, switch, vent, wall, perch, archive, or zone calls during the run.', type: 'spatialMechanic', goal: 3, reward: Object.freeze({ materials: Object.freeze({ upgradeDust: 2 }), currency: 60 }) }),
     Object.freeze({ id: 'clear_adds', name: 'Clean Sweep', summary: 'Defeat enough dungeon adds before the boss falls.', type: 'defeatDungeonEnemy', goal: 8, reward: Object.freeze({ materials: Object.freeze({ upgradeDust: 3 }) }) }),
     Object.freeze({ id: 'swift_clear', name: 'Swift Clear', summary: 'Clear the dungeon inside the bonus timer.', type: 'timedClear', goal: 420, reward: Object.freeze({ currency: 150 }) })
@@ -35,11 +35,11 @@
   ]);
 
   const PARTY_COMMANDS = Object.freeze([
-    Object.freeze({ id: 'balanced', name: 'Balanced', summary: 'Allies split targets naturally and use normal assists.', powerScale: 0, defenseScale: 0 }),
-    Object.freeze({ id: 'focus_boss', name: 'Focus Boss', summary: 'Allies prefer bosses, marks, and break windows.', preferBoss: true, powerScale: 0.04 }),
-    Object.freeze({ id: 'spread_clear', name: 'Spread Clear', summary: 'Allies split across mobs more aggressively for field farming.', splitTargets: true, areaScale: 0.04 }),
-    Object.freeze({ id: 'guard_player', name: 'Guard Player', summary: 'Allies favor defensive assists and party-survival objectives.', defenseScale: 0.05, shieldScale: 0.08 }),
-    Object.freeze({ id: 'burst_window', name: 'Burst Window', summary: 'Allies save pressure for marked and broken targets.', preferMarked: true, powerScale: 0.06, cooldownScale: 1.08 })
+    Object.freeze({ id: 'balanced', name: 'Balanced', summary: 'Standard attack and cooldowns. Allies spread out when there are enough targets.', powerScale: 0, defenseScale: 0 }),
+    Object.freeze({ id: 'focus_boss', name: 'Focus Boss', summary: 'Higher attack. Allies favor bosses over nearby enemies.', preferBoss: true, powerScale: 0.04 }),
+    Object.freeze({ id: 'spread_clear', name: 'Spread Clear', summary: 'Higher attack. Allies seek separate targets even in small packs.', splitTargets: true, areaScale: 0.04 }),
+    Object.freeze({ id: 'guard_player', name: 'Guard Player', summary: 'Shield assists gain 8% of your max HP before shield bonuses. Allies keep standard attack.', defenseScale: 0.05, shieldScale: 0.08 }),
+    Object.freeze({ id: 'burst_window', name: 'Burst Window', summary: 'Highest attack. Allies favor marks, weak points and broken targets. Base skill cooldowns are 8% longer.', preferMarked: true, powerScale: 0.06, cooldownScale: 1.08 })
   ]);
 
   function createProgressionData(options) {

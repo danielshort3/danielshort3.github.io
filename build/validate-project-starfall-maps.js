@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { getCampaignMapIds } = require('../js/games/project-starfall/engine/world-map.js');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -241,11 +242,81 @@ function validateMap(map) {
   };
 }
 
+// Geometry also covers the animation lab and preview arenas. Only actual
+// entrances count towards campaign reachability, including hidden shop doors.
+function validatePublication(data, issues) {
+  const maps = new Map((data.MAPS || []).map(map => [map.id, map]));
+  const rooms = new Map((data.DUNGEONS || []).map(room => [room.id, room]));
+  const reached = getCampaignMapIds(data);
+  const portals = id => maps.get(id)?.portals || [];
+  const report = {
+    reachable: reached.size, shops: 0, dungeons: rooms.size,
+    trials: data.CLASS_TRIALS?.length || 0, preview: 0, admin: 0
+  };
+  function checkBackground(id, asset) {
+    if (!asset || !fs.existsSync(path.join(ROOT, asset))) {
+      issues.push(`data/assets.js · ${id} missing background ${asset || '(no path assigned)'}`);
+    }
+  }
+  if (!maps.has('starfallCrossing')) issues.push('data/map-catalog.js missing start map starfallCrossing');
+  for (const edge of data.WORLD_MAP_EDGES || []) {
+    const { fromMapId: from, toMapId: to, portalIds: ids } = edge;
+    const enter = portals(from).find(p => p.id === ids?.from);
+    const exit = portals(to).find(p => p.id === ids?.to);
+    const dungeon = edge.type === 'dungeon';
+    const correctTarget = dungeon
+      ? enter?.bossPortal && enter.dungeonId === edge.dungeonId && rooms.get(edge.dungeonId)?.mapId === to
+      : enter?.destinationMapId === to;
+    if (!correctTarget || !maps.has(to)) {
+      issues.push(`data/map-portals.js · ${from}/${ids?.from} must lead to ${to} (data/world.js · ${edge.id})`);
+    }
+    if (exit?.destinationMapId !== from || (dungeon && !exit?.returnPortal)) {
+      issues.push(`data/map-portals.js · ${to}/${ids?.to} must return to ${from} (data/world.js · ${edge.id})`);
+    }
+  }
+  for (const map of maps.values()) {
+    if (map.shopInterior) {
+      report.shops++;
+      const town = map.parentTownId;
+      if (!portals(town).some(p => p.shopDoor && p.destinationMapId === map.id)) {
+        issues.push(`data/shop-vendors.js · missing ${town} door to ${map.id}`);
+      }
+      if (!portals(map.id).some(p => p.returnPortal && p.destinationMapId === town)) {
+        issues.push(`data/map-town.js · ${map.id} must return to ${town}`);
+      }
+    } else if (map.adminOnly || (map.bossRoom && !rooms.has(map.dungeonId))) {
+      if (map.adminOnly) report.admin++;
+      else report.preview++;
+      if (reached.has(map.id)) issues.push(`data/map-portals.js · unexpected campaign entrance to ${map.id}`);
+      continue;
+    }
+    if (!reached.has(map.id)) issues.push(`data/map-portals.js · no route from starfallCrossing to ${map.id}`);
+  }
+  for (const room of rooms.values()) {
+    const map = maps.get(room.mapId);
+    if (!map?.isDungeon || map.dungeonId !== room.id || !reached.has(room.mapId)) {
+      issues.push(`data/dungeons.js · ${room.id} needs a reachable arena at ${room.mapId}`);
+      continue;
+    }
+    checkBackground(room.id, map.asset);
+    for (const boss of new Set([room.bossId, ...(room.bossIds || [])])) {
+      if (!map.enemies?.includes(boss) || !data.ENEMIES?.some(enemy => enemy.id === boss)) {
+        issues.push(`data/dungeons.js · ${room.id} missing boss ${boss} on ${map.id}`);
+      }
+    }
+  }
+  for (const trial of data.CLASS_TRIALS || []) {
+    checkBackground(trial.id, data.CLASS_TRIAL_ASSETS?.[trial.id]);
+  }
+  return report;
+}
+
 function validateProjectStarfallMaps(data, options = {}) {
   const maps = Array.isArray(data && data.MAPS) ? data.MAPS : [];
   const summaries = maps.map(validateMap);
   const issues = summaries.flatMap((summary) => summary.issues);
   const warnings = summaries.flatMap((summary) => summary.warnings);
+  const publication = validatePublication(data || {}, issues);
   const guidePath = path.join(ROOT, 'docs/project-starfall/MAP_AND_LEVEL_DESIGN_GUIDE.md');
   if (!fs.existsSync(guidePath)) {
     issues.push('docs/project-starfall/MAP_AND_LEVEL_DESIGN_GUIDE.md is missing.');
@@ -274,6 +345,7 @@ function validateProjectStarfallMaps(data, options = {}) {
   return {
     ok: issues.length === 0,
     summaries,
+    publication,
     issues,
     warnings: options.includeWarnings === false ? [] : warnings
   };
@@ -281,6 +353,7 @@ function validateProjectStarfallMaps(data, options = {}) {
 
 function printReport(result) {
   console.log('Project Starfall map design validation');
+  console.log('Campaign and instances', result.publication);
   result.summaries
     .filter((summary) => summary.slopeCount > 0 || summary.role)
     .forEach((summary) => {

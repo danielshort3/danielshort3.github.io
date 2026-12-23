@@ -11,7 +11,7 @@
   ]);
 
   const SAVE_KEY = 'projectStarfallPrototypeSave.v1';
-  const CHARACTER_ROSTER_KEY = 'projectStarfallCharacterRoster.v1';
+  const CHARACTER_ROSTER_KEY = 'projectStarfallCharacterRoster.v2';
   const CHARACTER_SLOT_COUNT = 8;
   const ASSET_ROOT = 'img/project-starfall';
   const BASE_SKILL_ICON_ROOT = `${ASSET_ROOT}/skills/base`;
