@@ -5,7 +5,7 @@
 @layer layout {
   .footer{
     margin-top:auto;background:#090C10;color:var(--text-muted);text-align:center;
-    padding:32px 0;display:flex;flex-direction:column;align-items:center;gap:18px;font-size:14px
+    padding:32px 0;display:flex;flex-direction:column;align-items:center;gap:18px;font-size:var(--type-card-text)
   }
 
   .footer.footer-classic{
@@ -43,7 +43,7 @@
     margin:0;
     color:color-mix(in srgb, var(--text-muted) 78%, #ffffff 22%);
     font-family:var(--font-sans);
-    font-size:11px;
+    font-size:var(--type-caption);
     font-weight:700;
     letter-spacing:.16em;
     line-height:1.1;
@@ -54,7 +54,7 @@
     margin:0;
     color:#ffffff;
     font-family:var(--font-sans);
-    font-size:clamp(1.08rem, 1.8vw, 1.28rem);
+    font-size:var(--type-lead);
     font-weight:750;
     letter-spacing:0;
     line-height:1.12;
@@ -64,7 +64,7 @@
     margin:0;
     color:color-mix(in srgb, #ffffff 74%, var(--brand-mist) 26%);
     font-family:var(--font-sans);
-    font-size:.82rem;
+    font-size:var(--type-card-text);
     line-height:1.42;
   }
 
@@ -102,7 +102,7 @@
   .footer.footer-classic .footer-col-title{
     grid-column:1 / -1;
     margin:0 0 4px;
-    font-size:11px;
+    font-size:var(--type-caption);
     letter-spacing:.18em;
     text-transform:uppercase;
     color:color-mix(in srgb, var(--text-muted) 88%, #ffffff 12%);
@@ -120,7 +120,7 @@
     border:none;
     background:none;
     color:color-mix(in srgb, var(--text-muted) 92%, #ffffff 8%);
-    font-size:12.5px;
+    font-size:var(--type-caption);
     font-family:'Inter';
     line-height:1.35;
     text-decoration:none;
@@ -156,7 +156,7 @@
   }
 
   .footer.footer-classic .footer-link:focus-visible{
-    outline:2px solid color-mix(in srgb, var(--primary) 70%, #ffffff 30%);
+    outline:2px solid var(--primary);
     outline-offset:3px;
     border-radius:8px;
   }
@@ -164,7 +164,7 @@
   .footer.footer-classic .footer-meta{
     flex:0 0 auto;
     margin:0;
-    font-size:12.5px;
+    font-size:var(--type-caption);
     font-family:'Inter';
     font-weight:500;
     line-height:1.35;
@@ -261,12 +261,12 @@
     }
     .footer.footer-classic .footer-col-title{
       margin-bottom:2px;
-      font-size:10px;
+      font-size:var(--type-caption);
       letter-spacing:.14em;
     }
     .footer.footer-classic .footer-link,
     .footer.footer-classic .footer-meta{
-      font-size:12px;
+      font-size:var(--type-caption);
       line-height:1.25;
     }
     .footer.footer-classic .footer-link{
@@ -339,7 +339,7 @@
     margin:0;
     color:#ffffff;
     font-family:var(--font-sans);
-    font-size:.75rem;
+    font-size:var(--type-caption);
     font-weight:650;
     line-height:1.2;
     text-align:left;
@@ -363,7 +363,7 @@
     max-width:100%;
     color:#dce7f3;
     font-family:var(--font-sans);
-    font-size:.75rem;
+    font-size:var(--type-caption);
     font-weight:650;
     line-height:1.2;
     white-space:normal;
@@ -410,7 +410,7 @@
       justify-content:center;
       text-align:center;
       padding:0 2px;
-      font-size:.75rem;
+      font-size:var(--type-caption);
     }
   }
 
@@ -420,7 +420,7 @@
     }
 
     .footer.footer-classic.footer--personal-compact .footer-link{
-      font-size:.75rem;
+      font-size:var(--type-caption);
     }
   }
 

@@ -15,7 +15,7 @@
     box-sizing:border-box;
     background:var(--surface);
     border:2px solid var(--primary);
-    border-radius:14px;
+    border-radius:var(--radius-card);
     box-shadow:0 10px 24px rgba(44,169,188,.18);
     padding:clamp(18px, 4vw, 32px);
     margin:0 auto 1.5rem;
@@ -53,7 +53,7 @@
 
   .policy-meta{
     margin-top:16px;
-    font-size:.95rem;
+    font-size:var(--type-body);
     color:var(--text-muted);
   }
 
@@ -73,7 +73,7 @@
     gap:12px;
     padding:8px;
     border:1px solid rgba(255,255,255,0.05);
-    border-radius:12px;
+    border-radius:var(--radius-card);
     background:rgba(255,255,255,0.02);
   }
 
@@ -85,7 +85,7 @@
     padding:12px 16px;
     width:100%;
     border:2px solid var(--primary);
-    border-radius:10px;
+    border-radius:var(--radius-control);
     background:transparent;
     color:inherit;
     font:inherit;
@@ -109,7 +109,7 @@
   }
 
   .pref-state{
-    font-size:0.85rem;
+    font-size:var(--type-card-text);
     text-transform:uppercase;
     letter-spacing:0.05em;
   }
@@ -146,7 +146,7 @@
   .pref-description{
     margin:0;
     margin-top:8px;
-    font-size:0.9rem;
+    font-size:var(--type-card-text);
     color:var(--text-muted);
     grid-column:1 / -1;
   }
@@ -198,7 +198,7 @@
     }
 
     .policy-card h1{
-      font-size:clamp(1.8rem,9vw,2.25rem);
+      font-size:var(--type-page-title);
       line-height:1.12;
     }
 
@@ -209,7 +209,7 @@
 
     .policy-section h2,
     #prefs-title{
-      font-size:1.22rem;
+      font-size:var(--type-group-title);
       line-height:1.25;
       scroll-margin-top:calc(var(--nav-height, 72px) + 16px);
     }
@@ -323,7 +323,7 @@
   .privacy-layout .privacy-contents h2,
   .privacy-layout .privacy-preferences h2 {
     margin: 0;
-    font-size: 1.125rem;
+    font-size: var(--type-group-title);
     line-height: 1.35;
   }
 
@@ -340,7 +340,7 @@
     align-items: center;
     min-height: 36px;
     color: #0a3a88;
-    font-size: .875rem;
+    font-size: var(--type-card-text);
     line-height: 1.4;
     text-underline-offset: 3px;
   }
@@ -352,7 +352,7 @@
   .privacy-layout .privacy-preferences .policy-lead {
     margin: 10px 0;
     text-align: left;
-    font-size: .875rem;
+    font-size: var(--type-card-text);
     line-height: 1.55;
   }
 
@@ -399,8 +399,8 @@
       border-left: 1px solid #dce3ec;
     }
     .privacy-layout .privacy-contents { display: block; }
-    .privacy-layout .privacy-preferences .pref-label { font-size: .875rem; }
-    .privacy-layout .privacy-preferences .pref-state { font-size: .75rem; }
+    .privacy-layout .privacy-preferences .pref-label { font-size: var(--type-card-text); }
+    .privacy-layout .privacy-preferences .pref-state { font-size: var(--type-caption); }
   }
 
   @media (max-width: 959px), (max-height: 619px) {

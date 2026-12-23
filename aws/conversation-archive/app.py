@@ -28,7 +28,7 @@ OBJECTS = {
 }
 COUNTS = ("conversations", "files", "units", "passages", "vectors")
 KINDS = {"ChatGPT": 1, "Codex": 2, "Group chat": 3}
-NAME = "Conversation archive"
+NAME = "Conversation Archive"
 PAGE_SIZE = 30
 THEME_LIMIT = 80
 NODE_PAGE = 250

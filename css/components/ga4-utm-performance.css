@@ -132,7 +132,7 @@
 
   body[data-page="ga4-utm-performance"] .ga4-quickstart{
     padding:clamp(14px,2.8vw,20px);
-    border-radius:18px;
+    border-radius:var(--radius-card);
     border:1px solid var(--ga4-border);
     background:linear-gradient(145deg,
       color-mix(in srgb,var(--ga4-surface) 96%, #09111f 4%) 0%,
@@ -144,7 +144,7 @@
 
   body[data-page="ga4-utm-performance"] .ga4-kicker{
     margin:0;
-    font-size:.78rem;
+    font-size:var(--type-caption);
     letter-spacing:.1em;
     text-transform:uppercase;
     font-weight:700;
@@ -153,7 +153,7 @@
 
   body[data-page="ga4-utm-performance"] .ga4-quickstart .section-title{
     margin:0;
-    font-size:clamp(1.18rem,2.1vw,1.42rem);
+    font-size:var(--type-section-title);
   }
 
   body[data-page="ga4-utm-performance"] .ga4-quickstart-list{
@@ -203,7 +203,7 @@
     border:1px solid color-mix(in srgb,var(--primary) 26%, transparent);
     background:color-mix(in srgb,var(--primary) 12%, transparent);
     color:color-mix(in srgb,var(--text-light) 90%, var(--primary) 10%);
-    font-size:.72rem;
+    font-size:var(--type-caption);
     text-transform:uppercase;
     letter-spacing:.09em;
     font-weight:700;
@@ -211,7 +211,7 @@
 
   body[data-page="ga4-utm-performance"] .ga4-panel-summary .section-title{
     margin:0;
-    font-size:clamp(1.08rem,2vw,1.3rem);
+    font-size:var(--type-group-title);
   }
 
   body[data-page="ga4-utm-performance"] .ga4-panel-body{
@@ -238,7 +238,7 @@
 
   body[data-page="ga4-utm-performance"] .ga4-toggle-field{
     padding:12px;
-    border-radius:14px;
+    border-radius:var(--radius-control);
     border:1px solid color-mix(in srgb,var(--primary) 16%, transparent);
     background:var(--tool-surface, #fff);
   }
@@ -269,7 +269,7 @@
     gap:10px;
     align-items:flex-start;
     padding:10px 12px;
-    border-radius:12px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--primary) 14%, transparent);
     background:var(--tool-surface, #fff);
     color:var(--text-light);
@@ -311,7 +311,7 @@
     bottom:10px;
     z-index:3;
     padding:12px;
-    border-radius:16px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--primary) 20%, transparent);
     background:var(--tool-surface, #fff);
     box-shadow:0 2px 8px rgb(18 53 59 / .08);
@@ -350,7 +350,7 @@
 
   body[data-page="ga4-utm-performance"] .ga4-output-title{
     margin:0;
-    font-size:1.02rem;
+    font-size:var(--type-card-title);
     letter-spacing:.01em;
     color:var(--text-light);
   }
@@ -358,13 +358,13 @@
   body[data-page="ga4-utm-performance"] .ga4-output-meta{
     margin:0;
     color:var(--text-muted);
-    font-size:.86rem;
+    font-size:var(--type-card-text);
   }
 
   body[data-page="ga4-utm-performance"] .ga4-output-note{
     margin:0;
     color:var(--text-muted);
-    font-size:.88rem;
+    font-size:var(--type-card-text);
     line-height:1.55;
   }
 
@@ -381,7 +381,7 @@
 
   body[data-page="ga4-utm-performance"] .ga4-summary-card{
     padding:12px;
-    border-radius:14px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--primary) 16%, transparent);
     background:var(--tool-surface, #fff);
   }
@@ -389,7 +389,7 @@
   body[data-page="ga4-utm-performance"] .ga4-summary-label{
     margin:0;
     color:var(--text-muted);
-    font-size:.75rem;
+    font-size:var(--type-caption);
     letter-spacing:.09em;
     text-transform:uppercase;
     font-weight:700;
@@ -398,7 +398,7 @@
   body[data-page="ga4-utm-performance"] .ga4-summary-value{
     margin:6px 0 0;
     color:var(--text-light);
-    font-size:1.15rem;
+    font-size:var(--type-lead);
     font-weight:700;
     letter-spacing:.01em;
   }
@@ -406,12 +406,12 @@
   body[data-page="ga4-utm-performance"] .ga4-summary-note{
     margin:6px 0 0;
     color:var(--text-muted);
-    font-size:.78rem;
+    font-size:var(--type-caption);
   }
 
   body[data-page="ga4-utm-performance"] .ga4-empty-state{
     padding:18px;
-    border-radius:14px;
+    border-radius:var(--radius-card);
     border:1px dashed color-mix(in srgb,var(--primary) 28%, transparent);
     background:var(--tool-surface, #fff);
   }
@@ -425,7 +425,7 @@
   body[data-page="ga4-utm-performance"] .ga4-empty-detail{
     margin:7px 0 0;
     color:var(--text-muted);
-    font-size:.92rem;
+    font-size:var(--type-card-text);
     line-height:1.5;
   }
 
@@ -435,7 +435,7 @@
   }
 
   body[data-page="ga4-utm-performance"] .ga4-table-wrap{
-    border-radius:14px;
+    border-radius:var(--radius-card);
     border-color:var(--ga4-border);
   }
 
@@ -448,7 +448,7 @@
     text-align:left;
     padding:10px 12px 4px;
     color:var(--text-muted);
-    font-size:.8rem;
+    font-size:var(--type-caption);
     letter-spacing:.06em;
     text-transform:uppercase;
   }
@@ -479,7 +479,7 @@
 
   body[data-page="ga4-utm-performance"] .ga4-row-actions .tool-pill{
     padding:6px 9px;
-    font-size:.84rem;
+    font-size:var(--type-caption);
   }
 
   body[data-page="ga4-utm-performance"] .ga4-drill-segments{
@@ -511,7 +511,7 @@
 
   body[data-page="ga4-utm-performance"] .ga4-panel-body > .contact-form-status:not(:empty){
     padding:10px 12px;
-    border-radius:12px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--text-light) 16%, transparent);
     background:var(--tool-surface, #fff);
   }
@@ -540,7 +540,7 @@
   @media (max-width: 760px){
     body[data-page="ga4-utm-performance"] .ga4-tab{
       padding:7px 11px;
-      font-size:.9rem;
+      font-size:var(--type-card-text);
     }
 
     body[data-page="ga4-utm-performance"] .ga4-checklist{
@@ -582,7 +582,7 @@
   body[data-page="ga4-utm-performance"] #main .ga4-panel-card {
     margin: 0;
     border: 1px solid var(--ga4-border);
-    border-radius: 12px;
+    border-radius: var(--radius-card);
     background: var(--surface, #fff);
     box-shadow: none;
     overflow: clip;
@@ -619,12 +619,12 @@
   body[data-page="ga4-utm-performance"] #main .ga4-panel-summary .section-title {
     margin: 0;
     padding: 0;
-    font-size: 1.125rem;
+    font-size: var(--type-group-title);
     line-height: 1.35;
   }
   body[data-page="ga4-utm-performance"] #main .ga4-panel-summary .section-title::before,
   body[data-page="ga4-utm-performance"] #main .ga4-panel-summary .section-title::after { content: none; }
-  body[data-page="ga4-utm-performance"] #main .shortlinks-access-meta { font-size: .85rem; color: var(--text-muted); }
+  body[data-page="ga4-utm-performance"] #main .shortlinks-access-meta { font-size: var(--type-caption); color: var(--text-muted); }
   body[data-page="ga4-utm-performance"] #main .ga4-panel-body { padding: 16px 18px; gap: 12px; }
   body[data-page="ga4-utm-performance"] #main details > .ga4-panel-body { padding-top: 0; }
   body[data-page="ga4-utm-performance"] #main .ga4-form { gap: 12px; }

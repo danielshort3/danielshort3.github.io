@@ -74,9 +74,9 @@ module.exports = async function checkArchive({ context, page, base, item, siteRo
     await expect(page.getByRole('navigation', { name: 'Site header', exact: true })).toBeVisible();
     const panel = page.locator('[data-site-persistent-shell][data-active-panel="tools"]');
     await expect(panel.locator('[data-site-tab="tools"].is-active')).toBeVisible();
-    await expect(panel.getByRole('heading', { name: 'Conversation archive', exact: true })).toBeVisible();
+    await expect(panel.getByRole('heading', { name: 'Conversation Archive', exact: true })).toBeVisible();
     await expect(panel.getByRole('link', { name: 'Back to tool library' })).toHaveAttribute('href', '/tools');
-    await expect(panel.locator('[data-site-frame-viewport]').getByTitle('Conversation archive reader')).toBeVisible();
+    await expect(panel.locator('[data-site-frame-viewport]').getByTitle('Conversation Archive reader')).toBeVisible();
     const reader = page.frameLocator('#archive-reader');
     const titleHeader = panel.locator('[data-personal-tool-header]');
     const titleTop = (await titleHeader.boundingBox()).y;

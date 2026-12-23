@@ -36,7 +36,7 @@
     margin:0;
     max-width:64ch;
     color:var(--text-muted);
-    font-size:1.1rem;
+    font-size:var(--type-lead);
     line-height:1.7;
   }
   .jobtrack-steps{
@@ -49,14 +49,14 @@
     align-items:flex-start;
     gap:12px;
     padding:14px 16px;
-    border-radius:16px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 22%, transparent);
     background:var(--jobtrack-surface);
   }
   .jobtrack-step-number{
     width:36px;
     height:36px;
-    border-radius:12px;
+    border-radius:var(--radius-card);
     display:inline-flex;
     align-items:center;
     justify-content:center;
@@ -69,13 +69,13 @@
   }
   .jobtrack-step h3{
     margin:0 0 4px;
-    font-size:1.02rem;
+    font-size:var(--type-card-title);
     letter-spacing:.01em;
   }
   .jobtrack-step p{
     margin:0;
     color:var(--text-muted);
-    font-size:.95rem;
+    font-size:var(--type-body);
     line-height:1.6;
   }
 
@@ -89,13 +89,13 @@
   }
   .jobtrack-tool-header h2{
     margin:0;
-    font-size:clamp(1.6rem,2.4vw,2rem);
+    font-size:var(--type-section-title);
   }
   .jobtrack-tool-lead{
     margin:0;
     max-width:70ch;
     color:var(--text-muted);
-    font-size:1rem;
+    font-size:var(--type-body);
     line-height:1.6;
   }
 
@@ -108,7 +108,7 @@
     flex-wrap:wrap;
     gap:10px;
     padding:8px;
-    border-radius:18px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 22%, transparent);
     background:var(--jobtrack-surface);
   }
@@ -118,7 +118,7 @@
     padding:10px 16px;
     font-family:'Inter',sans-serif;
     font-weight:600;
-    font-size:.95rem;
+    font-size:var(--type-body);
     color:var(--text-muted);
     background:transparent;
     cursor:pointer;
@@ -130,7 +130,7 @@
     transform:translateY(-1px);
   }
   .jobtrack-tab:focus-visible{
-    outline:2px solid color-mix(in srgb,var(--jobtrack-accent) 70%, #ffffff 30%);
+    outline:2px solid var(--jobtrack-accent);
     outline-offset:2px;
   }
   .jobtrack-tab[data-jobtrack-locked="true"]{
@@ -168,7 +168,7 @@
     flex:1 1 100%;
     padding:2px 8px 4px;
     color:color-mix(in srgb,var(--text-muted) 86%, #ffffff 14%);
-    font-size:.78rem;
+    font-size:var(--type-caption);
     line-height:1.4;
   }
   .jobtrack-tablist:has(.jobtrack-tab[data-jobtrack-locked="true"]){
@@ -182,7 +182,7 @@
     gap:clamp(16px,3vw,28px);
     padding:clamp(18px,3vw,24px);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 44%, transparent);
-    border-radius:18px;
+    border-radius:var(--radius-card);
     background:var(--jobtrack-wash);
   }
   .jobtrack-copilot-review{
@@ -200,7 +200,7 @@
   }
   .jobtrack-copilot-banner h3{
     color:var(--text-light);
-    font-size:clamp(1.05rem,2vw,1.25rem);
+    font-size:var(--type-group-title);
   }
   .jobtrack-copilot-banner__summary,
   .jobtrack-copilot-banner__status{
@@ -220,7 +220,7 @@
     display:grid;
     gap:4px;
     color:var(--text-muted);
-    font-size:.9rem;
+    font-size:var(--type-card-text);
     overflow-wrap:anywhere;
   }
   .jobtrack-copilot-banner__actions{
@@ -256,7 +256,7 @@
     box-sizing:border-box;
     background:var(--jobtrack-surface);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 24%, transparent);
-    border-radius:20px;
+    border-radius:var(--radius-card);
     padding:clamp(1.4rem,2.4vw,2rem);
     display:grid;
     gap:18px;
@@ -266,7 +266,7 @@
 
   .jobtrack-kicker{
     margin:0;
-    font-size:.78rem;
+    font-size:var(--type-caption);
     letter-spacing:.26em;
     text-transform:uppercase;
     color:color-mix(in srgb,var(--jobtrack-accent) 80%, #ffffff 20%);
@@ -274,7 +274,7 @@
   .jobtrack-subtitle{
     margin:6px 0 0;
     color:var(--text-muted);
-    font-size:.98rem;
+    font-size:var(--type-card-title);
     line-height:1.6;
   }
 
@@ -301,7 +301,7 @@
   }
   .jobtrack-bulk-status .jobtrack-label{
     margin:0;
-    font-size:.7rem;
+    font-size:var(--type-caption);
     text-transform:uppercase;
     letter-spacing:.16em;
     color:var(--text-muted);
@@ -312,10 +312,10 @@
   }
   .jobtrack-auth-status{
     padding:12px 16px;
-    border-radius:14px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 18%, transparent);
     background:var(--jobtrack-surface);
-    font-size:.98rem;
+    font-size:var(--type-body);
   }
   .jobtrack-auth-meta{
     display:grid;
@@ -324,7 +324,7 @@
   }
   .jobtrack-meta-label{
     display:block;
-    font-size:.82rem;
+    font-size:var(--type-caption);
     text-transform:uppercase;
     letter-spacing:.18em;
     color:var(--text-muted);
@@ -337,7 +337,7 @@
   .jobtrack-note{
     margin:0;
     color:var(--text-muted);
-    font-size:.92rem;
+    font-size:var(--type-card-text);
   }
   .jobtrack-overview-grid{
     display:grid;
@@ -347,7 +347,7 @@
   .jobtrack-overview-item{
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 22%, transparent);
     background:var(--jobtrack-surface);
-    border-radius:16px;
+    border-radius:var(--radius-card);
     padding:14px 16px;
     text-align:left;
     display:grid;
@@ -363,7 +363,7 @@
     background:var(--jobtrack-wash);
   }
   .jobtrack-overview-item:focus-visible{
-    outline:2px solid color-mix(in srgb,var(--jobtrack-accent) 70%, #ffffff 30%);
+    outline:2px solid var(--jobtrack-accent);
     outline-offset:3px;
   }
   .jobtrack-overview-title{
@@ -371,7 +371,7 @@
   }
   .jobtrack-overview-copy{
     color:var(--text-muted);
-    font-size:.9rem;
+    font-size:var(--type-card-text);
     line-height:1.5;
   }
 
@@ -408,7 +408,7 @@
     pointer-events:none;
   }
   .jobtrack-segmented-input:focus-visible + span{
-    outline:2px solid color-mix(in srgb,var(--jobtrack-accent) 70%, #ffffff 30%);
+    outline:2px solid var(--jobtrack-accent);
     outline-offset:4px;
     border-radius:999px;
   }
@@ -461,11 +461,11 @@
   }
   .jobtrack-label{
     font-weight:600;
-    font-size:.95rem;
+    font-size:var(--type-label);
   }
   .jobtrack-required{
     margin-left:6px;
-    font-size:.72rem;
+    font-size:var(--type-caption);
     text-transform:uppercase;
     letter-spacing:.12em;
     color:var(--text-muted);
@@ -475,12 +475,12 @@
   .jobtrack-textarea{
     width:100%;
     box-sizing:border-box;
-    border-radius:12px;
+    border-radius:var(--radius-control);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 22%, transparent);
     background:var(--jobtrack-surface);
     color:var(--text-light);
     padding:10px 12px;
-    font-size:.98rem;
+    font-size:var(--type-body);
     font-family:inherit;
   }
   .jobtrack-textarea{
@@ -499,7 +499,7 @@
   }
   .jobtrack-prompt-action{
     padding:6px 10px;
-    font-size:.82rem;
+    font-size:var(--type-card-text);
   }
   .jobtrack-file-input::file-selector-button{
     margin-right:10px;
@@ -510,7 +510,7 @@
       color-mix(in srgb,var(--jobtrack-accent) 85%, #ffffff 15%),
       color-mix(in srgb,var(--jobtrack-accent-strong) 85%, #0b141b 15%));
     color:var(--text-light);
-    font-weight:600;
+    font-weight:700;
     cursor:pointer;
   }
   .jobtrack-file-input::-webkit-file-upload-button{
@@ -522,20 +522,20 @@
       color-mix(in srgb,var(--jobtrack-accent) 85%, #ffffff 15%),
       color-mix(in srgb,var(--jobtrack-accent-strong) 85%, #0b141b 15%));
     color:var(--text-light);
-    font-weight:600;
+    font-weight:700;
     cursor:pointer;
   }
   .jobtrack-help{
     margin:0;
     color:var(--text-muted);
-    font-size:.9rem;
+    font-size:var(--type-card-text);
     line-height:1.5;
   }
   .jobtrack-checkbox{
     display:flex;
     align-items:center;
     gap:8px;
-    font-size:.9rem;
+    font-size:var(--type-card-text);
     color:var(--text-muted);
   }
   .jobtrack-checkbox-input{
@@ -544,7 +544,7 @@
   .jobtrack-input:focus,
   .jobtrack-select:focus,
   .jobtrack-textarea:focus{
-    outline:2px solid color-mix(in srgb,var(--jobtrack-accent) 70%, #ffffff 30%);
+    outline:2px solid var(--jobtrack-accent);
     outline-offset:2px;
   }
   .jobtrack-form-actions{
@@ -556,15 +556,15 @@
   .jobtrack-form-status{
     margin:0;
     color:var(--text-muted);
-    font-size:.92rem;
+    font-size:var(--type-card-text);
   }
   .jobtrack-draft-status{
     margin:0;
     color:var(--text-muted);
-    font-size:.85rem;
+    font-size:var(--type-caption);
   }
   .jobtrack-form-details{
-    border-radius:16px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 18%, transparent);
     background:var(--jobtrack-surface);
     padding:0;
@@ -606,7 +606,7 @@
 
   .jobtrack-import{
     margin-top:18px;
-    border-radius:16px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 18%, transparent);
     background:var(--jobtrack-surface);
     overflow:hidden;
@@ -637,7 +637,7 @@
   }
   .jobtrack-import-summary-note{
     margin-left:auto;
-    font-size:.78rem;
+    font-size:var(--type-caption);
     color:var(--text-muted);
     font-weight:500;
     letter-spacing:.04em;
@@ -666,7 +666,7 @@
     max-width:100%;
     min-width:0;
     box-sizing:border-box;
-    border-radius:16px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 18%, transparent);
     background:var(--jobtrack-surface);
   }
@@ -689,7 +689,7 @@
   }
   .jobtrack-table-cell{
     padding:10px 12px;
-    font-size:.86rem;
+    font-size:var(--type-card-text);
     color:var(--text-muted);
     border-right:1px solid color-mix(in srgb,var(--jobtrack-accent) 12%, transparent);
     min-width:0;
@@ -705,7 +705,7 @@
     border:0;
     text-align:left;
     font-weight:600;
-    font-size:.72rem;
+    font-size:var(--type-caption);
     text-transform:uppercase;
     letter-spacing:.12em;
     color:color-mix(in srgb,var(--text-light) 85%, #ffffff 15%);
@@ -728,7 +728,7 @@
   .jobtrack-table-header::after{
     content:'';
     margin-left:6px;
-    font-size:.75rem;
+    font-size:var(--type-caption);
     opacity:.6;
   }
   .jobtrack-table-header[aria-sort="ascending"]::after{
@@ -751,7 +751,7 @@
     background:var(--jobtrack-wash);
   }
   .jobtrack-table-row[data-jobtrack-row]:focus-visible{
-    outline:2px solid color-mix(in srgb,var(--jobtrack-accent) 60%, #ffffff 40%);
+    outline:2px solid var(--jobtrack-accent);
     outline-offset:-2px;
   }
   .jobtrack-table-row:last-child{
@@ -759,7 +759,7 @@
   }
   .jobtrack-table-row .jobtrack-table-cell{
     color:var(--text-light);
-    font-size:.86rem;
+    font-size:var(--type-card-text);
   }
   .jobtrack-table-actions{
     display:grid;
@@ -773,11 +773,11 @@
     min-width:0;
   }
   .jobtrack-selected-count{
-    font-size:.85rem;
+    font-size:var(--type-caption);
     color:var(--text-muted);
   }
   .jobtrack-entry-count{
-    font-size:.85rem;
+    font-size:var(--type-caption);
     color:var(--text-muted);
   }
   .jobtrack-entry-view[data-view="cards"] .jobtrack-table-scroll{
@@ -795,7 +795,7 @@
   .jobtrack-entry-view[data-view="cards"] .jobtrack-table-row{
     grid-template-columns:1fr;
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 18%, transparent);
-    border-radius:16px;
+    border-radius:var(--radius-card);
     padding:12px;
     background:var(--jobtrack-surface);
   }
@@ -810,7 +810,7 @@
   }
   .jobtrack-entry-view[data-view="cards"] .jobtrack-table-cell::before{
     content:attr(data-label);
-    font-size:.68rem;
+    font-size:var(--type-caption);
     text-transform:uppercase;
     letter-spacing:.14em;
     color:var(--text-muted);
@@ -826,7 +826,7 @@
   .jobtrack-progress-summary{
     margin:10px 0 0;
     color:var(--text-muted);
-    font-size:.9rem;
+    font-size:var(--type-card-text);
   }
   .jobtrack-entries-toolbar{
     position:sticky;
@@ -836,7 +836,7 @@
     gap:14px;
     max-width:100%;
     padding:14px;
-    border-radius:16px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 18%, transparent);
     background:var(--jobtrack-surface);
   }
@@ -844,7 +844,7 @@
     display:grid;
     gap:12px;
     padding:14px;
-    border-radius:16px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 18%, transparent);
     background:var(--jobtrack-surface);
   }
@@ -883,7 +883,7 @@
     justify-content:space-between;
     align-items:center;
     padding:12px 14px;
-    border-radius:14px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 18%, transparent);
     background:var(--jobtrack-surface);
   }
@@ -900,7 +900,7 @@
     color:var(--text-light);
   }
   .jobtrack-followup-meta{
-    font-size:.85rem;
+    font-size:var(--type-caption);
     color:var(--text-muted);
   }
   .jobtrack-followup-actions{
@@ -914,7 +914,7 @@
     gap:6px;
   }
   .jobtrack-tag{
-    font-size:.72rem;
+    font-size:var(--type-caption);
     padding:4px 8px;
     border-radius:999px;
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 25%, transparent);
@@ -926,7 +926,7 @@
     display:grid;
     gap:10px;
     padding:12px;
-    border-radius:14px;
+    border-radius:var(--radius-control);
     border:1px dashed color-mix(in srgb,var(--jobtrack-accent) 30%, transparent);
     background:var(--jobtrack-surface);
   }
@@ -964,7 +964,7 @@
     display:flex;
     justify-content:space-between;
     align-items:center;
-    font-size:.86rem;
+    font-size:var(--type-card-text);
     color:var(--text-light);
   }
   .jobtrack-funnel-bar{
@@ -986,12 +986,12 @@
   .jobtrack-funnel-conversions{
     display:grid;
     gap:6px;
-    font-size:.82rem;
+    font-size:var(--type-card-text);
     color:var(--text-muted);
   }
   .jobtrack-funnel-conversion{
     padding:6px 8px;
-    border-radius:10px;
+    border-radius:var(--radius-card);
     background:var(--jobtrack-surface);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 12%, transparent);
   }
@@ -1005,10 +1005,10 @@
     gap:12px;
     align-items:center;
     padding:8px 10px;
-    border-radius:12px;
+    border-radius:var(--radius-card);
     background:var(--jobtrack-surface);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 14%, transparent);
-    font-size:.86rem;
+    font-size:var(--type-card-text);
   }
   .jobtrack-time-row span{
     color:var(--text-muted);
@@ -1035,11 +1035,11 @@
     flex-wrap:wrap;
     align-items:center;
     gap:8px;
-    font-size:.78rem;
+    font-size:var(--type-caption);
     color:var(--text-muted);
   }
   .jobtrack-legend-label{
-    font-size:.72rem;
+    font-size:var(--type-caption);
     text-transform:uppercase;
     letter-spacing:.14em;
     color:var(--text-muted);
@@ -1050,7 +1050,7 @@
     justify-content:center;
     padding:3px 8px;
     border-radius:999px;
-    font-size:.7rem;
+    font-size:var(--type-caption);
     font-weight:600;
     letter-spacing:.05em;
     text-transform:uppercase;
@@ -1095,7 +1095,7 @@
   }
   .jobtrack-filter-details,
   .jobtrack-bulk-details{
-    border-radius:16px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 18%, transparent);
     background:var(--jobtrack-surface);
     overflow:hidden;
@@ -1145,7 +1145,7 @@
     justify-content:center;
     padding:3px 8px;
     border-radius:999px;
-    font-size:.7rem;
+    font-size:var(--type-caption);
     font-weight:600;
     letter-spacing:.05em;
     text-transform:uppercase;
@@ -1163,7 +1163,7 @@
     gap:6px;
     padding:4px 10px;
     border-radius:999px;
-    font-size:.72rem;
+    font-size:var(--type-caption);
     font-weight:600;
     text-transform:uppercase;
     letter-spacing:.06em;
@@ -1214,7 +1214,7 @@
     display:none;
   }
   .jobtrack-import-progress-label{
-    font-size:.82rem;
+    font-size:var(--type-card-text);
     color:var(--text-muted);
   }
   .jobtrack-import-progress-bar{
@@ -1228,7 +1228,7 @@
     gap:12px;
     align-items:center;
     padding:12px 14px;
-    border-radius:12px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 18%, transparent);
     background:var(--jobtrack-surface);
   }
@@ -1237,7 +1237,7 @@
   }
   .jobtrack-undo-message{
     flex:1;
-    font-size:.9rem;
+    font-size:var(--type-card-text);
     color:var(--text-muted);
   }
 
@@ -1250,7 +1250,7 @@
   }
   .jobtrack-recent-item{
     padding:12px 14px;
-    border-radius:14px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 18%, transparent);
     background:var(--jobtrack-surface);
     display:grid;
@@ -1260,11 +1260,11 @@
   }
   .jobtrack-recent-title{
     font-weight:600;
-    font-size:1rem;
+    font-size:var(--type-card-title);
   }
   .jobtrack-recent-meta{
     color:var(--text-muted);
-    font-size:.9rem;
+    font-size:var(--type-card-text);
   }
   .jobtrack-prospect-list{
     list-style:none;
@@ -1275,7 +1275,7 @@
   }
   .jobtrack-prospect-item{
     padding:16px 18px;
-    border-radius:18px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 28%, transparent);
     background:var(--jobtrack-surface);
     display:grid;
@@ -1285,7 +1285,7 @@
   }
   .jobtrack-prospect-title{
     font-weight:600;
-    font-size:1rem;
+    font-size:var(--type-card-title);
     min-width:0;
   }
   .jobtrack-prospect-head{
@@ -1300,7 +1300,7 @@
     justify-content:center;
     width:32px;
     height:32px;
-    border-radius:10px;
+    border-radius:var(--radius-card);
     font-weight:700;
     color:color-mix(in srgb,#ffffff 90%, var(--bg) 10%);
     background:linear-gradient(135deg,
@@ -1310,7 +1310,7 @@
   }
   .jobtrack-prospect-posted{
     margin-left:auto;
-    font-size:.8rem;
+    font-size:var(--type-caption);
     font-weight:600;
     text-transform:uppercase;
     letter-spacing:.12em;
@@ -1322,10 +1322,10 @@
   }
   .jobtrack-prospect-meta{
     color:var(--text-muted);
-    font-size:.9rem;
+    font-size:var(--type-card-text);
   }
   .jobtrack-prospect-link{
-    font-size:.9rem;
+    font-size:var(--type-card-text);
     color:color-mix(in srgb,var(--jobtrack-accent) 85%, #ffffff 15%);
     text-decoration:underline;
     text-decoration-thickness:2px;
@@ -1334,7 +1334,7 @@
   .jobtrack-prospect-notes{
     margin:0;
     color:var(--text-muted);
-    font-size:.9rem;
+    font-size:var(--type-card-text);
     line-height:1.5;
   }
   .jobtrack-prospect-actions{
@@ -1344,7 +1344,7 @@
   }
   .jobtrack-prospect-action{
     padding:6px 10px;
-    font-size:.85rem;
+    font-size:var(--type-card-text);
   }
   .jobtrack-prospect-review-list{
     display:grid;
@@ -1394,7 +1394,7 @@
   }
   .jobtrack-prospect-empty{
     color:var(--text-muted);
-    font-size:.95rem;
+    font-size:var(--type-body);
   }
   .jobtrack-recent-attachments{
     display:flex;
@@ -1408,15 +1408,15 @@
   }
   .jobtrack-attachment-btn{
     padding:6px 10px;
-    font-size:.85rem;
+    font-size:var(--type-button);
   }
   .jobtrack-recent-action{
     padding:6px 10px;
-    font-size:.85rem;
+    font-size:var(--type-card-text);
   }
   .jobtrack-recent-empty{
     color:var(--text-muted);
-    font-size:.95rem;
+    font-size:var(--type-body);
   }
 
   .jobtrack-dashboard-head{
@@ -1432,7 +1432,7 @@
   }
   .jobtrack-kpi-meta{
     margin:0;
-    font-size:.82rem;
+    font-size:var(--type-caption);
     color:var(--text-muted);
   }
   .jobtrack-filter{
@@ -1470,7 +1470,7 @@
   }
   .jobtrack-kpi{
     padding:16px;
-    border-radius:16px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 18%, transparent);
     background:var(--jobtrack-surface);
     display:grid;
@@ -1481,15 +1481,15 @@
   .jobtrack-kpi-label{
     margin:0;
     color:var(--text-muted);
-    font-size:.88rem;
+    font-size:var(--type-card-text);
     text-transform:uppercase;
     letter-spacing:.14em;
   }
   .jobtrack-kpi-value{
     margin:0;
     font-family:'Inter',sans-serif;
-    font-size:clamp(1.6rem,2.8vw,2.1rem);
-    font-weight:600;
+    font-size:var(--type-page-title);
+    font-weight:750;
     color:var(--text-light);
   }
 
@@ -1507,7 +1507,7 @@
     display:grid;
     gap:12px;
     padding:16px;
-    border-radius:18px;
+    border-radius:var(--radius-frame);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 18%, transparent);
     background:var(--jobtrack-surface);
     overflow-wrap:anywhere;
@@ -1515,15 +1515,15 @@
   }
   .jobtrack-panel h3{
     margin:0;
-    font-size:1.05rem;
+    font-size:var(--type-card-title);
   }
   .jobtrack-panel-subtitle{
     margin:6px 0 0;
     color:var(--text-muted);
-    font-size:.9rem;
+    font-size:var(--type-card-text);
   }
   .jobtrack-panel-meta{
-    font-size:.88rem;
+    font-size:var(--type-card-text);
     color:var(--text-muted);
   }
 
@@ -1541,10 +1541,10 @@
     display:flex;
     align-items:center;
     justify-content:center;
-    font-size:.95rem;
+    font-size:var(--type-body);
     color:var(--text-muted);
     background:color-mix(in srgb,var(--surface) 80%, transparent);
-    border-radius:14px;
+    border-radius:var(--radius-card);
   }
   .jobtrack-chart-overlay[data-state="hidden"]{
     display:none;
@@ -1570,7 +1570,7 @@
     grid-row:1;
     display:flex;
     gap:var(--jobtrack-calendar-month-gap);
-    font-size:.72rem;
+    font-size:var(--type-caption);
     color:var(--text-muted);
     min-height:16px;
     width:max-content;
@@ -1579,7 +1579,7 @@
     flex:0 0 var(--jobtrack-calendar-block-width);
     text-transform:uppercase;
     letter-spacing:.12em;
-    font-size:.68rem;
+    font-size:var(--type-caption);
   }
   .jobtrack-calendar{
     grid-column:1;
@@ -1626,7 +1626,7 @@
     display:grid;
     grid-template-columns:repeat(7, var(--jobtrack-weekday-cell));
     gap:var(--jobtrack-weekday-gap);
-    font-size:.72rem;
+    font-size:var(--type-caption);
     color:var(--text-muted);
     text-align:center;
   }
@@ -1658,7 +1658,7 @@
     align-items:center;
     gap:8px;
     justify-content:flex-end;
-    font-size:.85rem;
+    font-size:var(--type-caption);
     color:var(--text-muted);
   }
   .jobtrack-legend-swatches{
@@ -1681,7 +1681,7 @@
   .jobtrack-dashboard-status{
     margin:0;
     color:var(--text-muted);
-    font-size:.95rem;
+    font-size:var(--type-body);
   }
   .jobtrack-dashboard-status[data-tone="error"]{
     color:var(--danger);
@@ -1703,7 +1703,7 @@
   }
   .jobtrack-map-placeholder{
     color:var(--text-muted);
-    font-size:.95rem;
+    font-size:var(--type-body);
   }
   .jobtrack-map-svg .state path,
   .jobtrack-map-svg .state circle{
@@ -1745,7 +1745,7 @@
   .jobtrack-map-meta{
     display:flex;
     justify-content:flex-end;
-    font-size:.85rem;
+    font-size:var(--type-caption);
     color:var(--text-muted);
   }
   .jobtrack-map-remote{
@@ -1766,7 +1766,7 @@
     background:var(--jobtrack-surface);
   }
   .jobtrack-detail-body{
-    font-size:.95rem;
+    font-size:var(--type-body);
     color:var(--text-muted);
     display:grid;
     gap:12px;
@@ -1797,7 +1797,7 @@
     justify-content:space-between;
     flex-wrap:wrap;
     gap:6px;
-    font-size:.72rem;
+    font-size:var(--type-caption);
     text-transform:uppercase;
     letter-spacing:.16em;
     color:var(--text-muted);
@@ -1811,7 +1811,7 @@
   }
   .jobtrack-detail-entry{
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 16%, transparent);
-    border-radius:12px;
+    border-radius:var(--radius-card);
     padding:10px 12px;
     background:var(--jobtrack-surface);
     color:var(--text-light);
@@ -1835,15 +1835,15 @@
     transform:none;
   }
   .jobtrack-detail-entry:focus-visible{
-    outline:2px solid color-mix(in srgb,var(--jobtrack-accent) 70%, #ffffff 30%);
+    outline:2px solid var(--jobtrack-accent);
     outline-offset:2px;
   }
   .jobtrack-detail-entry-title{
     font-weight:600;
-    font-size:.95rem;
+    font-size:var(--type-card-title);
   }
   .jobtrack-detail-entry-meta{
-    font-size:.85rem;
+    font-size:var(--type-caption);
     color:var(--text-muted);
   }
   .jobtrack-entry-modal .modal-title-strip{
@@ -1852,7 +1852,7 @@
   .jobtrack-modal-subtitle{
     margin:8px 0 0;
     color:var(--text-muted);
-    font-size:.95rem;
+    font-size:var(--type-card-title);
   }
   .jobtrack-modal-body{
     display:grid;
@@ -1881,14 +1881,14 @@
     align-items:start;
   }
   .jobtrack-modal-meta-label{
-    font-size:.78rem;
+    font-size:var(--type-caption);
     text-transform:uppercase;
     letter-spacing:.14em;
     color:var(--text-muted);
   }
   .jobtrack-modal-meta-value{
     color:var(--text-light);
-    font-size:.95rem;
+    font-size:var(--type-body);
     min-width:0;
     overflow-wrap:anywhere;
     word-break:break-word;
@@ -1896,7 +1896,7 @@
   .jobtrack-modal-notes{
     margin:0;
     color:var(--text-light);
-    font-size:.95rem;
+    font-size:var(--type-body);
     line-height:1.6;
     white-space:pre-line;
     overflow-wrap:anywhere;
@@ -1920,7 +1920,7 @@
   }
   .jobtrack-modal-attachments-title{
     font-weight:600;
-    font-size:.95rem;
+    font-size:var(--type-card-title);
     margin:0;
   }
   .jobtrack-modal-attachment-list{
@@ -1936,7 +1936,7 @@
     justify-content:space-between;
     gap:10px;
     padding:8px 10px;
-    border-radius:10px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 16%, transparent);
     background:var(--jobtrack-surface);
   }
@@ -1947,7 +1947,7 @@
     flex:1;
   }
   .jobtrack-modal-attachment-name{
-    font-size:.9rem;
+    font-size:var(--type-card-text);
     color:var(--text-light);
     overflow-wrap:anywhere;
     word-break:break-word;
@@ -1957,13 +1957,13 @@
     gap:8px;
     align-items:center;
     color:var(--text-muted);
-    font-size:.78rem;
+    font-size:var(--type-caption);
     text-transform:uppercase;
     letter-spacing:.08em;
   }
   .jobtrack-modal-attachment-btn{
     padding:6px 10px;
-    font-size:.85rem;
+    font-size:var(--type-button);
     flex-shrink:0;
   }
   .jobtrack-modal-actions{
@@ -2019,19 +2019,19 @@
     justify-content:space-between;
     gap:10px;
     padding:8px 10px;
-    border-radius:10px;
+    border-radius:var(--radius-card);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 16%, transparent);
     background:var(--jobtrack-surface);
     overflow-wrap:anywhere;
     word-break:break-word;
   }
   .jobtrack-modal-history-status{
-    font-size:.9rem;
+    font-size:var(--type-card-text);
     font-weight:600;
     color:var(--text-light);
   }
   .jobtrack-modal-history-date{
-    font-size:.78rem;
+    font-size:var(--type-caption);
     color:var(--text-muted);
     text-transform:uppercase;
     letter-spacing:.08em;
@@ -2041,11 +2041,11 @@
     z-index:200;
     max-width:240px;
     padding:8px 10px;
-    border-radius:10px;
+    border-radius:var(--radius-card);
     background:var(--jobtrack-surface);
     border:1px solid color-mix(in srgb,var(--jobtrack-accent) 28%, transparent);
     color:var(--text-light);
-    font-size:.82rem;
+    font-size:var(--type-card-text);
     line-height:1.3;
     white-space:pre-line;
     box-shadow:0 3px 12px rgb(21 46 57 / .14);
@@ -2093,7 +2093,7 @@
     .jobtrack-tablist:has(.jobtrack-tab[data-jobtrack-locked="true"])::after{
       grid-column:2;
       padding:0;
-      font-size:.76rem;
+      font-size:var(--type-caption);
       content:"Sign in to unlock tracking.";
     }
   }
@@ -2145,7 +2145,7 @@
   .suite-app-heading { display: contents; }
   #suite-applications-title {
     grid-column: 1; grid-row: 1; align-self: center; margin: 0;
-    font-size: clamp(1.75rem, 3.1vw, 2.65rem); line-height: 1.1; letter-spacing: -.035em;
+    font-size: var(--type-display-mobile); line-height: 1.1; letter-spacing: -.035em;
   }
   .suite-app-heading .suite-add-application {
     grid-column: 3; grid-row: 1; align-self: center; display: inline-block;
@@ -2169,7 +2169,7 @@
   }
   .suite-app-filters-button {
     display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 7px; white-space: nowrap;
-    padding: 8px 12px; cursor: pointer; font-weight: 600;
+    padding: 8px 12px; cursor: pointer; font-weight: 700;
   }
   .suite-app-filters-button:is(:hover, [aria-expanded="true"]) { border-color: var(--resume-accent); color: var(--resume-accent-dark); }
   .suite-columns-panel {
@@ -2186,7 +2186,7 @@
   }
   .suite-column-options label {
     display: flex; align-items: center; gap: 8px; min-height: 40px;
-    font-size: .9rem; line-height: 1.25; cursor: pointer;
+    font-size: var(--type-card-text); line-height: 1.25; cursor: pointer;
   }
   .suite-column-options input[type="checkbox"] {
     flex: none; width: 16px; height: 16px; min-width: 16px; min-height: 16px;
@@ -2194,12 +2194,12 @@
   }
   .suite-columns-panel button, .jobtrack-entry-view[data-view="table"] [data-column="actions"] button {
     min-height: 44px; padding: 0 3px; border: 0; background: transparent;
-    color: var(--resume-accent-dark); font: inherit; font-weight: 650;
+    color: var(--resume-accent-dark); font: inherit; font-weight: 700;
     text-decoration: underline; text-underline-offset: .18em; cursor: pointer;
   }
   .suite-table-navigation {
     display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
-    gap: 4px 12px; margin-block: -4px; color: var(--resume-muted); font-size: .875rem;
+    gap: 4px 12px; margin-block: -4px; color: var(--resume-muted); font-size: var(--type-card-text);
   }
   .suite-table-navigation:has(.suite-table-pager:not([hidden])) {
     position: sticky; top: var(--jobtrack-pager-top, 0px); z-index: 2; padding-block: 3px; background: #fff;
@@ -2213,7 +2213,7 @@
   .suite-table-pager button {
     display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px;
     padding: 4px 7px; border: 1px solid var(--resume-line); border-radius: 5px;
-    background: #fff; color: var(--resume-accent-dark); font: inherit; font-weight: 650; cursor: pointer;
+    background: #fff; color: var(--resume-accent-dark); font: inherit; font-weight: 700; cursor: pointer;
   }
   .suite-table-pager button:hover:not(:disabled) { border-color: var(--resume-accent); background: var(--resume-wash); }
   .suite-table-pager button:disabled { opacity: .48; cursor: default; }
@@ -2282,7 +2282,7 @@
     padding: 3px 8px;
     border: 0;
     color: var(--resume-ink);
-    font-size: .9rem;
+    font-size: var(--type-card-text);
     line-height: 1.35;
     white-space: normal;
   }
@@ -2290,7 +2290,7 @@
     min-height: 44px;
     align-content: center;
     color: var(--resume-muted);
-    font-size: .82rem;
+    font-size: var(--type-card-text);
     font-weight: 650;
     text-transform: none;
     letter-spacing: normal;
@@ -2346,13 +2346,13 @@
   }
   [data-jobtrack="entry-view-wrap"][data-view="compact"] .jobtrack-table-cell {
     display: block; padding: 4px 0; border: 0; background: transparent; color: var(--resume-ink);
-    font-family: inherit; font-size: .94rem; text-transform: none; letter-spacing: normal;
+    font-family: inherit; font-size: var(--type-body); text-transform: none; letter-spacing: normal;
   }
   [data-jobtrack="entry-view-wrap"][data-view="compact"] .jobtrack-table-head > :not(.jobtrack-table-select, [data-jobtrack-sort="title"], [data-jobtrack-sort="status"], .suite-activity-heading) { display: none; }
   [data-jobtrack="entry-view-wrap"][data-view="compact"] .jobtrack-table-header { font-weight: 700; }
   .jobtrack-table-head .jobtrack-table-select::after, .jobtrack-table-head .suite-activity-heading::after { content: none; }
   [data-jobtrack="entry-view-wrap"][data-view="compact"] .suite-row-job { display: grid; gap: 3px; line-height: 1.25; }
-  .suite-row-job strong { font-size: 1rem; font-weight: 700; }
+  .suite-row-job strong { font-size: var(--type-card-title); font-weight: 700; }
   .suite-row-job span { color: var(--resume-muted); }
   .jobtrack-list-card .jobtrack-checkbox { display: grid; place-items: center; min-height: 44px; width: 100%; cursor: pointer; }
   .jobtrack-list-card .jobtrack-checkbox-input { width: 15px; height: 15px; min-width: 15px; min-height: 15px; margin: 0; accent-color: var(--resume-accent); }
@@ -2366,7 +2366,7 @@
   .jobtrack-entry-view[data-view="compact"] .jobtrack-status-pill:is([data-tone="prospect"], [data-tone="inactive"], [data-tone="withdrawn"], [data-tone="rejected"])::before { background: var(--resume-muted); }
   .jobtrack-table-row button.suite-row-activity {
     display: inline-block; min-height: 44px; max-width: 100%; margin: 0; padding: 0; border: 0; background: transparent;
-    color: var(--resume-accent-dark); font: inherit; font-weight: 650; text-align: start; text-decoration: underline; text-underline-offset: .18em; cursor: pointer;
+    color: var(--resume-accent-dark); font: inherit; font-weight: 700; text-align: start; text-decoration: underline; text-underline-offset: .18em; cursor: pointer;
   }
   .jobtrack-list-card :is(a, input, button, summary):focus-visible { outline: 2px solid var(--resume-accent); outline-offset: 2px; }
   .jobtrack-list-card .jobtrack-table-empty { margin: 0; padding: 20px 4px; border: 0; background: #fff; color: var(--resume-muted); }
@@ -2392,7 +2392,7 @@
     }
     .jobtrack-entry-view[data-view="table"] .jobtrack-table-head::before {
       content: "Sort"; order: -1; flex: none; white-space: nowrap;
-      margin-inline-end: 3px; color: var(--resume-muted); font-size: .75rem;
+      margin-inline-end: 3px; color: var(--resume-muted); font-size: var(--type-caption);
     }
     .jobtrack-entry-view[data-view="table"] .jobtrack-table-head > .jobtrack-table-select { order: -2; flex: 0 0 44px; }
     .jobtrack-entry-view[data-view="table"] .jobtrack-table-head > button {
@@ -2421,7 +2421,7 @@
     .jobtrack-entry-view[data-view="table"] .jobtrack-table-row [data-column="title"] {
       grid-area: 1 / 1 / 2 / -1;
       display: grid; align-content: center;
-      padding-inline-start: 46px; min-height: 44px; font-size: 1rem;
+      padding-inline-start: 46px; min-height: 44px; font-size: var(--type-card-title);
     }
     .jobtrack-entry-view[data-view="table"] .jobtrack-table-row:has([data-column="company"]:not([hidden])) [data-column="title"] {
       min-height: 0; padding-top: 7px;
@@ -2436,14 +2436,14 @@
       grid-area: 2 / 2 / 3 / 3; align-self: start; justify-self: end;
     }
     .jobtrack-entry-view[data-view="table"] .jobtrack-table-row:has([data-column="activity"]:not([hidden])) [data-column="date"] {
-      grid-area: 3 / 1 / 4 / 2; align-self: center; color: var(--resume-muted); font-size: .82rem;
+      grid-area: 3 / 1 / 4 / 2; align-self: center; color: var(--resume-muted); font-size: var(--type-caption);
     }
     .jobtrack-entry-view[data-view="table"] .jobtrack-table-row:has([data-column="date"]:not([hidden])) [data-column="activity"] {
       grid-area: 3 / 2 / 4 / 3; align-self: center; justify-self: end; text-align: end;
     }
     .jobtrack-entry-view[data-view="table"] .jobtrack-table-row [data-label]:not([data-column="title"], [data-column="company"], [data-column="activity"], [data-column="status"], [data-column="date"], [data-column="select"], [data-column="actions"])::before {
       content: attr(data-label);
-      display: block; margin-bottom: 2px; color: var(--resume-muted); font-size: .75rem; font-weight: 600;
+      display: block; margin-bottom: 2px; color: var(--resume-muted); font-size: var(--type-caption); font-weight: 600;
     }
     .jobtrack-entry-view[data-view="table"] .jobtrack-table-row .jobtrack-tag-list { gap: 4px; }
     .jobtrack-entry-view[data-view="table"] .jobtrack-table-row button.suite-row-activity { margin-block: -2px 0; text-align: end; }
@@ -2458,8 +2458,8 @@
     [data-jobtrack="entry-view-wrap"][data-view="compact"] .jobtrack-table-cell { padding: 1px 0; }
     [data-jobtrack="entry-view-wrap"][data-view="compact"] .jobtrack-table-select { grid-area: 1 / 1 / 3; }
     [data-jobtrack="entry-view-wrap"][data-view="compact"] .suite-row-job { grid-area: 1 / 2 / 3; }
-    [data-jobtrack="entry-view-wrap"][data-view="compact"] [data-label="Status"] { grid-area: 1 / 3; align-self: end; text-align: end; font-size: .8rem; }
-    [data-jobtrack="entry-view-wrap"][data-view="compact"] .suite-row-links { grid-area: 2 / 3; align-self: start; text-align: end; font-size: .85rem; }
+    [data-jobtrack="entry-view-wrap"][data-view="compact"] [data-label="Status"] { grid-area: 1 / 3; align-self: end; text-align: end; font-size: var(--type-caption); }
+    [data-jobtrack="entry-view-wrap"][data-view="compact"] .suite-row-links { grid-area: 2 / 3; align-self: start; text-align: end; font-size: var(--type-card-text); }
     .suite-row-links .suite-row-activity { line-height: 1.25; }
     .jobtrack-table-row .suite-row-links button.suite-row-activity { min-width: 44px; min-height: 44px; text-align: end; }
   }

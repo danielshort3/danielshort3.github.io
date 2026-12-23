@@ -856,7 +856,7 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
     /<h2 class="visually-hidden" id="home-accordion-title">/.test(html),
   'closed homepage should contain a visible authored introduction before hidden panels');
   assert(welcomeTitle === 'Daniel Short' &&
-    personal.page.sections[0].props.welcome.summary === 'I’m a business analyst in western Colorado. I build reporting tools, test machine learning models and make games for fun.' &&
+    personal.page.sections[0].props.welcome.summary === 'I’m a business analyst in western Colorado. I build reporting tools, test machine learning models, and make games for fun.' &&
     browseLink.href === '/portfolio' && browseLink.label === 'Browse all projects' &&
     welcomeHtml.includes(`<a class="site-frame__welcome-browse" href="${browseLink.href}">${browseLink.label} <span aria-hidden="true"><svg class="site-direction-arrow"`) &&
     welcomeHtml.includes('class="site-frame__welcome-report" href="/portfolio/retailStore">See a reporting project</a>') &&
@@ -864,8 +864,8 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
     html.includes('<noscript><nav class="home-accordion__noscript" aria-label="Explore the site">'),
   'closed homepage should use the selected short introduction, the library and direct reporting links, and no-script library navigation');
   [
-    ['projects', '/portfolio', 'View all projects'],
-    ['games', '/games', 'View all games']
+    ['projects', '/portfolio', 'Browse all projects'],
+    ['games', '/games', 'Browse all games']
   ].forEach(([id, href, label]) => {
     const itemHtml = getItemHtml(id);
     const ctaMarker = `data-home-library-open="${id}"`;
@@ -880,9 +880,9 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
     `${id} View all link should keep its canonical fallback while exposing an authored in-page library and return control`);
   });
   const toolsOverview = getItemHtml('tools');
-  assert(/<a\b[^>]*href="\/tools"[^>]*>View all tools\b/.test(toolsOverview) &&
+  assert(/<a\b[^>]*href="\/tools"[^>]*>Browse all tools\b/.test(toolsOverview) &&
     !toolsOverview.includes('data-home-library-open') && !toolsOverview.includes('data-home-library-view'),
-  'View all tools should open the account-aware Tools directory directly');
+  'Browse all tools should open the account-aware Tools directory directly');
   assert(count(html, /data-home-library-view=/g) === 2 &&
     count(html, /data-home-library-open=/g) === 2 &&
     count(html, /data-home-library-close=/g) === 2 &&
@@ -1083,7 +1083,7 @@ module.exports = function runHomeCategoryAccordionTests({ assert }) {
   const featuredTools = categories.find((category) => category.id === 'tools').items;
   assert(featuredTools.every((tool) => homeLibraryData.tools.items.some((item) =>
     item.id === tool.id && item.image === versionedImageUrl(`/${tool.image}`))),
-  'View all tools should use the same original icon set as the homepage featured tools');
+  'Browse all tools should use the same original icon set as the homepage featured tools');
   assert(!fs.existsSync(path.join(ROOT, 'build', 'generate-home-library-visuals.js')) &&
     !fs.existsSync(path.join(ROOT, 'img', 'home-previews', 'sources')),
   'generated preview WebPs should be authoritative static assets without an old screenshot or code-art regeneration path');

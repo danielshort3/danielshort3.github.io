@@ -206,8 +206,8 @@
     display: block;
     min-width: 0;
     color: inherit;
-    font-size: clamp(.64rem, 1.45vh, .72rem);
-    font-weight: 790;
+    font-size: var(--type-caption);
+    font-weight: 800;
     letter-spacing: .035em;
     line-height: 1;
     text-align: center;
@@ -277,7 +277,7 @@
     min-height: var(--personal-toolbar-size);
     padding-block: 8px;
     padding-inline: max(var(--personal-content-gutter), calc(50% - var(--personal-content-half-width)));
-    border-bottom: 1px solid color-mix(in srgb, var(--panel-color) 22%, #dce3ec 78%);
+    border-bottom: 1px solid color-mix(in srgb, var(--panel-color) 22%, #cbd5e1 78%);
     background: rgba(255, 255, 255, .97);
     backdrop-filter: blur(10px);
   }
@@ -292,13 +292,13 @@
     min-width: 0;
     max-width: 100%;
     padding: 0 11px 0 8px;
-    border: 1px solid color-mix(in srgb, var(--panel-color) 58%, #cbd5e1 42%);
+    border: 1px solid color-mix(in srgb, var(--panel-color) 58%, #dce3ec 42%);
     border-radius: 6px;
     color: color-mix(in srgb, var(--panel-color) 80%, #091f3b 20%);
     background: transparent;
     font-family: var(--font-ui, "Inter", system-ui, sans-serif);
-    font-size: .8rem;
-    font-weight: 790;
+    font-size: var(--type-caption);
+    font-weight: 800;
     line-height: 1.2;
     overflow-wrap: anywhere;
     text-decoration: none;
@@ -329,7 +329,7 @@
   .personal-accordion__context-label {
     min-width: 0;
     font-family: var(--font-ui, "Inter", system-ui, sans-serif);
-    font-size: .78rem;
+    font-size: var(--type-caption);
     font-weight: 800;
     letter-spacing: .025em;
     line-height: 1.2;
@@ -339,7 +339,7 @@
   .personal-accordion__back:is(:hover, :focus-visible) {
     color: #ffffff;
     background: var(--panel-color);
-    outline: 3px solid color-mix(in srgb, var(--panel-color) 25%, transparent);
+    outline: 3px solid var(--panel-color);
     outline-offset: 2px;
   }
 
@@ -396,7 +396,7 @@
     margin-top: 8px !important;
     color: #64748b !important;
     font-family: var(--font-ui, "Inter", system-ui, sans-serif);
-    font-size: .72rem !important;
+    font-size: var(--type-caption) !important;
     font-weight: 700;
     letter-spacing: .04em;
     line-height: 1.2;
@@ -429,7 +429,7 @@
     position: relative;
     z-index: 4;
     width: 100%;
-    border-bottom-color: color-mix(in srgb, var(--panel-color) 20%, #dce3ec 80%);
+    border-bottom-color: color-mix(in srgb, var(--panel-color) 20%, #cbd5e1 80%);
     background: #ffffff;
   }
 
@@ -439,9 +439,9 @@
     height: 64px;
     place-items: center;
     border: 2px solid currentColor;
-    border-radius: 12px;
+    border-radius: var(--radius-card);
     font-size: 1.55rem;
-    font-weight: 850;
+    font-weight: 800;
   }
 
   @media (max-width: 959px), (max-height: 619px) {
@@ -488,7 +488,7 @@
     }
 
     .personal-accordion__rail-label {
-      font-size: .76rem;
+      font-size: var(--type-caption);
       letter-spacing: .04em;
       writing-mode: horizontal-tb;
       transform: none;
@@ -524,7 +524,7 @@
       gap: 8px 12px;
       min-height: var(--personal-toolbar-size);
       padding: 8px var(--personal-content-gutter);
-      border-bottom: 1px solid color-mix(in srgb, var(--panel-color) 22%, #dce3ec 78%);
+      border-bottom: 1px solid color-mix(in srgb, var(--panel-color) 22%, #cbd5e1 78%);
       color: #091f3b;
       background: rgba(255, 255, 255, .98);
     }
@@ -534,10 +534,10 @@
       gap: 5px;
       min-height: 44px;
       padding: 0 7px 0 5px;
-      border-color: color-mix(in srgb, var(--panel-color) 58%, #cbd5e1 42%);
+      border-color: color-mix(in srgb, var(--panel-color) 58%, #dce3ec 42%);
       color: color-mix(in srgb, var(--panel-color) 80%, #091f3b 20%);
       background: transparent;
-      font-size: .72rem;
+      font-size: var(--type-caption);
     }
 
     .personal-accordion__back:is(:hover, :focus-visible) {
@@ -666,7 +666,7 @@
   }
 
   body.personal-accordion-page[data-personal-chrome="compact"] .project-main--compact .project-hero h1 {
-    font-size: clamp(2rem, 4vw, 3.15rem);
+    font-size: var(--type-page-title);
     line-height: 1.04;
     overflow-wrap: break-word;
     text-wrap: balance;
@@ -699,7 +699,7 @@
   }
 
   body.personal-accordion-page[data-personal-chrome="compact"] .project-main--compact .project-link {
-    border-color: color-mix(in srgb, var(--category-projects, #005fed) 22%, #cbd5e1 78%);
+    border-color: color-mix(in srgb, var(--category-projects, #005fed) 22%, #dce3ec 78%);
     background: #f8fafc;
   }
 
@@ -750,7 +750,7 @@
 
     body.personal-accordion-page[data-personal-chrome="compact"] .nav-search-input {
       min-height: 44px;
-      border-radius: 10px;
+      border-radius: var(--radius-control);
     }
 
     body.personal-accordion-page[data-personal-chrome="compact"] .nav-search.nav-search-is-enhanced:not(.is-expanded) .nav-search-input {
@@ -769,7 +769,7 @@
       height: 44px;
       min-height: 44px;
       border: 1px solid rgba(9, 31, 59, .18);
-      border-radius: 10px;
+      border-radius: var(--radius-control);
       color: #091f3b;
       background: #ffffff;
     }
@@ -809,7 +809,7 @@
       margin-inline: auto;
       overflow: hidden;
       border: 1px solid var(--personal-shell-border);
-      border-radius: 12px;
+      border-radius: var(--radius-frame);
       background: #ffffff;
       box-shadow: var(--personal-shell-shadow);
     }
@@ -924,7 +924,7 @@
     }
 
     body.personal-accordion-page[data-personal-chrome="compact"] .project-main--compact .project-hero h1 {
-      font-size: clamp(1.75rem, 8vw, 2.35rem);
+      font-size: var(--type-page-title);
       line-height: 1.04;
       overflow-wrap: break-word;
       text-wrap: balance;
@@ -1076,7 +1076,7 @@
   body.personal-accordion-page[data-personal-category="tools"][data-tools-layout] .personal-accordion__toolbar {
     min-height: var(--personal-toolbar-size);
     padding: 8px var(--personal-content-gutter);
-    border-bottom-color: color-mix(in srgb, #087f8c 16%, #dce3ec 84%);
+    border-bottom-color: color-mix(in srgb, #087f8c 16%, #cbd5e1 84%);
     background: #ffffff;
     backdrop-filter: none;
   }
@@ -1097,7 +1097,7 @@
     margin: 0;
     padding: 8px 0;
     overflow: visible;
-    border-bottom: 1px solid color-mix(in srgb, #087f8c 16%, #dce3ec 84%);
+    border-bottom: 1px solid color-mix(in srgb, #087f8c 16%, #cbd5e1 84%);
     background: #ffffff;
     color: #091f3b;
   }
@@ -1124,7 +1124,7 @@
     max-width: none !important;
     margin: 0;
     color: #091f3b;
-    font-size: clamp(1.1rem, 1.55vw, 1.4rem);
+    font-size: var(--type-page-title);
     line-height: 1.12;
     letter-spacing: -.018em;
   }
@@ -1137,7 +1137,7 @@
     max-width: 78ch;
     margin: 0;
     color: #526174;
-    font-size: .8rem;
+    font-size: var(--type-caption);
     line-height: 1.35;
   }
 
@@ -1181,11 +1181,11 @@
     }
 
     body.personal-accordion-page[data-personal-category="tools"] .personal-tool-header h1 {
-      font-size: 1.05rem;
+      font-size: var(--type-page-title);
     }
 
     body.personal-accordion-page[data-personal-category="tools"] .personal-tool-header__summary {
-      font-size: .75rem;
+      font-size: var(--type-caption);
     }
   }
 }

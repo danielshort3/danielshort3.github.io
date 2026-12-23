@@ -37,7 +37,7 @@
     gap: 10px;
     margin: 0 0 4px;
     color: var(--brand-midnight, #091f3b);
-    font-size: .875rem;
+    font-size: var(--type-card-text);
     font-weight: 700;
     letter-spacing: 0;
     line-height: 1.5;
@@ -95,7 +95,7 @@
 
   .home-background__title {
     display: block;
-    font-size: .9375rem;
+    font-size: var(--type-card-title);
     font-weight: 700;
     letter-spacing: -.015em;
     line-height: 1.45;
@@ -120,7 +120,7 @@
     display: block;
     margin-top: 3px;
     color: #334b68;
-    font-size: .8125rem;
+    font-size: var(--type-card-text);
     line-height: 1.5;
   }
 
@@ -132,7 +132,7 @@
     gap: 0 4px;
     min-width: 0;
     color: #526174;
-    font-size: .75rem;
+    font-size: var(--type-caption);
     line-height: 1.5;
   }
 
@@ -152,7 +152,7 @@
   .home-background__issuer-title {
     margin: 0 0 10px;
     color: #091f3b;
-    font-size: .875rem;
+    font-size: var(--type-card-text);
     font-weight: 700;
     letter-spacing: 0;
     line-height: 1.5;
@@ -168,8 +168,8 @@
     min-height: 24px;
     max-width: 100%;
     color: var(--brand-signal-blue, #005fed);
-    font-size: .8125rem;
-    font-weight: 550;
+    font-size: var(--type-card-text);
+    font-weight: 600;
     line-height: 1.5;
     text-decoration: none;
     overflow-wrap: anywhere;

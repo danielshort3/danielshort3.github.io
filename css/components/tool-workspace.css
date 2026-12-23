@@ -25,7 +25,7 @@
     border: 0;
     box-shadow: none;
     min-width: 0;
-    font-size: 15px;
+    font-size: var(--type-body);
     line-height: 1.6;
   }
 
@@ -70,14 +70,14 @@
   body[data-page][data-tools-layout] .tool-workspace h2 {
     margin: 0;
     color: var(--workspace-ink);
-    font-size: 18px;
+    font-size: var(--type-group-title);
     font-weight: 700;
     line-height: 1.4;
     letter-spacing: -.015em;
   }
 
   body[data-page][data-tools-layout] .tool-workspace h3 {
-    font-size: 15px;
+    font-size: var(--type-card-title);
     line-height: 1.4;
   }
 
@@ -88,7 +88,7 @@
   }
 
   body[data-page][data-tools-layout] .tool-workspace :is(input, select, textarea) {
-    font-size: 15px;
+    font-size: var(--type-body);
   }
 
   /* Keep generic input defaults less specific than each tool's joined fields. */
@@ -109,7 +109,7 @@
 
   body[data-page][data-tools-layout] .tool-workspace textarea {
     padding: 14px;
-    font-size: 15px;
+    font-size: var(--type-body);
     line-height: 1.65;
     resize: vertical;
   }
@@ -123,7 +123,7 @@
     color: #17636f;
     box-shadow: none;
     text-shadow: none;
-    font-weight: 600;
+    font-weight: 700;
     transform: none;
     white-space: normal;
   }
@@ -197,7 +197,7 @@
     padding-top: 16px;
     border-top: 1px solid var(--workspace-border);
     color: var(--workspace-muted);
-    font-size: 14px;
+    font-size: var(--type-card-text);
     line-height: 1.5;
     overflow-wrap: anywhere;
   }
@@ -218,7 +218,7 @@
     grid-column: 1 / -1;
     margin: 0;
     color: var(--workspace-muted);
-    font-size: .8125rem;
+    font-size: var(--type-caption);
     line-height: 1.45;
   }
 

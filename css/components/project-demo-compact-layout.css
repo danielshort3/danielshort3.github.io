@@ -47,7 +47,7 @@ html[data-project-demo-theme="brand"] .shape-workspace #erase.drawing-clear {
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: .8125rem;
+  font-size: var(--type-card-text);
 }
 
 html[data-project-demo-theme="brand"] :is(.shape-workspace, .handwriting-rating-workspace) .drawing-canvas-frame:is(#pad-wrapper, .handwriting-pad-frame) {
@@ -77,17 +77,17 @@ html[data-project-demo-theme="brand"] :is(.shape-workspace, .handwriting-rating-
   margin-top: 12px;
 }
 
-.drawing-feedback { margin: 12px 0 0; color: var(--danger); font-size: .8125rem; line-height: 1.5; }
+.drawing-feedback { margin: 12px 0 0; color: var(--danger); font-size: var(--type-card-text); line-height: 1.5; }
 html[data-project-demo-theme="brand"] .drawing-demo .demo-status-actions .aws-status-badge { min-height: 44px; }
 html[data-project-demo-theme="brand"] :is(.drawing-demo, .digit-workspace) button.aws-status-badge:disabled { opacity: 1; }
 html[data-project-demo-theme="brand"] :is(.drawing-demo, .digit-workspace) button.aws-status-badge:not(:disabled) { cursor: pointer; }
 html[data-project-demo-theme="brand"] .digit-workspace .generation-status button.aws-status-badge { min-height: 44px; }
 html[data-project-demo-theme="brand"] .shape-workspace .content > .drawing-results { display: block; padding: 6px 0 0; border: 0; }
 .shape-demo #result-icon .shape-icon { display: block; width: 62px; height: 62px; }
-.shape-demo #result-shape { margin: 0; font-size: 1.0625rem; line-height: 1.4; font-weight: 600; }
+.shape-demo #result-shape { margin: 0; font-size: var(--type-body); line-height: 1.4; font-weight: 600; }
 .shape-demo #shape-score-list { list-style: none; margin: 0; padding: 12px 0 0; }
 .drawing-demo .shape-row.confidence-row { grid-template-columns: 68px minmax(0, 1fr) 51px; border-radius: 0; }
-.drawing-demo .shape-row .shape-name { font-size: .8125rem; }
+.drawing-demo .shape-row .shape-name { font-size: var(--type-card-text); }
 
 .handwriting-demo.demo-surface .drawing-toolbar { margin-top: 12px; }
 .handwriting-demo.demo-surface .drawing-results { padding-top: 6px; }
@@ -166,7 +166,7 @@ html[data-project-demo-theme="brand"] .sentence-search-workspace .example-querie
   background: #ffffff !important;
   border-color: var(--border) !important;
   box-shadow: none !important;
-  font-size: .75rem;
+  font-size: var(--type-caption);
 }
 .sentence-search-workspace #search-feedback:empty { display: none; }
 .sentence-search-workspace #search-feedback:not(:empty) { margin-top: 16px; }

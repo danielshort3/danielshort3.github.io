@@ -1,4 +1,4 @@
-# Conversation archive
+# Conversation Archive
 
 The admin reader sends signed requests directly from the browser to a CPU Lambda in Ohio. The website verifies the existing administrator session, then exchanges its production Vercel OIDC token for a 15-minute role scoped to the reader function URL. Search terms, results, conversation text and local files do not pass through the website's API. Saved passages and history live in the browser.
 

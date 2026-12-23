@@ -39,7 +39,7 @@
     body[data-tools-layout="directory"]
   ) .tools-hero .hero-eyebrow{
     letter-spacing:.12em;
-    font-size:.76rem;
+    font-size:var(--type-caption);
   }
 
   :is(
@@ -536,7 +536,7 @@
   .tools-resume-kicker{
     margin:0;
     color:var(--brand-slate, var(--text-muted));
-    font-size:.68rem;
+    font-size:var(--type-caption);
     font-weight:700;
     letter-spacing:.08em;
     text-transform:uppercase;
@@ -544,7 +544,7 @@
 
   .tools-resume-title{
     margin:0;
-    font-size:.94rem;
+    font-size:var(--type-card-title);
     line-height:1.2;
     letter-spacing:0;
   }
@@ -553,7 +553,7 @@
     min-height:0;
     margin:0;
     color:var(--brand-slate, var(--text-muted));
-    font-size:.82rem;
+    font-size:var(--type-caption);
     line-height:1.5;
   }
 
@@ -579,14 +579,14 @@
 
   .tools-resume-group-title{
     margin:0;
-    font-size:1rem;
+    font-size:var(--type-card-title);
     line-height:1.3;
   }
 
   .tools-resume-group-note{
     margin:0;
     color:var(--brand-slate, var(--text-muted));
-    font-size:.9rem;
+    font-size:var(--type-card-text);
     line-height:1.5;
   }
 
@@ -608,7 +608,7 @@
 
   .tools-resume-card-title{
     margin:0;
-    font-size:1rem;
+    font-size:var(--type-card-title);
     line-height:1.35;
   }
 
@@ -620,7 +620,7 @@
   .tools-resume-card-meta{
     margin:4px 0 0;
     color:var(--brand-slate, var(--text-muted));
-    font-size:.9rem;
+    font-size:var(--type-card-text);
     line-height:1.5;
   }
 
@@ -756,12 +756,12 @@
    personal-tool title in the same cascade layer so the compact shell wins. */
 @layer components {
   body.personal-accordion-page[data-personal-category="tools"] .personal-tool-header:not([data-page-masthead]) h1 {
-    font-size: clamp(1.1rem, 1.55vw, 1.4rem) !important;
+    font-size: var(--type-page-title) !important;
   }
 
   @media (max-width: 959px), (max-height: 619px) {
     body.personal-accordion-page[data-personal-category="tools"] .personal-tool-header:not([data-page-masthead]) h1 {
-      font-size: 1.05rem !important;
+      font-size: var(--type-page-title) !important;
     }
   }
 }
@@ -781,7 +781,7 @@
     box-sizing: border-box;
     min-height: 48px;
     padding: 6px 0;
-    border-bottom: 1px solid color-mix(in srgb, #087f8c 16%, #dce3ec 84%);
+    border-bottom: 1px solid color-mix(in srgb, #087f8c 16%, #cbd5e1 84%);
     background: #ffffff;
   }
 
@@ -833,7 +833,7 @@
     max-width: 78ch;
     margin: 0;
     color: #526174;
-    font-size: .8rem;
+    font-size: var(--type-caption);
     line-height: 1.35;
   }
 
@@ -865,7 +865,7 @@
   }
 
   body.personal-accordion-page[data-personal-category="tools"] .tools-hero .hero-eyebrow {
-    font-size: .72rem;
+    font-size: var(--type-caption);
     letter-spacing: .08em;
     line-height: 1.35;
   }
@@ -902,7 +902,7 @@
     padding: var(--control-padding, 10px 14px);
     border-radius: var(--radius-control, 8px);
     font-size: var(--control-font-size, .875rem);
-    font-weight: 600;
+    font-weight: 700;
     line-height: 1.4;
   }
 
@@ -1050,7 +1050,7 @@
     }
 
     body.personal-accordion-page[data-personal-category="tools"] .personal-tool-header__summary {
-      font-size: .75rem;
+      font-size: var(--type-caption);
     }
 
     body.personal-accordion-page[data-personal-category="tools"] .personal-tool-header .personal-tool-header__account {

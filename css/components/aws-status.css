@@ -38,13 +38,13 @@
 
   .aws-status__heading h2 {
     margin: 0;
-    font-size: clamp(1.15rem, 2vw, 1.4rem);
+    font-size: var(--type-section-title);
     line-height: 1.25;
   }
 
   .aws-status__heading span {
     color: var(--text-muted);
-    font-size: 0.875rem;
+    font-size: var(--type-card-text);
   }
 
   .aws-status__heading span::before {
@@ -56,7 +56,7 @@
     grid-column: 1 / -1;
     margin: 0;
     color: var(--text-muted);
-    font-size: 0.85rem;
+    font-size: var(--type-card-text);
   }
 
   .aws-status__actions {
@@ -80,13 +80,13 @@
   .aws-status__empty {
     margin: 0;
     color: var(--text-muted);
-    font-size: 0.9rem;
+    font-size: var(--type-card-text);
   }
 
   .aws-status__notice {
     margin: 0;
     padding: var(--space-12) var(--space-16);
-    border: 1px solid var(--border-subtle);
+    border: 1px solid var(--surface-border);
     border-radius: var(--radius-card);
     background: var(--surface-light);
   }
@@ -97,7 +97,7 @@
     border: 1px solid var(--surface-border);
     border-radius: var(--radius-card);
     background: var(--surface);
-    font-size: 0.875rem;
+    font-size: var(--type-card-text);
     line-height: 1.5;
   }
 
@@ -136,7 +136,7 @@
   .aws-status__usage-toolbar {
     justify-content: space-between;
     padding-block: var(--space-12) var(--space-8);
-    border-top: 1px solid var(--surface-border);
+    border-top: 1px solid var(--border-subtle);
   }
 
   .aws-status__usage-toolbar h3 {
@@ -147,14 +147,14 @@
     gap: 2px;
     padding: 3px;
     background: var(--surface-light);
-    border-radius: 10px;
+    border-radius: var(--radius-card);
   }
 
   .aws-status__usage-periods button {
     padding: var(--space-8) var(--space-12);
     color: var(--brand-midnight);
     font: inherit;
-    font-weight: 600;
+    font-weight: 700;
     border: 0;
     border-radius: 7px;
     background: transparent;
@@ -182,7 +182,7 @@
   .aws-status__usage,
   .aws-status__project-access,
   .aws-status__providers .aws-status__usage-note {
-    font-size: .8125rem;
+    font-size: var(--type-caption);
     font-variant-numeric: tabular-nums;
   }
 
@@ -246,7 +246,7 @@
     border-radius: var(--space-8);
     color: var(--text-muted);
     font-weight: 650;
-    font-size: 0.8125rem;
+    font-size: var(--type-caption);
   }
 
   .aws-status__projects {
@@ -257,14 +257,14 @@
 
   .aws-status__projects li {
     margin: 0;
-    border-bottom: 1px solid var(--surface-border);
+    border-bottom: 1px solid var(--border-subtle);
   }
 
   .aws-status__projects small {
     grid-column: 1 / -1;
     color: var(--text-muted);
     font-variant-numeric: tabular-nums;
-    font-size: 0.8rem;
+    font-size: var(--type-caption);
   }
 
   .aws-status__worker-state {
@@ -298,7 +298,7 @@
 
   .aws-status__providers [data-aws-status-part="provider-details"] > h3 {
     margin: var(--space-16) 0 var(--space-4);
-    font-size: 1rem;
+    font-size: var(--type-card-title);
   }
 
   .aws-status__providers p,
@@ -315,7 +315,7 @@
     gap: var(--space-2) var(--space-12);
     margin: 0;
     padding-block: var(--space-8);
-    border-top: 1px solid var(--surface-border);
+    border-top: 1px solid var(--border-subtle);
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
@@ -326,7 +326,7 @@
 
   .aws-status__providers-list li > :last-child {
     grid-column: 1 / -1;
-    font-size: 0.8rem;
+    font-size: var(--type-caption);
   }
 
   .aws-status__usage-periods button:focus-visible,
@@ -366,7 +366,7 @@
     display: grid;
     grid-template-columns: var(--aws-status-label-width) minmax(0, 1fr);
     align-items: center;
-    border-bottom: 1px solid var(--surface-border);
+    border-bottom: 1px solid var(--border-subtle);
   }
 
   .aws-status__axis-bands,
@@ -379,7 +379,7 @@
   .aws-status__axis-columns {
     padding-block: var(--space-8);
     color: var(--text-muted);
-    font-size: 0.85rem;
+    font-size: var(--type-caption);
     line-height: 1.35;
     font-variant-numeric: tabular-nums;
     text-align: center;
@@ -388,7 +388,7 @@
   .aws-status__axis-band,
   .aws-status__axis-latest {
     color: var(--text-light);
-    font-size: 0.8rem;
+    font-size: var(--type-caption);
     font-weight: 700;
   }
 
@@ -408,7 +408,7 @@
     box-sizing: border-box;
     min-height: 3.75rem;
     align-items: center;
-    border-bottom: 1px solid var(--surface-border);
+    border-bottom: 1px solid var(--border-subtle);
   }
 
   .aws-status__group-items[data-aws-status-moving] {
@@ -431,7 +431,7 @@
     display: flex;
     flex: 1;
     min-width: 0;
-    font-size: clamp(0.88rem, 1.5vw, 1rem);
+    font-size: var(--type-card-title);
   }
 
   .aws-status__group-toggle {
@@ -497,7 +497,7 @@
     display: grid;
     align-content: center;
     padding: var(--space-6) var(--space-12) var(--space-6) calc(var(--aws-status-edge) + var(--space-8));
-    font-size: clamp(0.84rem, 1.4vw, 0.95rem);
+    font-size: var(--type-card-text);
     font-weight: 600;
   }
 
@@ -581,14 +581,14 @@
     border-radius: 50%;
     background: var(--aws-status-fill);
     color: var(--aws-status-marker-ink, white);
-    font: 700 0.875rem / 1 var(--font-sans);
+    font: 700 var(--type-card-text) / 1 var(--font-sans);
     content: var(--aws-status-symbol) / "";
   }
 
   .aws-status__legend li::before {
     width: 1rem;
     height: 1rem;
-    font-size: 0.75rem;
+    font-size: var(--type-caption);
   }
 
   .aws-status__legend,
@@ -604,7 +604,7 @@
     justify-content: space-between;
     padding: var(--space-12) var(--aws-status-edge) var(--space-12) 0;
     color: var(--text-muted);
-    font-size: 0.82rem;
+    font-size: var(--type-caption);
   }
 
   .aws-status__legend ul {
@@ -660,7 +660,7 @@
   .aws-status__period-heading {
     margin: 0 0 var(--space-8);
     color: var(--text-light);
-    font-size: 0.92rem;
+    font-size: var(--type-card-text);
     line-height: 1.4;
   }
 
@@ -678,7 +678,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, auto);
     align-items: baseline;
     gap: 2px var(--space-12);
-    font-size: 0.875rem;
+    font-size: var(--type-card-text);
     line-height: 1.4;
   }
 
@@ -702,7 +702,7 @@
     grid-column: 1 / -1;
     margin: 0;
     color: var(--text-muted);
-    font-size: 0.8rem;
+    font-size: var(--type-caption);
   }
 
   .aws-status__check-time {
@@ -750,7 +750,7 @@
 
     .aws-status__projects li {
       grid-template-columns: minmax(0, 1fr) auto;
-      border-top: 1px solid var(--surface-border);
+      border-top: 1px solid var(--border-subtle);
       border-bottom: 0;
       padding-inline: 0;
     }
@@ -767,7 +767,7 @@
 
     .aws-status__project-route {
       color: var(--text-muted);
-      font-size: 0.8125rem;
+      font-size: var(--type-caption);
     }
 
     .aws-status__usage {
@@ -799,12 +799,12 @@
     }
 
     .aws-status__axis-columns {
-      font-size: 0.75rem;
+      font-size: var(--type-caption);
     }
 
     .aws-status__axis-band,
     .aws-status__axis-latest {
-      font-size: 0.7rem;
+      font-size: var(--type-caption);
     }
 
     .aws-status__service {
@@ -835,7 +835,7 @@
   }
 
   body[data-audience="personal"] .site-frame[data-frame-audience="personal"] [data-site-route-body] [data-personal-tool-header="system-status"][data-page-masthead] {
-    --masthead-title-size: clamp(1.75rem, 3vw, 2.75rem);
+    --masthead-title-size: var(--type-page-title);
     border-bottom-color: var(--panel-color);
   }
 

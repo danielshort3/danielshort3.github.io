@@ -27,7 +27,7 @@
     'transcribe': { name: 'File Transcriber', href: '/tools/transcribe' },
     'opencode': { name: 'OpenCode', href: '/tools/opencode' },
     'watermark-remover': { name: 'Watermark Remover', href: '/tools/watermark-remover' },
-    'conversation-archive': { name: 'Conversation archive', href: '/tools/conversation-archive' },
+    'conversation-archive': { name: 'Conversation Archive', href: '/tools/conversation-archive' },
     'whisper-transcribe-monitor': { name: 'File Transcriber', href: '/tools/transcribe' }
   };
 

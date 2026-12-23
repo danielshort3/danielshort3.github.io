@@ -62,7 +62,7 @@
     margin-inline: auto;
     overflow: hidden;
     border: 1px solid rgba(9, 31, 59, .12);
-    border-radius: 12px;
+    border-radius: var(--radius-frame);
     background: #ffffff;
     box-shadow: 0 16px 40px rgba(9, 31, 59, .12);
   }
@@ -208,8 +208,8 @@
     top: 50%;
     left: 50%;
     color: #ffffff;
-    font-size: .88rem;
-    font-weight: 820;
+    font-size: var(--type-tab-label);
+    font-weight: 800;
     letter-spacing: .045em;
     line-height: 1;
     text-transform: uppercase;
@@ -263,7 +263,7 @@
   }
 
   .home-accordion__scroller:focus-visible {
-    outline: 3px solid color-mix(in srgb, var(--panel-color) 72%, #ffffff 28%);
+    outline: 3px solid var(--panel-color);
     outline-offset: -5px;
   }
 
@@ -322,7 +322,7 @@
     justify-self: end;
     border: 1px solid color-mix(in srgb, var(--panel-color) 22%, var(--home-border) 78%);
     padding: 4px;
-    border-radius: 10px;
+    border-radius: var(--radius-card);
     background: #f8fafc;
     box-shadow: 0 5px 14px rgba(9, 31, 59, .08);
   }
@@ -357,8 +357,8 @@
   .home-accordion__title-row :is(h2, h3) {
     margin: 0;
     color: var(--home-ink);
-    font-size: clamp(1.8rem, 2.8vw, 2.55rem);
-    font-weight: 850;
+    font-size: var(--type-page-title);
+    font-weight: 750;
     letter-spacing: -.035em;
     line-height: 1.03;
     text-wrap: balance;
@@ -368,7 +368,7 @@
     max-width: 68ch;
     margin: 14px 0 0;
     color: var(--home-muted);
-    font-size: clamp(.92rem, 1.1vw, 1.02rem);
+    font-size: var(--type-body);
     line-height: 1.5;
   }
 
@@ -378,7 +378,7 @@
     margin: 0;
     padding: 0 clamp(30px, 5vw, 58px) 18px;
     color: var(--home-muted);
-    font-size: .9rem;
+    font-size: var(--type-card-text);
     line-height: 1.55;
   }
 
@@ -405,8 +405,8 @@
     border-radius: 999px;
     color: color-mix(in srgb, var(--panel-color) 76%, var(--home-ink) 24%);
     background: color-mix(in srgb, var(--panel-color) 5%, #ffffff 95%);
-    font-size: .74rem;
-    font-weight: 740;
+    font-size: var(--type-caption);
+    font-weight: 750;
     line-height: 1;
   }
 
@@ -441,7 +441,7 @@
   }
 
   .home-accordion__card:is(a):is(:hover, :focus-visible) {
-    border-radius: 12px;
+    border-radius: var(--radius-card);
     background: color-mix(in srgb, var(--panel-color) 5%, #ffffff 95%);
     outline: 3px solid color-mix(in srgb, var(--panel-color) 70%, var(--home-ink) 30%);
     outline-offset: -3px;
@@ -458,8 +458,8 @@
 
   .home-accordion__card--tertiary .home-accordion__card-copy strong {
     color: color-mix(in srgb, var(--home-ink) 78%, var(--home-muted) 22%);
-    font-size: clamp(.96rem, 1.25vw, 1.08rem);
-    font-weight: 740;
+    font-size: var(--type-card-title);
+    font-weight: 750;
   }
 
   .home-accordion__card--tertiary .home-accordion__card-glyph {
@@ -474,7 +474,7 @@
     overflow: hidden;
     place-items: center;
     border: 1px solid var(--home-border);
-    border-radius: 14px;
+    border-radius: var(--radius-card);
     background: #f1f5f9;
   }
 
@@ -546,7 +546,7 @@
 
   .home-accordion__card-copy strong {
     color: var(--home-ink);
-    font-size: clamp(1.04rem, 1.55vw, 1.28rem);
+    font-size: var(--type-group-title);
     font-weight: 800;
     letter-spacing: -.018em;
     line-height: 1.18;
@@ -555,7 +555,7 @@
   .home-accordion__card-copy > span:not(.home-accordion__card-badge) {
     max-width: 62ch;
     color: var(--home-muted);
-    font-size: clamp(.86rem, 1.05vw, .96rem);
+    font-size: var(--type-card-text);
     line-height: 1.45;
   }
 
@@ -569,8 +569,8 @@
     border-radius: 999px;
     color: #ffffff;
     background: var(--panel-color);
-    font-size: .66rem;
-    font-weight: 780;
+    font-size: var(--type-caption);
+    font-weight: 800;
     letter-spacing: .04em;
     line-height: 1;
     text-transform: uppercase;
@@ -605,8 +605,8 @@
     background: #ffffff;
     cursor: pointer;
     font-family: inherit;
-    font-size: .88rem;
-    font-weight: 780;
+    font-size: var(--type-button);
+    font-weight: 800;
     overflow-wrap: anywhere;
     text-decoration: none;
     transition: background-color var(--motion-fast, 160ms) ease, color var(--motion-fast, 160ms) ease;
@@ -663,7 +663,7 @@
 
   @media (max-width: 1100px) and (min-width: 960px) and (min-height: 620px) {
     .home-accordion__rail-label {
-      font-size: .82rem;
+      font-size: var(--type-tab-label);
     }
 
     .home-accordion__rail-icon {
@@ -790,7 +790,7 @@
     .home-accordion__rail-label {
       position: static;
       margin-left: 14px;
-      font-size: .98rem;
+      font-size: var(--type-body);
       letter-spacing: .02em;
       writing-mode: horizontal-tb;
       transform: none;
@@ -858,13 +858,13 @@
 
     .home-accordion__profile-portrait {
       width: 80px;
-      border-radius: 10px;
+      border-radius: var(--radius-card);
     }
 
     .home-accordion__context--profile {
       margin-top: 8px;
       padding: 0;
-      font-size: .78rem;
+      font-size: var(--type-caption);
     }
 
     .home-accordion__title-icon {
@@ -872,20 +872,20 @@
     }
 
     .home-accordion__title-row :is(h2, h3) {
-      font-size: clamp(1.45rem, 7vw, 1.9rem);
+      font-size: var(--type-page-title);
       letter-spacing: -.03em;
     }
 
     .home-accordion__lead {
       margin-top: 10px;
-      font-size: .88rem;
+      font-size: var(--type-card-text);
       line-height: 1.48;
     }
 
     .home-accordion__context {
       width: auto;
       padding: 0 18px 10px;
-      font-size: .8rem;
+      font-size: var(--type-caption);
       line-height: 1.48;
     }
 
@@ -897,7 +897,7 @@
 
     .home-accordion__meta li {
       padding: 6px 8px;
-      font-size: .66rem;
+      font-size: var(--type-caption);
     }
 
     .home-accordion__cards {
@@ -915,7 +915,7 @@
     .home-accordion__card-media {
       width: var(--home-card-thumbnail-size, 74px);
       height: var(--home-card-thumbnail-size, 74px);
-      border-radius: 10px;
+      border-radius: var(--radius-card);
     }
 
     .home-accordion__card-media--icon img,
@@ -934,18 +934,18 @@
     }
 
     .home-accordion__card-copy strong {
-      font-size: .98rem;
+      font-size: var(--type-card-title);
       line-height: 1.18;
     }
 
     .home-accordion__card-copy > span:not(.home-accordion__card-badge) {
-      font-size: .78rem;
+      font-size: var(--type-caption);
       line-height: 1.34;
     }
 
     .home-accordion__card-badge {
       padding: 4px 6px;
-      font-size: .58rem;
+      font-size: var(--type-caption);
     }
 
     .home-accordion__card-arrow,
@@ -972,7 +972,7 @@
     }
 
     body[data-audience="personal"] .home-accordion__item--projects .home-accordion__card-copy > span:not(.home-accordion__card-badge) {
-      font-size: .9375rem;
+      font-size: var(--type-body);
       line-height: 1.4;
     }
 
@@ -1011,12 +1011,12 @@
       grid-column: 2;
       align-self: center;
       padding-right: 20px;
-      font-size: .93rem;
+      font-size: var(--type-card-text);
     }
 
     .home-accordion__card-copy > span:not(.home-accordion__card-badge) {
       grid-column: 1 / -1;
-      font-size: .81rem;
+      font-size: var(--type-caption);
       line-height: 1.4;
     }
 
@@ -1043,12 +1043,12 @@
     }
 
     .home-accordion__title-row :is(h2, h3) {
-      font-size: clamp(1.8rem, 4vw, 2.35rem);
+      font-size: var(--type-page-title);
     }
 
     .home-accordion__lead {
       margin-top: 14px;
-      font-size: .98rem;
+      font-size: var(--type-body);
     }
 
     .home-accordion__meta,
@@ -1059,7 +1059,7 @@
     }
 
     .home-accordion__context {
-      font-size: .92rem;
+      font-size: var(--type-card-text);
     }
 
     .home-accordion__card {
@@ -1072,7 +1072,7 @@
     .home-accordion__card-media {
       width: 96px;
       height: 90px;
-      border-radius: 12px;
+      border-radius: var(--radius-card);
     }
 
     .home-accordion__card-glyph {
@@ -1080,11 +1080,11 @@
     }
 
     .home-accordion__card-copy strong {
-      font-size: 1.08rem;
+      font-size: var(--type-card-title);
     }
 
     .home-accordion__card-copy > span:not(.home-accordion__card-badge) {
-      font-size: .9rem;
+      font-size: var(--type-card-text);
       line-height: 1.42;
     }
 
@@ -1208,7 +1208,7 @@
 
     body[data-page="home"].home-pattern-page .nav-search-input {
       min-height: 44px;
-      border-radius: 10px;
+      border-radius: var(--radius-control);
     }
 
     body[data-page="home"].home-pattern-page .nav-search.nav-search-is-enhanced:not(.is-expanded) .nav-search-input {
@@ -1227,7 +1227,7 @@
       height: 44px;
       min-height: 44px;
       border: 1px solid rgba(9, 31, 59, .18);
-      border-radius: 10px;
+      border-radius: var(--radius-control);
       color: var(--home-ink);
       background: #ffffff;
     }
@@ -1310,7 +1310,7 @@
     margin: 0 0 8px;
     padding: 0;
     color: #091f3b;
-    font-size: 1.375rem;
+    font-size: var(--type-section-title);
     line-height: 1.25;
   }
 
@@ -1321,7 +1321,7 @@
 
   .home-contact-layout .location-section-copy .section-subtitle {
     margin: 0 0 12px;
-    font-size: .875rem;
+    font-size: var(--type-card-text);
     line-height: 1.5;
   }
 
@@ -1332,7 +1332,7 @@
   .home-contact-layout .btn-secondary {
     min-height: 44px;
     padding: 10px 14px;
-    font-size: .875rem;
+    font-size: var(--type-button);
   }
 
   .site-frame[data-frame-audience="personal"] .home-contact-layout .btn-secondary:hover:not(:disabled) {

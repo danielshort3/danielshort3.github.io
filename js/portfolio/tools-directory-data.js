@@ -655,7 +655,7 @@ window.DIRECTORY_WORKBENCH = {
     },
     {
       "id": "short-links",
-      "title": "Short links & QR codes",
+      "title": "Short Links & QR Codes",
       "subtitle": "Cloud-backed workflows",
       "summary": "Build a set of resume links or review individual visits to any link or QR code.",
       "href": "tools/short-links",
@@ -747,7 +747,7 @@ window.DIRECTORY_WORKBENCH = {
       "id": "aws-status",
       "title": "System Status",
       "subtitle": "Cloud-backed workflows",
-      "summary": "Connection and website checks",
+      "summary": "Check connections and website health.",
       "href": "tools/system-status",
       "type": "Browser Tool",
       "availability": "Browser",
@@ -762,7 +762,7 @@ window.DIRECTORY_WORKBENCH = {
         "Browser Tool"
       ],
       "results": [
-        "Connection and website checks"
+        "Check connections and website health."
       ],
       "actions": [],
       "privacy": "System status history is available to administrators only.",
@@ -827,7 +827,7 @@ window.DIRECTORY_WORKBENCH = {
     },
     {
       "id": "conversation-archive",
-      "title": "Conversation archive",
+      "title": "Conversation Archive",
       "subtitle": "Cloud-backed workflows",
       "summary": "Find passages and read conversations and files in your ChatGPT export.",
       "href": "tools/conversation-archive",

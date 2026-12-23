@@ -81,7 +81,8 @@ updating an existing component:
 
 Use a 6px category-colored perimeter for open homepage tabs and a 4px perimeter
 for libraries and detail pages. Keep the 2px masthead divider. Internal
-boundaries use `--surface-border`; prefer spacing or one divider to another
+dividers use `--border-subtle` (`#CBD5E1`) and card or panel outlines use
+`--surface-border` (`#DCE3EC`); prefer spacing or one divider to another
 enclosing card. Joined rails, editor headers, tab underlines, and flush mobile
 edges remain square internally. The enclosing surface owns the external curve.
 
@@ -96,6 +97,17 @@ below a masthead divider once. A compact mobile account action may sit beside
 Back when there is room; otherwise it aligns to the same left edge as the title.
 Library titles use 16px text and descriptions 14px on both desktop and phone;
 let cards grow or reduce columns instead of shrinking their descriptions.
+
+Use one of the named text sizes in `css/variables.css` rather than an in-between
+value: `--type-display` 76px, `--type-display-mobile` 40px, `--type-page-title`
+28px, `--type-section-title` 22px, `--type-group-title` and `--type-lead` 18px,
+`--type-body` and `--type-card-title` 16px, `--type-label` 15px, `--type-card-text`,
+`--type-button` and `--type-tab-label` 14px, and `--type-caption` 12px. Button text
+is weight 700 and search fields use 16px text. Games, puzzle boards, and the
+isolated ad verification demo keep their own sizes.
+
+Focus outlines use the solid `--focus` color so they keep 3:1 contrast on white,
+and turn white on a section color. Do not lighten or fade them.
 
 ## Two related visual families
 

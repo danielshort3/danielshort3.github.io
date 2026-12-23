@@ -27,7 +27,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: .875rem;
+    font-size: var(--type-card-text);
   }
 
   .opencode-panel[data-opencode-feedback="true"] .opencode-toolbar__status p {
@@ -42,7 +42,7 @@
     min-height: 34px;
     margin: 0;
     padding: .3rem .65rem;
-    font-size: .875rem;
+    font-size: var(--type-button);
     white-space: nowrap;
   }
 

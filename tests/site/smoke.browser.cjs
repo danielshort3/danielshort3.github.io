@@ -624,7 +624,7 @@ async function runViewport(browser, base, settings) {
       'Category navigation preserves the frame and document.');
 
     stage = 'library-navigation';
-    await page.getByRole('link', { name: 'View all tools' }).click();
+    await page.getByRole('link', { name: 'Browse all tools' }).click();
     await page.waitForURL(url => url.pathname === '/tools');
     await settle(page);
     await assertSharedStage(page, homeStage, 'Tools directory');
@@ -672,7 +672,7 @@ async function runViewport(browser, base, settings) {
     stage = 'text-compare';
     await (await categoryControl(page, 'tools')).click();
     await settle(page);
-    await page.getByRole('link', { name: 'View all tools' }).click();
+    await page.getByRole('link', { name: 'Browse all tools' }).click();
     await page.waitForURL(url => url.pathname === '/tools');
     await settle(page);
     await page.locator('#main a[href="/tools/text-compare"]:visible').first().click();
@@ -702,7 +702,7 @@ async function runViewport(browser, base, settings) {
       { route: '/tools/text-compare', heading: /Text Compare/ },
       { route: '/games/roulette', heading: /Double-Zero Roulette/, requireScroll: true },
       { route: '/games/stellar-dogfight', heading: /Stellar Dogfight/ },
-      { route: '/contact', heading: /Let's Connect/ },
+      { route: '/contact', heading: /Say hello/ },
       { route: '/privacy', heading: /Privacy.*Your Data/, requireScroll: true },
       { route: '/search?q=data', heading: /^Search$/, requireScroll: true },
       { route: '/404', heading: /404.*Page Not Found/ },

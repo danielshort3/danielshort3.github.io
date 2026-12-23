@@ -36,7 +36,7 @@ module.exports = async function checkToolsDirectoryEntry({ browser, base, artifa
           await page.locator('[data-mobile-explore] > button').click();
           await page.locator('[data-mobile-explore-category="tools"]').click();
         }
-        await page.getByRole('link', { name: 'View all tools' }).click();
+        await page.getByRole('link', { name: 'Browse all tools' }).click();
         await page.waitForURL(url => url.pathname === '/tools');
         const restricted = page.locator('[data-tools-visibility]:visible');
         const account = page.locator('[data-tools-visibility="authed"]:visible');
@@ -74,7 +74,7 @@ module.exports = async function checkToolsDirectoryEntry({ browser, base, artifa
           await page.screenshot({ path: path.join(artifactDir, 'admin-first-visit-' + width + '.png') });
         }
         await page.goBack();
-        await expect(page.getByRole('link', { name: 'View all tools' })).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Browse all tools' })).toBeVisible();
         await page.goForward();
         await expect(page.locator('[data-tools-action="' + accountAction + '"]').first()).toBeVisible();
         assert.deepEqual(await visibleIds(), initial, 'Forward restores the same visible tools');

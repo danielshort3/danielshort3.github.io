@@ -8,14 +8,14 @@
   #shortlinks-mode-links .shortlinks-master-head { flex-wrap: wrap; gap: 8px; }
   #shortlinks-mode-links .shortlinks-master-head h2 {
     color: var(--resume-ink);
-    font-size: clamp(1.6rem, 2.35vw, 2.1rem);
+    font-size: var(--type-section-title);
     font-weight: 700;
     letter-spacing: -.035em;
     line-height: 1.15;
   }
   #shortlinks-mode-links .shortlinks-master-head .shortlinks-count {
     color: var(--resume-muted);
-    font-size: .88rem;
+    font-size: var(--type-card-text);
   }
   #shortlinks-mode-links .shortlinks-toolbar-main { padding: 0; }
   #shortlinks-mode-links .shortlinks-toolbar-main :is(input, select) { min-height: 44px; }
@@ -43,7 +43,7 @@
     min-height: 44px;
     margin: 0;
     color: var(--resume-muted);
-    font-size: .88rem;
+    font-size: var(--type-card-text);
     font-weight: 600;
     cursor: pointer;
   }
@@ -58,7 +58,7 @@
   .shortlinks-selection-bar[hidden] { display: none; }
   .shortlinks-selection-bar [data-shortlinks="selection-count"] {
     color: var(--resume-accent-dark);
-    font-size: .87rem;
+    font-size: var(--type-card-text);
     font-weight: 700;
     white-space: nowrap;
   }
@@ -67,7 +67,7 @@
     min-height: 36px;
     padding: 5px 9px;
     color: var(--resume-accent-dark);
-    font-size: .86rem;
+    font-size: var(--type-button);
   }
   #shortlinks-mode-links .shortlinks-library-view-options {
     flex: 0 1 auto;
@@ -80,7 +80,7 @@
     min-height: 44px;
     margin-inline-start: auto;
     color: var(--resume-muted);
-    font-size: .86rem;
+    font-size: var(--type-card-text);
   }
   .shortlinks-library-view-options .shortlinks-ops-panel { padding: 10px; }
   .shortlinks-library-view-options [data-shortlinks="export-view"] { justify-self: start; }
@@ -143,8 +143,8 @@
     border-radius: 2px;
     background: transparent;
     color: var(--resume-ink);
-    font-size: 1.02rem;
-    font-weight: 680;
+    font-size: var(--type-card-title);
+    font-weight: 700;
     line-height: 1.35;
     text-align: start;
     overflow-wrap: anywhere;
@@ -164,11 +164,11 @@
     border: 0;
     background: transparent;
     color: var(--resume-accent-dark);
-    font: 600 .91rem / 1.45 var(--font-sans, system-ui, sans-serif);
+    font: 600 var(--type-card-text) / 1.45 var(--font-sans, system-ui, sans-serif);
   }
   .shortlinks-library-identity .shortlinks-library-destination {
     color: var(--resume-muted);
-    font-size: .84rem;
+    font-size: var(--type-card-text);
     text-decoration: none;
   }
   .shortlinks-library-destination:hover { text-decoration: underline; }
@@ -179,7 +179,7 @@
     gap: 3px 8px;
     max-width: 100%;
     color: var(--resume-muted);
-    font-size: .79rem;
+    font-size: var(--type-caption);
     line-height: 1.35;
     overflow-wrap: anywhere;
   }
@@ -204,7 +204,7 @@
     border-radius: 6px;
     background: transparent;
     color: var(--resume-accent-dark);
-    font: 620 .86rem / 1.2 var(--font-sans, system-ui, sans-serif);
+    font: 700 var(--type-button) / 1.2 var(--font-sans, system-ui, sans-serif);
     white-space: nowrap;
   }
   .shortlinks-library-actions > [data-shortlinks="link-history"] { min-height: 36px; }
@@ -237,7 +237,7 @@
     border-radius: 5px;
     background: transparent;
     color: var(--resume-ink);
-    font-size: .9rem;
+    font-size: var(--type-card-text);
   }
   .shortlinks-floating-menu .shortlinks-menu-item:is(:hover, :focus-visible) {
     background: var(--resume-wash);

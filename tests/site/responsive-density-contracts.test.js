@@ -318,7 +318,7 @@ function runResponsiveDensityContractTests({ assert }) {
       !baseCss.includes('input:is(') &&
       mobileDockCss.includes('max(14px, env(safe-area-inset-right, 0px))') &&
       mobileDockCss.includes('max(14px, env(safe-area-inset-left, 0px))') &&
-      /\.mobile-site-masthead__search-input\s*\{[^}]*font-size:\s*1rem;/s.test(mobileDockCss),
+      /\.mobile-site-masthead__search-input\s*\{[^}]*font-size:\s*var\(--type-body\);/s.test(mobileDockCss),
     'shared mobile styles should preserve component typography while the masthead honors lateral safe areas',
   );
   assert(

@@ -178,7 +178,7 @@ html[data-project-demo-theme="brand"][data-embedded="true"] :is(
     .score-card,
     .settings-panel
   ) {
-    border-radius: 10px;
+    border-radius: var(--radius-card);
     box-shadow: none;
   }
 }
@@ -229,7 +229,7 @@ html[data-project-demo-theme="brand"] :is(.health-pill, .status-pill) {
   gap: 6px !important;
   padding: 6px 12px !important;
   border-radius: 999px !important;
-  font-size: .75rem !important;
+  font-size: var(--type-caption) !important;
   letter-spacing: 0 !important;
   line-height: 1.25 !important;
   text-transform: none !important;
@@ -237,13 +237,13 @@ html[data-project-demo-theme="brand"] :is(.health-pill, .status-pill) {
 
 html[data-project-demo-theme="brand"] :is(.health-meta, .status-meta) {
   color: var(--brand-slate, #475569) !important;
-  font-size: .78rem !important;
+  font-size: var(--type-caption) !important;
 }
 
 html[data-project-demo-theme="brand"] .status-note {
   margin-left: auto !important;
   color: color-mix(in srgb, var(--brand-slate, #475569) 74%, #ffffff 26%) !important;
-  font-size: .72rem !important;
+  font-size: var(--type-caption) !important;
 }
 
 @media (max-width: 768px) {
@@ -316,7 +316,7 @@ html[data-project-demo-theme="brand"] :is(
   textarea,
   .chat-form textarea
 ):focus {
-  outline: 3px solid color-mix(in srgb, var(--brand-signal-blue, #005fed) 18%, transparent);
+  outline: 3px solid var(--brand-signal-blue, #005fed);
   border-color: color-mix(in srgb, var(--brand-signal-blue, #005fed) 48%, transparent);
 }
 
@@ -561,7 +561,7 @@ html[data-project-demo-theme="brand"] .demo-meta-row :is(.status, .status-meta, 
 
 html[data-project-demo-theme="brand"] .status.demo-meta-row {
   color: var(--brand-slate, #475569) !important;
-  font-size: 0.85rem !important;
+  font-size: var(--type-caption) !important;
 }
 
 html[data-project-demo-theme="brand"] :is(.content, .panel, .section-head, .panel-header, .metric-header, .panel-title, .detail-header, .kpi-grid, .grid, .result-grid, .chart-grid, .metrics) {
@@ -679,7 +679,7 @@ html[data-project-demo-theme="brand"] :is(
 html[data-project-demo-theme="brand"] :is(.drivers li, .hotspots li, .territories li) {
   padding: 8px 10px !important;
   border: 1px solid color-mix(in srgb, var(--brand-midnight, #091f3b) 12%, transparent) !important;
-  border-radius: 10px !important;
+  border-radius: var(--radius-card) !important;
 }
 
 html[data-project-demo-theme="brand"] :is(.tab-btn.is-active, .segment button.is-active) {
@@ -732,8 +732,8 @@ html[data-project-demo-theme="brand"] :is(.bar-track, .confidence-track, .score-
 html[data-project-demo-theme="brand"] [hidden] { display: none !important; }
 
 html[data-project-demo-theme="brand"] :is(.title, .demo-title h1) {
-  font-size: clamp(1.2rem, 1.6vw, 1.5rem);
-  font-weight: 650;
+  font-size: var(--type-page-title);
+  font-weight: 750;
   letter-spacing: -.025em;
   line-height: 1.25;
 }
@@ -770,7 +770,7 @@ html[data-project-demo-theme="brand"] .demo-disclosure > summary {
   min-height: 44px;
   padding: 12px 0;
   color: var(--text);
-  font-size: .875rem;
+  font-size: var(--type-card-text);
   font-weight: 600;
   line-height: 1.4;
   cursor: pointer;
@@ -788,7 +788,7 @@ html[data-project-demo-theme="brand"] .demo-disclosure-content {
 }
 html[data-project-demo-theme="brand"] :is(.section-head, .panel-header, .panel-title) :is(h2, h3) {
   margin: 0;
-  font-size: 1.0625rem;
+  font-size: var(--type-card-title);
   font-weight: 650;
   letter-spacing: -.015em;
   line-height: 1.4;
@@ -798,7 +798,7 @@ html[data-project-demo-theme="brand"] :is(.aws-status-badge, .health-pill, .stat
 }
 html[data-project-demo-theme="brand"] .demo-section-label {
   color: var(--muted);
-  font-size: .8rem;
+  font-size: var(--type-caption);
   font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
@@ -806,7 +806,7 @@ html[data-project-demo-theme="brand"] .demo-section-label {
 html[data-project-demo-theme="brand"] .demo-empty-state {
   padding: 24px 16px;
   color: var(--muted);
-  font-size: .9rem;
+  font-size: var(--type-card-text);
   line-height: 1.6;
   text-align: center;
 }
@@ -817,7 +817,7 @@ html[data-project-demo-theme="brand"] :is(.empty-state, .demo-empty-state) {
 @media (max-width: 959px) {
   html[data-project-demo-theme="brand"] { --demo-gutter: 16px; }
   html[data-project-demo-theme="brand"] header.card-header { padding: 16px !important; }
-  html[data-project-demo-theme="brand"] :is(input, select, textarea) { font-size: 16px; }
+  html[data-project-demo-theme="brand"] :is(input, select, textarea) { font-size: var(--type-body); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -847,14 +847,14 @@ html[data-project-demo-theme="brand"] :is(.demo-summary-workspace, .demo-compact
 
 html[data-project-demo-theme="brand"] :is(.demo-summary-workspace, .demo-compact-workspace) :is(h2, h3) {
   margin: 0;
-  font-size: 1.0625rem;
+  font-size: var(--type-card-title);
   font-weight: 600;
   line-height: 1.4;
   letter-spacing: -.015em;
 }
 
 html[data-project-demo-theme="brand"] :is(.demo-summary-workspace, .demo-compact-workspace) .demo-section-label {
-  font-size: .875rem;
+  font-size: var(--type-card-text);
   font-weight: 500;
 }
 
@@ -878,8 +878,8 @@ html[data-project-demo-theme="brand"] .baby-names-workspace .bar-track {
 }
 
 html[data-project-demo-theme="brand"] .covid-workspace .metric-value {
-  font-size: clamp(1.65rem, 2.2vw, 2rem);
-  font-weight: 650;
+  font-size: var(--type-page-title);
+  font-weight: 750;
 }
 
 html[data-project-demo-theme="brand"] .demo-compact-workspace .prediction-summary {
@@ -898,7 +898,7 @@ html[data-project-demo-theme="brand"] .demo-compact-workspace .prediction-summar
 }
 
 html[data-project-demo-theme="brand"] .demo-compact-workspace .prediction-summary .result-badge {
-  font-size: 1.25rem;
+  font-size: var(--type-section-title);
 }
 
 html[data-project-demo-theme="brand"] .demo-compact-workspace .demo-disclosure-content.panel {
@@ -963,7 +963,7 @@ html[data-project-demo-theme="brand"] .digit-workspace .generation-toolbar {
 html[data-project-demo-theme="brand"] .digit-workspace .generation-toolbar label {
   display: grid;
   gap: 6px;
-  font-size: .8rem;
+  font-size: var(--type-caption);
   width: 104px;
 }
 
@@ -987,7 +987,7 @@ html[data-project-demo-theme="brand"] .digit-workspace .generation-settings .set
 
 html[data-project-demo-theme="brand"] .digit-workspace .generation-settings .hint {
   margin: 12px 0 0;
-  font-size: .8125rem;
+  font-size: var(--type-caption);
 }
 
 html[data-project-demo-theme="brand"] .digit-workspace .generation-distortion {
@@ -1018,7 +1018,7 @@ html[data-project-demo-theme="brand"] .digit-workspace .grid-shell {
 html[data-project-demo-theme="brand"] .digit-workspace .grid-shell .status {
   margin: 0;
   color: var(--muted);
-  font-size: .75rem;
+  font-size: var(--type-caption);
 }
 
 /* Separate input and output areas without adding another enclosing panel. */
@@ -1051,7 +1051,7 @@ html[data-project-demo-theme="brand"] .demo-compact-workspace .sentence-workspac
   }
 
   html[data-project-demo-theme="brand"] :is(.demo-summary-workspace, .demo-compact-workspace) .subtitle {
-    font-size: .8125rem;
+    font-size: var(--type-card-text);
     line-height: 1.45;
   }
 

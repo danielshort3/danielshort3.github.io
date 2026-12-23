@@ -37,7 +37,7 @@
     height: var(--speed-dial-toggle-size);
     padding: 3px calc(10px + var(--speed-dial-join)) 3px 16px;
     border-radius: 999px;
-    border: 1px solid var(--border-subtle);
+    border: 1px solid var(--surface-border);
     border-right: none;
     background: var(--surface);
     box-shadow: var(--shadow-md);
@@ -66,11 +66,11 @@
     left: 50%;
     bottom: calc(100% + 10px);
     font-family: 'Inter';
-    font-size: 12px;
+    font-size: var(--type-caption);
     letter-spacing: .02em;
     color: color-mix(in srgb, var(--text-light) 92%, #ffffff 8%);
     background: color-mix(in srgb, var(--surface) 88%, #000000 12%);
-    border: 1px solid var(--border-subtle);
+    border: 1px solid var(--surface-border);
     padding: 6px 10px;
     border-radius: 999px;
     box-shadow: var(--shadow-sm);
@@ -97,7 +97,7 @@
   }
 
   .speed-dial .speed-dial__action--direct.btn-icon {
-    background: var(--cta-blue-gradient);
+    background: var(--cta-blue);
     color: var(--cta-blue-text);
     border-color: var(--cta-blue-border);
     box-shadow: var(--cta-blue-shadow);
@@ -105,7 +105,7 @@
 
   .speed-dial .speed-dial__action--direct.btn-icon:hover,
   .speed-dial .speed-dial__action--direct.btn-icon:focus-visible {
-    background: var(--cta-blue-gradient-hover);
+    background: var(--cta-blue-hover);
     color: var(--cta-blue-text);
     border-color: var(--cta-blue);
     box-shadow: var(--cta-blue-shadow-hover);
@@ -130,7 +130,7 @@
   }
 
   .speed-dial__toggle.btn-icon-featured{
-    background:var(--cta-blue-gradient);
+    background:var(--cta-blue);
     color:var(--cta-blue-text);
     border-color:var(--cta-blue-border);
     box-shadow:var(--cta-blue-shadow);
@@ -139,7 +139,7 @@
   @media (hover:hover) and (pointer:fine) {
     .speed-dial__toggle.btn-icon-featured:hover,
     .speed-dial__toggle.btn-icon-featured:focus-visible{
-      background:var(--cta-blue-gradient-hover);
+      background:var(--cta-blue-hover);
       color:var(--cta-blue-text);
       border-color:var(--cta-blue);
       box-shadow:var(--cta-blue-shadow-hover);

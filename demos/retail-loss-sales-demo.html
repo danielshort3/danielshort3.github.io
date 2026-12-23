@@ -112,14 +112,14 @@
     .title {
       margin: 0;
       font-family: var(--font-sans, "Inter", system-ui, sans-serif);
-      font-weight: 600;
-      font-size: clamp(1.3rem, 2.4vw, 1.6rem);
+      font-weight: 700;
+      font-size: var(--type-section-title);
     }
 
     .subtitle {
       margin: 0;
       color: var(--muted);
-      font-size: 0.92rem;
+      font-size: var(--type-card-text);
       max-width: 68ch;
     }
 
@@ -134,7 +134,7 @@
       padding: 6px 12px;
       border-radius: 999px;
       border: 1px solid var(--surface-accent);
-      font-size: 0.72rem;
+      font-size: var(--type-caption);
       letter-spacing: normal;
       text-transform: none;
       color: var(--muted);
@@ -147,8 +147,8 @@
       background: color-mix(in srgb, var(--brand-signal-blue, #005fed) 10%, #ffffff 90%);
       color: var(--brand-deep-blue, #0145c8);
       padding: 6px 14px;
-      font-size: 0.72rem;
-      font-weight: 600;
+      font-size: var(--type-caption);
+      font-weight: 700;
       letter-spacing: 0.04em;
       cursor: pointer;
       transition: transform 0.2s ease, box-shadow 0.2s ease;
@@ -173,7 +173,7 @@
       gap: 6px;
       padding: 6px 12px;
       border-radius: 999px;
-      font-size: 0.68rem;
+      font-size: var(--type-caption);
       letter-spacing: normal;
       text-transform: none;
       border: 1px solid var(--surface-accent);
@@ -206,12 +206,12 @@
 
     .status-meta {
       color: var(--muted);
-      font-size: 0.78rem;
+      font-size: var(--type-caption);
     }
 
     .status-note {
       margin-left: auto;
-      font-size: 0.72rem;
+      font-size: var(--type-caption);
       color: color-mix(in srgb, var(--brand-slate, #475569) 74%, #ffffff 26%);
     }
 
@@ -249,19 +249,19 @@
     .panel-title h2 {
       margin: 0;
       font-family: var(--font-sans, "Inter", system-ui, sans-serif);
-      font-size: 1.05rem;
+      font-size: var(--type-card-title);
     }
 
     .panel-title h3 {
       margin: 0;
       font-family: var(--font-sans, "Inter", system-ui, sans-serif);
-      font-size: 0.95rem;
+      font-size: var(--type-card-title);
     }
 
     .meta-chip {
       padding: 4px 10px;
       border-radius: 999px;
-      font-size: 0.68rem;
+      font-size: var(--type-caption);
       letter-spacing: normal;
       text-transform: none;
       color: var(--muted);
@@ -293,18 +293,18 @@
 
     .kpi-label {
       color: var(--muted);
-      font-size: 0.78rem;
+      font-size: var(--type-caption);
     }
 
     .kpi-value {
-      font-size: clamp(1.3rem, 2.4vw, 1.8rem);
-      font-weight: 600;
+      font-size: var(--type-section-title);
+      font-weight: 700;
       color: var(--text);
       overflow-wrap: anywhere;
     }
 
     .kpi-sub {
-      font-size: 0.78rem;
+      font-size: var(--type-caption);
       color: var(--muted);
       line-height: 1.4;
     }
@@ -314,7 +314,7 @@
     }
 
     .kpi-breakout span {
-      font-size: 0.8rem;
+      font-size: var(--type-caption);
       color: color-mix(in srgb, var(--brand-slate, #475569) 88%, var(--brand-midnight, #091f3b) 12%);
     }
 
@@ -365,7 +365,7 @@
       background: transparent;
       color: var(--muted);
       padding: 5px 12px;
-      font-size: 0.72rem;
+      font-size: var(--type-caption);
       letter-spacing: normal;
       text-transform: none;
       cursor: pointer;
@@ -383,7 +383,7 @@
       align-items: center;
       gap: 8px;
       flex-wrap: wrap;
-      font-size: 0.78rem;
+      font-size: var(--type-caption);
       color: var(--muted);
     }
 
@@ -393,7 +393,7 @@
       color: var(--text);
       border-radius: 8px;
       padding: 6px 10px;
-      font-size: 0.78rem;
+      font-size: var(--type-caption);
     }
 
     .list {
@@ -421,12 +421,12 @@
     }
 
     .list-title {
-      font-size: 0.82rem;
+      font-size: var(--type-card-text);
       font-weight: 600;
     }
 
     .list-meta {
-      font-size: 0.74rem;
+      font-size: var(--type-caption);
       color: var(--muted);
     }
 
@@ -454,10 +454,10 @@
       grid-template-columns: 1.2fr 0.7fr 0.8fr;
       gap: 8px;
       padding: 8px 10px;
-      border-radius: 10px;
+      border-radius: var(--radius-card);
       border: 1px solid var(--surface-accent);
       background: var(--surface-3);
-      font-size: 0.76rem;
+      font-size: var(--type-caption);
     }
 
     .table-header {
@@ -466,7 +466,7 @@
       color: var(--muted);
       text-transform: none;
       letter-spacing: normal;
-      font-size: 0.68rem;
+      font-size: var(--type-caption);
     }
 
     .signal-block {
@@ -475,7 +475,7 @@
     }
 
     .empty-note {
-      font-size: 0.74rem;
+      font-size: var(--type-caption);
       color: var(--muted);
     }
 
@@ -532,7 +532,7 @@
       .retail-workspace .kpi-grid { grid-template-columns: minmax(0, 1fr); }
     }
   </style>
-  <script defer src="dist/site-consent.130bf3de.js"></script>
+  <script defer src="dist/site-consent.53a07a4b.js"></script>
   <script>
     if (window.self !== window.top) {
       document.documentElement.setAttribute("data-embedded", "true");

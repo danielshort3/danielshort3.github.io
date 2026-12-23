@@ -15,7 +15,7 @@
     '#pcz-modal .pcz-panel-close{width:44px;height:44px;border-radius:12px;background:var(--surface-accent,#eef2f7);color:#334155;border-color:var(--border-1,#cbd5e1);font-size:28px;line-height:1;}',
     // Match the banner's geometry before its optional stylesheet arrives.
     // Mobile replaces the space reserved by no-js.js in the same frame.
-    '#pcz-banner,#pcz-modal{--modal-accent:#091f3b;--modal-radius:12px;--modal-radius-mobile:12px;--modal-border:#091f3b;--modal-surface:#fff;--pcz-accent:#091f3b;--pcz-link:#091f3b;--cta-blue:#091f3b;--cta-blue-gradient:#091f3b;--cta-blue-shadow:none;--cta-blue-shadow-hover:none;font:16px/1.5 var(--font-sans,"Inter","Segoe UI",Arial,sans-serif);color:#091f3b;}',
+    '#pcz-banner,#pcz-modal{--modal-accent:#091f3b;--modal-radius:12px;--modal-radius-mobile:12px;--modal-border:#091f3b;--modal-surface:#fff;--pcz-accent:#091f3b;--pcz-link:#091f3b;--cta-blue:#091f3b;--cta-blue-shadow:none;--cta-blue-shadow-hover:none;font:16px/1.5 var(--font-sans,"Inter","Segoe UI",Arial,sans-serif);color:#091f3b;}',
     '#pcz-banner *,#pcz-modal *{box-sizing:border-box;}#pcz-banner :is(button,a),#pcz-modal :is(button,a){font:inherit;}',
     '.pcz-hidden{display:none!important;}',
     '#pcz-banner{position:fixed;inset-inline:0;bottom:0;z-index:99999;padding:10px max(16px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:transparent;transform:translateY(140%);opacity:0;pointer-events:none;}',

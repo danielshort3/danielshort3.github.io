@@ -26,11 +26,11 @@
     .baby-names-workspace .card-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
     .baby-names-workspace .header-copy { min-width: 0; }
     .baby-names-workspace .title { margin: 0 0 4px; }
-    .baby-names-workspace .subtitle { margin: 0; color: var(--muted); font-size: .875rem; }
+    .baby-names-workspace .subtitle { margin: 0; color: var(--muted); font-size: var(--type-card-text); }
     .baby-names-workspace .header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
     .baby-names-workspace .segment,
     .baby-names-workspace .tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; }
-    .baby-names-workspace .segment { padding: 3px; border: 1px solid var(--border); border-radius: 10px; }
+    .baby-names-workspace .segment { padding: 3px; border: 1px solid var(--border); border-radius: var(--radius-card); }
     .baby-names-workspace button,
     .baby-names-workspace select,
     .baby-names-workspace input { font: inherit; }
@@ -38,65 +38,65 @@
     .baby-names-workspace button:disabled { cursor: default; opacity: .55; }
     .baby-names-workspace .segment-btn,
     .baby-names-workspace .tab-btn,
-    .baby-names-workspace .btn-ghost { padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: .8125rem; }
+    .baby-names-workspace .btn-ghost { padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: var(--type-button); }
     .baby-names-workspace .segment-btn { min-width: 44px; border-color: transparent; }
-    .baby-names-workspace .health-pill { display: inline-flex; align-items: center; gap: 6px; font-size: .75rem; color: var(--muted); white-space: nowrap; }
+    .baby-names-workspace .health-pill { display: inline-flex; align-items: center; gap: 6px; font-size: var(--type-caption); color: var(--muted); white-space: nowrap; }
     .baby-names-workspace .health-pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
     .baby-names-workspace .health-pill[data-state="ok"] { color: var(--success); }
     .baby-names-workspace .health-pill[data-state="err"] { color: var(--danger); }
     .baby-names-workspace .content { display: grid; gap: 20px; padding: 16px 24px 24px; }
     .baby-names-workspace .summary-section { display: grid; gap: 10px; }
     .baby-names-workspace .summary-scope,
-    .baby-names-workspace .detail-meta { margin: 0; font-size: .8125rem; line-height: 1.5; color: var(--muted); }
+    .baby-names-workspace .detail-meta { margin: 0; font-size: var(--type-caption); line-height: 1.5; color: var(--muted); }
     .baby-names-workspace .stat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-    .baby-names-workspace .stat-card { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; }
-    .baby-names-workspace .stat-label { font-size: .8125rem; color: var(--muted); }
-    .baby-names-workspace .stat-value { font-size: clamp(1.4rem, 2.7vw, 1.85rem); line-height: 1.2; font-variant-numeric: tabular-nums; }
-    .baby-names-workspace .stat-sub { min-height: 1.25em; font-size: .75rem; color: var(--muted); }
+    .baby-names-workspace .stat-card { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-card); }
+    .baby-names-workspace .stat-label { font-size: var(--type-card-text); color: var(--muted); }
+    .baby-names-workspace .stat-value { font-size: var(--type-page-title); line-height: 1.2; font-variant-numeric: tabular-nums; }
+    .baby-names-workspace .stat-sub { min-height: 1.25em; font-size: var(--type-caption); color: var(--muted); }
     .baby-names-workspace .ratings-content { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(200px, 1fr); gap: 24px; align-items: start; }
     .baby-names-workspace .analysis-section { min-width: 0; }
-    .baby-names-workspace h2 { margin: 0; font-size: 1rem; line-height: 1.4; font-weight: 650; }
-    .baby-names-workspace h3 { margin: 0; font-size: .875rem; }
-    .baby-names-workspace .chart-help { margin-top: 4px; font-size: .75rem; }
+    .baby-names-workspace h2 { margin: 0; font-size: var(--type-card-title); line-height: 1.4; font-weight: 650; }
+    .baby-names-workspace h3 { margin: 0; font-size: var(--type-card-text); }
+    .baby-names-workspace .chart-help { margin-top: 4px; font-size: var(--type-caption); }
     .baby-names-workspace .bars { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; margin-top: 12px; }
-    .baby-names-workspace .bar-row { display: grid; grid-template-rows: 20px 112px 20px; gap: 4px; align-items: end; min-width: 0; min-height: 160px; padding: 0 1px; border: 0; border-radius: 6px; color: var(--muted); background: transparent; font-size: .75rem; font-variant-numeric: tabular-nums; }
+    .baby-names-workspace .bar-row { display: grid; grid-template-rows: 20px 112px 20px; gap: 4px; align-items: end; min-width: 0; min-height: 160px; padding: 0 1px; border: 0; border-radius: 6px; color: var(--muted); background: transparent; font-size: var(--type-caption); font-variant-numeric: tabular-nums; }
     .baby-names-workspace .bar-count { align-self: center; }
     .baby-names-workspace .bar-track { display: flex; align-items: flex-end; height: 112px; padding-inline: 15%; border-bottom: 1px solid var(--border); }
     .baby-names-workspace .bar-fill { display: block; width: 100%; height: var(--bar-height); min-height: 0; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--primary) 65%, white); }
     .baby-names-workspace .bar-row.is-active { color: var(--primary); font-weight: 700; background: var(--primary-soft); }
     .baby-names-workspace .bar-row.is-active .bar-fill { background: var(--primary); }
-    .baby-names-workspace .chart-axis { margin: 6px 0 0; text-align: center; color: var(--muted); font-size: .75rem; }
+    .baby-names-workspace .chart-axis { margin: 6px 0 0; text-align: center; color: var(--muted); font-size: var(--type-caption); }
     .baby-names-workspace .mobile-rating-picker,
     .baby-names-workspace .chart-help-mobile { display: none; }
-    .baby-names-workspace .mobile-rating-picker select { width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 1rem; }
+    .baby-names-workspace .mobile-rating-picker select { width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: var(--type-body); }
     .baby-names-workspace .mini-list { display: grid; gap: 0; list-style: none; margin: 12px 0 0; padding: 0; }
-    .baby-names-workspace .mini-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: .875rem; }
+    .baby-names-workspace .mini-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); font-size: var(--type-card-text); }
     .baby-names-workspace .mini-list strong { font-weight: 600; }
     .baby-names-workspace .mini-list .favorite-score { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
     .baby-names-workspace .explorer { display: grid; gap: 12px; padding-top: 20px; border-top: 1px solid var(--border); }
     .baby-names-workspace .panel-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .baby-names-workspace .filter-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(160px, .45fr); gap: 12px; }
-    .baby-names-workspace .filter-row label { display: grid; gap: 5px; font-size: .75rem; color: var(--muted); }
+    .baby-names-workspace .filter-row label { display: grid; gap: 5px; font-size: var(--type-caption); color: var(--muted); }
     .baby-names-workspace .filter-row input,
-    .baby-names-workspace .filter-row select { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: .875rem; }
+    .baby-names-workspace .filter-row select { width: 100%; min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: var(--type-card-text); }
     .baby-names-workspace .results-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-    .baby-names-workspace .rating-filter { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--primary); border-radius: 8px; color: var(--primary); background: var(--primary-soft); font-size: .8125rem; }
+    .baby-names-workspace .rating-filter { display: inline-flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--primary); border-radius: 8px; color: var(--primary); background: var(--primary-soft); font-size: var(--type-card-text); }
     .baby-names-workspace .name-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; list-style: none; margin: 0; padding: 0; }
     .baby-names-workspace .name-item { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-width: 0; padding: 10px 0; border-bottom: 1px solid var(--border); }
     .baby-names-workspace .name-copy { min-width: 0; }
-    .baby-names-workspace .name-text { font-size: .875rem; font-weight: 600; overflow-wrap: anywhere; }
-    .baby-names-workspace .name-meta { display: block; color: var(--muted); font-size: .75rem; }
-    .baby-names-workspace .score-value { flex-shrink: 0; color: var(--text); font-size: .875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .baby-names-workspace .name-text { font-size: var(--type-card-text); font-weight: 600; overflow-wrap: anywhere; }
+    .baby-names-workspace .name-meta { display: block; color: var(--muted); font-size: var(--type-caption); }
+    .baby-names-workspace .score-value { flex-shrink: 0; color: var(--text); font-size: var(--type-card-text); font-weight: 600; font-variant-numeric: tabular-nums; }
     .baby-names-workspace .pagination { display: flex; align-items: center; justify-content: center; gap: 12px; }
-    .baby-names-workspace .empty-state { grid-column: 1 / -1; margin: 0; padding: 14px; border: 1px dashed var(--border); border-radius: 8px; color: var(--muted); font-size: .875rem; }
+    .baby-names-workspace .empty-state { grid-column: 1 / -1; margin: 0; padding: 14px; border: 1px dashed var(--border); border-radius: 8px; color: var(--muted); font-size: var(--type-card-text); }
     .baby-names-workspace .method-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; }
-    .baby-names-workspace .method-grid dt { color: var(--muted); font-size: .75rem; }
-    .baby-names-workspace .method-grid dd { margin: 4px 0 0; font-size: .875rem; font-weight: 600; }
+    .baby-names-workspace .method-grid dt { color: var(--muted); font-size: var(--type-caption); }
+    .baby-names-workspace .method-grid dd { margin: 4px 0 0; font-size: var(--type-card-text); font-weight: 600; }
     @media (max-width: 700px) {
       .baby-names-workspace .content { padding: 14px 16px 20px; gap: 18px; }
       .baby-names-workspace .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
       .baby-names-workspace .ratings-content { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-      .baby-names-workspace .mobile-rating-picker { display: grid; gap: 5px; margin-top: 12px; color: var(--muted); font-size: .8125rem; }
+      .baby-names-workspace .mobile-rating-picker { display: grid; gap: 5px; margin-top: 12px; color: var(--muted); font-size: var(--type-card-text); }
       .baby-names-workspace .chart-help-mobile { display: inline; }
       .baby-names-workspace .chart-help-desktop { display: none; }
       .baby-names-workspace .panel-title { align-items: flex-start; }
@@ -110,7 +110,7 @@
       .baby-names-workspace .stat-card { padding: 10px 12px; }
     }
   </style>
-  <script defer src="dist/site-consent.130bf3de.js"></script>
+  <script defer src="dist/site-consent.53a07a4b.js"></script>
   <script>
     if (window.self !== window.top) {
       document.documentElement.setAttribute("data-embedded", "true");

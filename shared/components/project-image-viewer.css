@@ -20,9 +20,9 @@
     margin: 12px 0 0;
     padding: 8px 14px;
     border: 1px solid currentColor;
-    border-radius: 10px;
+    border-radius: var(--radius-card);
     background: #ffffff;
-    font-size: .875rem;
+    font-size: var(--type-card-text);
     font-weight: 650;
     box-sizing: border-box;
     box-shadow: 0 3px 12px #091f3b14;
@@ -41,7 +41,7 @@
     overflow: hidden;
     border: 1px solid color-mix(in srgb, var(--viewer-accent) 35%, #dce3ec);
     border-top: 4px solid var(--viewer-accent);
-    border-radius: 14px;
+    border-radius: var(--radius-card);
     background: #ffffff;
     color: var(--brand-midnight, #091f3b);
     box-shadow: var(--modal-shadow, 0 20px 80px #091f3b40);
@@ -65,7 +65,7 @@
   }
   .project-image-viewer-header h2 {
     margin: 0;
-    font-size: clamp(1.1rem, 2vw, 1.5rem);
+    font-size: var(--type-section-title);
     line-height: 1.25;
     overflow-wrap: anywhere;
   }
@@ -79,7 +79,7 @@
   .project-image-viewer button {
     padding: 8px 12px;
     border: 1px solid #c9d9f2;
-    border-radius: 9px;
+    border-radius: var(--radius-control);
     background: #ffffff;
     color: var(--viewer-accent);
     cursor: pointer;
@@ -101,7 +101,7 @@
     flex: 1 1 100px;
     min-width: 100px;
     gap: 0 8px;
-    font-size: .8125rem;
+    font-size: var(--type-card-text);
   }
   .project-image-viewer-zoom output { font-variant-numeric: tabular-nums; }
   .project-image-viewer-zoom input {
@@ -150,13 +150,13 @@
   }
   .project-image-viewer-feedback p { margin: 0; }
   .project-image-viewer-feedback button { pointer-events: auto; }
-  .project-image-viewer-help { margin: 0; padding: 10px 16px; color: var(--brand-slate, #475569); font-size: .8125rem; }
+  .project-image-viewer-help { margin: 0; padding: 10px 16px; color: var(--brand-slate, #475569); font-size: var(--type-caption); }
   @media (max-width: 600px) {
     .project-image-viewer {
       width: calc(100vw - 16px);
       height: calc(100vh - 16px);
       height: calc(100dvh - 16px);
-      border-radius: 12px;
+      border-radius: var(--radius-card);
     }
     .project-image-viewer-header { padding: 10px 12px; }
     .project-image-viewer-toolbar { gap: 8px; padding: 8px 12px; }

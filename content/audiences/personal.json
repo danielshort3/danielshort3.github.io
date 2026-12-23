@@ -54,7 +54,7 @@
     "id": "home",
     "template": "visual-page",
     "outputPath": "index.html",
-    "title": "Daniel Short | Data Analytics, ML Projects & Web Tools",
+    "title": "Daniel Short | Projects, Tools & Games",
     "canonicalPath": "/",
     "description": "Solving everyday problems with data and thoughtful tools. Explore Daniel Short’s analytics, machine learning projects, and browser games.",
     "ogTitle": "Daniel Short | Projects, Tools & Games",
@@ -104,7 +104,7 @@
           "initialView": "closed",
           "welcome": {
             "title": "Daniel Short",
-            "summary": "I’m a business analyst in western Colorado. I build reporting tools, test machine learning models and make games for fun.",
+            "summary": "I’m a business analyst in western Colorado. I build reporting tools, test machine learning models, and make games for fun.",
             "browseLink": {
               "label": "Browse all projects",
               "href": "/portfolio"
@@ -391,7 +391,7 @@
                 }
               ],
               "cta": {
-                "label": "View all projects",
+                "label": "Browse all projects",
                 "href": "/portfolio",
                 "libraryTitle": "Project library",
                 "libraryLead": "A collection of machine learning projects, practical tools, and playful experiments.",
@@ -441,7 +441,7 @@
                 }
               ],
               "cta": {
-                "label": "View all tools",
+                "label": "Browse all tools",
                 "href": "/tools",
                 "libraryTitle": "Tool library",
                 "libraryLead": "Check writing, edit images, record video, and build links.",
@@ -492,7 +492,7 @@
                 }
               ],
               "cta": {
-                "label": "View all games",
+                "label": "Browse all games",
                 "href": "/games",
                 "libraryTitle": "Game library",
                 "libraryLead": "All of my browser games and simulations, from action RPG systems to probability experiments.",
