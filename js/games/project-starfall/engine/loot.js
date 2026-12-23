@@ -1773,12 +1773,34 @@
     return source.rarity === 'Relic' ? 20 : 12;
   }
 
+  function validPendingBossGear(state, data) {
+    const pending = state.pendingBossGear;
+    if (pending === undefined) return true;
+    const definitions = data?.BOSS_EQUIPMENT_ITEMS || [];
+    if (!Array.isArray(pending) || pending.length > definitions.length) return false;
+    const ids = new Set();
+    const uids = new Set([...(Array.isArray(state.inventory) ? state.inventory : []),
+      ...Object.values(state.equipment || {})].map(item => item?.uid));
+    return pending.every(item => {
+      if (!item?.bossGearTarget || typeof item.uid !== 'string' || !item.uid.trim() ||
+          uids.has(item.uid) || ids.has(item.id) || !item.stats || typeof item.stats !== 'object' ||
+          !Object.values(item.stats).every(Number.isFinite) || !Number.isSafeInteger(item.upgrade) ||
+          item.upgrade < 0 || item.upgrade > data.MAX_GEAR_UPGRADE) return false;
+      const base = definitions.find(gear => gear.id === item.id);
+      if (!base || item.setId !== base.setId || item.slot !== base.slot ||
+          item.sourceMonsterId !== base.bossId || item.bossId !== base.bossId) return false;
+      ids.add(item.id);
+      uids.add(item.uid);
+      return true;
+    });
+  }
+
   function getBossGearTarget(source, state, options) {
     if (!source || !source.bossId) return null;
     const settings = options || {};
     const target = (state.bossGearTargets || {})[source.bossId] || {};
     const limit = getBossGearClearLimit(source);
-    const owned = new Set([...(state.inventory || []), ...Object.values(state.equipment || {})]
+    const owned = new Set([...(state.inventory || []), ...Object.values(state.equipment || {}), ...(state.pendingBossGear || [])]
       .filter(Boolean).map((item) => item.id));
     const choices = (settings.items || []).filter((item) =>
       item.setId === source.setId && !owned.has(item.id) && settings.matchesClass(item));
@@ -2024,6 +2046,7 @@
     createBossDropPreview,
     getBossGearClearLimit,
     getBossGearTarget,
+    validPendingBossGear,
     makeBossDroppedItem,
     makeDroppedItem,
     makeSpecificDroppedItem

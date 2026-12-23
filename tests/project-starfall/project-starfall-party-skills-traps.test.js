@@ -81,8 +81,18 @@ function checkPartySkills() {
   assert.equal(timing.cooldown, 60);
   assert(ui.getSkillSnapshotParts(skill).includes('CD 60s'));
   assert(ui.getSkillDetailLines(skill).some(line => line.includes('MP ' + timing.mpCost) && line.includes('60s')));
+  const warnings = [];
+  engine.onToast = value => warnings.push(value);
+  const log = engine.state.log.slice();
   player.mp = timing.mpCost - 1;
+  assert(!engine.useSkill(skill.id, { silent: true }));
+  assert.equal(warnings.length, 0);
   assert(!engine.usePartySkill() && !engine.useSkill(skill.id), 'MP is checked before starting either cooldown');
+  assert.equal(warnings.length, 1, 'both actions share one throttled explanation');
+  assert.equal(warnings[0].message, `This skill costs ${timing.mpCost} MP. Attack uses none.`);
+  assert.equal(warnings[0].kind, 'skillCost');
+  assert.deepEqual(engine.state.log, log);
+  assert.equal(player.mp, timing.mpCost - 1);
   player.mp += 1;
   engine.setHeldSkill(skill.id, true);
   engine.updateHeldSkills();
@@ -183,12 +193,137 @@ function checkTravel() {
   });
 }
 
+function checkHeldCombat() {
+  const strike = 'berserker_blood_cleave';
+  function fighter() {
+    const e = createProjectStarfallEngine(null, data);
+    e.chooseClass('fighter');
+    const p = e.state.player;
+    Object.assign(p, { advancedClassId: 'berserker', level: 100 });
+    Object.assign(e.state.skills, { [strike]: 20, fighter_heavy_strike: 3, fighter_guard: 1 });
+    e.invalidateStatsCache();
+    p.mp = e.getStats().maxMp;
+    return e;
+  }
+  const tick = (e, delta) => {
+    e.frameId++;
+    e.invalidateFrameStatsCache();
+    e.update(delta);
+  };
+  for (const hz of [30, 60, 120, 240]) {
+    for (const first of ['attack', 'skill']) {
+      const e = fighter();
+      const p = e.state.player;
+      const start = clock;
+      const casts = [];
+      let paid = 0;
+      for (const method of ['basicAttack', 'useSkill']) {
+        const launch = e[method].bind(e);
+        e[method] = (...args) => {
+          const before = p.mp;
+          const ok = launch(...args);
+          if (ok) {
+            const previous = casts.at(-1);
+            if (previous) assert(clock - previous.at >= 350, 'keep the shared commitment');
+            casts.push({ method, at: clock });
+            if (method === 'useSkill') paid += before - p.mp;
+          } else assert.equal(p.mp, before, 'refused actions cost nothing');
+          return ok;
+        };
+      }
+      const attack = () => {
+        e.setInput('attack', true);
+        e.basicAttack({ silent: true });
+      };
+      const cast = () => {
+        e.setHeldSkill(strike, true);
+        e.useSkill(strike);
+      };
+      if (first === 'attack') { attack(); cast(); }
+      else { cast(); attack(); }
+      assert.deepEqual(casts, [{ method: first === 'attack' ? 'basicAttack' : 'useSkill', at: start }]);
+      for (let i = 1; i <= hz * 3; i++) {
+        clock = start + Math.round(i * 1000 / hz);
+        tick(e, 1 / hz);
+      }
+      assert(casts.length >= 8);
+      for (let i = 1; i < casts.length; i++) {
+        assert.notEqual(casts[i].method, casts[i - 1].method, `both legal holds take turns at ${hz} Hz`);
+      }
+      assert.equal(paid, 4 * casts.filter(x => x.method === 'useSkill').length);
+      const total = casts.length;
+      e.setHeldSkill(strike, false);
+      e.setInput('attack', false);
+      clock += 800;
+      tick(e, 1 / hz);
+      assert.equal(casts.length, total);
+    }
+  }
+
+  // A lone Heavy Strike cools in 340 ms, just before shared recovery.
+  // Changing its retry interval would also increase unopposed damage.
+  const solo = fighter();
+  solo.setHeldSkill('fighter_heavy_strike', true);
+  solo.updateHeldSkills();
+  const soloMp = solo.state.player.mp;
+  for (let i = 0; i < 40; i++) {
+    clock += 8;
+    tick(solo, 0.008);
+  }
+  clock += 22;
+  tick(solo, 0.022);
+  clock += 12;
+  solo.updateHeldSkills();
+  assert.equal(solo.state.player.mp, soloMp);
+  clock += 120;
+  solo.updateHeldSkills();
+  assert(solo.state.player.mp < soloMp);
+
+  // Competing held controls, including a blocked first press during windup.
+  const e = fighter();
+  const p = e.state.player;
+  e.setInput('attack', true);
+  assert(e.basicAttack());
+  e.setHeldSkill(strike, true);
+  e.setHeldSkill('fighter_guard', true);
+  assert(!e.useSkill('fighter_guard'));
+  clock += 400;
+  tick(e, 1 / 30);
+  assert(p.skillCooldowns.fighter_guard, 'new guard takes the first opening');
+  assert(!p.skillCooldowns[strike]);
+  e.setHeldSkill('fighter_guard', false);
+  e.setHeldSkill(strike, false);
+  clock += 410;
+  tick(e, 1 / 30);
+  assert(!p.skillCooldowns[strike], 'release discards the turn');
+  assert(p.attackTimer > clock / 1000);
+  p.mp = 0;
+  e.setHeldSkill(strike, true);
+  clock += 400;
+  tick(e, 1 / 30);
+  assert(!p.skillCooldowns[strike] && p.attackTimer > clock / 1000, 'failed skill lets the basic proceed');
+  e.setHeldSkill('fighter_heavy_strike', true);
+  p.mp = 150;
+  for (let i = 0; i < 50; i++) {
+    clock += 33;
+    tick(e, 1 / 30);
+  }
+  assert(p.skillCooldowns[strike] && p.skillCooldowns.fighter_heavy_strike, 'both bound skills rotate');
+  e.changeMap('greenrootMeadow', { silent: true });
+  assert(!e.input.attack && !e.heldSkillIds.size);
+  const ui = Object.assign(Object.create(ProjectStarfallUi.prototype), { engine: e });
+  ui.handleAttackKey('KeyJ', true, { repeat: true });
+  ui.handleSkillKey({ skillId: strike }, 'Digit1', true, { repeat: true });
+  assert(!e.input.attack && !e.heldSkillIds.size, 'OS repeats cannot resurrect cleared inputs');
+}
+
 const realNow = Date.now;
 try {
   Date.now = () => clock;
   checkPartySkills();
   checkTriggers();
   checkTravel();
+  checkHeldCombat();
 } finally {
   Date.now = realNow;
 }

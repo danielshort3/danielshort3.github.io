@@ -25,7 +25,7 @@
     { id: 'npcTalk', label: 'Talk to NPC', type: 'action', action: 'npcTalk', defaultKeys: ['KeyY'], onboardingEvent: 'interact' },
     { id: 'loot', label: 'Loot', type: 'hold', input: 'loot', action: 'loot', defaultKeys: ['KeyZ'] },
     { id: 'menu', label: 'Menu', type: 'action', action: 'menu', defaultKeys: ['Escape'] },
-    { id: 'keybinds', label: 'Keybind Menu', type: 'panel', panel: 'keybinds', defaultKeys: ['Backslash'] },
+    { id: 'keybinds', label: 'Keybindings', type: 'panel', panel: 'keybinds', defaultKeys: ['Backslash'] },
     { id: 'minimap', label: 'Minimap Compact', type: 'action', action: 'minimap', defaultKeys: ['KeyM'] },
     { id: 'character', label: 'Character Popup', type: 'panel', panel: 'character', defaultKeys: ['Comma'] },
     { id: 'equipment', label: 'Equipment Popup', type: 'panel', panel: 'equipment', defaultKeys: ['KeyE'] },
@@ -34,15 +34,15 @@
     { id: 'worldmap', label: 'World Map', type: 'panel', panel: 'worldmap', defaultKeys: ['KeyV'] },
     { id: 'monsters', label: 'Monster Guide', type: 'panel', panel: 'monsters', defaultKeys: ['KeyN'] },
     { id: 'skills', label: 'Skills Popup', type: 'panel', panel: 'skills', defaultKeys: ['KeyK'] },
-    { id: 'quests', label: 'Quest Popup', type: 'panel', panel: 'quests', defaultKeys: ['KeyQ'] },
+    { id: 'quests', label: 'Quests', type: 'panel', panel: 'quests', defaultKeys: ['KeyQ'] },
     { id: 'inventory', label: 'Inventory Popup', type: 'panel', panel: 'inventory', defaultKeys: ['KeyI'] },
     { id: 'shop', label: 'Shop Popup', type: 'panel', panel: 'shop', defaultKeys: ['KeyO'] },
     { id: 'upgrade', label: 'Upgrade Popup', type: 'panel', panel: 'upgrade', defaultKeys: ['KeyU'] },
     { id: 'plinko', label: 'Plinko Popup', type: 'panel', panel: 'plinko', defaultKeys: [] },
     { id: 'daily', label: 'Daily Rewards Popup', type: 'panel', panel: 'daily', defaultKeys: [] },
     { id: 'attunement', label: 'Attunement Popup', type: 'action', action: 'attunement', defaultKeys: ['KeyR'] },
-    { id: 'cashShop', label: 'Cash Shop Popup', type: 'panel', panel: 'cashShop', defaultKeys: [] },
-    { id: 'beta', label: 'Beta Systems Popup', type: 'panel', panel: 'beta', defaultKeys: [] },
+    { id: 'cashShop', label: 'Token Exchange', type: 'panel', panel: 'cashShop', defaultKeys: [] },
+    { id: 'beta', label: 'Fracture Ops', type: 'panel', panel: 'beta', defaultKeys: [] },
     { id: 'guide', label: 'Guide Popup', type: 'panel', panel: 'guide', defaultKeys: [] },
     { id: 'log', label: 'Session Log Popup', type: 'panel', panel: 'log', defaultKeys: ['KeyG'] },
     { id: 'save', label: 'Save Character', type: 'action', action: 'save', defaultKeys: ['F6'] },
@@ -411,7 +411,7 @@
       : entry.units && entry.units > 1
         ? ' project-starfall-key--wide'
         : '';
-    const disabled = !isAssignableKeyCode(code);
+    const disabled = !isBindingTarget(code);
     return {
       code,
       label,
@@ -1452,7 +1452,7 @@
     const hooks = options || {};
     const isAssignable = typeof hooks.isAssignableKeyCode === 'function'
       ? hooks.isAssignableKeyCode
-      : isAssignableKeyCode;
+      : isBindingTarget;
     const getOwnerId = typeof hooks.getKeyOwner === 'function'
       ? hooks.getKeyOwner
       : function getKeyOwnerFallback() { return ''; };
@@ -1525,7 +1525,7 @@
         toastMessage: 'Choose an action and a key.'
       };
     }
-    if (!isAssignableKeyCode(keyCode)) {
+    if (!isBindingTarget(keyCode)) {
       return {
         ok: false,
         keyCode,
@@ -1838,6 +1838,13 @@
     return !!value && !BLOCKED_BINDING_KEY_SET.has(value);
   }
 
+  // Keep old layouts and the default Escape menu binding on load. Never
+  // offer the global menu and keyboard navigation keys as new destinations.
+  function isBindingTarget(code) {
+    const key = String(code || '').trim();
+    return key !== 'Escape' && key !== 'Tab' && isAssignableKeyCode(key);
+  }
+
   function createDefaultKeybinds() {
     const used = new Set();
     const bindings = KEYBIND_ACTIONS.reduce((nextBindings, action) => {
@@ -1943,6 +1950,7 @@
     return Object.freeze({
       formatKeyCode,
       isAssignableKeyCode,
+      isBindingTarget,
       createDefaultKeybinds,
       normalizeKeyList,
       normalizeLegacyKeybindMenuKeys,
@@ -2172,6 +2180,7 @@
     getApplyLoadedSaveKeybindsMetadata,
     getApplyLoadedSaveKeybindsStateAction,
     isAssignableKeyCode,
+    isBindingTarget,
     createDefaultKeybinds,
     normalizeKeyList,
     normalizeLegacyKeybindMenuKeys,

@@ -108,6 +108,17 @@
     return Object.freeze({ kind: 'consumable', consumableId, cost, quantity: Math.max(1, Math.floor(Number(quantity || 1) || 1)) });
   }
 
+  // Single boost coupons are also sold in Field Market. Keep bundles and
+  // local supply prices independent of those repeatable one-item listings.
+  function shopCoupon(consumableId) {
+    const commerce = typeof require === 'function' ? require('./commerce.js') : global.ProjectStarfallDataModules.commerce;
+    const listing = commerce.MARKET_LISTINGS.find(entry =>
+      !entry.once && entry.reward.consumables?.[consumableId] === 1 &&
+      Object.keys(entry.reward).length === 1 && Object.keys(entry.reward.consumables).length === 1);
+    if (!listing) throw new Error(`Missing Field Market price for ${consumableId}`);
+    return shopConsumable(consumableId, listing.cost, 1);
+  }
+
   function createShopBundle(freezeQuestReward, id, name, cost, reward, summary) {
     return Object.freeze({
       kind: 'bundle',
@@ -186,8 +197,9 @@
         shopConsumable('expedition_ration', 42, 1), shopConsumable('town_return_scroll', 60, 1)
       ]),
       shopVendorCatalog('cinderRefuge', 'special', 3, [
-        shopEquipment('guardian_tower_shield'), shopEquipment('berserker_war_grip'), shopEquipment('ember_core'),
-        shopEquipment('rune_etched_focus'), shopEquipment('deadeye_scope'), shopEquipment('trap_kit'),
+        shopEquipment('guardian_tower_shield'), shopEquipment('berserker_war_grip'), shopEquipment('duelist_parry_medal'),
+        shopEquipment('ember_core'), shopEquipment('rune_etched_focus'), shopEquipment('storm_charge_focus'),
+        shopEquipment('deadeye_scope'), shopEquipment('trap_kit'), shopEquipment('beast_bond_charm'),
         shopBundle('cinder_prism_cache', 'Cinder Prism Cache', 920, { consumables: { potential_cube: 1 }, materials: { cubeFragment: 4 } }, 'Early attunement support.')
       ]),
 
@@ -202,7 +214,7 @@
         shopConsumable('expedition_ration', 39, 1), shopConsumable('magnet_charm', 220, 1)
       ]),
       shopVendorCatalog('frostfenCamp', 'special', 4, [
-        shopConsumable('xp_coupon_1_2_1h', 4500, 1), shopConsumable('drop_coupon_1_2_1h', 4800, 1),
+        shopCoupon('xp_coupon_1_2_1h'), shopCoupon('drop_coupon_1_2_1h'),
         shopBundle('frostfen_slot_cache', 'Frostfen Slot Cache', 1200, { consumables: { usable_slot_coupon: 1, etc_slot_coupon: 1 } }, 'Utility inventory expansion.')
       ]),
 
@@ -217,7 +229,7 @@
         shopConsumable('hero_ration', 72, 1), shopConsumable('town_return_scroll', 60, 1)
       ]),
       shopVendorCatalog('stormbreakHaven', 'special', 5, [
-        shopConsumable('xp_coupon_1_5_1h', 8600, 1), shopConsumable('drop_coupon_1_5_1h', 9200, 1),
+        shopCoupon('xp_coupon_1_5_1h'), shopCoupon('drop_coupon_1_5_1h'),
         shopBundle('stormbreak_echo_cache', 'Stormbreak Echo Cache', 1800, { consumables: { preservation_cube: 1 }, materials: { refinementCore: 2 } }, 'High-risk upgrade support.')
       ]),
 
@@ -232,7 +244,7 @@
         shopConsumable('hero_ration', 69, 1), shopConsumable('magnet_charm', 240, 1)
       ]),
       shopVendorCatalog('astralObservatory', 'special', 6, [
-        shopConsumable('xp_coupon_2_0_1h', 16800, 1), shopConsumable('drop_coupon_2_0_1h', 18000, 1),
+        shopCoupon('xp_coupon_2_0_1h'), shopCoupon('drop_coupon_2_0_1h'),
         shopBundle('astral_slot_cache', 'Astral Slot Cache', 2400, { consumables: { equipment_slot_coupon: 1, card_slot_coupon: 1 }, materials: { cubeFragment: 12 } }, 'Late-game account expansion.')
       ])
     ]);

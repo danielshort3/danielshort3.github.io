@@ -114,4 +114,138 @@
     white-space: nowrap;
   }
 
+  .project-starfall-touch-sheet .is-plinko-panel {
+    overflow: auto;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-plinko-layout {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 640px;
+    margin: auto;
+    color: var(--starfall-ink);
+    font-size: 14px;
+    line-height: 1.35;
+  }
+
+  .project-starfall-plinko-main [data-plinko-board] {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin-block: 8px;
+  }
+
+  .starfall-tray-balance,
+  .starfall-plinko-launch {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0 8px;
+    align-items: center;
+    background: #132c42;
+    color: #fff7dc;
+    border-radius: 8px;
+    padding: 8px;
+    margin-bottom: 6px;
+  }
+
+  .starfall-tray-balance p {
+    margin: 0;
+    font-size: 14px;
+  }
+
+  .starfall-plinko-launch {
+    grid-template-columns: auto 1fr;
+  }
+
+  .starfall-plinko-launch small {
+    color: #d5e7f7;
+    font-size: 13px;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-plinko-main :is(button, summary) {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-plinko-main button:not(.project-starfall-gear-card) {
+    border: 1px solid #b38037;
+    background: #ffda85;
+    color: #102033;
+    font-weight: 850;
+    border-radius: 7px;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-plinko-main button:disabled {
+    opacity: 0.64;
+    cursor: default;
+  }
+
+  .starfall-plinko-launch button {
+    grid-row: span 2;
+    width: 76px;
+    touch-action: none;
+    user-select: none;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-plinko-action-card {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-plinko-layout .project-starfall-meter,
+  .project-starfall-touch-sheet .project-starfall-plinko-layout .project-starfall-gear-card-main strong,
+  .project-starfall-touch-sheet .project-starfall-plinko-prizes .project-starfall-plinko-prize-card strong {
+    color: #102033;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-plinko-layout .project-starfall-meter {
+    grid-template-columns: auto minmax(40px, 1fr) auto;
+    --meter-color: #227355;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-plinko-layout .project-starfall-gear-card-main small {
+    color: #31455b;
+    font-size: 13px;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-plinko-layout :is(strong, small) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .project-starfall-page .project-starfall-touch-sheet.is-live .project-starfall-plinko-prizes h3 {
+    color: #102033;
+    background: #eef6ff;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-plinko-slot-card {
+    display: grid;
+    gap: 3px;
+    padding: 10px;
+    align-content: start;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-plinko-slot-card small {
+    font-size: 13px;
+    color: #26415a;
+    line-height: 1.35;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-plinko-slot-card small:nth-child(3) {
+    font-weight: 750;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-plinko-main > .project-starfall-card-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@layer overrides {
+  .project-starfall-touch-sheet .starfall-tray-balance p {
+    color: inherit;
+  }
 }

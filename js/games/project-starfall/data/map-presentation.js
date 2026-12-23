@@ -733,7 +733,7 @@
       { id: 'stormbreakCliffs', intendedArchetype: 'D/E anti-air party field', intendedUseCase: 'small party', routeSummary: 'Clear low ram lane, mid archer bridge, high harrier airspace, and lightning rod objective.', partyRoleTarget: 'Frontliner low lane, ranged anti-air, support/control on lightning rod.', farmingAbuseRisk: 'high', visualIdentityTag: 'storm mast cliff climb', spawnSectionModel: 'ram lane, archer bridge, harrier airspace, rod objective', partyScaling: 'section-count', priorityRedesign: true, implementationStatus: 'geometry-spawn-v1' },
       { id: 'astralArchive', intendedArchetype: 'C/F room-loop archive', intendedUseCase: 'late solo/duo', routeSummary: 'Loop reading rooms through rune lifts and break line-of-sight shelves.', partyRoleTarget: 'Duo split adjacent rooms and regroup at archive console.', farmingAbuseRisk: 'high', visualIdentityTag: 'rune archive rooms', spawnSectionModel: 'reading room loops and index shelves' },
       { id: 'eclipseFrontier', intendedArchetype: 'G/J elite frontier', intendedUseCase: 'high-risk farming small party', routeSummary: 'Patrol three outposts, rotate eclipse sigils, and enter capped elite pockets.', partyRoleTarget: 'Small party splits outposts, then regroups for sigil/elite pulses.', farmingAbuseRisk: 'very high', visualIdentityTag: 'eclipse frontier outposts', spawnSectionModel: 'outpost A, outpost B, eclipse gate, elite pocket', partyScaling: 'section-count' },
-      { id: 'endlessRift', intendedArchetype: 'F/J scaling circular loop', intendedUseCase: 'endgame high-density farming', routeSummary: 'Rotate four rift quadrants, respond to surge warnings, and regroup at the core.', partyRoleTarget: 'Party holds quadrants and regroups at rift core during surge events.', farmingAbuseRisk: 'very high', visualIdentityTag: 'unstable rift loop', spawnSectionModel: 'four quadrant loop with surge pocket', partyScaling: 'section-count', priorityRedesign: true, implementationStatus: 'geometry-spawn-v1' },
+      { id: 'endlessRift', intendedArchetype: 'F/J scaling circular loop', intendedUseCase: 'endgame high-density farming', routeSummary: 'Hunt across spawn groups and respond to surge warnings. The optional core counts as a group.', partyRoleTarget: 'Party holds quadrants and regroups at rift core during surge events.', farmingAbuseRisk: 'very high', visualIdentityTag: 'unstable rift loop', spawnSectionModel: 'four quadrant loop with surge pocket', partyScaling: 'section-count', priorityRedesign: true, implementationStatus: 'geometry-spawn-v1' },
       { id: 'bramblekingCourt', intendedArchetype: 'H/E root boss room', intendedUseCase: 'boss', routeSummary: 'Move between root lanes, destroy thorn pods, and expose the Brambleking crown.', partyRoleTarget: 'Small party splits root floor and pod shelf.', farmingAbuseRisk: 'medium', visualIdentityTag: 'bramble crown court', spawnSectionModel: 'root lane, pod shelf, crown platform', implementationStatus: 'arena-skeleton-v1' },
       { id: 'titanFoundry', intendedArchetype: 'H/E factory boss room', intendedUseCase: 'boss full party', routeSummary: 'Operate armor switches while sentries pressure the upper catwalk.', partyRoleTarget: 'Tank boss floor, ranged sentries, support switch rotation.', farmingAbuseRisk: 'medium', visualIdentityTag: 'titan gear foundry', spawnSectionModel: 'gear floor, armor switches, sentry catwalk', implementationStatus: 'arena-skeleton-v1' },
       { id: 'deepcoreCore', intendedArchetype: 'H/E quarry core boss room', intendedUseCase: 'boss full party', routeSummary: 'Split four mining chambers around the central ore core.', partyRoleTarget: 'Full party assigns tank, healer-control, turret, and ore chamber jobs.', farmingAbuseRisk: 'medium-high', visualIdentityTag: 'deep quarry core', spawnSectionModel: 'tank chamber, healer lane, turret lane, ore core', implementationStatus: 'arena-skeleton-v1' },
@@ -751,6 +751,7 @@
       return Object.freeze((sections || []).map((section) => Object.freeze({
         id: section.id || '',
         label: section.label || '',
+        ...(section.spawnLabel ? { spawnLabel: section.spawnLabel } : {}),
         role: section.role || '',
         weight: Number(section.weight || 1),
         rewardWeight: Number(section.rewardWeight || section.weight || 1)
@@ -833,13 +834,13 @@
         mapId: 'endlessRift',
         type: 'surge-loop',
         label: 'Rift Surge Rotation',
-        summary: 'Rotate all four Rift quadrants to trigger surge windows; repeated quadrant camping suppresses Rift score.',
+        summary: 'Earn 12 regular kills and credit in 4 groups. A Core kill gives group credit only.',
         sections: [
-          { id: 'endlessRift_northwest_rift_quadrant', label: 'Northwest Rift Quadrant', role: 'quadrant', weight: 1 },
-          { id: 'endlessRift_northeast_rift_quadrant', label: 'Northeast Rift Quadrant', role: 'quadrant', weight: 1 },
-          { id: 'endlessRift_southeast_rift_quadrant', label: 'Southeast Rift Quadrant', role: 'quadrant', weight: 1 },
-          { id: 'endlessRift_southwest_rift_quadrant', label: 'Southwest Rift Quadrant', role: 'quadrant', weight: 1 },
-          { id: 'endlessRift_rift_core_regroup', label: 'Optional Rift Surge', role: 'surge', weight: 1.5 }
+          { id: 'endlessRift_northwest_rift_quadrant', label: 'Northwest Rift Quadrant', spawnLabel: 'NW', role: 'quadrant', weight: 1 },
+          { id: 'endlessRift_northeast_rift_quadrant', label: 'Northeast Rift Quadrant', spawnLabel: 'NE', role: 'quadrant', weight: 1 },
+          { id: 'endlessRift_southeast_rift_quadrant', label: 'Southeast Rift Quadrant', spawnLabel: 'SE', role: 'quadrant', weight: 1 },
+          { id: 'endlessRift_southwest_rift_quadrant', label: 'Southwest Rift Quadrant', spawnLabel: 'SW', role: 'quadrant', weight: 1 },
+          { id: 'endlessRift_rift_core_regroup', label: 'Optional Rift Surge', spawnLabel: 'Core', role: 'surge', weight: 1.5 }
         ],
         activeSectionIds: ['endlessRift_northwest_rift_quadrant', 'endlessRift_northeast_rift_quadrant', 'endlessRift_southeast_rift_quadrant', 'endlessRift_southwest_rift_quadrant'],
         objectiveSectionId: 'endlessRift_rift_core_regroup',
@@ -850,7 +851,7 @@
         penaltyPerStack: 0.12,
         minimumRewardScale: 0.5,
         reward: { currency: 180, materials: { riftSplinter: 2, cubeFragment: 3 } },
-        rewardAbuseControl: 'Surge rewards and Rift score scale down when players camp one quadrant instead of rotating all four.',
+        rewardAbuseControl: 'A streak in one spawn group adds a stack at kill 4, then every 2 kills. Defeat an enemy from another group or finish a cycle to remove one stack.',
         partyRoleHook: 'Party members hold quadrants, then collapse to the Rift Core during surge windows.'
       })
     });

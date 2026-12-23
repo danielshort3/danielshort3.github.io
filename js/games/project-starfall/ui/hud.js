@@ -126,26 +126,30 @@
     const onboarding = source.onboarding || {};
     const nextStep = onboarding.hidden ? null : onboarding.nextStep || onboarding.contextStep;
     const stepId = nextStep && (nextStep.id || nextStep.panelId || nextStep.title) || '';
+    const warning = settings.warning || source.mapModifiers?.rift?.warning || '';
     const riftCounterplay = source.mapModifiers && source.mapModifiers.rift && source.mapModifiers.rift.counterplay || {};
     const activeRiftResponses = Array.isArray(riftCounterplay.active) ? riftCounterplay.active : [];
     const activeRiftIds = activeRiftResponses.map((entry) => entry.id || entry.label).filter(Boolean).join(',');
     const bossFeedback = getBossResponseFeedbackMetadata(source.bossEncounter);
+    const clear = source.bossEncounter?.clear;
     const signature = [
       Number(player.level || 1),
       healthState,
       stepId,
-      activeRiftIds,
-      bossFeedback && bossFeedback.announcementKey || ''
+      activeRiftIds, warning,
+      bossFeedback && bossFeedback.announcementKey || '', clear?.createdAt || ''
     ].join('|');
     const className = classData.name || settings.fallbackClassName || 'Adventurer';
     const parts = [`Level ${Number(player.level || 1)} ${className}.`];
     if (healthState === 'defeated') parts.push('You have been defeated.');
     else if (healthState === 'critical') parts.push('Health critical.');
     if (nextStep && nextStep.title) parts.push(`Current objective: ${nextStep.title}.`);
+    if (warning) parts.unshift(/[.!?]$/.test(warning) ? warning : warning + '.');
     if (activeRiftResponses.length) {
       parts.push(`Rift response active: ${activeRiftResponses.map((entry) => entry.label || entry.id).join(', ')}.`);
     }
     if (bossFeedback && bossFeedback.announcement) parts.push(`Boss response: ${bossFeedback.announcement}`);
+    if (clear?.recap) parts.push(clear.recap.text, ...getBossPayoutLines(clear));
     return { signature, message: parts.join(' ') };
   }
 
@@ -446,9 +450,9 @@
     const settings = options || {};
     const animationKey = label === 'HP' ? 'hp' : label === 'MP' ? 'mp' : label === 'XP' ? 'xp' : '';
     const animated = settings.animated || null;
-    const amount = Math.max(0, Number(animated ? animated.value : value) || 0);
-    const total = Math.max(1, Number(animated ? animated.max : max) || 1);
-    const ratio = clamp(amount / total, 0, 1);
+    const amount = Math.max(0, Number(value) || 0);
+    const total = Math.max(1, Number(max) || 1);
+    const ratio = clamp(animated ? animated.value / Math.max(1, animated.max) : amount / total, 0, 1);
     const formatNumber = typeof settings.formatAbbreviatedInteger === 'function'
       ? settings.formatAbbreviatedInteger
       : (number) => String(Math.round(Number(number) || 0));
@@ -962,6 +966,15 @@
     };
   }
 
+  function getBossPayoutLines(clear, format = String) {
+    const receipt = clear.receipt;
+    const lines = [`Kill · +${format(clear.xp || 0)} XP · +${format(clear.coins || 0)} coins`];
+    if (receipt?.room) lines.push(`Room · ${formatDungeonReward(receipt.room)}`);
+    if (receipt?.goalRewards) lines.push(`Goals (${receipt.goals.length}) · ${formatDungeonReward(receipt.goalRewards)}`);
+    if (receipt?.held) lines.push(`Of these, collect in Bag · ${formatDungeonReward(receipt.held)}`);
+    return lines;
+  }
+
   function getCanvasBossEncounterOverlayMetadata(boss, width, height, options) {
     if (!boss) return null;
     const panel = boss.intro || boss.clear;
@@ -973,16 +986,16 @@
     const clear = !!boss.clear;
     const feedback = boss.active ? getBossResponseFeedbackMetadata(boss) : null;
     const w = clamp(Math.round(width * 0.42), 340, 520);
-    const h = clear ? 126 : 112;
+    const [kill, ...awards] = clear ? getBossPayoutLines(panel, formatNumber) : [];
+    const rowH = w < 400 ? 26 : 15;
+    const h = clear ? 138 + rowH * awards.length : 112;
     const x = Math.round((width - w) / 2);
     const y = clear ? Math.max(92, Math.round(height * 0.18)) : feedback ? 136 : 98;
     const color = panel.color || boss.color || '#ffbe55';
     const accent = panel.accentColor || boss.accentColor || '#ffffff';
     const title = clear ? 'Boss Cleared' : (boss.bossName || boss.name || 'Boss Encounter');
     const body = clear ? panel.recap?.text || panel.text || 'Encounter cleared.' : boss.intro && (boss.intro.text || boss.intro.intro) || boss.summary || '';
-    const detail = clear
-      ? `+${formatNumber(panel.xp || 0)} XP  +${formatNumber(panel.coins || 0)} coins`
-      : boss.mechanic || '';
+    const detail = clear ? kill : boss.mechanic || '';
     const dropText = clear && Array.isArray(panel.drops) && panel.drops.length
       ? panel.drops.map((drop) => `${drop.quantity > 1 ? `${drop.quantity}x ` : ''}${drop.name}`).join(', ')
       : '';
@@ -1025,13 +1038,23 @@
         color: '#f7fbff',
         font: '800 11px system-ui',
         maxWidth: w - 36,
-        maxLines: 2,
+        maxLines: clear ? 3 : 2,
         lineHeight: 14
       },
+      awardTexts: awards.map((value, index) => ({
+        value,
+        x: x + 18,
+        y: y + 129 + index * rowH,
+        color: panel.receipt?.held && index === awards.length - 1 ? '#ffe2a0' : '#c2f5df',
+        font: '800 11px system-ui',
+        maxWidth: w - 36,
+        maxLines: rowH === 26 ? 2 : 1,
+        lineHeight: 12
+      })),
       detailText: {
         value: detail,
         x: x + 18,
-        y: y + h - 24,
+        y: y + (clear ? 114 : h - 24),
         color: accent,
         font: '900 11px system-ui',
         maxWidth: w - 36,
@@ -1039,9 +1062,9 @@
         lineHeight: 12
       },
       dropText: dropText ? {
-        value: dropText,
+        value: 'Drops · ' + dropText,
         x: x + 18,
-        y: y + h - 42,
+        y: y + 97,
         color: '#ffffff',
         font: '800 10px system-ui',
         maxWidth: w - 36,
@@ -1111,6 +1134,7 @@
     drawCanvasTextEntry(drawCanvasText, overlay.bodyText);
     drawCanvasTextEntry(drawCanvasText, overlay.detailText);
     drawCanvasTextEntry(drawCanvasText, overlay.dropText);
+    overlay.awardTexts.forEach(entry => drawCanvasTextEntry(drawCanvasText, entry));
     ctx.restore();
     return true;
   }
@@ -1120,6 +1144,7 @@
       getBossResponseFeedbackMetadata,
       getCanvasBossEncounterHudMetadata,
       getCanvasBossEncounterOverlayMetadata,
+      getBossPayoutLines,
       drawCanvasBossEncounterHud,
       drawCanvasBossEncounterOverlays
     });
@@ -1270,6 +1295,8 @@
       getHudWidgetDragUpdate,
       getHudWidgetReleaseAction,
       getHudWidgetCancelAction,
+      formatDungeonReward,
+      getDungeonGoalStatus,
       getQuestTrackerEntries,
       getQuestTrackerNaturalHeight,
       getQuestTrackerBox
@@ -1471,6 +1498,7 @@
         message: text,
         placement,
         kind: String(payload.kind || ''),
+        ...(payload.bagNotice && { bagNotice: payload.bagNotice }),
         createdAt: now,
         expiresAt
       });
@@ -1567,7 +1595,9 @@
     const panel = (id) => ({ panel: id, iconId: id, label: windows.getWindowTitle(id) });
     const back = { label: 'Back to menu', action: 'mainMenu', iconId: 'logout' };
     if (settings.page === 'channels') {
-      return [{ title: 'CHANNELS', items: getChannelItems() }, { title: 'MENU', items: [back] }];
+      const note = settings.channelNote;
+      return [{ title: 'CHANNELS' + (note ? ' · Local · ' + note : ''), items: getChannelItems() },
+        { title: 'MENU', items: [back] }];
     }
     if (settings.page === 'more') {
       return [
@@ -1576,6 +1606,12 @@
         { title: 'MENU', items: [back] }
       ];
     }
+    const resume = { label: 'Resume game', action: 'menu', iconId: 'menu' };
+    const title = { label: 'Save & return to title', action: 'title', iconId: 'logout' };
+    // Keep the exit in its usual slot when Save moves into the DOM header.
+    const session = settings.headerSave ? [resume, title] : [
+      { label: 'Save character', action: 'save', iconId: 'character' }, title, resume
+    ];
     return [
       { title: 'CHARACTER', items: ['character', 'inventory', 'equipment', 'skills', 'partyPanel', 'pet'].map(panel) },
       { title: 'PROGRESSION', items: [
@@ -1586,9 +1622,7 @@
       { title: 'SETTINGS', items: [panel('settings'), panel('keybinds')] },
       { title: 'SESSION', items: [
         { label: 'Fullscreen', action: 'fullscreen', iconId: 'fullscreen' },
-        { label: 'Save character', action: 'save', iconId: 'character' },
-        { label: 'Save & return to title', action: 'title', iconId: 'logout' },
-        { label: 'Resume game', action: 'menu', iconId: 'menu' }
+        ...session
       ] }
     ];
   }
@@ -1984,7 +2018,7 @@
           : questNpc ? `${keyLabels.npcTalk || 'Y'} Talk` : `${keyLabels.interact || 'F'} Use`,
       hintColor: travel ? '#74ddff' : '#8ef0ba',
       kindLabel: travel ? portal.lockedReason || portal.destinationName || 'Portal'
-        : questNpc ? (questNpc.servicePanelId ? 'Service NPC' : 'Quest NPC') : station.serviceSummary || 'Station',
+        : questNpc ? (questNpc.serviceLabel || (questNpc.servicePanelId ? 'Service NPC' : 'Quest NPC')) : station.serviceSummary || 'Station',
       target,
       station,
       portal,
@@ -2180,6 +2214,27 @@
     });
   }
 
+  function formatDungeonReward(reward) {
+    const names = { upgradeDust: 'Dust', upgradeCatalyst: 'Catalyst', refinementCore: 'Core', gelDrop: 'Gel' };
+    return [
+      reward?.xp && `${reward.xp} XP`, reward?.currency && `${reward.currency} coins`,
+      ...Object.entries(reward?.materials || {}).map(([id, count]) => `${count} ${names[id] || id}`)
+    ].filter(Boolean).join(' · ');
+  }
+
+  function getDungeonGoalStatus(goal, room) {
+    if (goal.claimed) return 'Earned';
+    if (goal.failed || room.bossRespawning) return 'Missed';
+    if (goal.complete) return `${goal.progress}/${goal.goal} ready`;
+    if (goal.type === 'timedClear') {
+      const left = goal.goal * 1000 - (room.elapsedMs || 0);
+      if (left < 0) return 'Time up';
+      const seconds = Math.ceil(left / 1000);
+      return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} left`;
+    }
+    return goal.type === 'partySurvival' ? 'In play' : `${goal.progress}/${goal.goal}`;
+  }
+
   function getQuestTrackerEntries(snapshot, options) {
     const source = snapshot || {};
     const settings = options || {};
@@ -2202,16 +2257,23 @@
     if (!guideEntry && (!progress || (!progress.activeQuest && !progress.activeTrial && !activeDungeon && !showMapKillQuest && !claimableQuests.length))) return [];
     const dungeonRespawnLabel = formatDungeonRespawnLabel(activeDungeon);
     const featured = !dungeonRespawnLabel && activeDungeon?.objectives?.find((objective) => objective.featured);
+    const bonusStatus = featured && getDungeonGoalStatus(featured, activeDungeon);
     const dungeonEntry = activeDungeon ? {
       title: activeDungeon.name,
       guideType: 'dungeon',
       guideId: activeDungeon.id,
+      bonus: featured && [
+        featured.type === 'timedClear' ? '' : featured.summary?.replace(/\.$/, ''),
+        bonusStatus === 'Time up' ? `${formatDungeonReward(featured.reward)} missed · You can still clear` :
+          `${formatDungeonReward(featured.reward)} on clear`
+      ].filter(Boolean).join(' · '),
       objectives: [Object.assign({
         label: dungeonRespawnLabel || `Defeat ${activeDungeon.bossName}`,
         value: 0,
         goal: 1,
         complete: false
       }, dungeonRespawnLabel ? { status: '' } : {}), ...(featured ? [{
+        status: bonusStatus,
         label: featured.type === 'timedClear' ? featured.summary : featured.name,
         value: featured.type === 'timedClear' ? Number(featured.complete) : featured.progress,
         goal: featured.type === 'timedClear' ? 1 : featured.goal, complete: featured.complete
@@ -2246,7 +2308,8 @@
     const introH = guide.active ? 0 : 18;
     return 30 + introH + (entries || []).reduce((sum, entry) => {
       const selected = guide.active && guide.targetType === entry.guideType && guide.targetId === entry.guideId;
-      return sum + 10 + 19 + Math.min(2, (entry.objectives || []).length) * rowH + (selected ? 34 : 0);
+      return sum + 10 + 19 + Math.min(2, (entry.objectives || []).length) * rowH +
+        (entry.bonus ? rowH : 0) + (selected ? 34 : 0);
     }, 0);
   }
 
@@ -2713,6 +2776,7 @@
     getBossResponseFeedbackMetadata,
     getCanvasBossEncounterHudMetadata,
     getCanvasBossEncounterOverlayMetadata,
+    getBossPayoutLines,
     drawCanvasBossEncounterHud,
     drawCanvasBossEncounterOverlays,
     createHudBossEncounterUiHelpers,
@@ -2753,6 +2817,8 @@
     getQuestNpcIconEntries,
     getQuestNpcIconRenderMetadata,
     createHudWorldPromptUiHelpers,
+    formatDungeonReward,
+    getDungeonGoalStatus,
     getQuestTrackerEntries,
     getQuestTrackerNaturalHeight,
     getQuestTrackerBox,

@@ -9,7 +9,7 @@ const root = path.join(__dirname, '../..');
 const source = fs.readFileSync(path.join(root, 'js/tools/ocean-wave-audio.js'), 'utf8');
 const flush = async () => { for (let index = 0; index < 12; index += 1) await Promise.resolve(); };
 
-function harness() {
+function harness({ stereo = true } = {}) {
   const contexts = [];
   const pending = [];
   const timeouts = new Map();
@@ -31,6 +31,7 @@ function harness() {
       this.destination = {};
       this.sources = [];
       this.gains = [];
+      if (!stereo) this.createStereoPanner = undefined;
       this.resumeCount = 0;
       contexts.push(this);
     }
@@ -49,9 +50,13 @@ function harness() {
     createBiquadFilter() {
       return { frequency: parameter(), Q: parameter(), connect(target) { this.output = target; }, disconnect() { this.disconnected = true; } };
     }
+    createStereoPanner() {
+      return { pan: parameter(), connect(target) { this.output = target; }, disconnect() { this.disconnected = true; } };
+    }
     createBuffer(channels, length, sampleRate) {
-      const data = new Float32Array(length);
-      return { name: 'wind', numberOfChannels: channels, duration: length / sampleRate, getChannelData: () => data };
+      const data = Array.from({ length: channels }, () => new Float32Array(length));
+      return { name: channels === 1 ? 'wind' : 'rain', numberOfChannels: channels,
+        duration: length / sampleRate, getChannelData: channel => data[channel] };
     }
     createBufferSource() {
       const node = {
@@ -118,6 +123,11 @@ function harness() {
   assert.equal(lazy.pending.length, 2, 'Both successfully decoded recordings are cached.');
   assert.equal(lazy.contexts.length, 1, 'The unlocked context is reused.');
   const context = lazy.contexts[0];
+  const initialAutomation = context.gains[0].gain.events.length;
+  lazy.audio.setFade(1);
+  lazy.audio.setFade(1);
+  assert.equal(context.gains[0].gain.events.length, initialAutomation,
+    'Redundant timer refreshes preserve the smooth activation ramp.');
   const first = context.sources[0];
   assert.equal(context.sources.length, 3, 'Two recording beds and a single quiet wind loop are active.');
   assert.ok(first.started[2] >= 48 && first.started[2] <= 72);
@@ -202,6 +212,66 @@ function harness() {
   assert.equal(wind.loop, true);
   race.audio.dispose();
   assert.ok([wind, wind.output, wind.output.output, wind.output.output.output].every(node => node.disconnected), 'Wind source and both filters are disconnected on disposal.');
+
+  for (const stereo of [true, false]) {
+    const coast = harness({ stereo });
+    coast.audio.setScene('cove');
+    coast.audio.setConditions({ shore: 1, pan: '-1', wash: 1, wind: 16, waveHeight: 2 });
+    const play = coast.audio.setEnabled(true);
+    coast.pending.forEach(request => request.resolve());
+    assert.equal(await play, true);
+    const sound = coast.contexts[0];
+    const immersion = sound.gains[0].output;
+    const breakers = sound.sources[1].output.output;
+    const distance = breakers.output;
+    const lapping = sound.sources[0].output.output;
+    const near = target(breakers.gain);
+    const sea = target(lapping.gain);
+    const clear = target(distance.frequency);
+    const air = target(immersion.frequency);
+    assert.equal(sound.sources.length, 3);
+    if (stereo) {
+      assert.ok(target(distance.output.pan) < -0.5);
+      assert.ok(target(lapping.output.pan) > 0);
+      const gainEvents = breakers.gain.events.length;
+      coast.audio.setConditions({ pan: 1 });
+      assert.ok(target(distance.output.pan) > 0.5);
+      assert.equal(breakers.gain.events.length, gainEvents, 'Looking around must not retrigger unrelated ramps.');
+    } else {
+      assert.equal(distance.output, sound.gains[0], 'Without a panner, surf should still reach the master.');
+    }
+    coast.audio.setConditions({ wash: 0 });
+    assert.ok(target(breakers.gain) < near && target(lapping.gain) > sea);
+    coast.audio.setConditions({ shore: 0 });
+    assert.ok(target(distance.frequency) < clear / 2);
+    if (stereo) assert.equal(Math.abs(target(distance.output.pan)), 0);
+    coast.audio.setConditions({ rain: 1 });
+    const drops = sound.sources.at(-1);
+    assert.equal(drops.buffer.numberOfChannels, 2);
+    const rainLevel = target(drops.output.gain);
+    assert.ok(rainLevel > 0 && drops.loop);
+    const left = drops.buffer.getChannelData(0);
+    assert.ok(left.every(Number.isFinite) && left.some(value => Math.abs(value) > 0.01));
+    assert.notDeepEqual(left.slice(0, 20), drops.buffer.getChannelData(1).slice(0, 20));
+    coast.audio.setConditions({ submerged: true });
+    assert.ok(target(immersion.frequency) < 700 && target(drops.output.gain) < rainLevel);
+    coast.audio.setConditions({ submerged: false, rain: 0 });
+    assert.equal(target(immersion.frequency), air);
+    assert.equal(target(drops.output.gain), 0);
+    coast.tick(1);
+    coast.audio.setConditions({ rain: 0.3 });
+    coast.tick(4);
+    assert.equal(sound.sources.length, 4);
+    assert.ok(!drops.stopped, 'The same rain source survives a short lull.');
+    coast.audio.setConditions({ rain: 0.014 });
+    coast.tick(4);
+    assert.ok(drops.stopped && drops.disconnected && drops.output.disconnected, 'A final near-zero rain update retires the source.');
+    coast.audio.setConditions({ rain: 1 });
+    assert.equal(sound.sources.at(-1).buffer, drops.buffer, 'New showers reuse the generated stereo patter.');
+    assert.equal(coast.pending.length, 2, 'Spatial audio and weather do not need extra downloads.');
+    coast.audio.dispose();
+    assert.ok(immersion.disconnected && distance.disconnected && sound.sources.every(source => source.disconnected));
+  }
 
   const closing = harness();
   const late = closing.audio.setEnabled(true);

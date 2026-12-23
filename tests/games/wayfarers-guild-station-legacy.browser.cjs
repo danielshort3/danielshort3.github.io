@@ -48,6 +48,42 @@ async function run() {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const browser = await chromium.launch({ headless: true });
   try {
+    {
+      const retained = F.completeAreaGuides(H.Core.normalizeState(require('./fixtures/wayfarers-v4-fresh.json'), 1000));
+      retained.lastUpdate = 1000;
+      const record = Storage.createStore({ storage: null, now: () => 1000 }).export(retained);
+      assert(record.ok, record.message);
+      const context = await browser.newContext({ viewport: { width: 320, height: 740 }, hasTouch: true, reducedMotion: 'reduce' });
+      await context.addInitScript(({ key, text }) => {
+        if (!sessionStorage.seeded) { localStorage.setItem(key, text); sessionStorage.seeded = '1'; }
+      }, { key: Storage.SAVE_KEY, text: record.text });
+      const page = await context.newPage();
+      page.setDefaultTimeout(10000);
+      page.on('pageerror', error => report.errors.push(error.message));
+      await page.clock.install({ time: new Date(3601000) });
+      await page.goto('http://127.0.0.1:' + server.address().port + '/assets/wayfarers/index.html');
+      await page.clock.runFor(1500);
+      const review = page.locator('.wx-sheet[open][data-kind="return"] [data-wx-do="return-review"]');
+      assert.match(await review.innerText(), /Review discoveries/);
+      await review.click();
+      const notice = page.locator('.wx-sheet[open][data-kind="onboarding-notice"]');
+      assert.match(await notice.innerText(), /Porters/);
+      assert.match(await notice.innerText(), /Mine upgrades/);
+      await notice.locator('[data-wx-do="onboarding-later"]').click();
+      await page.clock.runFor(2500);
+      assert.equal(await page.locator('.wx-sheet[open]').count(), 0, 'Already reviewed discoveries stay dismissed');
+      await page.reload();
+      await page.clock.runFor(2000);
+      assert.equal(await page.locator('.wx-sheet[open]').count(), 0, 'A reload does not repeat the return or discovery notice');
+      const saved = await page.evaluate(() => JSON.parse(localStorage.getItem(WayfarersStorage.SAVE_KEY)).state);
+      assert.equal(saved.expedition.version, 2);
+      assert.deepEqual(saved.upgradeTiers.claimed, retained.upgradeTiers.claimed, 'Opening the recap never claims earned tiers');
+      assert.deepEqual(saved.expedition.areas.greenway.ranks, retained.expedition.areas.greenway.ranks);
+      const entries = H.Core.getView(saved).onboarding.inbox.entries.filter(item => item.pending);
+      assert(entries.length >= 2 && entries.every(item => item.announced && !item.read));
+      await context.close();
+      report.flows.push('One-hour return on a released save offers explicit discovery review and preserves unclaimed tiers through reload');
+    }
     const seed = F.completeAreaGuides(H.mature());
     assert(H.Core.act(seed, { type: 'expedition-batch', count: 1 }).ok);
     F.announceDiscoveries(seed);
@@ -69,6 +105,7 @@ async function run() {
         await page.locator('[data-wx-area="' + area.id + '"]').click();
         await page.clock.runFor(600);
         assert.equal(await page.locator('.wx-station-segment').count(), area.stations.length);
+        assert.equal(await page.locator('[data-wx-site]').count(), 0, 'Retained economies never suggest unavailable construction');
         if (area.id === 'quarry') {
           assert.equal(await page.locator('[data-wx-station="quarry:crystal-lab"]').count(), 0, 'Retained save never depicts an unowned Crystal Lab');
           assert.match(await page.locator('[data-wx-station-open="quarry:tool-forge"]').innerText(), /Refinery/);

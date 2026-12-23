@@ -10,7 +10,8 @@ const { WebSocket, WebSocketServer } = require("ws");
 const { createStrataStatus } = require("./strata-status.cjs");
 const { createOpenCodeIdleCheck } = require("./opencode-idle.cjs");
 const { createStrataUnload } = require("./strata-unload.cjs");
-const { createWebsiteSession, createWebsiteSessionScope, newWebsiteSessionID } = require("./website-session.cjs");
+const { createFollowUps } = require("./website-follow-up.cjs");
+const { createWebsiteSession, createWebsiteSessionScope, forkWebsiteSession, newWebsiteSessionID } = require("./website-session.cjs");
 const { createWebsiteWorkspace, sameDirectory, workspaceFile } = require("./website-workspace.cjs");
 
 const SITE = "https://www.danielshort.me";
@@ -263,6 +264,23 @@ function sessionFrom(req, sessions) {
   );
 }
 
+async function readChatRequest(req, limit = 262144) {
+  if (req.headers["content-type"]?.split(";")[0] !== "application/json" || req.headers["content-encoding"])
+    fail(400, "Use a JSON chat request.");
+  let bytes = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    bytes += chunk.length;
+    if (bytes > limit) fail(413, "Chat request too large.");
+    chunks.push(chunk);
+  }
+  let input;
+  try { input = JSON.parse(Buffer.concat(chunks).toString("utf8")); }
+  catch { fail(400, "Invalid chat request."); }
+  if (!input || typeof input !== "object" || Array.isArray(input)) fail(400, "Invalid chat request.");
+  return input;
+}
+
 function verifyHost(req) {
   if (![HOST, HOST + ":443"].includes(req.headers.host?.toLowerCase()))
     fail(403, "Unknown gateway host.");
@@ -337,6 +355,7 @@ function createGateway({
   sessionSeconds = MAX_AGE,
   tabCloseDelayMs = 1500,
   strataStatusOptions,
+  followUpPort = 8080,
   checkOpenCodeIdle,
   unloadStrata,
   createChat,
@@ -356,6 +375,7 @@ function createGateway({
   const getStrataStatus = createStrataStatus(strataStatusOptions);
   const checkIdle = checkOpenCodeIdle || createOpenCodeIdleCheck({ upstreamPort, password });
   const unloadIfIdle = unloadStrata || createStrataUnload();
+  const followUps = createFollowUps({ upstreamPort, password, strataPort: followUpPort });
   const freshChat = createChat || ((input = {}, id) => createWebsiteSession({ password, upstreamPort, input, id }));
   async function startChat(directory, websiteChat, input = {}, id) {
     if (!directory) return freshChat(input, id);
@@ -399,7 +419,15 @@ function createGateway({
       // can appear between this check and the atomic Strata control operation.
       if (anotherSession()) return "kept-in-use";
       if (uncertainMutation) return "unavailable";
-      const result = await unloadIfIdle();
+      let result = await unloadIfIdle();
+      // Strata observes disconnected suggestion requests on its next
+      // cancellation poll. Recheck all work before a bounded second try.
+      if (result === "kept-busy" && followUps.recentlyActive()) {
+        await new Promise(resolve => setTimeout(resolve, 600));
+        const again = await checkIdle();
+        if (again?.idle === true && again.reason === "idle" && !anotherSession() && !uncertainMutation)
+          result = await unloadIfIdle();
+      }
       return ["unloaded", "already-unloaded", "kept-busy"].includes(result) ? result : "unavailable";
     } catch {
       return "unavailable";
@@ -423,6 +451,7 @@ function createGateway({
 
   function closePage(session, page) {
     if (!session.pages?.delete(page) || session.pages.size) return;
+    followUps.cancel(session);
     // A replacement document may arrive in either order during navigation.
     // Wait outside the lifecycle gate so a reload or new launch can win.
     const timer = setTimeout(() => {
@@ -477,7 +506,9 @@ function createGateway({
       pending: new Set(),
       pages: new Set(),
       mutations: 0,
+      followUps: new Map(),
     };
+    s.pending.add(() => followUps.cancel(s));
     s.timer = setTimeout(() => revoke(s, sessions), sessionSeconds * 1000);
     s.timer.unref();
     sessions.set(s.id, s);
@@ -493,7 +524,10 @@ function createGateway({
     const release = track(session, cancel);
     const mutating = !["GET", "HEAD"].includes(req.method);
     let mutationCompleted = false;
-    if (mutating) session.mutations++;
+    if (mutating) {
+      followUps.cancel();
+      session.mutations++;
+    }
     const listRoute = target.pathname.replace(/\/$/, "").toLowerCase();
     const filterList = req.method === "GET" && session.scope[LIST_FILTERS.get(listRoute)];
     const scopedEvents = req.method === "GET" && listRoute === "/api/event";
@@ -721,6 +755,7 @@ function createGateway({
             session.directory = directory;
             session.scope = scope;
             session.createRequests = new Map();
+            session.forkRequests = new Map();
             return session;
           });
           return response(res, 303, "", {
@@ -846,6 +881,51 @@ function createGateway({
           });
         }
         if (!session.scope.allowsPath(target.pathname)) fail(404, "Chat unavailable in this website session.");
+        const followUp = /^\/api\/session\/(ses[A-Za-z0-9_-]{1,200})\/follow-up$/.exec(target.pathname);
+        if (followUp) {
+          const chat = followUp[1];
+          if (!res.embedded || !session.scope.chatIDs().includes(chat)) fail(404, "Chat unavailable.");
+          if (req.method !== "POST" || req.url !== target.pathname) fail(400, "Invalid follow-up request.");
+          const input = await readChatRequest(req, 512);
+          if (typeof input.replyID !== "string" || !/^msg_[A-Za-z0-9_-]{1,200}$/.test(input.replyID) ||
+              Object.keys(input).length !== 1) fail(400, "Invalid follow-up request.");
+          if (sessionFrom(req, sessions) !== session) fail(401, "Website session ended.");
+          const busy = [...sessions.values()].some(s => s.mutations > 0);
+          const suggestion = busy ? "" : await followUps.request(session, chat, input.replyID);
+          if (sessionFrom(req, sessions) !== session) fail(401, "Website session ended.");
+          return response(res, 200, JSON.stringify({ suggestion }), { "Content-Type": "application/json; charset=utf-8" });
+        }
+        const forkRoute = /^\/api\/session\/(ses[A-Za-z0-9_-]{1,200})\/fork$/.exec(target.pathname);
+        if (res.embedded && req.method === "POST" && forkRoute) {
+          const source = forkRoute[1];
+          if (req.url !== target.pathname || !session.scope.chatIDs().includes(source)) fail(404, "Chat unavailable.");
+          const input = await readChatRequest(req, 1024);
+          const { requestID, before } = input;
+          if (Object.keys(input).length !== 2 || typeof requestID !== "string" || !/^ses_[a-f0-9]{32}$/.test(requestID) ||
+              typeof before !== "string" || !/^msg_[A-Za-z0-9_-]{1,200}$/.test(before)) fail(400, "Invalid edit request.");
+          if (sessionFrom(req, sessions) !== session) fail(401, "Website session ended.");
+          // A retry may arrive before the original response or after it was
+          // lost. Reuse the native operation and never accept a browser-supplied destination ID.
+          let entry = session.forkRequests.get(requestID);
+          if (entry && (entry.source !== source || entry.before !== before)) fail(409, "Edit request already used.");
+          if (!entry) {
+            if (session.createRequests.size + session.forkRequests.size >= 128) fail(429, "Too many chats.");
+            session.mutations++;
+            const operation = forkWebsiteSession({ upstreamPort, password, source, before }).then(info => {
+              if (sessionFrom(req, sessions) !== session) fail(401, "Website session ended.");
+              session.scope.trackFork(source, before, info);
+              return info;
+            }).catch(() => {
+              session.forkRequests.delete(requestID);
+              fail(502, "Could not create a branch from this prompt.");
+            }).finally(() => { session.mutations--; });
+            entry = { source, before, operation };
+            session.forkRequests.set(requestID, entry);
+          }
+          const data = await entry.operation;
+          if (sessionFrom(req, sessions) !== session) fail(401, "Website session ended.");
+          return response(res, 200, JSON.stringify({ data }), { "Content-Type": "application/json; charset=utf-8" });
+        }
         if (req.method === "GET" && /^\/api\/worktree\/?$/i.test(target.pathname)) {
           const projects = target.url.searchParams.getAll("projectID");
           if (projects.length !== 1 || projects[0] !== session.scope.projectID)
@@ -853,25 +933,14 @@ function createGateway({
         }
         if (req.method === "POST" && target.pathname === "/api/session") {
           const launchID = session.launchID;
-          if (req.headers["content-type"]?.split(";")[0] !== "application/json" || req.headers["content-encoding"])
-            fail(400, "Use a JSON chat request.");
-          let bytes = 0;
-          const chunks = [];
-          for await (const chunk of req) {
-            bytes += chunk.length;
-            if (bytes > 262144) fail(413, "Chat request too large.");
-            chunks.push(chunk);
-          }
-          let input;
-          try { input = JSON.parse(Buffer.concat(chunks).toString("utf8")); }
-          catch { fail(400, "Invalid chat request."); }
-          if (!input || typeof input !== "object" || Array.isArray(input)) fail(400, "Invalid chat request.");
+          const input = await readChatRequest(req);
           if (sessionFrom(req, sessions) !== session || session.launchID !== launchID) fail(401, "Website session ended.");
           if (input.parentID != null && !session.scope.has(input.parentID)) fail(403, "Parent chat unavailable.");
           if (input.model && input.model.providerID !== "strata") fail(403, "Only Strata is enabled.");
           if (input.id != null && (typeof input.id !== "string" || !/^ses[A-Za-z0-9_-]{1,200}$/.test(input.id)))
             fail(400, "Invalid chat identifier.");
-          if (session.createRequests.size >= 128 && !session.createRequests.has(input.id)) fail(429, "Too many chats.");
+          if (session.createRequests.size + session.forkRequests.size >= 128 && !session.createRequests.has(input.id))
+            fail(429, "Too many chats.");
           const key = input.id || crypto.randomBytes(16).toString("hex");
           let id = session.createRequests.get(key);
           if (!id) { id = newWebsiteSessionID(); session.createRequests.set(key, id); }

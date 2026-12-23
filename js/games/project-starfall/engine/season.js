@@ -181,6 +181,50 @@
     return current;
   }
 
+  // Retain only the completed week and directive evidence, never a second
+  // copy of the wallet or the current week's progress. Recheck on collection.
+  function getWaitingWeeks(source, season, cycle, claimed, options) {
+    const waiting = Array.isArray(source.waitingWeeks) ? source.waitingWeeks.slice() : [];
+    if (!season || season.cadence !== 'weekly' || source.activeSeasonId !== season.id ||
+        !source.cycleId || source.cycleId === cycle.cycleId || source.cycleEndsAt > cycle.startedAt ||
+        claimed.includes(source.cycleId) || waiting.some(week => week.cycleId === source.cycleId)) return waiting;
+    const previous = getSeasonCycleWindow(season, { nowMs: source.cycleStartedAt });
+    if (source.cycleId !== previous.cycleId || source.cycleEndsAt !== previous.endsAt) return waiting;
+    const directive = getSelectedSeasonDirective(source, getSeasonDirectiveOptions(source, season, options));
+    if (source.selectedDirectiveId && !directive) return waiting;
+    const objectives = (directive || season).objectives || [];
+    const objectiveValues = {};
+    for (const [index, objective] of objectives.entries()) {
+      const key = getObjectiveKeyForSeason(objective, index, options);
+      const value = Number(source.objectiveValues?.[key]);
+      if (!Number.isFinite(value) || value < (objective.count || objective.level || 1)) return waiting;
+      objectiveValues[key] = value;
+    }
+    if (objectives.length) waiting.push({
+      cycleId: previous.cycleId,
+      cycleStartedAt: previous.startedAt,
+      cycleEndsAt: previous.endsAt,
+      selectedDirectiveId: directive?.id || '',
+      objectiveValues
+    });
+    return waiting;
+  }
+
+  function validWaitingWeeks(state, options) {
+    const weeks = state?.waitingWeeks;
+    if (weeks === undefined) return true;
+    if (!Array.isArray(weeks) || weeks.length > MAX_CLAIMED_CYCLE_HISTORY) return false;
+    const ids = new Set();
+    return weeks.every((week) => {
+      if (!week || !Number.isSafeInteger(week.cycleStartedAt) || ids.has(week.cycleId) ||
+          week.cycleEndsAt > state.cycleStartedAt || state.claimedCycleIds?.includes?.(week.cycleId)) return false;
+      ids.add(week.cycleId);
+      const season = (getSeasonData(options).SEASONS || []).find(row =>
+        row.cadence === 'weekly' && getSeasonCycleClaimId(row, { nowMs: week.cycleStartedAt }) === week.cycleId);
+      return !!season && week.cycleEndsAt === week.cycleStartedAt + WEEK_MS && !!week.objectiveValues;
+    });
+  }
+
   function createSeasonState(value, options) {
     const source = value && typeof value === 'object' ? value : {};
     const claimedRewardIds = Array.isArray(source.claimedRewardIds)
@@ -227,6 +271,7 @@
       cycleId: cycle.cycleId,
       cycleStartedAt: cycle.startedAt,
       cycleEndsAt: cycle.endsAt,
+      waitingWeeks: getWaitingWeeks(source, activeSeason, cycle, claimedCycleIds, options),
       selectedDirectiveId,
       objectiveValues,
       claimedRewardIds: Array.from(new Set(claimedRewardIds)),
@@ -337,8 +382,9 @@
       const eligibility = getDirectiveEligibility(directive, settings);
       const isSelected = !!selected && selected.id === directive.id;
       const switchingLocked = progressStarted && !isSelected;
-      const canSelect = eligibility.eligible && !rewardClaimed && !switchingLocked;
-      let lockedReason = eligibility.lockedReason;
+      const full = source.waitingWeeks?.length >= MAX_CLAIMED_CYCLE_HISTORY;
+      const canSelect = !full && eligibility.eligible && !rewardClaimed && !switchingLocked;
+      let lockedReason = full ? 'Collect a weekly cache in Inventory first.' : eligibility.lockedReason;
       if (!lockedReason && rewardClaimed) lockedReason = 'This cycle reward has already been claimed.';
       if (!lockedReason && switchingLocked) {
         lockedReason = selected
@@ -441,9 +487,10 @@
     const rewardClaimed = Array.isArray(source.claimedCycleIds) && source.claimedCycleIds.includes(cycle.cycleId);
     const nowMs = Number.isFinite(Number(settings.nowMs)) ? Math.max(0, Number(settings.nowMs)) : Date.now();
     const remainingMs = cycle.endsAt ? Math.max(0, cycle.endsAt - nowMs) : 0;
-    const remainingDays = Math.floor(remainingMs / DAY_MS);
-    const remainingHours = Math.floor((remainingMs % DAY_MS) / (60 * 60 * 1000));
-    const remainingMinutes = Math.max(1, Math.ceil((remainingMs % (60 * 60 * 1000)) / (60 * 1000)));
+    const minutesUntilReset = Math.ceil(remainingMs / 60000);
+    const remainingDays = Math.floor(minutesUntilReset / (24 * 60));
+    const remainingHours = Math.floor(minutesUntilReset / 60) % 24;
+    const remainingMinutes = minutesUntilReset % 60;
     const remainingLabel = remainingDays > 0
       ? `${remainingDays}d ${remainingHours}h`
       : remainingHours > 0
@@ -587,6 +634,7 @@
     getDefaultSeasonId,
     getSeasonCycleWindow,
     getSeasonCycleClaimId,
+    validWaitingWeeks,
     createSeasonState,
     syncSeasonState,
     getActiveSeasonData,

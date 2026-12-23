@@ -164,6 +164,77 @@ async function legacyManifestTests() {
   assert.equal(directCleanup, 1);
 }
 
+async function listenerLifetimeTests(weakRefs) {
+  class Target extends EventTarget {}
+  const document = Object.assign(new Target(), { readyState: 'loading', body: { dataset: {} }, querySelector: () => null });
+  const window = Object.assign(new Target(), { EventTarget: Target, location: { href: 'https://example.test/' } });
+  vm.runInNewContext(read('js/navigation/site-route-runtime.js'), {
+    window, document, URL, AbortController, CustomEvent, Event, console,
+    ...(!weakRefs ? { WeakRef: undefined, FinalizationRegistry: undefined } : {})
+  });
+  const runtime = window.SiteRoutes;
+  const id = 'games:listeners';
+  const mounted = new Target();
+  const calls = [];
+  const block = event => event.preventDefault();
+  const handle = { handleEvent(event) { calls.push(this === handle && event.type); } };
+  const aborted = new AbortController();
+  const remove = new AbortController();
+  aborted.abort();
+  runtime.ensureLegacyRoute(id, { scripts: [] });
+  runtime.runInScope(id, () => {
+    window.addEventListener('beforeunload', block);
+    mounted.addEventListener('live', handle);
+    mounted.addEventListener('live', handle);
+    mounted.addEventListener('live', handle, { capture: true });
+    mounted.removeEventListener('live', handle, true);
+    mounted.addEventListener('single', handle, { once: true });
+    mounted.addEventListener('gone', handle, { signal: remove.signal });
+  });
+  await runtime.mount(id, { navigationType: 'load' });
+  assert.equal(await runtime.beforeLeave(), false);
+  window.removeEventListener('beforeunload', block);
+  assert.equal(await runtime.beforeLeave(), true, 'an explicitly removed save guard must stay removed');
+  runtime.runInScope(id, () => {
+    window.addEventListener('beforeunload', block, { signal: aborted.signal });
+    window.addEventListener('beforeunload', block, { signal: remove.signal });
+  });
+  assert.equal(await runtime.beforeLeave(), false);
+  remove.abort();
+  assert.equal(await runtime.beforeLeave(), true, 'aborted guards cannot veto navigation');
+  mounted.dispatchEvent(new Event('gone'));
+  mounted.dispatchEvent(new Event('live'));
+  mounted.dispatchEvent(new Event('single'));
+  mounted.dispatchEvent(new Event('single'));
+  assert.deepEqual(calls, ['live', 'single'], 'respect duplicate registrations, capture and once');
+  runtime.runInScope(id, () => mounted.addEventListener('single', handle, { once: true }));
+  mounted.dispatchEvent(new Event('single'));
+  assert.deepEqual(calls, ['live', 'single', 'single']);
+
+  if (weakRefs && global.gc) {
+    // Run with node --expose-gc to check the old page-long dialog leak.
+    const refs = runtime.runInScope(id, () => Array.from({ length: 30 }, () => {
+      const dialog = new Target();
+      const close = () => dialog.dispatchEvent(new Event('closed'));
+      dialog.addEventListener('click', close);
+      window.addEventListener('resize', close);
+      window.removeEventListener('resize', close);
+      return new WeakRef(dialog);
+    }));
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await turn();
+      global.gc();
+      if (refs.every(ref => !ref.deref())) break;
+    }
+    assert(refs.every(ref => !ref.deref()), 'detached dialogs can be collected before route exit');
+  }
+  mounted.dispatchEvent(new Event('live'));
+  assert.equal(calls.length, 4, 'a live target must keep its listener');
+  await runtime.unmount();
+  mounted.dispatchEvent(new Event('live'));
+  assert.equal(calls.length, 4, 'a retained target must release its listeners on exit');
+}
+
 async function draftTests() {
   const source = read('js/accounts/tools-account-ui.js');
   const start = source.indexOf('  const routeDrafts = new Map();');
@@ -275,6 +346,8 @@ async function draftTests() {
 (async () => {
   await runtimeTests();
   await legacyManifestTests();
+  await listenerLifetimeTests(true);
+  await listenerLifetimeTests(false);
   await draftTests();
   console.log('Route identity, legacy manifest recovery, guarded saves, interruption cleanup, and draft restoration passed.');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

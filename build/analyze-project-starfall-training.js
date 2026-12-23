@@ -21,8 +21,8 @@ for (const [option, source] of [['baseline-spawns', 'map-publication'], ['baseli
 }
 const data = require('../js/games/project-starfall/project-starfall-data.js');
 const { createProjectStarfallEngine } = require('../js/games/project-starfall/project-starfall-engine.js');
-const { TRAINING_PROTOCOL, getTrainingCohorts, getEligibleTrainingClasses, runTrainingScenario, summarizeTrainingRuns, summarizeClassBalance } = require('../tests/project-starfall/project-starfall-training-harness.js');
-const { COMBAT_SEEDS, getCombatProfile } = require('../tests/project-starfall/project-starfall-combat-profiles.js');
+const { getTrainingProfile, TRAINING_PROTOCOL, getTrainingCohorts, getEligibleTrainingClasses, runTrainingScenario, summarizeTrainingRuns, summarizeClassBalance } = require('../tests/project-starfall/project-starfall-training-harness.js');
+const { COMBAT_SEEDS } = require('../tests/project-starfall/project-starfall-combat-profiles.js');
 const hash = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const runtimeRoot = path.resolve(__dirname, '../js/games/project-starfall');
 const comparisonOverrides = new Set(['map-publication.js', 'map-builders.js']);
@@ -51,7 +51,7 @@ async function main() {
   // Use a real level-one inventory and stop when the first level is earned.
   if (args.starter) {
     if (args.boss || args['route-gate'] || args.levels || args.level && args.level !== '1' ||
-        args.gear || args.supplies || args.skill || args['all-parties'] || args.warmup && args.warmup !== '0') {
+        args.gear || args.equipment || args.points || args.supplies || args.skill || args['all-parties'] || args.warmup && args.warmup !== '0') {
       throw new Error('Use --starter by itself for a solo level-one loadout with no warmup.');
     }
     Object.assign(args, { level: '1', warmup: '0', 'no-party': true, seconds: args.seconds || '360' });
@@ -62,7 +62,7 @@ async function main() {
   const selectedClasses = args.classes ? args.classes.split(',') : args['route-gate'] ? ['fighter', 'mage', 'archer'] : null;
   const seeds = args.seeds === 'ten' ? COMBAT_SEEDS : args.seeds ? args.seeds.split(',').map(Number) : args['route-gate'] ? [TRAINING_PROTOCOL.seeds[2]] : TRAINING_PROTOCOL.seeds;
   if (new Set(seeds).size !== seeds.length || seeds.some((n) => !Number.isInteger(n) || n < 0 || n > 0xffffffff)) throw new Error('Use unique unsigned integer seeds.');
-  const profile = getCombatProfile({ starter: args.starter, skillProfile: args.skill, gearProfile: args.gear, supplyProfile: args.supplies, difficulty: args.difficulty });
+  const profile = getTrainingProfile({ starter: args.starter, equipmentProfile: args.equipment, rankProfile: args.points, driverProfile: args.driver, skillProfile: args.skill, gearProfile: args.gear, supplyProfile: args.supplies, difficulty: args.difficulty });
   const levels = args.levels ? args.levels.split(',').map(Number) : args.level ? [Number(args.level)] : null;
   const routeScope = args.route || (args['route-gate'] ? 'full' : 'main');
   const routePlans = args['route-plans'] ? JSON.parse(fs.readFileSync(path.resolve(String(args['route-plans'])), 'utf8')) : null;
@@ -145,6 +145,6 @@ async function main() {
     const summary = args.starter ? `${row.firstLevel.reached}/${row.seeds} reached level 2, median time ${row.firstLevel.medianSeconds == null ? 'not reached' : row.firstLevel.medianSeconds + 's'}` :
       row.boss ? `${row.boss.clears}/${row.seeds} clears, ${row.boss.timeouts} timeouts, ${row.boss.noContact} without contact, median clear ${row.boss.medianClearSeconds === null ? 'n/a' : row.boss.medianClearSeconds + 's'}` :
       `${row.leaderXpPerMinute} XP/min, ${row.killsPerMinute} kills/min, travel ${row.travelPercent}%, wait ${row.respawnWaitingPercent}%, route ${row.visitedPlatformCount}/${row.routePlatformCount}`;
-    process.stdout.write(`${row.mapId} L${row.level} ${row.classId}${row.party ? ' party' : ''} ${summary}, deaths ${row.deaths}\n`);
+    process.stdout.write(`${row.profile.equipmentProfile} ${row.profile.rankProfile} ${row.profile.driverProfile} ${row.mapId} L${row.level} ${row.classId}${row.party ? ' party' : ''} ${summary}, deaths ${row.deaths}\n`);
   });
 }

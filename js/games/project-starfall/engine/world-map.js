@@ -304,7 +304,23 @@
     return !!(status && status.complete);
   }
 
+  // Follow actual entrances, including town doors. An exit on a map or a
+  // marker on the Atlas does not establish a route into it.
+  function getCampaignMapIds(data) {
+    const maps = new Map((data?.MAPS || []).map(map => [map.id, map]));
+    const dungeons = new Map((data?.DUNGEONS || []).map(dungeon => [dungeon.id, dungeon.mapId]));
+    const reached = new Set(['starfallCrossing']);
+    for (const id of reached) {
+      for (const portal of maps.get(id)?.portals || []) {
+        const next = portal.dungeonId ? dungeons.get(portal.dungeonId) : portal.destinationMapId;
+        if (maps.has(next)) reached.add(next);
+      }
+    }
+    return reached;
+  }
+
   const api = {
+    getCampaignMapIds,
     getWorldMapNodeDefinition,
     getPortalDefinition,
     getWorldMapEdgePortal,

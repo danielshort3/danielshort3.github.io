@@ -15,6 +15,11 @@ internal const val CHAT = "https://k8bys9gicf.execute-api.us-east-2.amazonaws.co
 
 internal class DemoServiceException(val statusCode: Int, message: String) : IllegalStateException(message)
 
+internal fun demoUnavailableMessage(url: String): String =
+  if (url.startsWith("$SITE/api/demos/") || url.startsWith("$SITE/img/demos/"))
+    "The demo is temporarily unavailable. Please try again."
+  else "AWS is unavailable or still preparing. Please try again."
+
 /** The public website's JSON contracts; never downloads or executes web code. */
 internal object DemoApi {
   suspend fun json(url: String, body: JSONObject? = null, maxBytes: Int = 4 * 1024 * 1024): JSONObject =
@@ -44,7 +49,7 @@ internal object DemoApi {
         throw DemoServiceException(status, when (status) {
           429 -> "Please wait a moment before trying again."
           401, 403 -> "The demo service did not accept this request."
-          502, 503, 504 -> "AWS is unavailable or still preparing. Please try again."
+          502, 503, 504 -> demoUnavailableMessage(url)
           else -> "The demo could not load (HTTP $status). Please retry."
         })
       }

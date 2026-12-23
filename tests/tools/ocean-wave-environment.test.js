@@ -14,7 +14,7 @@ const fixture = Buffer.concat([
   Buffer.from(Array.from({ length: 8 }, (_, index) => [64 + index * 4, 80 + index * 3, 96 + index * 2, 128]).flat()),
 ]);
 
-function harness({ floating = true, half = true, maximumSize = 4096, respectAbort = true } = {}) {
+function harness({ floating = true, half = true, maximumSize = 4096, respectAbort = true, Worker } = {}) {
   const requests = [];
   const changes = [];
   const errors = [];
@@ -42,7 +42,7 @@ function harness({ floating = true, half = true, maximumSize = 4096, respectAbor
     },
     generateMipmap() { currentTexture.mipmaps = true; },
   };
-  const window = {};
+  const window = { Worker };
   vm.runInNewContext(source, {
     window, AbortController, Float32Array, Uint8Array,
     fetch(url, options) {
@@ -57,6 +57,35 @@ function harness({ floating = true, half = true, maximumSize = 4096, respectAbor
   });
   const environment = window.OceanWaveEnvironment.create(gl, { onChange: sky => changes.push(sky), onError: error => errors.push(error) });
   return { environment, requests, changes, errors, textures, uploads, filters, gl, lose: () => { lost = true; } };
+}
+
+// Exercise the actual worker entry point, including transfer and cancellation,
+// while controlling when each worker would have received the network response.
+function withWorkers(options) {
+  const jobs = [];
+  class Worker {
+    constructor(url) { this.url = url; jobs.push(this); }
+    terminate() { this.terminated = true; }
+    postMessage(job) { this.job = structuredClone(job); }
+    async finish(bytes = fixture) {
+      const self = {
+        postMessage: (result, transfer = []) => {
+          const data = structuredClone(result, { transfer });
+          if (result.sky) assert.equal(result.sky.data.byteLength, 0, 'The texture buffer leaves the worker without copying.');
+          if (!this.terminated) this.onmessage({ data });
+        },
+      };
+      vm.runInNewContext(source, {
+        self,
+        fetch: async url => {
+          this.request = url;
+          return { ok: true, headers: { get: () => String(bytes.length) }, arrayBuffer: async () => arrayBuffer(bytes) };
+        },
+      });
+      await self.onmessage({ data: this.job });
+    }
+  }
+  return { ...harness({ ...options, Worker }), jobs };
 }
 
 (async () => {
@@ -250,6 +279,49 @@ function harness({ floating = true, half = true, maximumSize = 4096, respectAbor
   assert.equal(loss.uploads.length, 0, 'A lost context cannot receive late HDR uploads.');
   loss.environment.dispose();
 
+  for (const options of [{}, { half: false }, { floating: false }]) {
+    const worker = withWorkers(options);
+    const local = harness(options);
+    const loaded = worker.environment.select('golden', 'ultra');
+    const fallback = local.environment.select('golden', 'low');
+    local.requests[0].resolve();
+    await fallback;
+    assert.equal(worker.jobs[0].url, '/js/tools/ocean-wave-environment.js');
+    assert.equal(worker.requests.length, 0, 'The page never downloads a second copy of the worker HDR file.');
+    await worker.jobs[0].finish();
+    await flush();
+    assert.match(worker.jobs[0].request, /_1k\.hdr$/);
+    assert.equal(worker.jobs[0].terminated, true);
+    assert.equal(worker.uploads[0].storage, local.uploads[0].storage);
+    assert.deepEqual(Array.from(worker.uploads[0].pixels), Array.from(local.uploads[0].pixels),
+      'Worker and inline packing produce the same pixels.');
+    assert.equal(worker.jobs[1].job.resolution, '4k');
+    await worker.environment.select('dawn', 'low');
+    assert.equal(await loaded, false);
+    assert.equal(worker.jobs[1].terminated, true, 'A downgrade stops background decoding immediately.');
+    assert.equal(worker.uploads.length, 1);
+    const next = worker.environment.select('dusk');
+    worker.environment.dispose();
+    assert.equal(await next, false);
+    assert.equal(worker.jobs[2].terminated, true, 'Navigating away leaves no decoder running.');
+    local.environment.dispose();
+  }
+
+  const denied = withWorkers();
+  const retry = denied.environment.select('dusk');
+  denied.jobs[0].onerror({ preventDefault() {} });
+  assert.equal(denied.jobs[0].terminated, true);
+  denied.requests[0].resolve();
+  assert.equal(await retry, true, 'A blocked worker falls back to local decoding.');
+  denied.environment.dispose();
+  const malformed = withWorkers();
+  const invalid = malformed.environment.select('dawn');
+  await malformed.jobs[0].finish(Buffer.alloc(16));
+  assert.equal(await invalid, false);
+  assert.match(malformed.errors[0].message, /Invalid ocean HDR size/);
+  assert.equal(malformed.requests.length, 0, 'Invalid data is never retried on the page thread.');
+  malformed.environment.dispose();
+
   const scope = { window: {} };
   vm.runInNewContext(source.replace('window.OceanWaveEnvironment = { create };', 'window.OceanWaveEnvironment = { create, decode, prepare, ASSETS };'), scope);
   const api = scope.window.OceanWaveEnvironment;
@@ -264,6 +336,8 @@ function harness({ floating = true, half = true, maximumSize = 4096, respectAbor
     assert.equal(sky.width, asset.file.endsWith('_4k.hdr') ? 4096 : asset.file.endsWith('_2k.hdr') ? 2048 : 1024);
     assert.ok(sky.data.every(Number.isFinite));
     assert.ok(sky.sunRadiance.every(value => Number.isFinite(value) && value >= 0));
+    assert.equal(sky.horizonLight.length, 3);
+    assert.ok(sky.horizonLight.every(value => value >= .02999 && value <= 2.40001));
     prepared.set(asset.file, { sunDirection: sky.sunDirection, sunRadiance: sky.sunRadiance });
   }
   const low = prepared.get('kloppenheim_06_puresky_1k.hdr');

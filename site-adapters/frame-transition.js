@@ -216,10 +216,22 @@
       let animationFrame;
       let settled = false;
       let scrollInterrupted = false;
-      const interruptScroll = () => { scrollInterrupted = true; };
+      const interruptScroll = (event) => {
+        if (event.type === 'keydown') {
+          // Leave editing, shortcuts and controls alone. Soft navigation may
+          // have focused the route heading instead of the document body.
+          if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey ||
+              !['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) return;
+          const target = event.target;
+          if (target?.isContentEditable || (target !== document.body && target !== document.documentElement &&
+              !target?.matches?.('h1, [role="heading"][aria-level="1"]'))) return;
+        }
+        scrollInterrupted = true;
+      };
       if (scrollTarget != null) {
         window.addEventListener('touchmove', interruptScroll, { passive: true });
         window.addEventListener('wheel', interruptScroll, { passive: true });
+        window.addEventListener('keydown', interruptScroll);
       }
       let openContent;
       const opening = stack ? new Promise((ready) => { openContent = ready; }) : null;
@@ -232,8 +244,13 @@
         window.clearTimeout(openingTimer);
         window.removeEventListener('touchmove', interruptScroll);
         window.removeEventListener('wheel', interruptScroll);
+        window.removeEventListener('keydown', interruptScroll);
         openContent?.(completed);
         options.signal?.removeEventListener('abort', abort);
+        // WebKit can clamp the document to the top as the pinned rails are
+        // released. Preserve the user's new position if they took over.
+        const finalScroll = scrollInterrupted ? { x: window.scrollX, y: window.scrollY }
+          : completed && scrollTarget != null ? { x: scroll.x, y: scrollTarget } : null;
         const holdAfter = completed && pendingHold && held === pendingHold ? capture() : null;
         animations.forEach((animation) => animation.cancel());
         restoreStyles(records);
@@ -241,7 +258,7 @@
         if (geometry?.finish === finish) geometry = null;
         if (held === pendingHold && pendingHold) clearHold();
         if (holdAfter) hold({ from: holdAfter });
-        else if (!retainFlow) releaseFlow(completed && scrollTarget != null && !scrollInterrupted ? { x: scroll.x, y: scrollTarget } : null);
+        else if (!retainFlow) releaseFlow(finalScroll);
         updateBoundary();
         updateLoadingPosition();
         resolve(completed);

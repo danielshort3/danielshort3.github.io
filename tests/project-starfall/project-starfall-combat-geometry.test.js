@@ -323,7 +323,7 @@ for (const facing of [-1, 1]) {
   assert.deepEqual(rectangles[0], [body.x, body.y, 32, 60]);
 }
 
-function verifyBoundary(engine, effect) {
+function verifyBoundary(engine, effect, spent = false) {
   const renderer = pixi.createRenderer({ data });
   const operations = [];
   for (const method of ['drawShape', 'drawLine', 'drawSolidRect', 'drawRectOutline', 'drawText']) {
@@ -333,12 +333,22 @@ function verifyBoundary(engine, effect) {
   let x = 0;
   let y = 0;
   const canvas = [];
+  const marks = [];
   const ctx = new Proxy({
+    fillRect(...args) { marks.push(args); },
     translate(dx, dy) { x += dx; y += dy; },
     ellipse(cx, cy, rx, ry) { canvas.push([x + cx, y + cy, rx * 2, ry * 2]); },
     strokeRect(...args) { canvas.push(args); }
   }, { get: (target, key) => target[key] ?? (() => {}) });
   engine.drawBossHazardEffect(ctx, effect);
+  if (spent) {
+    assert(effect.spent);
+    assert.equal(canvas.length, 0, 'The one-shot has no remaining dangerous or safe boundary');
+    assert(marks.length && marks.every(mark => mark[2] <= 22 && mark[3] === 3));
+    assert(operations.every(op => op[0] === 'drawSolidRect'), 'No label or boundary on the spent footprint');
+    assert.deepEqual(operations.map(op => op.slice(2, 6)), marks);
+    return;
+  }
   const { x: left, y: top, r, w, h } = effect;
   const expected = [left, top, r ? r * 2 : w, r ? r * 2 : h];
   const pixiBoundary = r
@@ -381,7 +391,9 @@ for (const [map, id, action] of [
   const impact = engine.effects.find(effect => effect.actionId === action && !effect.telegraph);
   assert(!engine.effects.includes(warning));
   for (const key of Object.keys(pending.footprint)) assert.equal(impact[key], warning[key]);
-  verifyBoundary(engine, impact);
+  verifyBoundary(engine, impact, true);
+  // A live effect that can still do damage must retain its full geometry.
+  verifyBoundary(engine, { ...impact, spent: false });
 }
 
 console.log('Starfall swept collision, damage bodies, locked aim and Canvas/Pixi boundaries passed.');

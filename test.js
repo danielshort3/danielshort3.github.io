@@ -4918,7 +4918,7 @@ try {
       uiCode.includes("type === 'chooseSpecialization'") &&
       uiCode.includes("getSkillStateHelper('getAdvancedClassDomAction')"),
       'Project Starfall UI skill unlock, state, activation DOM action, canvas activation region/click/selection metadata, panel DOM/canvas action, specialization canvas action, and advanced-class DOM action helpers should live in the UI skill state module');
-    assert(uiCharacterRosterCode.includes("const CHARACTER_ROSTER_KEY = 'projectStarfallCharacterRoster.v1'") &&
+    assert(uiCharacterRosterCode.includes("const CHARACTER_ROSTER_KEY = 'projectStarfallCharacterRoster.v2'") &&
       uiCharacterRosterCode.includes('const CHARACTER_SLOT_COUNT = 8') &&
       uiCharacterRosterCode.includes('const CHARACTER_SELECT_PAGE_SIZE = 4') &&
       uiCharacterRosterCode.includes('const DOM_CHARACTER_CREATE_CONFIRM_ATTRIBUTES = Object.freeze') &&
@@ -7689,7 +7689,7 @@ try {
       engineCode.includes('function getEngineMapMechanicHelper(name)') &&
       engineCode.includes("const GET_MAP_MECHANIC_DEFINITION_BY_ID = getEngineMapMechanicHelper('getMapMechanicDefinitionById')") &&
       engineCode.includes("const NORMALIZE_MAP_MECHANIC_SECTION_ID = getEngineMapMechanicHelper('normalizeMapMechanicSectionId')") &&
-      engineCode.includes("const GET_DEFAULT_MAP_MECHANIC_SECTION_ID = getEngineMapMechanicHelper('getDefaultMapMechanicSectionId')") &&
+      engineMapMechanicsCode.includes('normalizeMapMechanicSectionId(definition, source.activeSectionId) || getDefaultMapMechanicSectionId(definition)') &&
       engineCode.includes("const CREATE_MAP_MECHANIC_ENTRY_STATE = getEngineMapMechanicHelper('createMapMechanicEntryState')") &&
       engineCode.includes("const CREATE_MAP_MECHANIC_STATE = getEngineMapMechanicHelper('createMapMechanicState')") &&
       engineCode.includes("const CREATE_RIFT_STATE = getEngineMapMechanicHelper('createRiftState')") &&
@@ -7828,7 +7828,8 @@ try {
       engineCode.includes('return recordDungeonObjectiveRunProgressState(run, type, amount);') &&
       engineCode.includes('return failDungeonObjectiveRunState(run, type);') &&
       engineCode.includes('return finalizeDungeonObjectiveRunState(run);') &&
-      engineCode.includes('return awardDungeonObjectiveRunRewardsState(run, (reward) => this.awardProgressReward(reward));') &&
+      engineCode.includes('return awardDungeonObjectiveRunRewardsState(run, (reward, objective) => {') &&
+      engineCode.includes('this.awardProgressReward(reward, objective.name, receipt);') &&
       engineCode.includes('return refreshDungeonBossRespawnRunState(id, this.getDungeonState());') &&
       engineCode.includes('return isDungeonBossRespawningState(dungeonId, this.getDungeonState());') &&
       engineCode.includes('transitionDungeonMapRunState(dungeon.id, nextDungeons, run);') &&
@@ -8703,7 +8704,7 @@ try {
       uiCode.match(/getUpgradePromptItem\(uid\) \{([\s\S]*?)\n    setUpgradePromptTarget/) || [],
       uiCode.match(/setUpgradePromptTarget\(uid\) \{([\s\S]*?)\n\n    getSelectedUpgradeAideIds/) || [],
       uiCode.match(/getPotentialPromptItem\(uid\) \{([\s\S]*?)\n\n\t    setPotentialPromptTarget/) || [],
-      uiCode.match(/setPotentialPromptTarget\(uid\) \{([\s\S]*?)\n\n\t    openPotentialPrompt/) || []
+      uiCode.match(/setPotentialPromptTarget\(uid\) \{([\s\S]*?)\n\n    reviewAttunement/) || []
     ].map((match) => match[1] || '');
     assert(gearPromptLookupBodies.every((body) => body.includes('this.getGearItemByUid(id)') && !body.includes('getAllItems(this.snapshot).find')),
       'Project Starfall upgrade and attunement prompt item lookups should use cached gear UID maps instead of rebuilding all-item arrays');
@@ -9510,7 +9511,9 @@ try {
       engineCode.includes('const assetPaths = this.getMapCriticalAssetSet(this.state && this.state.mapId);') &&
       starfallRendererCode.includes('await this.primeTextures(this.assetPaths);') &&
       uiCode.includes('const revealGame = percent >= 100 && !!this.isInitialLoadComplete;'),
-      'Project Starfall boot should keep the loader visible until current-map image and renderer textures are ready');
+      'Project Starfall boot should prepare map and renderer textures before the optional art deadline');
+    assert(mainCode.includes('global.setTimeout(beginGame, 3000)') && uiCode.includes('waitForTravelArt(transition,'),
+      'Project Starfall optional art cannot block Start or travel indefinitely');
     assert(starfallRendererCode.includes('this.idlePrewarmBatchMs = 1') &&
       starfallRendererCode.includes('this.idlePrewarmMaxJobsPerBatch = 1') &&
       starfallRendererCode.includes('this.idlePrewarmMaxPending = 2') &&
@@ -9774,8 +9777,8 @@ try {
       engineCode.includes('this.state.channelId = nextId;') &&
       engineCode.includes('channel: this.getMapChannelSnapshot()') &&
       engineCode.includes('channelId: this.getCurrentChannelId()') &&
-      (engineCode.includes('normalizeMapChannelId(drop.channelId) === channelId') ||
-        engineCode.includes('normalizeMapChannelId(drop.channelId) === context.channelId')) &&
+      engineCode.includes("getEngineLootHelper('createCurrentMapLootDropCaches')") &&
+      engineLootCode.includes('normalizeChannel(drop.channelId) === context.channelId') &&
       uiHudCode.includes("title: 'CHANNELS'") &&
       uiHudCode.includes('items: getChannelItems()') &&
       uiCode.includes('getCanvasChannelMenuItems()') &&
@@ -9803,7 +9806,7 @@ try {
       'Project Starfall route CSS manifest entry missing');
 
     assert(data.SAVE_KEY === 'projectStarfallPrototypeSave.v1', 'Project Starfall save key mismatch');
-    assert(data.CHARACTER_ROSTER_KEY === 'projectStarfallCharacterRoster.v1' &&
+    assert(data.CHARACTER_ROSTER_KEY === 'projectStarfallCharacterRoster.v2' &&
       data.CHARACTER_SLOT_COUNT === 8 &&
       Array.isArray(data.CHARACTER_LOOKS) &&
       data.CHARACTER_LOOKS.length >= 6 &&
@@ -14819,11 +14822,20 @@ try {
         'Project Starfall inventory panel cache keys should count positive stack entries without array allocations');
       const usableEntries = ui.getInventorySlotEntries('usable');
       const usableHtml = ui.renderConsumablesPanel();
-      const lockedUsableSlots = (usableHtml.match(/data-starfall-inventory-locked="true"/g) || []).length;
-	      assert(usableEntries.length === 288 &&
-	        lockedUsableSlots >= 252 &&
-	        usableHtml.includes('aria-label="Locked Usable inventory slot. Click to unlock with a coupon."'),
-	        'Project Starfall inventory should render scrollable locked slot previews through the hard 8-section cap');
+      const capacityControls = ui.renderInventoryCapacityControls('usable');
+      assert(usableEntries.length === 288 &&
+        (usableHtml.match(/data-starfall-inventory-slot="/g) || []).length === 36 &&
+        !usableHtml.includes('data-starfall-inventory-locked') &&
+        (capacityControls.match(/data-starfall-inventory-slot-purchase="usable"/g) || []).length === 1 &&
+        capacityControls.includes('Review +36 slots') && capacityControls.includes('2/36 used'),
+        'Show one expansion review with an accurate count and only unlocked slots. Keep the 8-section data cap.');
+      const sparse = Array(288).fill(null);
+      sparse[42] = { uid: 'saved-late' };
+      const sparseMarkup = ui.renderInventorySlotGrid('usable', sparse, (item, index) => item.uid + '-' + index, 36);
+      assert(sparseMarkup.includes('saved-late-42') &&
+        !sparseMarkup.includes('data-starfall-inventory-slot="36"') &&
+        !sparseMarkup.includes('data-starfall-inventory-locked'),
+        'Keep populated legacy slots visible at their original indices without accepting drops between them');
 	      const previousConsumables = ui.snapshot.state.consumables;
 	      ui.snapshot.state.consumables = { minor_health_potion: 999999 };
 	      const overflowUsableEntries = ui.getInventorySlotEntries('usable');
@@ -14862,9 +14874,11 @@ try {
       });
       canvasInventoryUi.drawInventorySlotGridCanvas(fakeInventoryCtx, 0, 0, 240, 'usable', usableEntries, () => {});
       const canvasInventoryScroll = canvasInventoryUi.canvasHitRegions.find((region) => region.type === 'inventory-grid-scroll');
-	      assert(canvasInventoryScroll && canvasInventoryScroll.maxScroll > 0 &&
-	        canvasInventoryUi.canvasHitRegions.some((region) => region.type === 'inventory-slot' && region.locked === true),
-	        'Project Starfall canvas inventory should scroll into locked future slots and mark those hit regions as locked');
+      const reachableSlots = canvasInventoryUi.canvasHitRegions.filter(region => region.type === 'inventory-slot');
+      assert(canvasInventoryScroll && canvasInventoryScroll.maxScroll > 0 &&
+        reachableSlots.some(region => region.slotIndex === 35) &&
+        reachableSlots.every(region => region.slotIndex < 36 && !region.locked),
+        'Scrolling the canvas inventory should reach exactly the last open row');
 	      const priorityUi = Object.create(ProjectStarfallUi.prototype);
 	      priorityUi.canvasHitRegions = [
 	        { type: 'window-shell', panelId: 'inventory', x: 0, y: 0, w: 220, h: 120 },
@@ -15718,7 +15732,7 @@ try {
         stats: { maxHp: 1000, maxMp: 600 },
         inventory: [gear],
         state: {
-          player: { classId: 'fighter', currency: 0 },
+          player: { classId: 'fighter', currency: 0, activeStation: 'storage' },
           inventory: [gear],
           equipment: {},
           consumables: { minor_health_potion: 4 },
@@ -15734,6 +15748,7 @@ try {
       let storageToast = '';
       Object.assign(ui, {
         snapshot,
+        openWindows: ['storage', 'inventory'],
         storageTab: 'usable',
         keybinds: {},
         characterRoster: {
@@ -18463,7 +18478,7 @@ try {
       sellEngine.state.inventory = [makeInventoryFixtureItem({ uid: 'scoped_sell_weak', id: 'training_sword', stats: { power: 1 }, baseCost: 40 })];
       const sellChanges = [];
       sellEngine.setChangeHandler((snapshot) => sellChanges.push(snapshot));
-      assert(sellEngine.bulkSellInventoryItems().count === 1,
+      assert(sellEngine.confirmGearSale(sellEngine.getGearSaleQuote('rules'), ['scoped_sell_weak']).count === 1,
         'Project Starfall scoped bulk sell setup should sell weak gear');
       assertScopedUiChange(sellChanges[0], ['hud', 'inventory', 'equipment'], 'bulkSell',
         'Project Starfall bulk sell should emit scoped hud and inventory changes');
@@ -19919,20 +19934,20 @@ try {
       assert(cashShopEngine.awardCashShopCurrency(500, 'test', { silent: true }) &&
         cashShopEngine.snapshot().cashShop.balance === 500,
         'Project Starfall should support earnable/test Star Token grants');
-      assert(cashShopEngine.buyCashShopItem('crossing_cape_cash'),
-        'Project Starfall cash shop should sell cosmetics for Star Tokens');
+      assert(!cashShopEngine.buyCashShopItem('crossing_cape_cash') &&
+        cashShopEngine.getCashShopSnapshot().balance === 500 &&
+        !cashShopEngine.getCashShopSnapshot().items.find(item => item.id === 'crossing_cape_cash').owned,
+        'Project Starfall should keep tokens and ownership unchanged until aura art is available');
+      assert(cashShopEngine.unlockCosmetic('crossing_cape'), 'Previously earned auras should remain selectable');
       let cashShopSnapshot = cashShopEngine.snapshot().cashShop;
-      const crossingCape = cashShopSnapshot.items.find((item) => item.id === 'crossing_cape_cash');
-      assert(crossingCape && crossingCape.owned && crossingCape.equipped,
-        'Project Starfall cash shop cosmetic purchases should unlock and equip cosmetics');
-      assert(cashShopSnapshot.balance === 500 - Number(crossingCape.price || 0),
-        'Project Starfall cash shop cosmetic purchases should deduct Star Tokens');
       assert(cashShopEngine.buyCashShopItem('frost_shatter_splat_cash'),
         'Project Starfall cash shop should sell damage-splat effect cosmetics for Star Tokens');
       cashShopSnapshot = cashShopEngine.snapshot().cashShop;
       const frostSplat = cashShopSnapshot.items.find((item) => item.id === 'frost_shatter_splat_cash');
       const crossingCapeAfterSplat = cashShopSnapshot.items.find((item) => item.id === 'crossing_cape_cash');
       const cosmeticSlots = cashShopEngine.snapshot().cosmetics.equippedBySlot || {};
+      assert(frostSplat && cashShopSnapshot.balance === 500 - frostSplat.price,
+        'A working cosmetic should debit exactly the listed Star Tokens');
       assert(frostSplat && frostSplat.owned && frostSplat.equipped &&
         crossingCapeAfterSplat && crossingCapeAfterSplat.equipped &&
         cosmeticSlots.aura === 'crossing_cape' &&
@@ -21351,8 +21366,10 @@ try {
       const shortText = `${ui.renderSkill(shortSkill)} ${ui.getSkillDetailLines(shortSkill).join(' ')}`;
       const longText = `${ui.renderSkill(longSkill)} ${ui.getSkillDetailLines(longSkill).join(' ')}`;
       assert(!/\bCD\b|Cooldown|0\.6s/.test(passiveText) &&
-        passiveText.includes('Bonus'),
-        'Project Starfall passive skills should show bonus summaries without fallback cooldown text');
+        passiveText.includes('Damage floor 52%') &&
+        passiveText.includes('52% → 54%') &&
+        passiveText.includes('90% cap'),
+        'Damage Mastery should show the effective floor, gain and shared cap without fallback cooldown text');
       assert(!/\bCD\b|Cooldown|0\.6s/.test(shortText) &&
         shortText.includes('MP '),
         'Project Starfall sub-1s active skill cooldowns should stay hidden in skill cards and detail text');
@@ -23713,7 +23730,7 @@ try {
         fullSnapshotCalls === 0 &&
         changes.length === 2 &&
         changes.every((snapshot) => snapshot && snapshot.snapshotType === 'ui-change') &&
-        changes[0].domains.includes('world') &&
+        changes[0].domains.includes('world') && changes[0].domains.includes('quests') &&
         changes[1].domains.includes('quests') &&
         changes[1].domains.includes('guide'),
         'Project Starfall world map and quest guide selection should use scoped UI refreshes');
@@ -23846,11 +23863,16 @@ try {
     classMasterTrialEngine.updateActiveStation();
     assert(classMasterTrialEngine.acceptQuestFromNpc('crossing_class_master', 'trial_ready') &&
       classMasterTrialEngine.state.progress.activeQuestId === 'trial_ready' &&
-      classMasterTrialEngine.state.progress.activeTrialId === 'guardian_trial' &&
+      !classMasterTrialEngine.state.progress.activeTrialId &&
+      !classMasterTrialEngine.state.progress.trialInstance.active &&
+      classMasterTrialEngine.state.session.questTab === 'trials',
+      'Accepting the shared objective must leave the class trial choice to the player');
+    assert(classMasterTrialEngine.startClassTrial('duelist_trial') &&
+      classMasterTrialEngine.state.progress.activeTrialId === 'duelist_trial' &&
       classMasterTrialEngine.state.progress.trialInstance.active &&
       classMasterTrialEngine.runtime.isTrialInstance &&
       classMasterTrialEngine.state.mapId === 'starfallCrossing',
-      'Project Starfall accepting the advancement quest from the hometown class master should teleport into an instanced trial');
+      'The chosen trial should enter its own arena with Crossing as the return town');
 
     const dungeonEngine = createProjectStarfallEngine(null, data);
     assert(dungeonEngine.chooseClass('fighter'), 'fighter should be selectable for dungeon vertical-slice tests');
@@ -24868,7 +24890,7 @@ try {
     const blockedDailySnapshot = dailyCapacityBlockEngine.getDailyLoginSnapshot({ nowMs: dailyTestStartMs });
     assert(dailyCapacityBlockEngine.getProjectedCardStackSlots([]) === cardCapacity &&
       !blockedDailySnapshot.claimable &&
-      blockedDailySnapshot.disabledReason === 'Card inventory is full.' &&
+      blockedDailySnapshot.disabledReason === 'Card inventory is full. Free 1 slot.' &&
       blockedDailySnapshot.claimMilestones.some((milestone) => milestone.id === 'login_30_day_veteran') &&
       !dailyCapacityBlockEngine.claimDailyLoginReward({ nowMs: dailyTestStartMs }) &&
       Number(dailyCapacityBlockEngine.state.cashShop && dailyCapacityBlockEngine.state.cashShop.starTokens || 0) === blockedDailyTokensBefore &&
@@ -25405,6 +25427,16 @@ try {
     assert(directLootLookupEngine.findCurrentMapLootDropByUid('direct_pickup_a') === directLootDrops[0] &&
       directLootLookupEngine.findCurrentMapLootDropByUid('direct_other_channel') === null,
       'Project Starfall direct loot lookup should find only drops on the active map and channel');
+    directLootLookupEngine.currentMapLootDropUidMapCache = null;
+    assert(directLootLookupEngine.findCurrentMapLootDropByUid('direct_pickup_b') === directLootDrops[1] &&
+      directLootLookupEngine.findCurrentMapLootDropByUid('direct_other_channel') === null,
+      'Rebuilding the UID index from the current list must preserve channel isolation');
+    directLootLookupEngine.state.channelId = 'ch2';
+    assert(directLootLookupEngine.findCurrentMapLootDropByUid('direct_other_channel') === directLootDrops[2] &&
+      !directLootLookupEngine.lootItem('direct_pickup_a', { silent: true }) &&
+      directLootLookupEngine.state.player.currency === currencyBeforeDirectLookup,
+      'Equal-length channel changes must invalidate the index before taking loot');
+    directLootLookupEngine.state.channelId = 'ch1';
     assert(directLootLookupEngine.lootItem('direct_pickup_a', { silent: true }) &&
       directLookupCurrentMapCalls === 0 &&
       directLootLookupEngine.state.lootDrops === directLootDrops &&
@@ -26460,7 +26492,7 @@ try {
 	      'Project Starfall card stacks should expose combine and lock actions in the right-click context menu');
 	    assert(cardUi.openCardBulkUpgradePrompt() &&
 	      cardUi.renderConfirmPrompt().includes('Upgrade All') &&
-	      cardUi.renderConfirmPrompt().includes('Locked cards are included'),
+	      cardUi.renderConfirmPrompt().includes('Locked stacks are skipped'),
 	      'Project Starfall bulk card upgrades should use an in-game confirmation prompt');
 	    assert(cardUi.openCardCombinePrompt(rankTwoCard.uid) &&
 	      cardUi.renderConfirmPrompt().includes('data-starfall-confirm-quantity-input') &&
@@ -26766,15 +26798,19 @@ try {
       promptItem.upgrade = 11;
       assert(upgradePromptUi.toggleUpgradeAide('highRisk'), 'High risk should be available only after choosing eligible gear');
       advanceClock(500);
-      assert(upgradePromptUi.confirmUpgradePrompt(promptItem.uid) &&
-        upgradePromptUi.upgradePromptUid === '' &&
+      let riskReview;
+      upgradePromptUi.openReviewDialog = options => { riskReview = options; return true; };
+      assert(upgradePromptUi.confirmUpgradePrompt(promptItem.uid) && riskReview && upgradePromptEngine.findItem(promptItem.uid),
+        'Project Starfall must review locked gear risk before spending anything');
+      riskReview.onConfirm();
+      assert(upgradePromptUi.upgradePromptUid === '' &&
         !upgradePromptEngine.findItem(promptItem.uid),
         'Project Starfall upgrade prompt should close when the selected item is destroyed');
     });
 
     const startingCoins = inventoryEngine.state.player.currency;
     const expectedSellCoins = inventoryEngine.getItemSellValue(badWeapon);
-    const sellResult = inventoryEngine.bulkSellWeakInventoryItems();
+    const sellResult = inventoryEngine.confirmGearSale(inventoryEngine.getGearSaleQuote('rules'), [badWeapon.uid]);
     assert(sellResult.count === 1 && sellResult.coins === expectedSellCoins,
       'Project Starfall bulk sell should report sold unlocked weak gear and coin value');
     assert(inventoryEngine.state.player.currency === startingCoins + expectedSellCoins,
@@ -27616,6 +27652,10 @@ try {
 	      potentialUi.canvasHitRegions.some((region) => region.type === 'potential-help-close') &&
 	      potentialUi.potentialHelpWindow.maxScroll > 0,
 	      'Project Starfall Attunement Prism help should render as a scrollable in-game canvas modal');
+      potentialUi.handleKeyboard({ code: 'Escape', target: null, preventDefault() {} }, true);
+      assert(!potentialUi.potentialHelpOpen && potentialUi.potentialPromptOpen &&
+        potentialUi.potentialPromptUid === potentialItem.uid,
+        'Project Starfall Escape should close only Help, leaving the attunement target in place');
 	    assert(potentialUi.openShardCraftPrompt() &&
 	      potentialUi.shardCraftPromptOpen,
 	      'Project Starfall double-clicking Prism Shards should open the shard craft prompt');
@@ -31314,8 +31354,9 @@ try {
       getOrderedInventoryItemsCode.includes('this.orderedInventoryItemsCache.entries === entries') &&
       getOrderedInventoryItemsCode.includes('this.orderedInventoryItemsCache = { entries, items };'),
       'Project Starfall ordered inventory item reads should cache the filtered equipment list tied to ordered entries');
-	    const getBulkSellInventoryItemsCode = (engineCode.match(/getBulkSellInventoryItems\(\) \{([\s\S]*?)\n\s*getBulkSellWeakInventoryItems/) || [])[1] || '';
-	    assert(getBulkSellInventoryItemsCode.includes('const protectedUids = this.getInventoryProtectedUidSet();') &&
+	    const getBulkSellInventoryItemsCode = (engineCode.match(/getBulkSellInventoryItems\(fresh = false\) \{([\s\S]*?)\n\s*getBulkSellWeakInventoryItems/) || [])[1] || '';
+	    assert((getBulkSellInventoryItemsCode.match(/this\.getInventoryProtectedUidSet\(\)/g) || []).length === 1 &&
+	      getBulkSellInventoryItemsCode.includes('const protectedUids = this.getInventoryProtectedUidSet();') &&
 	      getBulkSellInventoryItemsCode.includes("getEngineInventoryHelper('createBulkSellInventoryItems')") &&
 	      getBulkSellInventoryItemsCode.includes('isInventorySellProtected: (item, uids) => this.isInventorySellProtected(item, uids)'),
 	      'Project Starfall bulk-sell inventory scans should build equipped protected UID sets once per recompute');
@@ -32538,7 +32579,7 @@ try {
       engineCode.includes('function getEngineMapMechanicHelper(name)') &&
       engineCode.includes("const GET_MAP_MECHANIC_DEFINITION_BY_ID = getEngineMapMechanicHelper('getMapMechanicDefinitionById')") &&
       engineCode.includes("const NORMALIZE_MAP_MECHANIC_SECTION_ID = getEngineMapMechanicHelper('normalizeMapMechanicSectionId')") &&
-      engineCode.includes("const GET_DEFAULT_MAP_MECHANIC_SECTION_ID = getEngineMapMechanicHelper('getDefaultMapMechanicSectionId')") &&
+      engineMapMechanicsCode.includes('normalizeMapMechanicSectionId(definition, source.activeSectionId) || getDefaultMapMechanicSectionId(definition)') &&
       engineCode.includes("const CREATE_MAP_MECHANIC_ENTRY_STATE = getEngineMapMechanicHelper('createMapMechanicEntryState')") &&
       engineCode.includes("const CREATE_MAP_MECHANIC_STATE = getEngineMapMechanicHelper('createMapMechanicState')") &&
       engineCode.includes("const CREATE_RIFT_STATE = getEngineMapMechanicHelper('createRiftState')") &&
@@ -32677,7 +32718,8 @@ try {
       engineCode.includes('return recordDungeonObjectiveRunProgressState(run, type, amount);') &&
       engineCode.includes('return failDungeonObjectiveRunState(run, type);') &&
       engineCode.includes('return finalizeDungeonObjectiveRunState(run);') &&
-      engineCode.includes('return awardDungeonObjectiveRunRewardsState(run, (reward) => this.awardProgressReward(reward));') &&
+      engineCode.includes('return awardDungeonObjectiveRunRewardsState(run, (reward, objective) => {') &&
+      engineCode.includes('this.awardProgressReward(reward, objective.name, receipt);') &&
       engineCode.includes('return refreshDungeonBossRespawnRunState(id, this.getDungeonState());') &&
       engineCode.includes('return isDungeonBossRespawningState(dungeonId, this.getDungeonState());') &&
       engineCode.includes('transitionDungeonMapRunState(dungeon.id, nextDungeons, run);') &&
@@ -33934,7 +33976,8 @@ try {
       engineCode.includes('cache.length === platforms.length') &&
       getPlatformByIdCode.includes('const map = this.getPlatformByIdMap();') &&
       !getPlatformByIdCode.includes('.find(') &&
-      engineCode.includes('platforms.length >= 48 ? this.getPlatformResolveCandidates(bodyX, bodyW) : null') &&
+      engineCode.includes('const startX = sweep ? sweep.previousX : bodyX;') &&
+      /platforms\.length >= 48\s*\? this\.getPlatformResolveCandidates\(Math\.min\(startX, bodyX\), bodyW \+ Math\.abs\(startX - bodyX\)\) : null/.test(engineCode) &&
       engineCode.includes('enemy.groundedPlatformId && enemy.groundedPlatformId === playerPlatformOverride.id'),
       'Project Starfall platform ID and resolution lookups should reuse runtime-scoped indexes instead of scanning platforms on pet, loot, spawn, and movement paths');
     assert(drawPortalCode.includes('PORTAL_ANIMATION_ASSETS') &&
@@ -34027,7 +34070,8 @@ try {
       uiCode.includes('return cy - 4 - y;') &&
       uiCode.includes("'Reset to 1x'"),
       'Project Starfall Admin Settings canvas window should fit debug, benchmark, combat metrics, asset preview, and reset controls without clipping the default view');
-    assert(uiCode.includes("if (panelId === 'monsters') return { x: 112, y: 38, w: 520, h: 560 };") &&
+    assert(uiCode.includes("if (panelId === 'monsters') return { x: 112, y: 38, w: 744, h: 560 };") &&
+      uiCanvasWindowsCode.includes("monsters: Object.freeze({ x: 112, y: 38, w: 744, h: 560 })") &&
       uiHudCode.includes("['monsters', 'guide', 'log'].concat(settings.developerTools ? ['admin'] : []).map(panel)") &&
       uiCode.includes("if (panelId === 'monsters') return this.drawMonsterGuideCanvas(ctx, x, y, w);"),
       'Project Starfall Monster Guide should have a dedicated canvas window tall enough for default guide details, command-deck entry, and renderer');
@@ -34042,7 +34086,7 @@ try {
       uiCode.includes('data-starfall-skill-select') &&
       uiCode.includes('Double-click to use') && uiCode.includes('skill.description || skill.type') &&
       uiCode.includes('drawSkillBarCanvas') && uiCode.includes('data-starfall-skill-bar') &&
-      uiCode.includes('Next: ${getSkillPrimaryEffectSummary') &&
+      uiCode.includes('Next: ${this.getSkillSnapshotParts(skill, next)') &&
       uiCode.includes('this.drawSkillIcon(ctx, skill') &&
       uiCode.includes('drawSkillHoverTooltip') &&
       uiCode.includes('drawSkillDependencyCue') &&
@@ -34231,7 +34275,7 @@ try {
       engineCode.includes('toggleItemLock') &&
       engineCode.includes('getSortedInventoryItems') &&
       engineCode.includes('cycleInventorySort') &&
-      engineCode.includes('bulkSellWeakInventoryItems') &&
+      engineCode.includes('getGearSaleQuote') && engineCode.includes('confirmGearSale') &&
       engineCode.includes('inventorySort') &&
       engineCode.includes('inventoryTab') &&
       engineCode.includes("Object.freeze(['equipment', 'usable', 'etc', 'cards'])") &&
@@ -34316,7 +34360,9 @@ try {
       engineCode.includes("const CAPTURE_PERFORMANCE_BENCHMARK_STATE = getEnginePerformanceHelper('capturePerformanceBenchmarkState')") &&
       engineCode.includes("const CREATE_PERFORMANCE_BENCHMARK_RESTORE_STATE = getEnginePerformanceHelper('createPerformanceBenchmarkRestoreState')") &&
       !engineCode.includes('EnginePerformance.') &&
-      engineCode.includes('dedicatedScene: true') &&
+      enginePerformanceCode.includes('dedicatedScene: true') &&
+      !engineCode.includes('dedicatedScene: true') &&
+      engineCode.includes('if (!BENCHMARK_AVAILABLE)') &&
       enginePerformanceCode.includes('createPerformanceDebugRuntime') &&
       enginePerformanceCode.includes('lastSnapshotAt') &&
       engineCode.includes('beginPerformanceFrame') &&
@@ -34414,7 +34460,7 @@ try {
       lootDropCode.includes('otherPlayerDrop') &&
       lootDropCode.includes("ctx.filter = 'grayscale(1) brightness(1.35)'") &&
       lootDropCode.includes("'#c4ccd2'") &&
-      engineCode.includes('const size = itemShouldShowTierAura(drop && drop.item) ? 44 : 58;') &&
+      engineLootCode.includes('const size = lootItemShouldShowTierAura(drop && drop.item, settings) ? 44 : 58;') &&
       engineLootCode.includes('y: drop.y + LOOT_GROUND_OFFSET + inset - size') &&
       lootDropCode.includes('const shadowY = box.shadowY;') &&
       engineCode.includes('isLootCollectible') &&
@@ -35973,7 +36019,7 @@ try {
       uiCode.includes("type === 'chooseSpecialization'") &&
       uiCode.includes("getSkillStateHelper('getAdvancedClassDomAction')"),
       'Project Starfall UI skill unlock, state, activation DOM action, canvas activation region/click/selection metadata, panel DOM/canvas action, specialization canvas action, and advanced-class DOM action helpers should live in the UI skill state module');
-    assert(uiCharacterRosterCode.includes("const CHARACTER_ROSTER_KEY = 'projectStarfallCharacterRoster.v1'") &&
+    assert(uiCharacterRosterCode.includes("const CHARACTER_ROSTER_KEY = 'projectStarfallCharacterRoster.v2'") &&
       uiCharacterRosterCode.includes('const CHARACTER_SLOT_COUNT = 8') &&
       uiCharacterRosterCode.includes('const CHARACTER_SELECT_PAGE_SIZE = 4') &&
       uiCharacterRosterCode.includes('const DOM_CHARACTER_CREATE_CONFIRM_ATTRIBUTES = Object.freeze') &&
@@ -37740,9 +37786,11 @@ try {
       uiHudCode.includes("const REWARD_TOAST_BORDER = 'rgba(255,255,255,0.12)'") &&
       uiCode.includes("const REWARD_TOAST_PLACEMENT = getHudValue('REWARD_TOAST_PLACEMENT') || 'bottom-left'") &&
       uiCode.includes("const REWARD_TOAST_DURATION_SECONDS = getHudValue('REWARD_TOAST_DURATION_SECONDS') ||") &&
-      uiCode.includes('statusHudTop - REWARD_TOAST_BOTTOM_PANEL_GAP') &&
+      uiCode.includes('bottomPanelGap: REWARD_TOAST_BOTTOM_PANEL_GAP') &&
+      uiHudCode.includes('statusHudTop - bottomPanelGap') &&
       uiCode.includes('maxRewardToasts') &&
-      uiCode.includes("requestedPlacement === REWARD_TOAST_PLACEMENT") &&
+      uiCode.includes('rewardPlacement: REWARD_TOAST_PLACEMENT') &&
+      uiHudCode.includes('requestedPlacement === rewardPlacement') &&
       uiCode.includes('setRewardHandler') &&
       uiCode.includes('this.elements.toast.hidden = true') &&
       !uiCode.includes('this.elements.toast.hidden = false') &&
@@ -44148,11 +44196,13 @@ try {
            oceanHtml.includes('value="cove"') && oceanHtml.includes('id="ocean-wave-timer"') &&
            /id="ocean-wave-rest-screen"[^>]*\bhidden\b/.test(oceanHtml) && oceanHtml.includes('id="ocean-wave-resume"'),
       'Ocean Wave should offer Relax, a quiet cove, and an optional fade-out timer with a resume action');
-    assert((oceanHtml.match(/data-ocean-preset=/g) || []).length === 4 &&
+    assert((oceanHtml.match(/data-ocean-preset=/g) || []).length === 5 &&
+           oceanHtml.includes('data-ocean-preset="moon"') && oceanHtml.includes('id="ocean-wave-sky"') &&
+           oceanHtml.includes('id="ocean-wave-view"') && oceanHtml.includes('id="ocean-wave-surface"') &&
            oceanHtml.includes('id="ocean-wave-randomize"') &&
            oceanHtml.includes('id="ocean-wave-reset-camera"') &&
            oceanHtml.includes('id="ocean-wave-copy-link"'),
-      'Ocean Wave should expose four presets plus randomize, camera reset, and sharing');
+      'Ocean Wave should expose five lighting presets, weather, camera modes, randomize, camera reset, and sharing');
     assert(oceanHtml.includes('id="ocean-wave-quality"') &&
            /aria-keyshortcuts="[^"]*ArrowLeft ArrowRight ArrowUp ArrowDown Home/.test(oceanHtml) &&
            oceanHtml.includes('id="ocean-wave-summary"'),

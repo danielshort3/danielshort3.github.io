@@ -16,6 +16,42 @@ assert.strictEqual(skillDisplay.formatSkillMissingRequirementSummary([
 ], 3), 'Heavy Strike Lv 5 and (Dash Slash Lv 3 or Ground Slam Lv 3 or Power Break Lv 3)',
 'preserve every alternative and distinguish required groups from optional branches');
 
+// The bar can still be moving when a player decides to cast or heal.
+require('../../js/games/project-starfall/project-starfall-data.js');
+const { ProjectStarfallUi } = require('../../js/games/project-starfall/project-starfall-ui.js');
+const meterUi = Object.create(ProjectStarfallUi.prototype);
+const halfway = { value: 50, max: 100, animating: true };
+meterUi.getAnimatedHudMeterState = () => halfway;
+for (const [label, amount, max] of [['MP', 0, 130], ['HP', 57, 135], ['XP', 7, 693]]) {
+  const html = meterUi.renderMeter(label, amount, max, '#ffffff', label.toLowerCase());
+  assert(html.includes(`${amount} / ${max}`));
+  assert(html.includes(`aria-valuenow="${amount}"`) && html.includes(`aria-valuemax="${max}"`));
+  assert(html.includes('width:50.00%'));
+  if (label === 'XP') assert(html.includes('1.01%'));
+  const painted = hud.getCanvasHudMeterMetadata(label, amount, max, '#ffffff', 0, 0, 240, 16, { animated: halfway });
+  assert.strictEqual(painted.valueTextMeta.value, `${amount}/${max}`);
+  assert.strictEqual(painted.fill.w, 118);
+  if (label === 'XP') assert.strictEqual(painted.percentTextMeta.value, '1%');
+}
+
+// Keep a new action from dropping the XP receipt. In both exports the
+// reward sits above the live status bar and expires independently.
+for (const api of [hud, hud.createHudToastRewardUiHelpers()]) {
+  const reward = api.getCanvasToastQueueUpdate([], { message: '+8 XP', placement: 'bottom-left', kind: 'xp' }, 50);
+  const action = api.getCanvasToastQueueUpdate(reward.toasts, { message: 'Level 2.', kind: 'level' }, 50.1);
+  assert.deepStrictEqual(action.toasts.map(item => item.placement), ['top', 'bottom-left']);
+  for (const gap of [undefined, 20]) {
+    const output = api.getCanvasRewardToastDisplayEntries(action.toasts, 50.25, 1280, 806, {
+      statusHudTop: 720, bottomPanelGap: gap
+    });
+    assert.strictEqual(output.length, 1);
+    assert(output[0].xp && output[0].message === '+8 XP');
+    assert.strictEqual(output[0].y + output[0].h, 720 - (gap ?? 12));
+  }
+  assert.deepStrictEqual(api.getCanvasRewardToastDisplayEntries(action.toasts, 52, 1280, 806), []);
+  assert.deepStrictEqual(api.getCanvasToastDisplayEntries(action.toasts, 52, 1280, 806).map(t => t.message), ['Level 2.']);
+}
+
 const hudBox = hud.getCanvasStatusHudBox(1280, 806, {
   settings: { video: { hudScale: 1 } },
   runtime: { hudTop: 722 },
@@ -82,7 +118,9 @@ assert.strictEqual(hudFrame.panels.length, 3, 'character, vitals, and shortcut g
 assert(hudFrame.panels.every((panel) => !String(panel.stroke).includes('245,207,114')),
   'floating HUD modules should use restrained cyan lines instead of ornate gold borders');
 assert.deepStrictEqual(commandGroups.map((group) => group.title), ['CHARACTER', 'PROGRESSION', 'SETTINGS', 'SESSION']);
-assert(commandGroups[3].items.some(item => item.action === 'title'));
+assert.deepStrictEqual(commandGroups[3].items.map(item => item.action), ['fullscreen', 'save', 'title', 'menu']);
+const headerGroups = hud.getCanvasMenuGroups({}, { headerSave: true });
+assert.deepStrictEqual(headerGroups[3].items.map(item => item.action), ['fullscreen', 'menu', 'title']);
 assert(commandGroups[1].items.some((item) => item.panel === 'worldmap' && item.label === 'World Map'));
 assert(commandGroups[1].items.some((item) => item.action === 'moreMenu' && item.label.includes('Reward')));
 assert(!commandGroups.flatMap(group => group.items).some(item => item.channelId));
@@ -143,6 +181,14 @@ const riftAnnouncement = hud.getHudStatusAnnouncement({
 assert(riftAnnouncement.message.includes('Rift response active: Shatter the Guard.'),
   'the dedicated status region should announce live Rift counterplay');
 
+const cue = hud.getHudStatusAnnouncement({
+  state: { player: { classId: 'vanguard', level: 4, hp: 80 } },
+  stats: { maxHp: 100 },
+  mapModifiers: { rift: { active: true, warning: 'Sidestep the wall' } }
+});
+assert(cue.message.startsWith('Sidestep the wall.'), 'put the current dodge before passive bonuses');
+assert.notStrictEqual(cue.signature, stableAnnouncement.signature);
+
 const hudCss = fs.readFileSync(path.join(ROOT, 'css/games/project-starfall/hud.css'), 'utf8');
 const responsiveCss = fs.readFileSync(path.join(ROOT, 'css/games/project-starfall/responsive.css'), 'utf8');
 const starfallPage = fs.readFileSync(path.join(ROOT, 'pages/games/project-starfall.html'), 'utf8');
@@ -167,10 +213,10 @@ assert(uiCode.includes('renderDomCommandDeck()') &&
   uiCode.includes('data-starfall-command-menu') &&
   uiCode.includes('aria-controls="project-starfall-command-deck"') &&
   uiCode.includes("commandDeck.toggleAttribute('inert', !interactive)"),
-  'narrow screens should receive a real focus-managed DOM command deck while desktop keeps it inert');
+  'the focus-managed command deck should remain inert until requested on desktop');
 assert(hudCss.includes('.project-starfall-command-deck-item') &&
   responsiveCss.includes('.project-starfall-command-deck:not([hidden])'),
-  'the semantic command deck should expose full-size themed controls only at the narrow breakpoint');
+  'the semantic command deck should expose full-size themed controls on narrow screens');
 assert(uiCode.includes('project-starfall-rift-counterplay'),
   'active Rift counterplay should remain visible beyond its activation toast');
 assert(uiCode.includes('RIFT RESPONSE'), 'canvas HUD should label the active Rift response');

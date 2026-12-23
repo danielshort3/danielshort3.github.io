@@ -925,6 +925,7 @@ function renderLibraryCard(item, categoryId, shortcut) {
   const visibilityAttributes = visibility !== 'public'
     ? ` data-tools-visibility="${escapeHtml(visibility)}" hidden aria-hidden="true"`
     : '';
+  const focusKey = `library-${categoryId}-${shortcut ? 'shortcut' : 'card'}-${contentId || href}`;
   const linkClass = shortcut ? 'home-library__shortcut' : `home-library__card${iconImage ? ' home-library__card--icon' : ''}`;
   const body = shortcut ? [
     `          <span class="home-library__shortcut-icon" aria-hidden="true">${media}</span>`,
@@ -932,11 +933,14 @@ function renderLibraryCard(item, categoryId, shortcut) {
   ] : [
     `          <span class="home-library__media home-library__media--${mediaType}" aria-hidden="${imageAlt ? 'false' : 'true'}">${media}</span>`,
     renderLibraryCardCopy({ title, badge: item.badge, admin: visibility === 'admin', summaryHtml: escapeHtml(summary) }),
+    ...(categoryId === 'games' && item.image ? [
+      `          <img class="home-library__game-preview" src="${escapeHtml(item.image)}" alt="" width="640" height="360" loading="lazy" decoding="async">`
+    ] : []),
     `          <span class="home-library__arrow" aria-hidden="true">${renderSectionArrow(categoryId, 'right')}</span>`
   ];
   return [
     `      <li class="home-library__item"${visibilityAttributes}>`,
-    `        <a class="${linkClass}" href="${escapeHtml(href)}" data-content-open="true" data-content-id="${escapeHtml(contentId)}" data-content-type="${escapeHtml(contentType)}" data-resource-type="${escapeHtml(resourceType)}" data-source-surface="personal_library_page">`,
+    `        <a class="${linkClass}" href="${escapeHtml(href)}" data-content-open="true" data-content-id="${escapeHtml(contentId)}" data-content-type="${escapeHtml(contentType)}" data-resource-type="${escapeHtml(resourceType)}" data-source-surface="personal_library_page" data-site-route-focus-key="${escapeHtml(focusKey)}">`,
     ...body,
     '        </a>',
     '      </li>'

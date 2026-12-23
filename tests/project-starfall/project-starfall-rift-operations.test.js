@@ -106,6 +106,17 @@ assert.strictEqual(engine.state.rift.tier, 2, 'run score should advance operatio
 assert.strictEqual(engine.state.rift.score, 250, 'tier advancement should retain only run-local overflow');
 assert.strictEqual(engine.state.rift.runScore, 750, 'tier advancement should retain total run score');
 
+const opponent = engine.enemies[0];
+opponent.hp = 5;
+const beforeSwitch = [engine.state.player.x, engine.state.player.y, engine.state.rift.endsAt];
+for (const channel of ['ch2', 'ch3', 'ch1']) {
+  assert.strictEqual(engine.getChannelChangeNote(), 'Fight continues');
+  assert(engine.changeChannel(channel));
+  assert(engine.enemies.includes(opponent) && opponent.hp === 5);
+  assert.strictEqual(engine.state.rift.runId, firstRunId);
+  assert.strictEqual(engine.state.rift.runScore, 750);
+  assert.deepStrictEqual([engine.state.player.x, engine.state.player.y, engine.state.rift.endsAt], beforeSwitch);
+}
 const saved = engine.serialize();
 const restored = createEngine();
 assert.strictEqual(restored.restore(saved), true, 'active Rift state should restore from a normal save payload');
@@ -156,5 +167,86 @@ const repeatEndsAt = restored.state.rift.endsAt;
 restored.updateRiftOperation({ nowMs: repeatEndsAt + 1, silent: true });
 assert.strictEqual(restored.state.player.currency, rewardedCurrency,
   'a second engine clear in the same week should not duplicate the weekly reward');
+
+// The same three enemies with a coupon activated and then expired on the middle
+// one. Restore the exact run through the save path, with and without its rule tag.
+const scoreFixture = createEngine();
+assert(scoreFixture.setExpeditionChoice('burning'));
+assert(scoreFixture.changeMap('endlessRift'));
+const savedRun = scoreFixture.serialize();
+const historyKey = scoreFixture.getExpeditionRecordKey('rift');
+const oldRecord = { tier: 6, score: 7800, clears: 4, contracts: 2 };
+savedRun.state.expeditions.records[historyKey] = oldRecord;
+assert.strictEqual(savedRun.state.rift.scoreRule, 'base');
+
+function scoreTrace(legacy, coupon) {
+  const payload = JSON.parse(JSON.stringify(savedRun));
+  if (legacy) delete payload.state.rift.scoreRule;
+  const run = createEngine();
+  assert(run.restore(payload));
+  assert.strictEqual(run.getRiftSnapshot().scoreRule, legacy ? 'legacy' : 'base');
+  assert.deepStrictEqual(run.getRiftBest().legacyBest, { tier: 6, score: 7800 });
+  const points = [];
+  const xp = [];
+  run.recordCombatXpGain = (value) => xp.push(value);
+  const couponId = 'xp_coupon_2_0_1h';
+  for (let i = 0; i < 3; i += 1) {
+    if (i === 1 && coupon) {
+      run.state.consumables[couponId] = 1;
+      assert(run.useConsumable(couponId));
+    }
+    if (i === 2 && coupon) run.state.player.buffs[run.getActiveRateCoupon('xp').buffId] = 1;
+    assert.strictEqual(run.getRateCouponMultiplier('xp'), i === 1 && coupon ? 2 : 1);
+    const enemy = run.enemies[i];
+    enemy.level = 100;
+    enemy.elite = false;
+    enemy.eliteAffixIds = [];
+    enemy.data = data.ENEMIES.find((entry) => entry.id === 'lumenSentinel');
+    enemy.id = enemy.data.id;
+    const startScore = run.state.rift.runScore;
+    run.defeatEnemy(enemy);
+    points.push(run.state.rift.runScore - startScore);
+  }
+  assert.strictEqual(xp.length, 3);
+  return { points, xp, run };
+}
+const noCoupon = scoreTrace(false, false);
+const boosted = scoreTrace(false, true);
+const legacyRun = scoreTrace(true, true);
+assert.deepStrictEqual(boosted.points, noCoupon.points);
+assert.deepStrictEqual(boosted.xp, legacyRun.xp);
+assert(boosted.xp[1] > noCoupon.xp[1]);
+assert(legacyRun.points[1] > boosted.points[1]);
+for (const index of [0, 2]) {
+  assert.strictEqual(legacyRun.points[index], noCoupon.points[index]);
+  assert.strictEqual(boosted.xp[index], noCoupon.xp[index]);
+}
+
+const resumed = createEngine();
+assert(resumed.restore(legacyRun.run.serialize()));
+assert.strictEqual(resumed.state.rift.scoreRule, 'legacy');
+assert(!resumed.setExpeditionChoice('guarded'));
+resumed.addRiftOperationScore(1200);
+const settle = () => assert(resumed.updateRiftOperation({ nowMs: resumed.state.rift.endsAt, silent: true }));
+settle();
+assert.strictEqual(resumed.state.rift.lastRun.scoreRule, 'legacy');
+assert.strictEqual(resumed.getRiftBest().contracts, 3);
+assert.strictEqual(resumed.getRiftBest().baseBest, undefined);
+const earned = resumed.state.materials.riftSplinter;
+assert(resumed.setExpeditionChoice('guarded'));
+assert(resumed.changeMap('endlessRift'));
+assert.strictEqual(resumed.state.rift.scoreRule, 'base');
+resumed.addRiftOperationScore(1600);
+settle();
+assert.strictEqual(resumed.state.materials.riftSplinter, earned);
+const recalled = createEngine();
+assert(recalled.restore(resumed.serialize()));
+const both = recalled.getExpeditionOverview().riftBest;
+assert.deepStrictEqual(both.legacyBest, { tier: 6, score: 7800 });
+assert.deepStrictEqual(both.baseBest, { tier: 3, score: 1600 });
+assert.strictEqual(both.score, 7800);
+assert.strictEqual(both.clears, 6);
+assert.strictEqual(both.contracts, 4);
+assert.strictEqual(recalled.state.rift.lastRun.scoreRule, 'base');
 
 console.log('Project Starfall Rift operation lifecycle tests passed.');

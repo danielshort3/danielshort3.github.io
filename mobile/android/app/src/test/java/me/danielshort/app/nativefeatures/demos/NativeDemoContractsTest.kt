@@ -44,6 +44,20 @@ class NativeDemoContractsTest {
     assertThrows(IllegalArgumentException::class.java) { parsePredictions(JSONObject("""{"class":"unknown","confidence":0.9}"""), true) }
   }
 
+  @Test fun acceptsSingleShapeFromTheHomeClassifier() {
+    val result = parsePredictions(JSONObject("""{"class":"hexagon","confidence":0.8562}"""), true)
+    assertEquals(listOf(Prediction("hexagon", .8562)), result)
+  }
+
+  @Test fun demoErrorsDoNotAssumeAnInferenceProvider() {
+    listOf("digit-generator/generate", "handwriting/score", "shape/predict", "smart-sentence/rank", "nonogram/solve")
+      .forEach { route ->
+        val message = demoUnavailableMessage("$SITE/api/demos/$route")
+        assertFalse(message.contains("AWS"))
+        assertTrue(message.contains("try again"))
+      }
+  }
+
   @Test fun nameFiltersRetainRepeatedRatings() {
     val rows = JSONArray("""[{"name":"Anna","rating":8},{"name":"Anna","rating":9},{"name":"Annie","rating":5}]""")
     val result = filterNames(rows, "ann", 7.0, true)

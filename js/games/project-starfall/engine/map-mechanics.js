@@ -182,6 +182,11 @@
     };
   }
 
+  // A saved operation keeps the scoring it began with, including unlabelled runs.
+  function riftScoreRule(source) {
+    return source.scoreRule === 'base' ? 'base' : 'legacy';
+  }
+
   function createRiftRunSummary(value) {
     const source = value && typeof value === 'object' ? value : null;
     if (!source) return null;
@@ -190,6 +195,7 @@
     const reason = normalizeId(source.reason) || 'exit';
     return {
       runId: normalizeId(source.runId),
+      scoreRule: riftScoreRule(source),
       status: normalizeId(source.status) || (reason === 'timeout' ? 'cleared' : 'ended'),
       reason,
       cleared: source.cleared === true || reason === 'timeout',
@@ -230,6 +236,7 @@
       active,
       status: active ? 'active' : legacyLifetimeState ? 'migrated' : normalizeId(source.status) || 'idle',
       runId: active ? normalizeId(source.runId) : '',
+      scoreRule: active ? riftScoreRule(source) : 'base',
       tier,
       bestTier: personalBestTier,
       personalBestTier,
@@ -261,6 +268,7 @@
     return Object.assign({}, state, {
       active: true,
       status: 'active',
+      scoreRule: 'base',
       runId: normalizeId(settings.runId) || `rift-run-${nowMs}-${runCount}`,
       tier: startTier,
       score: 0,
@@ -285,6 +293,7 @@
     const endedAt = Math.max(state.startedAt, nowMs);
     const summary = createRiftRunSummary({
       runId: state.runId,
+      scoreRule: state.scoreRule,
       status: cleared ? 'cleared' : normalizedReason === 'death' ? 'failed' : 'ended',
       reason: normalizedReason,
       cleared,
@@ -485,6 +494,7 @@
       active: state.active,
       status: state.status,
       runId: state.runId,
+      scoreRule: state.scoreRule,
       tier,
       bestTier: Math.max(tier, Number(state.bestTier || tier)),
       score: Math.max(0, Number(state.score || 0)),

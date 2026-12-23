@@ -115,13 +115,15 @@ a { color: var(--teal-dark); text-underline-offset: .2em; }
 .message__meta .copy-button { margin-inline-start: auto; }
 .copy-button, .edit-button { position: relative; display: grid; place-items: center; flex: none; width: 28px; height: 28px; padding: 0; border-radius: 7px; color: #445971; background: transparent; }
 .edit-button { margin-block: -2px; }
+.edit-button[aria-pressed="true"] { color: var(--teal-dark); background: #fff; }
 .copy-button::after, .edit-button::after { position: absolute; content: ''; inset: -8px; }
 .copy-button .icon, .edit-button .icon { width: 17px; height: 17px; }
 .copy-button:hover, .edit-button:hover { background: #091f3b0a; color: var(--ink); }
 .copy-button.is-copied { color: var(--success); }
 .copy-button.is-copied .icon { stroke-width: 2.5; }
-.editing-prompt { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-left: 6px; color: var(--muted); font-size: 13px; }
-.editing-prompt button { color: var(--teal-dark); padding: 10px 6px; font-weight: 600; background: none; }
+.editing-prompt { display: flex; align-items: center; gap: 8px; padding-left: 6px; color: var(--muted); font-size: 13px; }
+.editing-prompt .icon { flex: none; color: var(--teal-dark); }
+.editing-prompt button { margin-left: auto; min-height: 44px; color: var(--teal-dark); padding: 10px 6px; font-weight: 600; background: none; }
 #jump-latest { position: absolute; z-index: 1; top: -54px; left: 50%; transform: translateX(-50%); width: 42px; height: 42px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line); color: var(--ink); background: #fff; box-shadow: 0 2px 12px #102e4c1c; }
 #jump-latest .icon { transform: rotate(180deg); }
 
@@ -133,7 +135,7 @@ a { color: var(--teal-dark); text-underline-offset: .2em; }
 .composer textarea:focus-visible { outline: none; }
 .composer textarea::placeholder { color: #617285; opacity: 1; }
 /* Keep wrapped suggestions readable on narrow phones with the keyboard open. */
-.composer textarea[aria-keyshortcuts] { cursor: pointer; max-height: clamp(92px, var(--chat-height) - 160px, 164px); }
+.composer textarea[aria-keyshortcuts] { max-height: clamp(92px, var(--chat-height) - 160px, 164px); }
 .attach-button, #dismiss-follow-up { border-radius: 50%; }
 .attach-button .icon { width: 22px; height: 22px; }
 .send-button, .stop-button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0; border-radius: 50%; color: #fff; background: var(--teal); }

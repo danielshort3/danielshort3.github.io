@@ -190,9 +190,45 @@ function testBossPreparationKeepsItsRoute() {
   assert.strictEqual(enemy.bossPendingAction, pending, 'route suppression preserves the pending boss action');
   assert.strictEqual(enemy.climbing, false);
   assert.strictEqual(enemy.grounded, true, 'the boss stays on its current support during preparation');
-  assert(Math.abs(enemy.vx - 90 * 0.76) < 1e-9, 'the boss retains its authored horizontal deceleration');
-  assert(Math.abs(enemy.x - startX - 90 * 0.76 * 0.016) < 1e-9,
+  const retained = Math.pow(0.76, 0.016 * 60);
+  assert(Math.abs(enemy.vx - 90 * retained) < 1e-9, '16 ms is just short of a full 60 Hz braking step');
+  const expectedTravel = 90 * 0.76 * (1 - retained) / (60 * 0.24);
+  assert(Math.abs(enemy.x - startX - expectedTravel) < 1e-9,
     'blocking platform routing must not freeze normal horizontal momentum during preparation');
+}
+
+function testBossKnockbackAcrossFrames() {
+  const ticks = count => Array(count).fill(0.2 / count);
+  for (const casting of [false, true]) {
+    // Reference the existing 60 Hz step order independently of the live math.
+    const rate = casting ? 0.76 : 0.82;
+    let distance = 0;
+    let speed = 130;
+    for (let frame = 0; frame < 12; frame += 1) {
+      speed *= rate;
+      distance += speed / 60;
+    }
+    for (const intervals of [ticks(6), ticks(12), ticks(24), ticks(48), Array(6).fill([0.016, 1 / 30 - 0.016]).flat()]) {
+      const { engine, enemy, player } = fixture('emberjawGolem');
+      player.x = enemy.x - 24;
+      enemy.attackCd = 2.5;
+      if (casting) {
+        const encounter = engine.getBossEncounterForEnemy(enemy);
+        engine.beginBossEncounterAction(enemy, encounter, encounter.phases[0], 'fireCrack',
+          engine.getCombatCharacterByTarget('player', 'player'));
+      }
+      const aim = enemy.bossPendingAction?.targetX;
+      const left = enemy.x;
+      enemy.vx = 130;
+      for (const dt of intervals) step(engine, dt);
+      assert(Math.abs(enemy.x - left - distance) < 1e-7, 'same push should travel the same distance after 200 ms');
+      assert(Math.abs(enemy.vx - speed) < 1e-7, 'same push should retain the same speed after 200 ms');
+      if (casting) {
+        assert(Number.isFinite(aim));
+        assert.strictEqual(enemy.bossPendingAction?.targetX, aim);
+      }
+    }
+  }
 }
 
 function testNewRangedPreparationDoesNotRoute() {
@@ -234,7 +270,7 @@ function testBossLostTargetCancelsPendingAction() {
 
 const checks = [testChargeCommitment, testSpecialAttackCancellation, testLanternAimCommitment,
   testLethalBurnEndsUpdate, testBossWarningOwnership, testBossStaggerCancellation, testBossPreparationKeepsItsRoute,
-  testNewRangedPreparationDoesNotRoute, testBossLostTargetCancelsPendingAction];
+  testBossKnockbackAcrossFrames, testNewRangedPreparationDoesNotRoute, testBossLostTargetCancelsPendingAction];
 try {
   const failures = [];
   for (const check of checks) {

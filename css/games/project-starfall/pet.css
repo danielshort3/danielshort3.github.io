@@ -185,7 +185,8 @@
   }
 
   .project-starfall-pet-threshold strong {
-    color: var(--starfall-blue);
+    color: var(--starfall-blue-ink);
+    font-size: 0.875rem;
   }
 
 }

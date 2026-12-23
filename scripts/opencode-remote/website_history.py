@@ -13,6 +13,7 @@ import sys
 
 
 CHAT = re.compile(r"ses_[0-9a-f]{48}")
+BRANCH = re.compile(r"ses_[0-9a-f]{12}[A-Za-z0-9]{14}")
 RUN = r"([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})"
 
 
@@ -28,37 +29,82 @@ def identity(metadata, folder):
   return "unknown", folder
 
 
-def conversations(db, root, chat):
+def inherited_through(db, source, boundary):
+  try:
+    cut = json.loads(boundary)
+    if cut["type"] != "before" or not isinstance(cut["messageID"], str):
+      return None
+  except (ValueError, KeyError, TypeError):
+    return None
+  # OpenCode copies the prefix with new IDs but unchanged event sequences.
+  # Gaps are normal. The new branch resumes after the last *copied* sequence.
+  row = db.execute("""
+    SELECT coalesce((SELECT max(seq) FROM session_message
+      WHERE session_id = original.session_id AND seq < original.seq), -1)
+    FROM session_message original WHERE original.session_id = ?
+      AND original.id = ? AND original.type = 'user'
+  """, (source, cut["messageID"])).fetchone()
+  return row[0] if row else None
+
+
+def website_chats(db, root):
   directory = re.compile(re.escape(root.as_posix()) + "/" + RUN + "/Session files", re.I)
   rows = db.execute("""
-    SELECT id, directory, metadata FROM session_v2
-    WHERE parent_id IS NULL AND (? IS NULL OR id = ?) AND directory LIKE '%Session files'
-  """, (chat, chat))
-  for session_id, path, metadata in rows:
+    SELECT id, directory, metadata, fork_session_id, fork_boundary FROM session_v2
+    WHERE parent_id IS NULL AND directory LIKE '%Session files'
+  """)
+  verified = {}
+  pending = {}
+  for session_id, path, metadata, source, boundary in rows:
     match = directory.fullmatch(path.replace("\\", "/"))
-    if not match or not CHAT.fullmatch(session_id):
+    if not match:
+      continue
+    scope = (match[1].lower(), *identity(metadata, match[1]))
+    if CHAT.fullmatch(session_id) and source is None and boundary is None:
+      verified[session_id] = (scope, -1, None)
+    elif BRANCH.fullmatch(session_id) and source and scope[1] != "unknown":
+      pending[session_id] = (scope, source, boundary)
+  # A native fork ID is accepted only via a verified chain with the same
+  # administrator, launch and workspace. Orphaned and cyclic links stay out.
+  while pending:
+    ready = [sid for sid, (_, source, _) in pending.items() if source in verified]
+    if not ready:
+      break
+    for sid in ready:
+      scope, source, boundary = pending.pop(sid)
+      if scope != verified[source][0]:
+        continue
+      cutoff = inherited_through(db, source, boundary)
+      if cutoff is not None:
+        verified[sid] = (scope, cutoff, source)
+  return verified
+
+
+def conversations(db, root, chat):
+  for session_id, ((_, admin, run), cutoff, source) in website_chats(db, root).items():
+    if chat is not None and session_id != chat:
       continue
     # Count each visible assistant turn once even if it has several text parts.
     updated, users, replies = db.execute("""
       SELECT max(m.time_updated), sum(m.type = 'user'), sum(m.type = 'assistant')
-      FROM session_message m WHERE m.session_id = ? AND
+      FROM session_message m WHERE m.session_id = ? AND m.seq > ? AND
         (m.type = 'user' OR (m.type = 'assistant' AND EXISTS (
           SELECT 1 FROM session_part p WHERE p.session_id = m.session_id
             AND p.message_id = m.id AND p.type = 'text')))
-    """, (session_id,)).fetchone()
+    """, (session_id, cutoff)).fetchone()
     if users:
-      yield updated, *identity(metadata, match[1]), users, replies, session_id
+      yield updated, admin, run, users, replies, session_id, source or "-", cutoff
 
 
-def transcript(db, chat):
+def transcript(db, chat, cutoff):
   # Never print raw message objects, attachments, internal reasoning or tools.
   rows = db.execute("""
     SELECT m.id, m.type, CASE WHEN m.type = 'user' THEN m.data ELSE p.data END
     FROM session_message m LEFT JOIN session_part p ON m.type = 'assistant'
       AND p.session_id = m.session_id AND p.message_id = m.id AND p.type = 'text'
-    WHERE m.session_id = ? AND (m.type = 'user' OR p.message_id IS NOT NULL)
+    WHERE m.session_id = ? AND m.seq > ? AND (m.type = 'user' OR p.message_id IS NOT NULL)
     ORDER BY m.seq, p.ordinal
-  """, (chat,))
+  """, (chat, cutoff))
   for (_, role), parts in groupby(rows, key=lambda row: row[:2]):
     values = (json.loads(part[2]) for part in parts)
     text = "\n\n".join(v["text"] for v in values if isinstance(v, dict) and isinstance(v.get("text"), str))
@@ -80,10 +126,13 @@ def report(local, chat=None):
       if not rows:
         print("Website chat not found.", file=sys.stderr)
         return 1
-      transcript(db, chat)
+      source, cutoff = rows[0][-2:]
+      if source != "-":
+        print("Branched from", source)
+      transcript(db, chat, cutoff)
     else:
-      print("Last message (local)\tAdministrator\tRun\tUser\tAssistant\tChat")
-      for updated, *fields in rows:
+      print("Last message (local)\tAdministrator\tRun\tUser\tAssistant\tChat\tBranched from")
+      for updated, *fields, _ in rows:
         local_time = datetime.fromtimestamp(updated / 1000, timezone.utc).astimezone()
         print(local_time.isoformat(timespec="seconds"), *fields, sep="\t")
     return 0

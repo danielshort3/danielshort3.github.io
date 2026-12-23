@@ -74,13 +74,14 @@
   }
 
   .site-route-error__retry {
-    min-block-size: 2rem;
-    padding: .35rem .75rem;
+    min-block-size: var(--control-height);
+    padding: var(--control-padding);
     border: 1px solid currentColor;
-    border-radius: 999px;
+    border-radius: var(--radius-control);
     color: var(--panel-color, #005fed);
     background: #fff;
     font: inherit;
+    font-size: var(--control-font-size);
     font-weight: 700;
     cursor: pointer;
   }

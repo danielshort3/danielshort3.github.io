@@ -7,6 +7,56 @@ const skills = require('../../js/games/project-starfall/engine/skills.js');
 const { COMBAT_SEEDS, shouldCast } = require('./project-starfall-combat-profiles.js');
 const { prepareTrainingPlayer, getEligibleTrainingClasses, runTrainingScenario, summarizeTrainingRuns, summarizeClassBalance } = require('./project-starfall-training-harness.js');
 
+const { runBalanceScenario, BALANCE_SCENARIOS, estimateClassMapSurvivability } = require('./project-starfall-balance-harness.js');
+
+{
+  const control = create(null, data);
+  let published = 0;
+  control.setChangeHandler(() => { published += 1; });
+  assert(control.chooseClass('fighter'));
+  assert(published > 0, 'ordinary class selection still publishes character state');
+  const report = runBalanceScenario(data, (...args) => {
+    const engine = create(...args);
+    engine.snapshot = () => assert.fail('formula setup requested a UI snapshot');
+    engine.queueCurrentAssetPreload = () => assert.fail('formula setup queued art');
+    return engine;
+  }, 'fighter', BALANCE_SCENARIOS[0]);
+  assert.equal(report.evidenceKind, 'formula-estimate');
+  assert(report.damage > 0);
+}
+
+function testFieldContact() {
+  const engine = create(null, data);
+  assert(engine.chooseClass('fighter'));
+  const player = engine.state.player;
+  const map = { ...data.MAPS.find(m => m.id === 'endlessRift'), level: 100 };
+  const stats = { ...engine.getStats(), maxHp: 350, defense: 27, damageReductionPercent: 0, avoid: 0, block: 0 };
+  engine.getStats = () => stats;
+  const estimate = () => estimateClassMapSurvivability(data, (...args) => {
+    const model = create(...args);
+    model.getStats = () => stats;
+    return model;
+  }, 'fighter', map, { threat: 0.5 }, [], { killsPerHour: 1000, currencyPerHour: 50000 }, 1);
+  let previous;
+  for (const [avoid, block, reduction] of [[0, 0, 0], [55, 0, 0], [0, 25, 0], [55, 25, 18], [55, 25, 25], [55, 25, 45]]) {
+    Object.assign(stats, { avoid, block, damageReductionPercent: reduction });
+    const model = estimate();
+    player.hp = stats.maxHp;
+    player.invulnerableUntil = 0;
+    engine.damagePlayer(model.avgRawHit, null);
+    const lost = stats.maxHp - player.hp;
+    if (previous && (reduction === 0 || reduction === 45)) {
+      assert.equal(lost, previous.lost);
+      assert.equal(model.damageTakenPerHour, previous.model.damageTakenPerHour);
+      assert.equal(model.deathRiskPerHour, previous.model.deathRiskPerHour);
+    }
+    previous = { lost, model };
+    assert.equal(model.hitAfterReduction, lost);
+    assert.equal(model.damageTakenPerHour, Math.round(model.exposureIndex * lost * 1000));
+  }
+}
+
+testFieldContact();
 assert.equal(new Set(COMBAT_SEEDS).size, 10);
 for (const id of ['fighter', 'mage', 'archer']) {
   const fresh = create(null, data);
@@ -57,6 +107,50 @@ for (const id of getEligibleTrainingClasses(data, 50)) {
   if (id === 'berserker') assert(!shouldCast(engine, build, 'berserker_crimson_recovery', target));
   if (id === 'trapper') assert(!shouldCast(engine, build, 'trapper_detonate', target));
 }
+// Classify real public targets for the controller and combat separately
+// from arena physics. A generic elite can't satisfy a boss-only setup.
+{
+  const engine = create(null, data);
+  const build = prepareTrainingPlayer(data, engine, 'guardian', 70);
+  const verdict = target => shouldCast(engine, build, 'guardian_verdict', target);
+  const player = engine.state.player;
+  const check = (target, expected, arena = false) => {
+    assert.equal(target.isEncounterBoss, arena);
+    assert.equal(engine.isBossSkillTarget(target), expected);
+    player.resource = 50;
+    assert.equal(verdict(target), !expected);
+    player.resource = 90;
+    assert(verdict(target));
+    const stats = engine.getStats();
+    const getStats = engine.getStats;
+    const random = Math.random;
+    try {
+      Math.random = () => 0.8;
+      const roll = bonus => {
+        engine.getStats = () => ({ ...stats, bossDamagePercent: bonus });
+        return engine.rollDamageResult(10000, target).amount;
+      };
+      const normal = roll(0);
+      const boosted = roll(2);
+      assert.equal(boosted > normal, expected);
+    } finally {
+      Math.random = random;
+      engine.getStats = getStats;
+    }
+  };
+  for (const dungeon of data.DUNGEONS) {
+    assert(engine.startDungeon(dungeon.id));
+    for (const id of dungeon.bossIds || [dungeon.bossId]) {
+      check(engine.enemies.find(enemy => enemy.id === id), true);
+    }
+    const add = engine.enemies.find(enemy => !engine.isBossSpecies(enemy));
+    if (add) check({ ...add, elite: true }, false);
+    assert(engine.enterBossEncounter(dungeon.bossId));
+    check(engine.getActiveBossEncounterEnemy(), true, true);
+    for (const add of engine.enemies.filter(enemy => enemy.encounterMinion)) check(add, false);
+  }
+}
+
 const powers = [];
 for (const [gearProfile, skillProfile, difficulty] of [
   ['ordinary', 'beginner', 'adventure'], ['upgraded', 'competent', 'veteran'], ['optimized', 'optimized', 'ascendant']

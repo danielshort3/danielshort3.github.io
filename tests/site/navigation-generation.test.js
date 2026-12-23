@@ -146,11 +146,12 @@ async function runNavigationGenerationTests() {
   let hardNavigations = 0;
   let guardCalls = 0;
   const promptNodes = [];
+  const closedHome = { append(node) { this.error = node; } };
   const reloadContext = {
     navigationSequence: 4,
     clearRouteError() {},
-    getRouteOutlet: () => ({ parentElement: { insertBefore() {} } }),
-    document: { createElement: () => {
+    getRouteOutlet: () => ({ hidden: true, parentElement: { insertBefore() {} } }),
+    document: { querySelector: selector => selector === '#main.site-frame__welcome' ? closedHome : null, createElement: () => {
       const node = { isConnected: true, dataset: {}, setAttribute() {}, append() {}, focus() {}, addEventListener: (_, action) => { reload = action; } };
       promptNodes.push(node);
       return node;
@@ -168,6 +169,7 @@ async function runNavigationGenerationTests() {
   vm.createContext(reloadContext);
   vm.runInContext(functions('showOfflineError'), reloadContext);
   reloadContext.showOfflineError(new URL(`${origin}/tools/text-compare`), { reloadRequired: true });
+  assert.equal(closedHome.error, promptNodes[0], 'Reload must be on the visible welcome screen, outside the inert route panel');
   assert.equal(promptNodes.at(-1).textContent, 'Reload');
   await reload();
   assert.equal(hardNavigations, 0, 'a leave veto must keep current unsaved work and the prompt');
@@ -182,6 +184,40 @@ async function runNavigationGenerationTests() {
   await reload();
   assert.equal(hardNavigations, 1, 'an explicit Reload may navigate once the current leave guards succeed');
   assert.equal(guardCalls, 3);
+
+  const routeEntries = [];
+  const moves = [];
+  const history = {
+    state: { siteRoute: { index: 6 } },
+    pushState(state) {
+      this.state = state;
+      routeEntries.push(state);
+    },
+    go: (delta) => moves.push(delta)
+  };
+  const navigation = vm.createContext({
+    window: { history, location: { href: origin + '/games' } },
+    committedHistoryIndex: 0, committedHistoryState: null, committedUrl: '', restoringVetoedPop: false
+  });
+  vm.runInContext(functions('initHistory', 'pushRouteHistory', 'acceptPoppedHistory', 'restoreVetoedPop'), navigation);
+  navigation.initHistory();
+  const library = new URL('/games', origin);
+  const libraryState = history.state;
+  const openGame = (id) => navigation.pushRouteHistory(new URL('/games/' + id, origin), { id, category: 'games' });
+  openGame('first');
+  openGame('second');
+  navigation.acceptPoppedHistory(library, libraryState);
+  openGame('project-starfall');
+  const gameState = history.state;
+  navigation.restoreVetoedPop(libraryState);
+  assert.deepEqual(moves, [1], 'a veto after Back and a new route must return one step to the game');
+  assert.deepEqual(routeEntries.map(state => state.siteRoute.index), [7, 8, 7], 'pushing replaces discarded Forward entries');
+  navigation.acceptPoppedHistory(library, libraryState);
+  navigation.restoreVetoedPop(gameState);
+  assert.deepEqual(moves, [1, -1], 'vetoed Forward returns to the library');
+  navigation.acceptPoppedHistory(new URL(gameState.siteRoute.url), gameState);
+  openGame('next');
+  assert.equal(history.state.siteRoute.index, 8, 'a new push after Forward preserves adjacency');
 
   const windowScrolls = [];
   let anchorScrolls = 0;

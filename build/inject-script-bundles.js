@@ -247,20 +247,17 @@ function processHtml(html, relPath) {
       return;
     }
 
+    if (isProjectStarfall && /^<script\s+defer\s+src="js\/vendor\/pixi-unsafe-eval\.min\.js(?:\?[^"']*)?"><\/script>$/i.test(trimmed)) {
+      return;
+    }
     if (isProjectStarfall && (
       /^<script\s+defer\s+src="js\/games\/project-starfall\/.+\.js(?:\?[^"']*)?"><\/script>$/i.test(trimmed)
       || isManagedLine(trimmed, 'project-starfall')
-      || /^<script\s+defer\s+src="js\/vendor\/pixi-unsafe-eval\.min\.js(?:\?[^"']*)?"><\/script>$/i.test(trimmed)
+      || /^<script\s+defer\s+src="js\/vendor\/pixi\.min\.js(?:\?[^"']*)?"><\/script>$/i.test(trimmed)
     )) {
-      return;
-    }
-
-    if (isProjectStarfall && /^<script\s+defer\s+src="js\/vendor\/pixi\.min\.js(?:\?[^"']*)?"><\/script>$/i.test(trimmed)) {
-      out.push(line);
+      // Vendor script tags also become required route preloads. Let the game
+      // request Pixi so a denied script leaves the Canvas version playable.
       if (!projectStarfallInserted) {
-        // Pixi's matching official polyfill interprets shader synchronization
-        // without dynamic code generation, preserving the site's strict CSP.
-        out.push(`${indent}<script defer src="js/vendor/pixi-unsafe-eval.min.js?v=8.18.1"></script>`);
         out.push(`${indent}<script defer src="${managedHrefs.projectStarfall}"></script>`);
         projectStarfallInserted = true;
       }
@@ -425,8 +422,8 @@ function processHtml(html, relPath) {
   let next = normalized.join('\n').replace(/^[ \t]+$/gm, '');
   if (isProjectStarfall) {
     next = next.replace(/<section\b[^>]*\bdata-starfall-root\b[^>]*>/, (tag) => {
-      const clean = tag.replace(/\s+data-starfall-hurtboxes-src="[^"]*"/g, '');
-      return clean.replace(/>$/, ` data-starfall-hurtboxes-src="${managedHrefs.projectStarfallHurtboxes}">`);
+      const clean = tag.replace(/\s+data-starfall-(?:hurtboxes|pixi)-src="[^"]*"/g, '');
+      return clean.replace(/>$/, ` data-starfall-pixi-src="js/vendor/pixi.min.js?v=20260619" data-starfall-hurtboxes-src="${managedHrefs.projectStarfallHurtboxes}">`);
     });
   }
   if (relPath === 'pages/transcribe.html') {

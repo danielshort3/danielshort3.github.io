@@ -460,7 +460,7 @@
   .project-starfall-fracture-reward small,
   .project-starfall-fracture-stabilization small,
   .project-starfall-fracture-secondary span {
-    color: #65727b;
+    color: #536372;
   }
 
   .project-starfall-fracture-first-clear {
@@ -563,7 +563,7 @@
   }
 
   .project-starfall-fracture-facts dt {
-    color: #71808a;
+    color: #536372;
     font-size: 0.61rem;
     font-weight: 900;
     letter-spacing: 0.07em;
@@ -596,8 +596,8 @@
   .project-starfall-fracture-objectives__heading span,
   .project-starfall-fracture-choice__meta,
   .project-starfall-fracture-objective span {
-    color: #66757f;
-    font-size: 0.7rem;
+    color: #536372;
+    font-size: 0.8125rem;
     font-weight: 850;
   }
 
@@ -744,7 +744,7 @@
   }
 
   .project-starfall-fracture-secondary > div > span {
-    color: #6c7a84;
+    color: #536372;
   }
 
   .project-starfall-fracture-secondary nav {
@@ -850,18 +850,28 @@
     font-weight: 800;
   }
 
-  @media (max-width: 700px) {
+  /* Keyboard and landscape panels can be narrow even on a wide screen. */
+  @container (max-width: 700px) {
     .project-starfall-fracture-hero,
     .project-starfall-fracture-reward,
     .project-starfall-fracture-stabilization,
     .project-starfall-fracture-active > header,
-    .project-starfall-fracture-secondary,
-    .project-starfall-worldmap-directive {
+    .project-starfall-fracture-secondary {
       grid-template-columns: 1fr;
     }
 
     .project-starfall-fracture-hero {
-      padding: 17px;
+      padding: 14px;
+      gap: 12px;
+    }
+
+    .project-starfall-fracture-hero h2 {
+      font-size: 1.35rem;
+    }
+
+    .project-starfall-fracture-hero p {
+      font-size: 0.9375rem;
+      line-height: 1.4;
     }
 
     .project-starfall-fracture-status {
@@ -902,6 +912,23 @@
 
     .project-starfall-fracture-secondary nav {
       justify-content: flex-start;
+    }
+
+    .project-starfall-fracture-facts > div {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+
+    .project-starfall-fracture-claim button,
+    .project-starfall-fracture-choice button {
+      min-height: 44px;
+      white-space: normal;
+    }
+  }
+
+  @media (max-width: 700px) {
+    .project-starfall-worldmap-directive {
+      grid-template-columns: 1fr;
     }
 
     .project-starfall-worldmap-directive button {

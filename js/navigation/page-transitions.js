@@ -62,7 +62,6 @@
   let keyboardInput = false;
   let inputSequence = 0;
   let navigationSequence = 0;
-  let historySequence = 0;
   let committedHistoryIndex = 0;
   let committedHistoryState = null;
   let committedUrl = window.location.href;
@@ -1012,7 +1011,7 @@
           ...(previous.siteRoute || {}),
           category: manifest?.category ?? previous.siteRoute?.category ?? '',
           id: manifest?.id || previous.siteRoute?.id || '',
-          index: Number(previous.siteRoute?.index ?? historySequence),
+          index: Number(previous.siteRoute?.index ?? committedHistoryIndex),
           returnFocus: returnFocus || previous.siteRoute?.returnFocus || '',
           scroll: captureScroll(),
           url: window.location.href,
@@ -1024,7 +1023,9 @@
   }
 
   function pushRouteHistory(url, manifest, targetState = null) {
-    historySequence += 1;
+    // Back followed by a push discards Forward. A veto needs the distance
+    // between surviving entries, even after several branches.
+    const nextIndex = committedHistoryIndex + 1;
     const captured = targetState && typeof targetState === 'object' ? targetState : {};
     const capturedState = { ...captured };
     delete capturedState.siteRouteProvisional;
@@ -1041,13 +1042,13 @@
         ...(captured.siteRoute || {}),
         category: manifest.category,
         id: manifest.id,
-        index: historySequence,
+        index: nextIndex,
         scroll: { panelLeft: 0, panelTop: 0, windowX: 0, windowY: 0 },
         url: url.href,
         view: manifest.view
       }
     }, '', url.href);
-    committedHistoryIndex = historySequence;
+    committedHistoryIndex = nextIndex;
     committedHistoryState = window.history.state;
     committedUrl = url.href;
   }
@@ -1225,7 +1226,10 @@
       else navigate(url, { trigger: retry, siteSearch });
     });
     error.append(message, retry);
-    outlet.parentElement?.insertBefore(error, outlet);
+    // Closing every tab hides the outlet and makes its panel inert.
+    const welcome = outlet.hidden && document.querySelector('#main.site-frame__welcome');
+    if (welcome) welcome.append(error);
+    else outlet.parentElement?.insertBefore(error, outlet);
     retry.focus();
   }
 
@@ -1581,8 +1585,7 @@
   function initHistory() {
     if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
     const state = window.history.state && typeof window.history.state === 'object' ? window.history.state : {};
-    historySequence = Number(state.siteRoute?.index || 0);
-    committedHistoryIndex = historySequence;
+    committedHistoryIndex = Number(state.siteRoute?.index || 0);
     committedHistoryState = state;
     committedUrl = window.location.href;
     if (!state.siteRoute) saveCurrentHistory();

@@ -148,6 +148,16 @@ assert.strictEqual(legacySnapshot.rewardClaimed, true);
 assert.strictEqual(legacySnapshot.firstCompletionRewardAvailable, false);
 assert.strictEqual(legacySnapshot.resetScheduleLabel, 'Monday 00:00 UTC');
 assert(legacySnapshot.resetLabel.startsWith('Resets in '), 'the player-facing snapshot should expose reset timing');
+for (const [seconds, expected] of [[7200, '2h 0m'], [7199, '2h 0m'], [3600, '1h 0m'], [3599, '1h 0m'],
+  [3539, '59m'], [60, '1m'], [1, '1m']]) {
+  const at = seasonEngine.createSeasonSnapshot(legacyState, season, {
+    data,
+    nowMs: referenceCycle.endsAt - seconds * 1000,
+    createObjectiveStatuses: progressObjectives.createObjectiveStatuses
+  });
+  assert.strictEqual(at.resetLabel, 'Resets in ' + expected);
+  assert.strictEqual(at.cycleEndsAt, referenceCycle.endsAt);
+}
 const preWeeklyClaim = seasonEngine.createSeasonState({
   activeSeasonId: season.id,
   objectiveValues: { field_bosses: 2, dungeon_clears: 2, advanced_path: 1 },
@@ -285,6 +295,62 @@ assert.strictEqual(
 assert.strictEqual(engine.getSeasonSnapshot({ nowMs: currentNow }).complete, true,
   'the selected repeatable approach should complete the weekly operation');
 const tokensBeforeFirstClaim = engine.getCashShopState().starTokens;
+const freeBeforeClaim = engine.state.materials.upgradeDust;
+const oldChips = engine.state.materials.starGlassChip;
+engine.state.materials.starGlassChip += engine.getStackableInventoryAddCapacity('etc', 'starGlassChip');
+const coinsBeforeClaim = engine.state.player.currency;
+assert.equal(engine.claimSeasonReward({ nowMs: currentNow }), false);
+const blocked = engine.getSeasonSnapshot({ nowMs: currentNow });
+assert.match(blocked.claimBlockReason, /Etc.*1 slot/);
+assert.equal(blocked.rewardClaimed, false);
+assert.equal(engine.state.player.currency, coinsBeforeClaim);
+assert.equal(engine.state.materials.upgradeDust, freeBeforeClaim);
+assert.equal(engine.getCashShopState().starTokens, tokensBeforeFirstClaim);
+assert(!engine.state.season.stabilizationByAreaId.greenroot);
+assert(!engine.state.cosmetics.unlockedIds.includes('founder_spark'));
+// A weekly cache denied for space remains owned across reset, including
+// the original directive's Atlas seal. The next week's choice stays untouched.
+{
+  const beforeReset = engine.serialize();
+  const pastId = currentCycle.cycleId;
+  const monday = currentCycle.endsAt;
+  const savedNow = Date.now;
+  try {
+    Date.now = () => monday;
+    const next = createProjectStarfallEngine(null, data);
+    assert(next.restore(beforeReset));
+    assert.equal(next.getSeasonSnapshot().complete, false);
+    assert.equal(next.state.season.waitingWeeks?.length, 1);
+    assert(!next.claimSeasonReward({ previousCycleId: pastId }));
+    assert.equal(next.getCashShopState().starTokens, tokensBeforeFirstClaim);
+    assert.equal(next.state.season.waitingWeeks.length, 1);
+    assert(next.selectSeasonDirective('greenroot_echo_breach'));
+    assert(next.recordSeasonEvent('defeatBoss', { bossId: 'brambleking', count: 1 }));
+    const second = createProjectStarfallEngine(null, data);
+    assert(second.restore(next.serialize()));
+    const inProgress = { ...second.state.season.objectiveValues };
+    second.state.materials.starGlassChip = oldChips;
+    assert(second.claimSeasonReward({ previousCycleId: pastId }));
+    assert(!second.claimSeasonReward({ previousCycleId: pastId }));
+    assert.equal(second.getCashShopState().starTokens, tokensBeforeFirstClaim + season.rewards.starTokens);
+    assert.equal(second.state.player.currency, coinsBeforeClaim + season.rewards.currency);
+    assert.equal(second.state.materials.upgradeDust, freeBeforeClaim + season.rewards.materials.upgradeDust);
+    assert.deepEqual(second.state.season.objectiveValues, inProgress);
+    assert.equal(second.state.season.selectedDirectiveId, 'greenroot_echo_breach');
+    assert.equal(second.state.season.stabilizationByAreaId.greenroot, 1);
+    assert(second.state.cosmetics.unlockedIds.includes('founder_spark'));
+    assert.equal(second.getSeasonSnapshot().rewardClaimed, false);
+    assert.equal(second.state.season.waitingWeeks.length, 0);
+    assert.deepEqual(second.state.season.claimedCycleIds, [pastId]);
+    Date.now = () => monday - 1;
+    assert(!second.claimSeasonReward({ previousCycleId: pastId }));
+    assert.equal(second.state.season.waitingWeeks.length, 0);
+  } finally {
+    Date.now = savedNow;
+  }
+}
+engine.state.materials.starGlassChip = oldChips;
+assert(!engine.getSeasonSnapshot({ nowMs: currentNow }).claimBlockReason);
 assert.strictEqual(engine.claimSeasonReward({ nowMs: currentNow }), true, 'the completed weekly cache should claim once');
 assert.strictEqual(engine.claimSeasonReward({ nowMs: currentNow }), false, 'the same weekly cache should not claim twice');
 assert.strictEqual(engine.getCashShopState().starTokens, tokensBeforeFirstClaim + season.rewards.starTokens);

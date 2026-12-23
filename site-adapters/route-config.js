@@ -62,7 +62,6 @@
   let keyboardInput = false;
   let inputSequence = 0;
   let navigationSequence = 0;
-  let historySequence = 0;
   let committedHistoryIndex = 0;
   let committedHistoryState = null;
   let committedUrl = window.location.href;

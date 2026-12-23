@@ -4,6 +4,12 @@
   const CoreFormat = (typeof require === 'function' ? require('../core/format.js') : null) || global.ProjectStarfallCore || {};
   const ABBREVIATED_NUMBER_SUFFIXES = CoreFormat.ABBREVIATED_NUMBER_SUFFIXES || Object.freeze(['', 'k', 'm', 'b', 't', 'q', 'qi', 'sx', 'sp', 'oc', 'no', 'dc']);
   const STAT_LABELS = Object.freeze({
+    hp: 'HP',
+    mpMax: 'MP',
+    maxHp: 'Max HP',
+    maxMp: 'Max MP',
+    secondaryResourceMax: 'Resource cap',
+    range: 'Reach',
     powerPercent: 'Power',
     attackDamagePercent: 'Attack Damage',
     maxHpPercent: 'Max HP',
@@ -65,7 +71,6 @@
     return /Percent$/.test(String(key || '')) ||
       key === 'crit' ||
       key === 'critDamage' ||
-      key === 'block' ||
       key === 'areaDamage' ||
       key === 'burnDamage' ||
       key === 'trapDamage' ||
@@ -120,7 +125,8 @@
   function formatStatValue(key, value) {
     const number = Number(value) || 0;
     const suffix = isPercentStat(key) ? '%' : '';
-    return `${number > 0 ? '+' : ''}${formatStatNumber(number)}${suffix}`;
+    const amount = Number.isInteger(number) ? formatStatNumber(number) : Number(number.toFixed(2));
+    return `${number > 0 ? '+' : ''}${amount}${suffix}`;
   }
 
   function formatStatTotalValue(key, value) {

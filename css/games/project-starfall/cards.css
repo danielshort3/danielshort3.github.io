@@ -106,17 +106,17 @@
   .project-starfall-card-slot.is-empty {
     place-items: center;
     border-style: dashed;
-    color: rgba(16,32,51,0.45);
+    color: #31455b;
     text-align: center;
-    font-size: 0.72rem;
+    font-size: 0.875rem;
     font-weight: 900;
   }
 
   .project-starfall-card-slot.is-empty small {
     display: block;
     max-width: 100%;
-    color: var(--starfall-muted);
-    font-size: 0.62rem;
+    color: inherit;
+    font-size: 0.8125rem;
     line-height: 1.2;
   }
 

@@ -977,11 +977,8 @@
     }, getLineUpgradeInfo(item, snapshot) || {});
     const actionCount = isLineCatalyst ? lineInfo.catalystCount : isRegular ? prismCount : echoPrismCount;
     const shardCount = Math.max(0, Math.floor(Number(state.materials && state.materials.cubeFragment || 0) || 0));
-    const shardHint = isLineCatalyst
-      ? `${formatAbbreviatedInteger(shardCount)} Prism Shards; 20 -> Line Catalyst`
-      : isRegular
-        ? `${formatAbbreviatedInteger(shardCount)} Prism Shards; 10 -> Attunement Prism`
-        : `${formatAbbreviatedInteger(shardCount)} Prism Shards; 25 -> Echo Prism`;
+    const recipe = getShardCraftRecipeConfig(isLineCatalyst ? 'line_catalyst' : isRegular ? 'potential' : 'preservation');
+    const shardHint = `${shardCount} shards owned. Craft one for ${recipe.cost}`;
     const hasPendingChoice = !isRegular && !isLineCatalyst && !!comparison;
     const hasAnyPendingChoice = !!(state && state.pendingPotentialChoice);
     const lineChanceLabel = lineInfo.chance > 0 ? formatChance(lineInfo.chance * 100) : '-';
@@ -1100,7 +1097,7 @@
             ${isLineCatalyst ? '' : renderAutoControls(item, isRegular ? 'regular' : 'echo', actionCount, hasPendingChoice)}
             ${isLineCatalyst ? '' : isRegular ? `
               <div class="project-starfall-upgrade-actions project-starfall-echo-actions project-starfall-attunement-result-actions">
-                <span>${comparison ? 'New attunement is already applied.' : `Ready to use ${actionCount} Attunement Prism${actionCount === 1 ? '' : 's'}. ${getTierAdvanceLabel(item)} ${shardHint}.`}</span>
+                <span>${comparison ? 'New attunement is already applied.' : `${actionCount} owned. Spend 1 to reroll all active lines now. ${getTierAdvanceLabel(item)} ${shardHint}.`}</span>
                 ${comparison ? `
                   <button type="button" class="project-starfall-echo-accept" data-starfall-potential-repeat="${escapeHtml(item && item.uid || '')}" ${prismCount > 0 ? '' : 'disabled'}>Use Again (${prismCount})</button>
                 ` : `
@@ -2261,7 +2258,7 @@
     drawCanvasText(ctx, 'Not Added', x + 30 + oddsW, oddsY + 9, { color: '#9a4d3a', font: '950 9px system-ui', maxWidth: oddsW - 16, maxLines: 1, lineHeight: 10 });
     drawCanvasText(ctx, formatChance(failChance * 100), x + 30 + oddsW, oddsY + 28, { color: '#1c2631', font: '950 15px system-ui', maxWidth: oddsW - 16, maxLines: 1, lineHeight: 16 });
     drawCanvasText(ctx, lineInfo.lineCount > 1 ? 'Failure does not add a line and hides one active line.' : 'Failure does not add a line.', x + 12, detailY, { color: '#65727c', font: '850 10px system-ui', maxWidth: w - 24, maxLines: 2, lineHeight: 12 });
-    drawCanvasText(ctx, `Line Catalysts ${lineInfo.catalystCount}; ${shardFooterHint}`, x + 12, layout.footerY, { color: '#65727c', font: '850 10px system-ui', maxWidth: w - 24, maxLines: 1, lineHeight: 11 });
+    drawCanvasText(ctx, `Catalysts ${lineInfo.catalystCount} · ${shardFooterHint}`, x + 12, layout.footerY, { color: '#65727c', font: '850 10px system-ui', maxWidth: w - 24, maxLines: 2, lineHeight: 11 });
     return { oddsY, oddsW, detailY };
   }
 

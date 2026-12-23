@@ -133,6 +133,7 @@
       return true;
     }
     if (type === 'loot') {
+      if (data.playerDropped || !!objective.huntProof !== !!data.huntProof) return false;
       if (objective.kind && objective.kind !== data.kind) return false;
       if (objective.materialId && objective.materialId !== data.materialId) return false;
       if (objective.consumableId && objective.consumableId !== data.consumableId) return false;
@@ -328,7 +329,8 @@
     const type = ['quest', 'trial', 'dungeon', 'mapKill', 'map'].includes(source.type) ? source.type : '';
     return {
       type,
-      id: type ? normalizeId(source.id) : ''
+      id: type ? normalizeId(source.id) : '',
+      ...(type && source.pinned === true ? { pinned: true } : {})
     };
   }
 

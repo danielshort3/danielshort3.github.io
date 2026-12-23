@@ -394,6 +394,20 @@
         const telegraph = snapshot.getEnemyAttackTelegraph ? snapshot.getEnemyAttackTelegraph(enemy) : null;
         if (!telegraph) return;
         const color = colorToNumber(telegraph.color, 0xff9f6b);
+        if (enemy.specialAttack) {
+          const stroke = { width: 2.5, color, alpha: 0.35 + telegraph.progress * 0.6 };
+          if (telegraph.radius) {
+            graphics.circle(enemy.x, enemy.y, telegraph.radius).stroke(stroke);
+            graphics.circle(enemy.x, enemy.y, telegraph.radius * telegraph.progress).stroke(stroke);
+          } else {
+            for (const angle of telegraph.rays) {
+              graphics.moveTo(enemy.x, enemy.y)
+                .lineTo(enemy.x + 840 * Math.cos(angle), enemy.y + 840 * Math.sin(angle))
+                .stroke(stroke);
+            }
+          }
+          return;
+        }
         const lineLength = Math.min(telegraph.distance || 0, 250 + (telegraph.progress || 0) * 80);
         graphics
           .moveTo(enemy.x, enemy.y)

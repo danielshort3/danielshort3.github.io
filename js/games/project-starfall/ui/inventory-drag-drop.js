@@ -1026,9 +1026,7 @@
   }
 
   function getDomSlotPayloadDropAction(dropTargetAction, inventoryPayload, options) {
-    const normalizeTab = options && typeof options.normalizeInventoryTab === 'function'
-      ? options.normalizeInventoryTab
-      : normalizeInventoryTab;
+    const normalizeTab = getNormalizeInventoryTab(options);
     const action = dropTargetAction || {};
     if (action.isInventorySlot) {
       const targetIndex = Math.max(0, Math.floor(Number(action.inventorySlot || 0) || 0));
@@ -1263,6 +1261,7 @@
     if ((region.type === 'consumable-item' || region.type === 'use-consumable') && region.itemId) {
       return { type: 'consumable', id: String(region.itemId) };
     }
+    if (region.type === 'card-item' && region.uid) return { type: 'card', id: String(region.uid) };
     if (region.type === 'etc-item' && region.materialId) {
       return { type: 'etc', id: String(region.materialId) };
     }
@@ -1349,6 +1348,7 @@
     if (type === 'equipment') return { handled: true, type: 'activateEquipmentItem', id };
     if (type === 'equipped-equipment') return { handled: true, type: 'activateEquippedItem', id };
     if (type === 'consumable') return { handled: true, type: 'activateConsumableItem', id };
+    if (type === 'card') return { handled: true, type: 'equipCard', id };
     if (type === 'etc' && id === 'cubeFragment') return { handled: true, type: 'openShardCraftPrompt', id };
     return { handled: false, type: '', id };
   }
@@ -1564,7 +1564,9 @@
         const useLabel = item.inventorySectionCoupon && item.inventorySectionTab
           ? `Use for ${getInventoryTabLabel(item.inventorySectionTab)}`
           : 'Use';
-        actions.push({ id: 'use', label: useLabel });
+        actions.push(settings.useBlock
+          ? { id: 'use', label: 'Unavailable', disabled: true, disabledReason: settings.useBlock }
+          : { id: 'use', label: useLabel });
         actions.push({ id: 'bind', label: 'Bind to Key' });
         if (isStorageContextAvailable()) actions.push({ id: 'store', label: 'Store' });
         actions.push({ id: 'drop', label: 'Drop' });
@@ -1590,7 +1592,7 @@
       actions.push({
         id: 'combineCard',
         label: 'Upgrade',
-        disabled: !(upgrade.canCombine || upgrade.canUpgrade),
+        disabled: !(upgrade.canCombine || item.upgrade?.canUpgrade),
         disabledReason: upgrade.reason || 'Need more copies'
       });
       actions.push({

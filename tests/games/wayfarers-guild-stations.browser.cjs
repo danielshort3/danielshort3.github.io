@@ -48,11 +48,11 @@ async function run() {
   const server=http.createServer((req,res)=>{const pathname=decodeURIComponent(new URL(req.url,'http://localhost').pathname).replace(/^\/assets\//,'/');const file=path.resolve(files,'.'+pathname);if(!file.startsWith(files+path.sep)){res.writeHead(403).end();return;}fs.readFile(file,(error,bytes)=>{if(error){res.writeHead(404).end();return;}res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.webp':'image/webp'})[path.extname(file)] || 'application/json');res.end(bytes);});});
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
   const browser=await chromium.launch({headless:true});
-  async function open(width,height,seed) {
+  async function open(width,height,seed,offlineSeconds=0) {
     const state=H.clone(seed);state.lastUpdate=1000;const record=Storage.createStore({storage:null,now:()=>1000}).export(state);assert(record.ok,record.message);
     const context=await browser.newContext({viewport:{width,height},hasTouch:true,reducedMotion:'reduce'});
     await context.addInitScript(({key,value})=>{if(!sessionStorage.seeded){localStorage.setItem(key,value);sessionStorage.seeded='1';}},{key:Storage.SAVE_KEY,value:record.text});
-    const page=await context.newPage();page.setDefaultTimeout(12000);page.on('pageerror',error=>report.errors.push(error.message));await page.clock.install({time:new Date(1000)});
+    const page=await context.newPage();page.setDefaultTimeout(12000);page.on('pageerror',error=>report.errors.push(error.message));await page.clock.install({time:new Date(1000+offlineSeconds*1000)});
     await page.goto('http://127.0.0.1:'+server.address().port+'/assets/wayfarers/index.html');await page.clock.runFor(2000);
     try{await page.locator('.wx-station-world').waitFor();}catch(error){await page.screenshot({path:path.join(output,'startup-failed.png')});process.stderr.write(JSON.stringify({output,errors:report.errors,body:await page.locator('body').innerText()},null,2)+'\n');throw error;}
     await page.waitForFunction(()=>document.querySelector('.wx-station-segment canvas')?.dataset.sceneStatus==='ready');
@@ -177,6 +177,60 @@ async function run() {
     } finally {await page.clock.resume();}
   }
   try {
+    for (const [ranks, output, phase] of [[1, 0, 'materials'], [8, 0, 'scaffold'], [13, 1800, 'equipment']]) {
+      const seed = fresh();
+      const skill = Stations.Content.STATIONS[0].skillIds[0];
+      while (seed.stations.ranks[skill] < ranks) StationFixtures.act(seed, {type:'station-skill-buy', id:skill, count:1});
+      seed.stations.output.greenway = H.N.from(output);
+      F.announceDiscoveries(seed);
+      const {page, context} = await open(320, 740, seed);
+      const site = page.locator('.wx-construction');
+      assert.equal(await site.getAttribute('data-phase'), phase);
+      assert.match(await site.innerText(), new RegExp(ranks + ' / 15'));
+      assert.equal(await site.locator('.wx-site-equipment').isVisible(), phase === 'equipment');
+      await shot(page, 'construction-' + phase);
+      await site.locator('button').click();
+      assert(await page.locator('[data-wx-do="station-proposal-build:greenway:porter-camp"]').isDisabled());
+      assert.equal(await page.locator('.wx-sheet .wx-station-gate').count(), 3);
+      assert.deepEqual(progression(await saved(page)), progression(seed));
+      await context.close();
+    }
+    {
+      const seed = F.completeAreaGuides(H.Core.createState(1000));
+      const {page, context} = await open(320, 740, seed, 3600);
+      const recap = page.locator('.wx-sheet[open][data-kind="return"]');
+      assert.match(await recap.innerText(), /Mine opened/);
+      assert.deepEqual(await recap.locator('[data-wx-gain]').evaluateAll(nodes => nodes.map(node => node.dataset.wxGain)), ['coins']);
+      const pending = H.Core.getView(await saved(page)).onboarding.inbox.entries.filter(item => item.pending);
+      assert(pending.length && pending.every(item => item.announced && !item.read));
+      await shot(page, 'return-discoveries');
+      await page.locator('[data-wx-do="return-review"]').click();
+      assert.equal(await page.locator('.wx-sheet[open]').getAttribute('data-kind'), 'onboarding-notice');
+      assert.deepEqual(progression(await saved(page)), progression(seed));
+      await page.keyboard.press('Escape');
+      await page.clock.runFor(2000);
+      assert.equal(await page.locator('.wx-sheet[open]').count(), 0);
+      await context.close();
+    }
+    {
+      const seed = StationFixtures.buildReady();
+      const {page, context} = await open(390, 844, seed, 3600);
+      assert.equal(await page.locator('.wx-construction').getAttribute('data-phase'), 'ready');
+      assert.match(await page.locator('[data-wx-do="return-review"]').innerText(), /Porter Camp/);
+      await shot(page, 'return-ready');
+      await page.locator('[data-wx-do="return-close"]').click();
+      await page.clock.runFor(2000);
+      assert.equal(await page.locator('.wx-sheet[open]').count(), 0, 'No repeated discovery popup');
+      await page.locator('[data-wx-site="greenway:porter-camp"]').click();
+      assert.deepEqual(progression(await saved(page)), progression(seed));
+      await page.locator('[data-wx-do="station-proposal-build:greenway:porter-camp"]').click();
+      await F.finishCurrentGuide(page);
+      assert.equal(await page.locator('[data-wx-station="greenway:porter-camp"]').count(), 1);
+      assert.equal(await page.locator('[data-wx-site="greenway:scout-post"]').count(), 1);
+      assert.equal(await page.locator('.wx-construction').count(), 1);
+      await context.close();
+    }
+    report.flows.push('Construction phases, explicit build and consolidated return review');
     for(const [width,height] of [[320,740],[390,844],[640,256]]) {
       const {page,context}=await open(width,height,H.Core.createState(1000));
       const trace=[];

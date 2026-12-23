@@ -233,6 +233,39 @@ async function runEngine(engine) {
     });
     for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 580 }]) {
       await page.setViewportSize(size);
+      for (const input of ["wheel", "PageDown"]) {
+        await runCase(page, engine, "interrupt-" + input + "-" + size.width + "x" + size.height, async () => {
+          await ready(page, "/tools/text-compare");
+          await page.evaluate(() => { SiteFrame.finish(); });
+          await resetScroll(page);
+          const point = await pointOn(page, ".site-frame__body h1");
+          if (input === "PageDown") await page.mouse.click(point.x, point.y);
+          const before = await read(page);
+          assert.ok(before.documentRange > 240, "The page needs room to scroll.");
+          // Force an input during a late refresh without depending on startup timing.
+          await page.evaluate((type) => {
+            const frame = SiteFrame.root();
+            window.inputDuringMotion = false;
+            window.addEventListener(type, () => {
+              window.inputDuringMotion = frame.classList.contains("site-frame--moving");
+            }, { once: true, passive: true });
+            SiteFrame.transition(SiteFrame.current(), { duration: 650, scroll: { top: 0 } });
+          }, input === "wheel" ? "wheel" : "keydown");
+          if (input === "wheel") await wheel(page, point, 240);
+          else {
+            await page.keyboard.press(input);
+            await page.waitForTimeout(350);
+          }
+          const during = await read(page);
+          await settle(page);
+          const after = await read(page);
+          assert.ok(await page.evaluate(() => window.inputDuringMotion), "Input must arrive during frame motion.");
+          assert.ok(during.document > 20, "Input must scroll the document.");
+          assert.ok(after.document >= during.document - 1, "Frame cleanup lost the scroll: " + JSON.stringify({ during, after }));
+          assert.ok(Math.abs(after.viewport - before.viewport) <= 1, "The compact viewport must stay put.");
+          return { before, during, after };
+        });
+      }
       for (const route of ["/tools/text-compare", "/privacy", "/#about"]) {
         await runCase(page, engine, "document-" + size.width + "x" + size.height + "-" + route, async () => {
           await ready(page, route);

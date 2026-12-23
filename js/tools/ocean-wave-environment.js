@@ -122,16 +122,17 @@
   const prepare = (decoded, asset) => {
     const { width, height, data } = decoded;
     const upperRows = Math.floor(height / 2);
-    const samples = [];
     let brightest = 0;
     let brightestX = 0;
     let brightestY = 0;
     const sampleStep = Math.max(2, Math.floor(width / 512));
+    const samples = new Float64Array(Math.ceil(width / sampleStep) * Math.ceil(upperRows / sampleStep));
+    let sample = 0;
     for (let y = 0; y < upperRows; y++) {
       for (let x = 0; x < width; x++) {
         const value = luminance(data, (y * width + x) * 4);
         if (!Number.isFinite(value)) throw new Error('Non-finite ocean HDR radiance.');
-        if (!(x % sampleStep) && !(y % sampleStep)) samples.push(value);
+        if (!(x % sampleStep) && !(y % sampleStep)) samples[sample++] = value;
         if (value > brightest) {
           brightest = value;
           brightestX = x;
@@ -139,7 +140,7 @@
         }
       }
     }
-    samples.sort((a, b) => a - b);
+    samples.sort();
     const ceiling = samples[Math.floor(samples.length * 0.98)];
     let weighted = 0;
     let totalWeight = 0;
@@ -220,7 +221,15 @@
       const index = pixel * 4;
       for (let n = 0; n < 3; n++) data[index + n] = Math.min(256, Math.max(0, data[index + n] * normalization));
     }
-    return { width, height, data, sunDirection, sunRadiance, hasSun: asset.hasSun, normalization,
+    // Cache diffuse light just above the horizon before packing the HDR.
+    // Average around the panorama so one bright cloud cannot tint the cliffs.
+    const horizonLight = [0, 0, 0];
+    const row = Math.floor(height * .45) * width;
+    for (let i = 0; i < 64; i++) {
+      const offset = (row + Math.floor((i + .5) * width / 64)) * 4;
+      for (let n = 0; n < 3; n++) horizonLight[n] += Math.min(2.4, Math.max(.03, data[offset + n])) / 64;
+    }
+    return { width, height, data, sunDirection, sunRadiance, horizonLight, hasSun: asset.hasSun, normalization,
       peakLuminance: brightest * normalization };
   };
 
@@ -259,6 +268,78 @@
     return bytes.buffer;
   };
 
+  const loadPixels = async ({ asset, resolution, packing }, signal) => {
+    const response = await fetch(`/img/games/ocean/${asset.id}_${resolution}.hdr`, { signal, cache: 'force-cache' });
+    const buffer = await readBounded(response);
+    if (signal?.aborted) return null;
+    const sky = prepare(decode(buffer), asset);
+    if (packing === 'half') {
+      // Half float preserves HDR detail and halves GPU memory at Ultra.
+      const pixels = new Uint16Array(sky.data.length);
+      const bits = new Uint32Array(sky.data.buffer, sky.data.byteOffset, sky.data.length);
+      for (let index = 0; index < bits.length; index++) {
+        const exponent = (bits[index] >>> 23) & 255;
+        const mantissa = bits[index] & 0x7fffff;
+        pixels[index] = exponent < 103 ? 0 : exponent < 113
+          ? ((mantissa | 0x800000) + (1 << (125 - exponent))) >>> (126 - exponent)
+          : Math.min(0x7bff, ((exponent - 112) << 10) + ((mantissa + 0x1000) >>> 13));
+      }
+      sky.data = pixels;
+    } else if (packing === 'byte') {
+      // Gamma encoding gives the byte fallback more levels in darker gradients.
+      const pixels = new Uint8Array(sky.data.length);
+      for (let i = 0; i < pixels.length; i++) {
+        pixels[i] = i % 4 === 3 ? 255 : Math.round(Math.pow(Math.min(1, sky.data[i] / 8), 1 / 2.2) * 255);
+      }
+      sky.data = pixels;
+    }
+    return sky;
+  };
+
+  // Run the same bounded decoder in a short-lived, same-origin worker. Only
+  // the final texture buffer crosses to the page, by ownership transfer.
+  if (typeof window === 'undefined') {
+    self.onmessage = async ({ data }) => {
+      try {
+        const sky = await loadPixels(data);
+        self.postMessage({ sky }, [sky.data.buffer]);
+      } catch (error) {
+        self.postMessage({ error: error.message });
+      }
+    };
+    return;
+  }
+
+  const workerUrl = window.document?.currentScript?.src || '/js/tools/ocean-wave-environment.js';
+  const requestPixels = (job, signal) => {
+    if (!window.Worker) return loadPixels(job, signal);
+    return new Promise((resolve, reject) => {
+      let worker;
+      const finish = () => {
+        signal.removeEventListener('abort', cancel);
+        worker?.terminate();
+      };
+      const cancel = () => { finish(); resolve(null); };
+      // A browser may expose Worker but block its script. Keep the original
+      // decoder available there without retrying malformed HDR data.
+      const fallback = () => { finish(); resolve(loadPixels(job, signal)); };
+      try {
+        worker = new window.Worker(workerUrl);
+        signal.addEventListener('abort', cancel, { once: true });
+        worker.onerror = (event) => { event.preventDefault(); fallback(); };
+        worker.onmessageerror = fallback;
+        worker.onmessage = ({ data }) => {
+          finish();
+          if (data.sky) resolve(data.sky);
+          else reject(new Error(data.error));
+        };
+        worker.postMessage(job);
+      } catch {
+        fallback();
+      }
+    });
+  };
+
   const create = (gl, options = {}) => {
     if (!gl) return null;
     const floatStorage = !!gl.getExtension('OES_texture_float') || typeof gl.texStorage2D === 'function';
@@ -267,6 +348,7 @@
     const halfExtension = webgl2 ? null : gl.getExtension('OES_texture_half_float');
     const halfLinear = webgl2 || !!(halfExtension && gl.getExtension('OES_texture_half_float_linear'));
     const linearStorage = halfLinear || floatLinear;
+    const packing = halfLinear ? 'half' : floatLinear ? 'float' : 'byte';
     const maximumSize = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 2048;
     const cache = new Map();
     const pending = new Map();
@@ -281,29 +363,8 @@
       const previous = gl.getParameter(gl.TEXTURE_BINDING_2D);
       const previousFlip = gl.getParameter(gl.UNPACK_FLIP_Y_WEBGL);
       const previousPremultiply = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL);
-      // Gamma encoding gives the byte-texture fallback many more levels in
-      // darker sky gradients; all shading still decodes back to linear RGB.
       const textureScale = linearStorage ? 1 : 8;
       const textureEncoding = linearStorage ? 0 : 1;
-      let pixels = sky.data;
-      if (halfLinear) {
-        // Half float retains much more radiance precision than the RGBE
-        // source needs, while halving Ultra panorama memory on the GPU.
-        pixels = new Uint16Array(sky.data.length);
-        const bits = new Uint32Array(sky.data.buffer, sky.data.byteOffset, sky.data.length);
-        for (let index = 0; index < bits.length; index++) {
-          const exponent = (bits[index] >>> 23) & 255;
-          const mantissa = bits[index] & 0x7fffff;
-          pixels[index] = exponent < 103 ? 0 : exponent < 113
-            ? ((mantissa | 0x800000) + (1 << (125 - exponent))) >>> (126 - exponent)
-            : Math.min(0x7bff, ((exponent - 112) << 10) + ((mantissa + 0x1000) >>> 13));
-        }
-      } else if (!linearStorage) {
-        pixels = new Uint8Array(sky.data.length);
-        for (let i = 0; i < pixels.length; i++) {
-          pixels[i] = i % 4 === 3 ? 255 : Math.round(Math.pow(Math.min(1, sky.data[i] / textureScale), 1 / 2.2) * 255);
-        }
-      }
       try {
         gl.bindTexture(gl.TEXTURE_2D, texture);
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
@@ -314,7 +375,7 @@
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         const format = webgl2 && linearStorage ? halfLinear ? gl.RGBA16F : gl.RGBA32F : gl.RGBA;
         const storage = halfLinear ? webgl2 ? gl.HALF_FLOAT : halfExtension.HALF_FLOAT_OES : floatLinear ? gl.FLOAT : gl.UNSIGNED_BYTE;
-        gl.texImage2D(gl.TEXTURE_2D, 0, format, sky.width, sky.height, 0, gl.RGBA, storage, pixels);
+        gl.texImage2D(gl.TEXTURE_2D, 0, format, sky.width, sky.height, 0, gl.RGBA, storage, sky.data);
         // Without mipmaps GLSL's blur argument has no effect. These filtered
         // radiance levels make distant reflections and diffuse light stable.
         gl.generateMipmap(gl.TEXTURE_2D);
@@ -330,7 +391,7 @@
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, previousPremultiply);
       }
       return { texture, textureScale, textureEncoding, width: sky.width, height: sky.height, sunDirection: sky.sunDirection,
-        sunRadiance: sky.sunRadiance,
+        sunRadiance: sky.sunRadiance, horizonLight: sky.horizonLight,
         hasSun: sky.hasSun, exposure: 1, peakLuminance: sky.peakLuminance, floatTexture: linearStorage, halfTexture: halfLinear };
     };
 
@@ -339,11 +400,10 @@
       if (cache.has(key)) return Promise.resolve(cache.get(key));
       if (pending.has(key)) return pending.get(key).promise;
       const request = { controller: new AbortController(), resolution, promise: null };
-      request.promise = fetch(`/img/games/ocean/${asset.id}_${resolution}.hdr`, { signal: request.controller.signal, cache: 'force-cache' })
-        .then(readBounded)
-        .then((buffer) => {
-          if (disposed || request.controller.signal.aborted || gl.isContextLost()) return null;
-          const sky = upload(prepare(decode(buffer), asset));
+      request.promise = requestPixels({ asset, resolution, packing }, request.controller.signal)
+        .then((pixels) => {
+          if (!pixels || disposed || request.controller.signal.aborted || gl.isContextLost()) return null;
+          const sky = upload(pixels);
           sky.assetId = asset.id;
           sky.resolution = resolution;
           cache.set(key, sky);
@@ -362,7 +422,8 @@
       get ready() { return !!current && !disposed; },
       async select(mood, qualityMode = 'auto') {
         if (disposed) return false;
-        const asset = ASSETS[mood] || ASSETS.dawn;
+        // Moonlight recolors the sun-free dusk panorama in the scene shader.
+        const asset = mood === 'moon' ? ASSETS.dusk : ASSETS[mood] || ASSETS.dawn;
         const resolution = qualityMode === 'ultra' && maximumSize >= 2048
           ? asset.ultraResolution === '4k' && maximumSize >= 4096 ? '4k' : '2k' : '1k';
         const key = `${asset.id}:${resolution}`;
@@ -401,9 +462,8 @@
         if (disposed) return;
         // The renderer owns crossfade references; keep those until its fade
         // bookkeeping releases them, along with the latest selected sky.
-        const retained = new Set([current, ...skies]);
         for (const [key, sky] of cache) {
-          if (sky.resolution === '1k' || retained.has(sky)) continue;
+          if (sky.resolution === '1k' || sky === current || skies.includes(sky)) continue;
           cache.delete(key);
           gl.deleteTexture(sky.texture);
         }

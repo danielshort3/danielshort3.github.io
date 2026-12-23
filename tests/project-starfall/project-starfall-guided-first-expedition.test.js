@@ -60,6 +60,31 @@ const claimStep = steps.find((step) => step.id === 'claim_first_steps');
   player.y = game.runtime.platforms[1].y - player.h;
   assert.doesNotMatch(ui.getGuideInstruction(defeatStep), /reach the ledge/);
 }
+for (const id of ['fighter', 'mage', 'archer']) {
+  const game = createProjectStarfallEngine(null, data);
+  game.chooseClass(id);
+  const skill = data.SKILLS.find(move => game.state.skills[move.id] > 0);
+  const cost = game.getSkillCastPreview(skill, game.state.skills[skill.id]).mpCost;
+  const ui = Object.create(ProjectStarfallUi.prototype);
+  ui.engine = game;
+  ui.snapshot = { state: game.state };
+  ui.usesTouchControls = () => false;
+  ui.getPrimaryKeyLabel = key => key === 'attack' ? 'T' : '1';
+  const hint = (progress = 0) => ui.getGuideInstruction({ ...defeatStep, progress });
+  game.state.player.mp = cost - 1;
+  assert.match(hint(), /T saves MP/);
+  game.state.player.mp = cost;
+  assert.ok(hint().includes(skill.name));
+  assert.match(hint(1), /T saves MP/);
+  assert.ok(hint(2).includes(skill.name));
+  ui.getPrimaryKeyLabel = () => 'Unbound';
+  assert.match(hint(), /Bind Attack/);
+  ui.usesTouchControls = () => true;
+  ui.getTouchControlSkillActions = () => [{ id: 'skill:' + skill.id }];
+  assert.ok(hint().includes(skill.name));
+  game.state.player.mp = 0;
+  assert.match(hint(), /Attack saves MP/);
+}
 assert.strictEqual(travelStep.mapId, 'greenrootMeadow', 'travel should require Starfall Verge');
 assert.strictEqual(defeatStep.mapId, 'greenrootMeadow', 'the first defeat should happen in Starfall Verge');
 assert.strictEqual(defeatStep.enemyId, 'glassback', 'the first defeat should require a Glassback');
@@ -186,6 +211,32 @@ assert.strictEqual(engine.getHudSnapshot().onboarding.contextStep.id, 'first_ski
 assert.strictEqual(engine.rankSkill('fighter_heavy_strike'), true);
 assert.strictEqual(engine.getHudSnapshot().onboarding.contextStep, null,
   'do not suggest an equipment change until there is a usable item');
+for (const [job, id] of [['fighter', 'copper_sword'], ['mage', 'birch_wand'], ['archer', 'simple_bow']]) {
+  const next = createProjectStarfallEngine(null, data);
+  assert(next.chooseClass(job));
+  const state = next.state;
+  Object.assign(state.player, { level: 2, currency: 215 });
+  state.onboarding.pendingSkillTip = false;
+  state.progress.claimedQuestIds.push('first_steps');
+  const route = next.getRouteState().forest;
+  route.killsByMap.greenrootMeadow = 17;
+  assert.strictEqual(next.getOnboardingContextStep(), null);
+  route.killsByMap.greenrootMeadow++;
+  assert.strictEqual(next.getOnboardingContextStep().id, 'first_shop_comparison');
+  const { vendor, entry } = next.getOpeningGearOffer();
+  const offer = next.createShopEntrySnapshot(entry, vendor);
+  assert.strictEqual(offer.item.id, id);
+  assert.strictEqual(offer.cost, 215);
+  assert(!next.canUseItem(offer.item));
+  assert.strictEqual(state.player.currency, 215);
+  state.player.currency = 164;
+  assert.strictEqual(next.getOnboardingContextStep(), null);
+  state.player.currency = 175;
+  assert.strictEqual(next.getOpeningGearOffer().entry.itemId, 'stitched_vest');
+  state.onboarding.hidden = true;
+  assert.strictEqual(next.getOpeningGearOffer(), null);
+}
+
 const starter = engine.state.equipment.weapon;
 const drop = engine.dropLootItem({ ...starter, uid: 'first_gear' }, engine.state.player);
 drop.airborne = false;

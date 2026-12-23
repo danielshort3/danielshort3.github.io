@@ -123,7 +123,10 @@
       else navigate(url, { trigger: retry, siteSearch });
     });
     error.append(message, retry);
-    outlet.parentElement?.insertBefore(error, outlet);
+    // Closing every tab hides the outlet and makes its panel inert.
+    const welcome = outlet.hidden && document.querySelector('#main.site-frame__welcome');
+    if (welcome) welcome.append(error);
+    else outlet.parentElement?.insertBefore(error, outlet);
     retry.focus();
   }
 
@@ -479,8 +482,7 @@
   function initHistory() {
     if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
     const state = window.history.state && typeof window.history.state === 'object' ? window.history.state : {};
-    historySequence = Number(state.siteRoute?.index || 0);
-    committedHistoryIndex = historySequence;
+    committedHistoryIndex = Number(state.siteRoute?.index || 0);
     committedHistoryState = state;
     committedUrl = window.location.href;
     if (!state.siteRoute) saveCurrentHistory();

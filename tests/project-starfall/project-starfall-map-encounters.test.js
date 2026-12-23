@@ -54,6 +54,106 @@ function checkEncounterRoster(map, engine) {
   }
 }
 
+function checkTrialRecovery() {
+  for (const trial of data.CLASS_TRIALS) {
+    const total = trial.objectives.reduce((sum, goal) => sum + goal.count, 0);
+    for (const difficulty of ['adventure', 'veteran', 'ascendant']) {
+      for (const earned of [0, 1, total - 1]) {
+        const label = `${trial.id} ${difficulty} ${earned}`;
+        const engine = createProjectStarfallEngine(null, data);
+        engine.chooseClass(trial.baseClass);
+        const player = engine.state.player;
+        player.level = 25;
+        engine.setDifficulty(difficulty);
+        assert.equal(engine.getDifficultyId(), difficulty);
+        assert(engine.startClassTrial(trial.id), label);
+        const runtime = engine.runtime;
+        const enemies = engine.enemies.slice();
+        assert.equal(runtime.questNpcs.length, 0, 'trial arenas have no field hunt contact');
+        assert.equal(engine.getHudSnapshot().map.id, runtime.id, label);
+        assert.equal(engine.snapshot().map.asset, runtime.asset);
+        assert(engine.getMapCriticalAssetSet(runtime.id).includes(runtime.asset));
+        assert(engine.getCurrentPixiAssetSet().includes(runtime.asset));
+        for (const enemy of enemies.slice(0, earned)) engine.defeatEnemy(enemy);
+        const credit = e => e.getTrialSummary(trial).objectives.reduce((n, goal) => n + goal.value, 0);
+        assert.equal(credit(engine), earned, label);
+        const before = [player.xp, player.currency];
+        player.hp = 1;
+        player.shield = 0;
+        player.invulnerableUntil = 0;
+        engine.damagePlayer(1000000, 'trial');
+        assert.equal(engine.runtime.id, 'starfallCrossing', label);
+        assert(!engine.isTrialInstanceActive());
+        assert.equal(engine.enemies.length, 0);
+        assert.equal(engine.snapshot().map.id, engine.runtime.id);
+        assert.equal(engine.getProgressState().activeTrialId, trial.id);
+        engine.defeatEnemy(enemies[earned]);
+        assert.deepStrictEqual([player.xp, player.currency], before);
+        engine.recordProgressEvent('defeat', { enemyId: enemies[earned].id });
+        assert.equal(credit(engine), earned, 'outside kills cannot complete a parked trial');
+        const retry = createProjectStarfallEngine(null, data);
+        assert(retry.restore(engine.serialize()));
+        assert.equal(retry.runtime.id, 'starfallCrossing');
+        assert(retry.startClassTrial(trial.id));
+        assert.equal(credit(retry), earned, label);
+        assert.equal(retry.enemies.length, total - earned);
+        const saved = createProjectStarfallEngine(null, data);
+        assert(saved.restore(retry.serialize()));
+        assert.equal(saved.runtime.id, runtime.id);
+        saved.rebuildRuntimeForViewport();
+        assert.equal(saved.runtime.id, runtime.id);
+        assert.equal(saved.runtime.platforms.length, runtime.platforms.length);
+        assert.equal(saved.enemies.length, total - earned);
+        for (const enemy of saved.enemies.slice()) saved.defeatEnemy(enemy);
+        assert(saved.state.progress.completedTrials[trial.advancedId]);
+        assert.equal(saved.runtime.id, 'starfallCrossing');
+        const settled = [saved.state.player.xp, saved.state.player.currency];
+        saved.state.player.hp = 1;
+        saved.state.player.invulnerableUntil = 0;
+        saved.damagePlayer(1000000, 'last hit');
+        assert(!saved.startClassTrial(trial.id));
+        assert(!saved.completeTrial(trial));
+        assert.deepStrictEqual([saved.state.player.xp, saved.state.player.currency], settled);
+      }
+    }
+  }
+}
+
+function checkMapPublication() {
+  const { validateProjectStarfallMaps } = require('../../build/validate-project-starfall-maps.js');
+  const validate = overrides => validateProjectStarfallMaps({ ...data, ...overrides });
+  const portals = (id, edit) => ({
+    MAPS: data.MAPS.map(map => map.id === id ? { ...map, portals: edit(map.portals) } : map)
+  });
+  function rejects(overrides, message) {
+    const result = validate(overrides);
+    assert(!result.ok && result.issues.some(issue => message.test(issue)),
+      `Expected ${message}, got ${result.issues.slice(0, 3).join(', ')}`);
+  }
+  rejects(portals('greenrootMeadow', list => list.filter(p => p.id !== 'greenroot_thornpath')),
+    /map-portals\.js.*greenroot_thornpath/);
+  rejects(portals('cinderHollow', list => list.filter(p => p.id !== 'cinder_emberjaw')),
+    /map-portals\.js.*cinder_emberjaw/);
+  rejects(portals('emberjawLair', list => list.map(p => ({ ...p, destinationMapId: 'emberjawLair' }))),
+    /map-portals\.js.*lair_cinder.*cinderHollow/);
+  rejects(portals('starfallCrossing', list => list.filter(p => !p.shopDoor || p.shopVendorType !== 'armor')),
+    /starfallCrossingArmorShop/);
+  rejects(portals('starfallCrossing', list => [...list, { id: 'shortcut', destinationMapId: 'deepcoreCore' }]),
+    /deepcoreCore/);
+  rejects({ CLASS_TRIAL_ASSETS: { ...data.CLASS_TRIAL_ASSETS, guardian_trial: '' } },
+    /assets\.js.*guardian_trial/);
+  rejects({ CLASS_TRIAL_ASSETS: { ...data.CLASS_TRIAL_ASSETS, guardian_trial: 'img/project-starfall/missing.webp' } },
+    /guardian_trial.*missing\.webp/);
+  rejects({ DUNGEONS: data.DUNGEONS.map(room => room.id === 'gearworks_vault'
+    ? { ...room, bossIds: ['clockworkTitan', 'missingBoss'] } : room) },
+    /dungeons\.js.*gearworks_vault.*missingBoss/);
+  const report = validate();
+  assert(report.ok, report.issues.join('\n'));
+  assert.deepStrictEqual(report.publication, {
+    reachable: 47, shops: 24, dungeons: 4, trials: 9, preview: 8, admin: 1
+  });
+}
+
 function checkTrialRosters() {
   // Simulate one credited kill in an existing save for each changed objective.
   const legacySlots = {
@@ -84,7 +184,8 @@ function checkTrialRosters() {
     }
     for (const goal of summary.objectives) {
       const targets = restored.enemies.filter(enemy => enemy.id === goal.enemyId);
-      for (const enemy of targets.slice(goal.value)) restored.defeatEnemy(enemy);
+      assert.equal(targets.length, goal.goal - goal.value);
+      for (const enemy of targets) restored.defeatEnemy(enemy);
     }
     check(restored.state.progress.completedTrials[trial.advancedId] && restored.runtime.id === 'starfallCrossing',
       `${trial.id}: defeating only the remaining targets completes the trial and returns the player to town`);
@@ -95,6 +196,7 @@ try {
   Date.now = () => clock;
   let seed = 0x51a7f411;
   Math.random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+  checkMapPublication();
   const audit = [];
   const connectorTraversalDiagnostics = [];
   const engine = runtimeEngine();
@@ -157,18 +259,27 @@ try {
         check(reached, `${map.id}/${climbable.id}: real player input reaches the added access at ${fps}FPS`);
       }
     }
-    // Added bridges do not invalidate saved footholds. Exercise the runtime's
-    // position restoration at every old platform, including sloping surfaces.
-    for (const platform of runtime.platforms.filter(entry => !/_hunting_(bridge|ramp)_/.test(entry.id))) {
-      const previous = { ...engine.state.player, x: platform.x + (platform.w - engine.state.player.w) / 2,
-        y: getPlatformSurfaceY(platform, platform.x + platform.w / 2) - engine.state.player.h };
-      engine.placePlayerAtChannelPosition(previous);
+    // A valid landing on the ground underneath a raised lane is still the wrong destination.
+    for (const platform of runtime.platforms) {
       const body = engine.state.player;
-      const support = runtime.platforms[body.groundedPlatformIndex];
-      check(support && Number.isFinite(body.x) && Number.isFinite(body.y), `${map.id}/${platform.id}: restored position is valid`);
-      check(Math.abs(body.y + body.h - getPlatformSurfaceY(support, body.x + body.w / 2)) < 0.001,
-        `${map.id}/${platform.id}: restored feet sit on terrain`);
+      const centers = [platform.x + platform.w / 2];
+      if (platform.index) centers.push(platform.x + 1, platform.x + platform.w - 1);
+      for (const center of centers) {
+        const previous = { ...body, x: center - body.w / 2, y: getPlatformSurfaceY(platform, center) - body.h,
+          grounded: true, groundedPlatformIndex: platform.index, groundedPlatformId: platform.id };
+        engine.placePlayerAtChannelPosition(previous);
+        const support = runtime.platforms[body.groundedPlatformIndex];
+        check(body.grounded && support === platform && body.groundedPlatformId === platform.id,
+          `${map.id}/${platform.id}: channel keeps the same foothold at ${center}`);
+        check(body.x === previous.x && Math.abs(body.y - previous.y) < 0.001 && body.previousY === body.y,
+          `${map.id}/${platform.id}: feet and previous position start at the original height`);
+      }
     }
+    const body = engine.state.player;
+    engine.placePlayerAtChannelPosition({ ...body, x: NaN, y: Infinity, groundedPlatformId: 'removed' });
+    const support = runtime.platforms[body.groundedPlatformIndex];
+    check(support && Number.isFinite(body.x) && body.y + body.h === getPlatformSurfaceY(support, body.x + body.w / 2),
+      `${map.id}: damaged position falls back to supported ground`);
     const groups = map.spawnGroups || [];
     const huntingConnectors = runtime.platforms.filter(platform => /_hunting_(bridge|ramp)_/.test(platform.id));
     for (const connector of huntingConnectors) {
@@ -467,6 +578,7 @@ try {
   }
 
   checkTrialRosters();
+  checkTrialRecovery();
   const quarry = runtimeEngine('orebackQuarry');
   const group = quarry.getRuntimeSpawnGroups().find(entry => entry.id.endsWith('mushroom_pocket'));
   quarry.enemies = [];

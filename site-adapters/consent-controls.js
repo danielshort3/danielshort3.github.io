@@ -101,6 +101,12 @@
       }
       return footerObserver;
     },
+    releaseBanner(banner) {
+      // A pointer click can leave Page Down inside the mobile card until it
+      // detaches. Let the document take over as soon as the choice is made.
+      const card = banner.querySelector('.pcz-card');
+      if (card) card.style.overscrollBehavior = 'auto';
+    },
     bindBannerClose(closeBtn, useEssentialOnly) {
       closeBtn.addEventListener('click', useEssentialOnly);
     },

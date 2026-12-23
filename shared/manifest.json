@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "compatibilityVersion": 1,
-  "version": "1.2.3",
+  "version": "1.2.4",
   "files": [
     {
       "path": "templates/project-benchmarks.cjs",
@@ -36,7 +36,7 @@
     {
       "path": "behavior/route-runtime.js",
       "target": "js/navigation/site-route-runtime.js",
-      "sha256": "b7587c07d089fe199d7a1530846331d085789f72fa5110c06830361868f501c3"
+      "sha256": "3782b6daac0938b81c391df434e9fd772acff3f5f1fa2f76a8aa877dc9047e11"
     },
     {
       "path": "behavior/contact-map.js",
@@ -51,7 +51,7 @@
     {
       "path": "behavior/consent-manager.js",
       "target": "js/privacy/consent_manager.js",
-      "sha256": "d7a19e67f411cb61992eeda8dadb6eef69710b063d438510554fb49b13cdcbb8"
+      "sha256": "f1532b4688d9d889cbe1ea9cc800f7f66d1ef4f72cd1c56b679260384a8699bf"
     },
     {
       "path": "behavior/privacy-preferences.js",
@@ -76,7 +76,7 @@
     {
       "path": "behavior/route-transitions.js",
       "target": "js/navigation/page-transitions.js",
-      "sha256": "7fbd7e7525feb22a8847a45c7d2f2cef882f1435ac925ada8dafacc599128d34"
+      "sha256": "ec73b658b9d3cb025ce0a44830a8faf46abcda830cf616014ea3f4c39627f897"
     },
     {
       "path": "behavior/site-frame.js",
@@ -141,7 +141,7 @@
     {
       "path": "design/page-transitions.css",
       "target": "css/components/page-transitions.css",
-      "sha256": "9c37881f82efa74b3f00a9a665c07b6d3f2664b34719e02e872a2e7e93672444"
+      "sha256": "ee72048eeb48dea26867fa7b0325192b1bbc1fe41a1dfcf8a590a8ae31b27783"
     },
     {
       "path": "design/projects.css",

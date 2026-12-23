@@ -38,8 +38,9 @@ class Element {
   closest() { return null; }
 }
 
-const harness = ({ stored = {}, search = '', reduced = false, blockedStorage = false, webgl = true,
-  viewport = { width: 600, height: 400 }, dpr = 1, maxViewport = null, maxRenderbuffer = null,
+const harness = ({ stored = {}, search = '', reduced = false, touch = false, blockedStorage = false, webgl = true, withScenes = false,
+  viewport = webgl ? { width: 600, height: 400 } : { width: 24, height: 24 }, math = Math,
+  dpr = 1, maxViewport = null, maxRenderbuffer = null,
   drawingBuffer = null, parallelCompile = false, shaderLinkSuccess = true, floatLinear = false,
   failShaderAllocation = false, failFirstDraw = false } = {}) => {
   const elements = new Map();
@@ -47,7 +48,7 @@ const harness = ({ stored = {}, search = '', reduced = false, blockedStorage = f
     if (!elements.has(name)) elements.set(name, new Element());
     return elements.get(name);
   };
-  const presets = ['calm-dawn', 'open-ocean-swell', 'golden-hour', 'dusk'].map(name => {
+  const presets = ['calm-dawn', 'open-ocean-swell', 'golden-hour', 'dusk', 'moon'].map(name => {
     const button = new Element();
     button.dataset.oceanPreset = name;
     return button;
@@ -92,7 +93,7 @@ const harness = ({ stored = {}, search = '', reduced = false, blockedStorage = f
   };
   window.location = { href: `https://example.test/games/ocean-wave-simulation${search}`, search };
   window.history = { replaceState: (_state, _title, url) => { window.location.href = new URL(url, window.location.href).href; } };
-  window.matchMedia = () => motionPreference;
+  window.matchMedia = query => query === '(pointer: coarse)' ? { matches: touch } : motionPreference;
   window.devicePixelRatio = dpr;
   window.performance = { now: () => timestamp };
   window.requestAnimationFrame = callback => { const id = ++sequence; queue.set(id, callback); return id; };
@@ -172,15 +173,19 @@ const harness = ({ stored = {}, search = '', reduced = false, blockedStorage = f
     },
   }, { get: (target, name) => name in target ? target[name] : (() => ({})) });
   get('scene').querySelector = selector => selector === 'option[value="cove"]' ? get('cove-option') : null;
-  const canvas2d = { createImageData: (width, height) => ({ data: new Uint8ClampedArray(width * height * 4) }), putImageData() {} };
+  get('view').querySelector = selector => selector === 'option[value="cinematic"]' ? get('cinematic-option') : null;
+  const canvas2d = {
+    createImageData: (width, height) => ({ data: new Uint8ClampedArray(width * height * 4) }),
+    putImageData(image) { get('canvas').pixels = image.data; },
+  };
   get('canvas').getContext = (type, options) => {
     contextRequests.push({ type, options });
     return type === 'webgl' ? (webgl ? gl : null) : canvas2d;
   };
-  get('stage').getBoundingClientRect = () => webgl ? viewport : { width: 24, height: 24 };
+  get('stage').getBoundingClientRect = () => viewport;
   get('stage').addEventListener('ocean:conditions', event => conditions.push({ ...event.detail }));
   const context = vm.createContext({
-    window, document, navigator: {}, URL, URLSearchParams, performance: window.performance,
+    window, document, navigator: {}, URL, URLSearchParams, performance: window.performance, Math: math,
     CustomEvent: class { constructor(type, options) { this.type = type; Object.assign(this, options); } },
     IntersectionObserver: class {
       constructor(callback) { visibilityChange = callback; }
@@ -190,6 +195,17 @@ const harness = ({ stored = {}, search = '', reduced = false, blockedStorage = f
   });
   vm.runInContext(script('ocean-wave-shaders.js'), context);
   vm.runInContext(script('ocean-wave-camera.js'), context);
+  if (withScenes) {
+    // Exercise the actual weather clock and favorite serialization alongside the renderer.
+    document.getElementById = id => get(id.replace('ocean-wave-', ''));
+    context.localStorage = window.localStorage;
+    context.Option = Element;
+    get('favorites').replaceChildren = () => {};
+    get('favorites').add = () => {};
+    get('life').getContext = () => canvas2d;
+    get('tide-panel').hidden = true;
+    vm.runInContext(script('ocean-wave-scenes.js'), context);
+  }
   const createCamera = window.OceanWaveCamera.create;
   window.OceanWaveCamera.create = options => { camera = options.camera; return createCamera(options); };
   vm.runInContext(script('ocean-wave-simulation.js'), context);
@@ -341,6 +357,38 @@ const harness = ({ stored = {}, search = '', reduced = false, blockedStorage = f
   app.dispose();
 }
 
+{
+  let trigCalls = 0;
+  const math = Object.create(Math);
+  for (const key of ['sin', 'cos']) {
+    math[key] = angle => { trigCalls++; return Math[key](angle); };
+  }
+  const app = harness({
+    webgl: false, math, viewport: { width: 192, height: 108 },
+    search: '?wind=16&waves=3.4&yaw=95&pitch=-32&alt=7&cz=-4.4&cx=31&swell=chop',
+  });
+  const [width, height] = app.dimensions();
+  // Reference RGB samples from direct per-pixel phase evaluation. Allow one
+  // quantization step for accumulated floating-point differences across a row.
+  const checkPixel = (x, y, rgb) => {
+    const start = 4 * (y * width + x);
+    const pixels = app.get('canvas').pixels;
+    assert.ok(rgb.every((value, channel) => Math.abs(pixels[start + channel] - value) <= 1),
+      `The compatibility renderer must preserve wave shading at ${x},${y}.`);
+  };
+  app.frame(100);
+  checkPixel(0, 1, [105, 116, 120]);
+  checkPixel(48, 40, [46, 64, 70]);
+  checkPixel(95, 52, [23, 56, 70]);
+  trigCalls = 0;
+  app.frame(100);
+  checkPixel(0, 1, [78, 103, 113]);
+  checkPixel(48, 40, [55, 71, 77]);
+  checkPixel(95, 52, [40, 59, 66]);
+  assert.ok(trigCalls < height * 64, 'Wave trigonometry must be bounded per row, independent of pixel width.');
+  app.dispose();
+}
+
 for (const options of [{ stored: '{broken' }, { blockedStorage: true }, { stored: { wind: 'oops', waves: Infinity, mood: 'invalid' }, search: '?wind=NaN&brightness=&scene=unknown' }]) {
   const app = harness(options);
   assert.equal(app.get('wind').value, '2.4');
@@ -359,6 +407,332 @@ const qualityTiers = [
 ];
 const pixelCount = dimensions => dimensions[0] * dimensions[1];
 const cameraPose = app => ['x', 'z', 'height', 'yaw', 'pitch'].map(axis => app.camera[axis]);
+
+{
+  const app = harness({ withScenes: true, search: '?sky=clouds&mood=daylight' });
+  const [clouds, rain, mist] = app.uniforms.weather;
+  assert.ok(clouds > .5 && rain === 0 && mist < .2);
+  const daylight = app.uniforms.solarStrength;
+  const drift = app.uniforms.cloudDrift;
+  app.check('weather', true);
+  app.frame();
+  app.frame(45000);
+  assert.ok(app.uniforms.weather[1] > .4 && app.uniforms.weather[1] < .6, 'The advancing front adds rain gradually.');
+  assert.notDeepEqual(app.uniforms.cloudDrift, drift);
+  app.frame(45000);
+  assert.ok(app.uniforms.weather[1] > .99 && app.uniforms.solarStrength < daylight * .2);
+  assert.ok(app.conditions.at(-1).rain > .99, 'Rain also reaches the sound layer.');
+  app.input('sky', 'fog', 'change');
+  assert.equal(app.get('weather').checked, false);
+  app.frame(1000);
+  assert.ok(app.uniforms.weather[1] > 0 && app.uniforms.weather[1] < 1, 'Changing skies during playback should crossfade.');
+  app.click('toggle');
+  const still = app.uniforms.cloudDrift;
+  assert.equal(app.uniforms.weather[2], 1);
+  assert.equal(app.uniforms.weather[1], 0);
+  app.frame(30000);
+  assert.deepEqual(app.uniforms.cloudDrift, still, 'Pause also freezes cloud drift.');
+  app.preset('moon');
+  assert.equal(app.uniforms.night, 1);
+  assert.ok(app.uniforms.solarRadiance[2] > app.uniforms.solarRadiance[0], 'Moonlight has a cooler tint than sunlight.');
+  app.flush();
+  assert.equal(app.preferences().sky, 'fog');
+  assert.equal(new URL(app.window.location.href).searchParams.get('mood'), 'moon');
+  app.click('reset');
+  assert.equal(app.get('sky').value, 'fair');
+  assert.equal(app.uniforms.night, 0);
+  app.dispose();
+}
+
+{
+  const app = harness({ withScenes: true, search: '?scene=ocean&alt=5&pitch=-15&yaw=24&float=1' });
+  app.click('toggle');
+  const surface = cameraPose(app);
+  app.input('view', 'dive', 'change');
+  assert.equal(app.uniforms.cameraPosition[1], -1.3);
+  assert.equal(app.get('surface').hidden, false);
+  assert.equal(app.conditions.at(-1).submerged, true);
+  assert.equal(app.get('float').disabled, true);
+  assert.equal(app.get('float').checked, false);
+  app.input('sky', 'storm', 'change');
+  app.get('favorite-name').value = 'Rain below the surface';
+  app.click('save');
+  assert.equal(app.get('restore').disabled, false);
+  app.flush();
+  const link = new URL(app.window.location.href);
+  assert.equal(link.searchParams.get('depth'), '1.30');
+  assert.equal(link.searchParams.get('alt'), '5.00', 'The surface height and dive depth travel independently.');
+  const shared = harness({ search: link.search });
+  assert.deepEqual(cameraPose(shared), cameraPose(app));
+  assert.equal(shared.get('stage').dataset.oceanView, 'dive');
+  assert.equal(shared.uniforms.weather[1], 1);
+  shared.dispose();
+  app.click('surface');
+  assert.deepEqual(cameraPose(app), surface, 'Surfacing restores the prior height and pitch.');
+  assert.equal(app.get('surface').hidden, true);
+  assert.equal(app.conditions.at(-1).submerged, false);
+  app.flush();
+  assert.equal(new URL(app.window.location.href).searchParams.has('depth'), false);
+  app.click('reset');
+  app.click('restore');
+  assert.equal(app.get('view').value, 'dive');
+  assert.equal(app.uniforms.cameraPosition[1], -1.3);
+  assert.equal(app.get('sky').value, 'storm');
+  app.input('height', 5, 'input');
+  assert.equal(app.camera.height, -1.3, 'Changing swell cannot lift the diver above the water.');
+  app.click('surface');
+  assert.ok(app.camera.height >= 6.5, 'Surfacing clears waves raised during the dive.');
+  app.dispose();
+}
+
+{
+  const app = harness({ search: '?view=dive&depth=99&scene=cove&tide=50&tidePeriod=60&cx=0' });
+  const bottom = () => app.window.OceanWaveShaders.getWaterDepth(app.camera.x, app.camera.z, app.uniforms.tideLevel);
+  const initialDepth = -app.camera.height;
+  assert.ok(initialDepth < bottom() && initialDepth > 1);
+  app.frame();
+  app.frame(30000);
+  assert.ok(-app.camera.height < initialDepth && -app.camera.height < bottom(), 'A falling tide keeps the dive above the seabed.');
+  assert.ok(app.camera.height <= -.35);
+  app.dispose();
+}
+
+for (const [depth, expected] of [['-4', -.35], ['invalid', -1.3], ['100', -7]]) {
+  const app = harness({ search: '?view=dive&depth=' + depth });
+  assert.equal(app.uniforms.cameraPosition[1], expected, 'An invalid depth must stay inside the dive range.');
+  app.dispose();
+}
+
+for (const [depth, key, limit] of [[6.8, 'q', -7], [.6, 'e', -.35]]) {
+  const app = harness({ search: '?view=dive&depth=' + depth });
+  app.click('camera-toggle');
+  const code = 'Key' + key.toUpperCase();
+  app.get('stage').dispatchEvent({ type: 'keydown', code, key });
+  app.step(2);
+  app.window.dispatchEvent({ type: 'keyup', code });
+  app.step(1);
+  assert.equal(app.uniforms.cameraPosition[1], limit, 'Swimming in Explore respects the dive limits after coasting.');
+  assert.equal(app.get('view').value, 'dive');
+  app.dispose();
+}
+
+{
+  const app = harness({ withScenes: true, search: '?scene=cove&cx=4&cz=6&yaw=15' });
+  const origin = cameraPose(app);
+  app.click('camera-toggle');
+  app.input('view', 'cinematic', 'change');
+  assert.equal(app.get('stage').dataset.oceanCameraMode, 'relax');
+  app.frame();
+  app.frame(8000);
+  const position = app.uniforms.cameraPosition;
+  assert.ok(Math.abs(position[0] - origin[0]) > 1);
+  assert.deepEqual(cameraPose(app), origin, 'The glide must not accumulate changes in shared coordinates.');
+  app.get('favorite-name').value = 'Glide';
+  app.click('save');
+  app.click('toggle');
+  app.frame(60000);
+  assert.deepEqual(app.uniforms.cameraPosition, position);
+  app.click('camera-toggle');
+  assert.equal(app.get('view').value, 'surface');
+  assert.equal(app.get('stage').dataset.oceanCameraMode, 'explore');
+  assert.deepEqual(app.uniforms.cameraPosition, position, 'Explore takes over the current glide position without a jump.');
+  app.click('restore');
+  assert.equal(app.get('view').value, 'cinematic');
+  assert.equal(app.get('stage').dataset.oceanCameraMode, 'relax');
+  assert.deepEqual(cameraPose(app), origin, 'Reloading a favorite restarts the glide from its original position.');
+  app.reduceMotion(true);
+  assert.equal(app.get('view').value, 'surface');
+  assert.equal(app.get('cinematic-option').disabled, true);
+  app.reduceMotion(false);
+  assert.equal(app.get('view').value, 'surface', 'Motion cannot restart without opting in again.');
+  app.dispose();
+}
+
+{
+  const app = harness({ withScenes: true, search: '?scene=cove&view=cinematic&float=1&tide=25&tidePeriod=60' });
+  app.check('weather', true);
+  app.frame();
+  app.motionPreference.matches = true;
+  app.frame(1000);
+  assert.equal(app.get('view').value, 'surface', 'A delayed media change event must not leave a glide active.');
+  assert.equal(app.get('weather').checked, false);
+  assert.equal(app.get('float').checked, false);
+  assert.equal(app.uniforms.tideLevel, 0);
+  app.dispose();
+}
+
+for (const options of [{ reduced: true }, { webgl: false }]) {
+  const app = harness({ ...options, search: '?view=cinematic&sky=unknown' });
+  assert.equal(app.get('view').value, 'surface');
+  assert.equal(app.get('sky').value, 'fair');
+  app.dispose();
+}
+
+{
+  const app = harness({ search: '?scene=cove&tide=0&tidePeriod=60&cx=-24' });
+  assert.equal(app.uniforms.tideLevel, -.9);
+  assert.equal(app.spectrumViews.at(-1)[3], -.9);
+  assert.ok(app.camera.x > -12, 'Low tide keeps an explicitly positioned camera off the exposed sand.');
+  const low = app.conditions.at(-1).shore;
+  app.frame();
+  app.frame(15000);
+  assert.equal(app.uniforms.tideLevel, 0);
+  app.click('toggle');
+  app.frame(60000);
+  assert.equal(app.uniforms.tideLevel, 0, 'Pause holds the tide.');
+  app.click('toggle');
+  app.frame();
+  app.frame(15000);
+  assert.equal(app.uniforms.tideLevel, .9);
+  assert.ok(app.conditions.at(-1).shore < low, 'The shore moves away from the camera as water rises.');
+  app.visible(false);
+  app.frame(60000);
+  app.visible(true);
+  app.frame();
+  assert.equal(app.uniforms.tideLevel, .9);
+  app.input('light', 105);
+  app.flush();
+  const shared = new URL(app.window.location.href).searchParams;
+  assert.equal(shared.get('tide'), '50.00');
+  assert.equal(shared.get('tidePeriod'), '60');
+  assert.equal(app.preferences().tide, 50);
+  app.input('scene', 'ocean', 'change');
+  app.flush();
+  assert.equal(app.uniforms.tideLevel, 0);
+  assert.equal(new URL(app.window.location.href).searchParams.has('tide'), false);
+  app.input('scene', 'cove', 'change');
+  app.click('reset');
+  app.flush();
+  assert.equal(app.uniforms.tideLevel, 0);
+  assert.equal(app.preferences().tidePeriod, 0);
+  app.dispose();
+}
+
+for (const [search, reduced, expected] of [
+  ['?scene=cove', false, 0],
+  ['?scene=cove&tide=50&tidePeriod=60', true, .9],
+  ['?scene=cove&tide=0&tidePeriod=-1', false, -.9],
+  ['?scene=cove&tide=500', false, -.9],
+]) {
+  const app = harness({ stored: { tide: 50, tidePeriod: 60 }, search, reduced });
+  if (reduced) app.click('toggle');
+  app.step(5, 100);
+  assert.equal(app.uniforms.tideLevel, expected, 'Old links, invalid periods and reduced motion use a static tide.');
+  app.dispose();
+}
+
+{
+  const app = harness({ search: '?quality=auto' });
+  const before = app.drawCount;
+  const initial = pixelCount(app.dimensions());
+  for (let i = 1; i <= 18; i++) app.input('wind', 3 + i / 10);
+  assert.equal(app.get('wind-value').textContent, '4.8 m/s');
+  assert.equal(app.drawCount, before, 'Slider bursts update controls immediately without queuing identical GPU frames.');
+  app.frame(250);
+  assert.equal(app.drawCount, before + 1);
+  app.frame(250);
+  app.frame(250);
+  assert.equal(app.uniforms.renderQuality, 1, 'Two slow frames do not lower quality.');
+  app.frame(250);
+  assert.equal(app.uniforms.renderQuality, 0);
+  assert.ok(pixelCount(app.dimensions()) < initial * .5);
+  assert.equal(app.drawCount, before + 4, 'Adaptive resize draws exactly once.');
+  app.click('toggle');
+  const paused = app.drawCount;
+  app.input('quality', 'medium', 'change');
+  assert.equal(app.drawCount, paused + 1);
+  app.input('wind', 5.8);
+  assert.equal(app.uniforms.wind, 5.8, 'A paused still must reflect edits without an animation loop.');
+  app.dispose();
+}
+
+for (const hz of [60, 90, 120, 144]) {
+  const app = harness({ touch: true, dpr: 3, viewport: { width: 382, height: 565 },
+    search: '?quality=auto&scene=cove&tide=25&tidePeriod=60' });
+  const initial = app.dimensions();
+  app.step(2, 1000 / hz);
+  const frames = app.drawCount;
+  const seconds = app.uniforms.time;
+  const updates = app.spectrumUpdates.length;
+  app.step(2, 1000 / hz);
+  const expected = 2 * hz / Math.ceil(hz / 60);
+  assert.ok(Math.abs(app.drawCount - frames - expected) <= 1, `Smooth ${hz} Hz phones should use available refreshes up to 60 fps.`);
+  assert.equal(app.spectrumUpdates.length - updates, app.drawCount - frames, 'Every displayed frame must advance the waves.');
+  assert.ok(Math.abs(app.uniforms.time - seconds - 2) < .04, 'The animation rate must not change the sea clock.');
+  assert.ok(Math.abs(app.uniforms.tideLevel - .9 * Math.sin(app.uniforms.time * Math.PI / 30)) < 1e-6);
+  app.step(1, 1000 / 30);
+  const backedOff = app.drawCount;
+  app.step(2, 1000 / 60);
+  assert.ok(Math.abs(app.drawCount - backedOff - 60) <= 1, 'Repeated misses must back off to a steady 30 before retrying.');
+  assert.deepEqual(app.dimensions(), initial);
+  assert.deepEqual(app.spectrumAllocations, ['medium'], 'Faster playback cannot cost spectrum or reflection detail.');
+  app.step(11, 1000 / 60);
+  const recovered = app.drawCount;
+  app.step(1, 1000 / 60);
+  assert.ok(app.drawCount - recovered >= 59, 'Smooth playback can resume once the load clears.');
+  app.visible(false);
+  app.frame(60000);
+  app.visible(true);
+  const resumed = app.drawCount;
+  app.step(.5, 1000 / 60);
+  assert.ok(app.drawCount - resumed <= 16, 'A resumed view needs fresh evidence of spare capacity.');
+  app.dispose();
+}
+
+for (const options of [{ touch: false }, { touch: true, search: '?quality=medium' }, { touch: true, reduced: true }]) {
+  const app = harness(options);
+  if (options.reduced) app.click('toggle');
+  app.step(2);
+  const before = app.drawCount;
+  app.step(1);
+  assert.ok(Math.abs(app.drawCount - before - 30) <= 1, 'Manual Medium, desktop Auto and reduced motion keep their original cap.');
+  app.dispose();
+}
+
+{
+  const app = harness({ touch: true });
+  app.step(6, 50);
+  assert.equal(app.uniforms.renderQuality, 0);
+  const updates = app.spectrumUpdates.length;
+  for (let i = 0; i < 30; i++) app.frame(1000 / 30);
+  assert.equal(app.spectrumUpdates.length - updates, 30, 'Recovering Auto should not hold alternate wave frames.');
+  app.click('toggle');
+  const before = app.drawCount;
+  for (let i = 0; i < 18; i++) app.input('wind', 4 + i / 10);
+  assert.equal(app.drawCount, before);
+  assert.equal(app.queue.size, 1);
+  app.frame();
+  assert.equal(app.drawCount, before + 1);
+  assert.equal(app.uniforms.wind, 5.7, 'Only the last scrub value needs a new still.');
+  app.input('wind', 4);
+  app.click('toggle');
+  assert.equal(app.queue.size, 1, 'Resuming replaces the pending still with the playback loop.');
+  app.click('toggle');
+  app.input('wind', 6);
+  app.dispose();
+  assert.equal(app.queue.size, 0, 'Leaving the game cancels pending touch paints.');
+}
+
+{
+  const app = harness({ reduced: true, parallelCompile: true });
+  app.finishCompilation();
+  app.frame();
+  const programs = () => [...app.gpuResources].filter(resource => resource.kind === 'program').length;
+  assert.ok(app.shaderSources.some(source => source.includes('#define OCEAN_STANDARD')));
+  assert.equal(programs(), 1);
+  app.restartCompilation();
+  app.input('quality', 'ultra', 'change');
+  assert.equal(app.get('canvas').style.opacity, '', 'A shader upgrade keeps the previous image visible.');
+  app.finishCompilation();
+  app.frame();
+  assert.equal(app.uniforms.renderQuality, 3);
+  assert.equal(app.queue.size, 0);
+  app.input('quality', 'low', 'change');
+  app.input('quality', 'ultra', 'change');
+  assert.equal(programs(), 2, 'Repeated switches reuse both programs.');
+  app.dispose();
+  assert.equal(app.deletedGpuResources.size, app.gpuResources.size);
+}
 
 for (const { stored, search, expected } of [
   { stored: 'battery', search: '', expected: 'low' },
@@ -847,7 +1221,8 @@ for (const interruption of ['hidden', 'paused', 'offscreen']) {
 
 {
   const app = harness();
-  assert.deepEqual(app.conditions.at(-1), { wind: 2.4, waveHeight: .65, shore: 0 }, 'Initial sound conditions must describe the visible open ocean.');
+  assert.deepEqual(app.conditions.at(-1), { wind: 2.4, waveHeight: .65, shore: 0, wash: 0, pan: 0, rain: 0, submerged: false },
+    'Initial sound conditions must describe the visible open ocean.');
   app.input('wind', 7.1);
   assert.equal(app.conditions.at(-1).wind, 7.1);
   app.input('height', 1.25);

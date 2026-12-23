@@ -138,7 +138,7 @@
   .project-starfall-page :is(
     .project-starfall-tabs button[aria-pressed="true"],
     .project-starfall-segmented button[aria-pressed="true"],
-    .project-starfall-equipment-tabs button[aria-pressed="true"],
+    .project-starfall-equipment-tabs button[aria-selected="true"],
     .project-starfall-asset-source-toggle button[aria-pressed="true"],
     .project-starfall-asset-state-row button[aria-pressed="true"],
     .project-starfall-map-list button[aria-pressed="true"],

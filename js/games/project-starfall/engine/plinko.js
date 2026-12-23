@@ -2,6 +2,7 @@
   'use strict';
 
   const CoreMath = (typeof require === 'function' ? require('../core/math.js') : null) || global.ProjectStarfallCore || {};
+  const Inventory = (typeof require === 'function' ? require('./inventory.js') : null) || global.ProjectStarfallEngineModules?.inventory;
   const CoreIds = (typeof require === 'function' ? require('../core/ids.js') : null) || global.ProjectStarfallCore || {};
   const clamp = CoreMath.clamp || function clampFallback(value, min, max) {
     return Math.max(min, Math.min(max, value));
@@ -259,6 +260,7 @@
     if (!entry.reward || !Object.keys(entry.reward).length) return null;
     entry.id = entry.id || `plinko_prize_${Math.max(0, Math.floor(Number(index || 0) || 0))}_${entry.slotId || 'reward'}`;
     entry.storedInPrizeTray = true;
+    if (value?.inPortions) entry.inPortions = true;
     entry.createdAt = entry.createdAt || (typeof settings.now === 'function' ? settings.now() : Date.now());
     return entry;
   }
@@ -307,6 +309,7 @@
       slotIndex: Math.max(0, Math.floor(Number(source.slotIndex != null ? source.slotIndex : finalSegment.slotIndex || 0) || 0)),
       slotLabel: String(source.slotLabel || finalSegment.slotLabel || ''),
       reward: normalizedReward,
+      offerAdvanced: source.offerAdvanced === true,
       summary: String(source.summary || ''),
       jackpot: !!source.jackpot,
       pityJackpot: !!source.pityJackpot,
@@ -468,7 +471,10 @@
     const state = settings.state || {};
     const text = `${normalizeId(boardId)}:${normalizeId(slotId)}`;
     const hash = text.split('').reduce((sum, char) => sum + char.charCodeAt(0), 0);
-    return hash + Math.max(0, Math.floor(Number(state.totalDrops || 0) || 0)) + (state.lastRewards || []).length;
+    // Use the launch number. History counts completed animations and can
+    // differ for the same sequence of launches.
+    const launches = Math.max(0, Math.floor(Number(state.totalDrops || 0) || 0));
+    return hash + launches + Math.min(6, Math.max(0, launches - 1));
   }
 
   function getPlinkoRarityFromTier(tier, fallback, options) {
@@ -549,6 +555,31 @@
     return chain;
   }
 
+  // Overrides are future offers, never the contents of a stored prize.
+  // Keep the authored bundle shape. Old overrides can contain a previous
+  // 100th-ball award, including extra cards, coins and coupon quantities.
+  function getPlinkoOffer(slot, override) {
+    const reward = clonePlain(slot?.reward || {});
+    if (!override) return reward;
+    const family = slot.rewardFamily;
+    if (family === 'materials') {
+      for (const [id, base] of Object.entries(reward.materials || {})) {
+        const amount = Math.floor(Number(override.materials?.[id]) || 0);
+        reward.materials[id] = clamp(amount, base, Inventory.getStackableItemCap('etc', id));
+      }
+    } else if (family === 'gear') {
+      if (Array.isArray(override.items) && override.items.length === reward.items?.length) {
+        reward.items = reward.items.map((item, index) => ({ ...item, itemId: override.items[index]?.itemId || item.itemId }));
+      }
+    } else {
+      const key = family === 'card' ? 'cards' : 'consumables';
+      const rotated = override[key];
+      const counts = (items) => Object.values(items || {}).sort((a, b) => a - b).join(',');
+      if (reward[key] && rotated && counts(rotated) === counts(reward[key])) reward[key] = clonePlain(rotated);
+    }
+    return reward;
+  }
+
   function createPlinkoResolvedSlot(board, slot, context, options) {
     const settings = options || {};
     const state = context && context.plinko || settings.state || {};
@@ -559,7 +590,7 @@
     const slotId = normalizeId(slot && slot.id);
     const overrideKey = getOverrideKey(boardId, slotId);
     const override = state.slotOverrides && state.slotOverrides[overrideKey];
-    const reward = slot && slot.teleport ? {} : clonePlain(override || slot && slot.reward || {});
+    const reward = slot && slot.teleport ? {} : getPlinkoOffer(slot, override);
     return Object.assign({}, slot || {}, {
       boardId,
       boardTitle: board && board.title || '',
@@ -651,6 +682,32 @@
     return parts.join('|');
   }
 
+  function getLaunchOdds(slot, getBoard) {
+    if (!slot?.boardId || !slot.probabilityDenominator) return '';
+    const board = getBoard(slot.boardId);
+    if (!board) return '';
+    let wins = slot.probability;
+    let total = slot.probabilityDenominator;
+    // Slots on a board share one denominator. Both gates lead to the
+    // same destination, so count either edge on every preceding board.
+    for (const current of getPlinkoBoardChain(board.tier, { getPlinkoBoard: getBoard })) {
+      if (current.id === board.id) {
+        // Each bounce doubles the denominator.
+        while (total > 1 && wins % 2 === 0) {
+          wins /= 2;
+          total /= 2;
+        }
+        return `${wins}/${total.toLocaleString('en-US')}`;
+      }
+      const gates = current.slots.filter(candidate => candidate.teleport);
+      if (!gates.length || gates.some(gate => gate.nextBoardId !== gates[0].nextBoardId ||
+        gate.probabilityDenominator !== gates[0].probabilityDenominator)) break;
+      wins *= gates.reduce((sum, gate) => sum + gate.probability, 0);
+      total *= gates[0].probabilityDenominator;
+    }
+    return '';
+  }
+
   function createPlinkoSlotSnapshot(slot, index, options) {
     const settings = options || {};
     const getBoard = typeof settings.getPlinkoBoard === 'function'
@@ -669,13 +726,16 @@
     const summary = slot && slot.teleport
       ? `Teleports to ${targetBoard && targetBoard.title || 'a higher board'}`
       : formatReward(reward);
+    const launchOdds = getLaunchOdds(slot, getBoard);
     return Object.assign({ index }, slot || {}, {
       index,
+      launchOdds,
       reward,
       summary,
       tooltipLines: [
         summary,
-        `Chance: ${formatOdds(slot)}`,
+        launchOdds && `From launch · ${launchOdds}`,
+        `On this board · ${formatOdds(slot)}`,
         slot && slot.teleport ? 'No prize here; the same ball continues on the next board.' : ''
       ].filter(Boolean)
     });
@@ -749,7 +809,6 @@
     const count = typeof settings.getPlinkoBallCount === 'function'
       ? Math.max(0, Math.floor(Number(settings.getPlinkoBallCount(ball.id) || 0) || 0))
       : Math.max(0, Math.floor(Number(settings.ballCounts && settings.ballCounts[ball.id] || 0) || 0));
-    if (count <= 0) return { canDrop: false, disabledReason: `${ball.name} is out of stock.` };
     const activeDropLimit = Math.max(0, Math.floor(Number(settings.activeDropLimit == null ? 0 : settings.activeDropLimit) || 0));
     if (activeDropLimit > 0 && (state.pendingDrops || []).length >= activeDropLimit) {
       return { canDrop: false, disabledReason: 'A Plinko ball is still landing.' };
@@ -757,7 +816,8 @@
     const prizeTrayFull = typeof settings.isPlinkoPrizeTrayFull === 'function'
       ? settings.isPlinkoPrizeTrayFull()
       : !!settings.prizeTrayFull;
-    if (prizeTrayFull) return { canDrop: false, disabledReason: 'Claim stored Plinko prizes before dropping more balls.' };
+    if (prizeTrayFull) return { canDrop: false, disabledReason: 'Claim stored Plinko prizes or let pending balls land first.' };
+    if (count <= 0) return { canDrop: false, disabledReason: `${ball.name} is out of stock.` };
     return { canDrop: true, disabledReason: '' };
   }
 
@@ -1153,15 +1213,12 @@
 
   function createPlinkoMaterialReplacementReward(reward) {
     const output = clonePlain(reward || {});
-    if (output.currency) output.currency = Math.max(1, Math.ceil(Number(output.currency || 0) * 1.06));
     if (output.materials && Object.keys(output.materials).length) {
       output.materials = Object.entries(output.materials).reduce((materials, [id, amount]) => {
         const value = Math.max(1, Math.floor(Number(amount || 0) || 0));
-        materials[id] = Math.max(1, Math.ceil(value * 1.08));
+        materials[id] = Math.min(Inventory.getStackableItemCap('etc', id), Math.ceil(value * 1.08));
         return materials;
       }, {});
-    } else if (!output.currency) {
-      output.materials = { upgradeDust: 16 };
     }
     return output;
   }
@@ -1187,9 +1244,7 @@
     } else {
       replacement = createPlinkoMaterialReplacementReward(source, settings);
     }
-    if (!replacement || getRewardSignature(replacement) === getRewardSignature(source)) {
-      replacement = createPlinkoMaterialReplacementReward(source, settings);
-    }
+    if (!replacement || getRewardSignature(replacement) === getRewardSignature(source)) return null;
     if (replacement && !(slot && slot.jackpot)) {
       delete replacement.currency;
       const hasPayload = Object.entries(replacement).some(([key, value]) => {
@@ -1267,6 +1322,38 @@
       index: tray.length,
       entry
     };
+  }
+
+  // Recovery is opt-in through the tray. Finish a started bundle first,
+  // otherwise prefer the one that takes the fewest stacks to finish.
+  function getPlinkoPrizePortion(tray, options) {
+    const { capacity, used, counts, slots, available } = options;
+    const started = tray.findIndex((entry) => entry.inPortions && Object.keys(entry.reward?.materials || {}).length);
+    let best = null;
+    tray.forEach((entry, index) => {
+      if (started >= 0 && started !== index) return;
+      const materials = Object.entries(entry.reward?.materials || {});
+      if (!materials.length || materials.some(([, n]) => !Number.isSafeInteger(n) || n <= 0)) return;
+      const size = materials.reduce((sum, [id, n]) => sum + slots(id, n), 0);
+      if (!entry.inPortions && size <= capacity) return;
+      const priority = entry.inPortions ? 0 : size;
+      if (best?.count && priority >= best.priority) return;
+      let occupied = used;
+      let count = 0;
+      let total = 0;
+      const take = {};
+      for (const [id, n] of materials) {
+        total += n;
+        const amount = Math.min(n, available(id, occupied));
+        if (!(amount > 0)) continue;
+        const before = counts[id] || 0;
+        occupied += slots(id, before + amount) - slots(id, before);
+        count += amount;
+        take[id] = amount;
+      }
+      if (count || !best) best = { index, id: entry.id, priority, take, count, total };
+    });
+    return best;
   }
 
   function createPlinkoPrizeClaimPlan(prizeTray, options) {
@@ -1634,7 +1721,8 @@
     if (Number(getUsedSlots('equipment') || 0) + Number(demand.equipment || 0) > capacity('equipment')) {
       return 'Make room in Equipment inventory before dropping this ball.';
     }
-    if (Number(getCardStackSlots(demand.cardConfigs || []) || 0) > capacity('cards')) {
+    const cardSlots = Number(getCardStackSlots(demand.cardConfigs || []) || 0);
+    if (cardSlots > capacity('cards') && cardSlots > Number(getUsedSlots('cards') || 0)) {
       return 'Make room in Card inventory before dropping this ball.';
     }
     if (Number(getProjectedStackSlots('usable', demand.usable) || 0) > capacity('usable')) {
@@ -1719,6 +1807,7 @@
     createPlinkoRewardHistory,
     createPlinkoStoredPrizeEntry,
     createPlinkoPrizeStoragePlan,
+    getPlinkoPrizePortion,
     createPlinkoPrizeClaimPlan,
     createPlinkoPrizeClaimResult,
     createPlinkoPrizeTraySnapshot,

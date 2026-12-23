@@ -83,7 +83,7 @@ assert.equal(move(1).speed, 200);
 assert.equal(move(1, true).speed, 200);
 assert.equal(stats.speed, 200);
 engine.enemies = mobs;
-const huntEnemy = () => engine.createEnemy(ordinary, engine.getFieldHuntSpawn(spawn, meadow.spawnGroups[0]));
+const huntEnemy = () => engine.createEnemy(ordinary, engine.getFieldHuntSpawn({ ...spawn, spawnGroupId: meadow.spawnGroups[0].id }, meadow.spawnGroups[0]));
 for (let i = 0; i < 11; i++) engine.recordFieldHunt(mobs[0]);
 assert.equal(huntEnemy().fieldEvent, '');
 engine.recordFieldHunt(mobs[0]);
@@ -91,10 +91,20 @@ const carrier = huntEnemy();
 assert.equal(carrier.fieldEvent, 'treasure');
 assert.deepEqual(carrier.eliteAffixIds, ['marked']);
 assert.equal(huntEnemy().fieldEvent, '');
+engine.enemies.push(carrier);
+assert.match(engine.getFirstHuntTip().title, /Optional carrier · 2 Upgrade Dust/);
+assert.ok(engine.getFirstHuntTip().detail.includes(meadow.spawnGroups[0].label));
+engine.state.onboarding.hidden = true;
+assert.equal(engine.getFirstHuntTip(), null);
+engine.state.onboarding.hidden = false;
+carrier.weakPoint = 0;
+assert.equal(engine.getFirstHuntTip(), null);
+engine.enemies.pop();
 const dust = engine.state.materials.upgradeDust;
 engine.defeatEnemy(carrier);
 engine.defeatEnemy(carrier);
 assert.equal(engine.state.materials.upgradeDust, dust + 2);
+assert.equal(engine.getFirstHuntTip(), null);
 for (let i = 0; i < 11; i++) engine.recordFieldHunt(mobs[0]);
 assert.equal(huntEnemy().fieldEvent, 'ambush');
 assert.equal(huntEnemy().fieldEvent, 'ambush');
@@ -154,6 +164,34 @@ for (const id of Object.keys({ ...data.BASE_CLASSES, ...data.ADVANCED_CLASSES })
   let time = realNow();
   try {
     Date.now = () => time;
+    assert.equal(practice.startRound(trial, 'guardian', 'tempo', getSkillBar), null);
+    for (const early of [false, true]) {
+      const bar = practice.startRound(trial, 'duelist', 'tempo', getSkillBar);
+      const hero = trial.state.player;
+      const cast = key => {
+        assert(trial.useSkill(bar[key - 1].skillId));
+        for (let frame = 0; frame < 50; frame += 1) {
+          time += 1000 / 60;
+          trial.update(1 / 60);
+        }
+      };
+      assert.deepEqual(trial.tempoLesson, {});
+      assert.equal(trial.enemies.length, 2);
+      cast(1);
+      cast(1);
+      if (!early) cast(1);
+      cast(2);
+      assert(trial.tempoLesson.stepped);
+      assert.equal(hero.classMechanics.duelistTempo, early ? 2 : 3);
+      if (early) cast(1);
+      assert.equal(trial.tempoLesson.switched, early ? 2 : undefined);
+      const hp = trial.enemies[1].hp;
+      const mp = hero.mp;
+      cast(4);
+      assert(trial.enemies[1].hp < hp && hero.mp < mp);
+      assert.equal(hero.classMechanics.duelistTempo, 0);
+      assert.equal(trial.tempoLesson.spent, early ? 1 : 3);
+    }
     for (const id of Object.keys({ ...data.BASE_CLASSES, ...data.ADVANCED_CLASSES })) {
       const [primary] = practice.startRound(trial, id, 'target', getSkillBar);
       const target = trial.enemies[0];
@@ -176,5 +214,36 @@ assert.equal(JSON.stringify(engine.serialize().state), live);
 assert.equal(sent.length, count);
 engine.grantPrototypeLevel(10);
 assert.equal(sent.length, count);
+// A public run starts on a real entry. Restoring it, entering a cooling
+// room, or defeating the optional Titan cannot stand in for a new clear.
+{
+  const vault = create();
+  vault.chooseClass('fighter');
+  Object.assign(vault.state.player, { level: 45, advancedClassId: 'guardian' });
+  const bosses = () => sent.map(event => event.milestone_id).filter(id => id.startsWith('boss_'));
+  assert(vault.startDungeon('gearworks_vault'));
+  assert.deepEqual(bosses(), ['boss_start']);
+  const resumed = create();
+  assert(resumed.restore(vault.serialize()));
+  resumed.defeatEnemy(resumed.enemies.find(enemy => enemy.id === 'clockworkTitan'));
+  assert.deepEqual(bosses(), ['boss_start']);
+  resumed.defeatEnemy(resumed.enemies.find(enemy => enemy.id === 'quarryColossus'));
+  assert.deepEqual(bosses(), ['boss_start', 'boss_clear']);
+  assert(resumed.startDungeon('gearworks_vault'));
+  assert.deepEqual(bosses(), ['boss_start', 'boss_clear']);
+  assert(resumed.startDungeon('bramble_depths'));
+  resumed.defeatEnemy(resumed.enemies.find(enemy => enemy.id === 'brambleking'));
+  assert.deepEqual(bosses(), ['boss_start', 'boss_clear', 'boss_replay']);
+  for (const excluded of ['assisted', 'practice', 'admin']) {
+    const sim = create();
+    sim.chooseClass('fighter');
+    Object.assign(sim.state.player, { level: 45, advancedClassId: 'guardian' });
+    if (excluded === 'practice') sim.practiceMode = 'target';
+    if (excluded === 'assisted') sim.state.playtest.assisted = true;
+    assert(excluded === 'admin' ? sim.enterBossEncounter('brambleking', { admin: true }) : sim.startDungeon('bramble_depths'));
+    sim.defeatEnemy(sim.enemies.find(enemy => enemy.id === 'brambleking'));
+    assert.deepEqual(bosses(), ['boss_start', 'boss_clear', 'boss_replay']);
+  }
+}
 delete global.gaEvent;
-console.log('Adventure checks passed for difficulty, field hunts, travel, milestones and 48 practice scenarios.');
+console.log('Adventure checks passed for difficulty, field hunts, travel, milestones and 50 practice scenarios.');

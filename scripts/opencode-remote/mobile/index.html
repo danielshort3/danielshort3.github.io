@@ -20,6 +20,7 @@
   <svg class="icon-definitions" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <symbol id="icon-more" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="4.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19.5" cy="12" r="1.9"/></g></symbol>
     <symbol id="icon-edit" viewBox="0 0 24 24"><path d="m4 15-1 6 6-1L21 8a2 2 0 0 0 0-3l-2-2a2 2 0 0 0-3 0zM14 5l5 5"/></symbol>
+    <symbol id="icon-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M6 7.5v9M18 7.5c0 6-12 2-12 9"/></symbol>
     <symbol id="icon-code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></symbol>
     <symbol id="icon-bug" viewBox="0 0 24 24"><rect x="6" y="7" width="12" height="14" rx="6"/><path d="M9 7V6a3 3 0 0 1 6 0v1M7 2l2 2m8-2-2 2M3 7l3 3m12 0 3-3M2 14h4m12 0h4M3 21l4-3m10 0 4 3M6 12h12"/></symbol>
     <symbol id="icon-forward" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
@@ -43,7 +44,7 @@
   </svg>
 
   <template id="edit-message">
-    <button class="edit-button" type="button" aria-label="Edit and resend" title="Edit and resend">
+    <button class="edit-button" type="button" aria-label="Edit prompt in a new branch" title="Edit prompt in a new branch">
       <svg class="icon" aria-hidden="true"><use href="#icon-edit"></use></svg>
     </button>
   </template>
@@ -107,7 +108,11 @@
       <div class="composer-dock__inner">
         <section class="permissions" id="permissions" aria-label="Approval requests" aria-live="polite" hidden></section>
         <button id="jump-latest" type="button" title="Jump to latest" aria-label="Jump to latest" hidden><svg class="icon" aria-hidden="true"><use href="#icon-arrow"></use></svg></button>
-        <div class="editing-prompt" id="editing-prompt" hidden><span>Edit and send as a new message</span><button type="button" id="cancel-edit">Cancel</button></div>
+        <div class="editing-prompt" id="editing-prompt" hidden>
+          <svg class="icon icon--small" aria-hidden="true"><use href="#icon-branch"></use></svg>
+          <span role="status"></span>
+          <button type="button" id="cancel-edit">Cancel</button>
+        </div>
         <form class="composer" id="composer-form">
           <div class="attachments" id="attachments" aria-label="Attached files" hidden></div>
           <input id="attachment-input" type="file" multiple accept="image/*,.txt,.md,.json,.csv,.js,.py,.html,.css" hidden>
@@ -158,7 +163,7 @@
     <div class="sheet-content">
       <label><input type="checkbox" id="show-suggestions" checked> Show prompt suggestions</label>
       <p>Enter sends your message. Shift + Enter adds a new line.</p>
-      <p>Tap a gray suggestion or press Space to edit it. Press Escape or tap × to dismiss it.</p>
+      <p>Press Space in the empty message box to accept a gray suggestion. Press Escape or tap × to dismiss it.</p>
       <p>The home PC saves sent messages and replies. This website shows only chats from your current session.</p>
     </div>
   </dialog>

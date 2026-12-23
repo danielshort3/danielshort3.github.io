@@ -29,6 +29,37 @@ for (const width of [390, 1440]) {
   });
 }
 
+test('Back returns keyboard focus to the game card at narrow width', async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 390, height: 680 });
+  await ready(page, '/games');
+  const game = page.locator('main .home-library__card[data-content-id="roulette"]:visible');
+  await page.keyboard.press('Tab');
+  await game.focus();
+  const next = await game.evaluate(link => {
+    const list = [...document.querySelectorAll('main .home-library__card')].filter(card => card.offsetWidth);
+    return list[list.indexOf(link) + 1].dataset.contentId;
+  });
+  // Some WebKit configurations skip plain links with Tab. Check native
+  // behavior on the fresh directory as well as after history restoration.
+  const tabFromGame = async () => {
+    await page.keyboard.press('Tab');
+    return page.evaluate(() => document.activeElement.dataset.contentId || document.activeElement.tagName);
+  };
+  const fresh = await tabFromGame();
+  if (browserName !== 'webkit' || fresh !== 'BODY') expect(fresh).toBe(next);
+  await game.focus();
+  await expect(game).toBeInViewport();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/games/roulette');
+  await settle(page);
+  await page.goBack();
+  await expect(page).toHaveURL('/games');
+  await settle(page);
+  await expect(game).toBeFocused();
+  await expect(game).toBeInViewport();
+  expect(await tabFromGame()).toBe(fresh);
+});
+
 test('Probability Engine exposes the reel lock group only after the skill unlocks', async ({ page }) => {
   await ready(page, '/games/probability-engine');
   const locks = page.getByRole('group', { name: 'Reel lock controls' });
@@ -46,24 +77,38 @@ test('Probability Engine exposes the reel lock group only after the skill unlock
 
 async function expectSharedTiles(cards, width, label) {
   await expect(cards.first()).toBeVisible();
-  const mismatches = await cards.evaluateAll((links, { expectedWidth, compactTools }) => links.filter(link => {
+  const mismatches = await cards.evaluateAll((links, { expectedWidth, category, compact }) => links.filter(link => {
     const tile = link.getBoundingClientRect();
     const headline = link.querySelector('.home-library__headline').getBoundingClientRect();
     const summary = link.querySelector('.home-library__summary');
     const description = summary?.getBoundingClientRect();
-    // Compact directory rows grow to fit the headline/icon and wrapped summary.
-    // Allow 12px padding and a 1px border on each side, plus a 6px row gap.
-    const expectedHeight = compactTools
-      ? Math.max(112, Math.max(44, headline.height) + (description?.height || 0) + 32)
-      : 168;
-    return Math.abs(tile.width - expectedWidth) > 1 || Math.abs(tile.height - expectedHeight) > 1 ||
-      (description && (description.top < headline.bottom - 1 || description.left >= headline.left ||
-        description.bottom > tile.bottom || summary.scrollHeight > summary.clientHeight + 1));
+    if (Math.abs(tile.width - expectedWidth) > 1 || (description && (
+      description.top < headline.bottom - 1 || description.left >= headline.left ||
+      description.bottom > tile.bottom || summary.scrollHeight > summary.clientHeight + 1))) return true;
+
+    // Overview cards keep the shared height. Directory games add a full-width
+    // preview, and compact tools grow from seven rem to fit their description.
+    if (link.matches('.home-library__card')) {
+      const style = getComputedStyle(link);
+      const inset = parseFloat(style.paddingBottom) + parseFloat(style.borderBottomWidth);
+      if (category === 'games') {
+        const preview = link.querySelector('.home-library__game-preview')?.getBoundingClientRect();
+        return !preview || !description || preview.top < description.bottom ||
+          Math.abs(preview.left - description.left) > 1 || Math.abs(preview.width - description.width) > 1 ||
+          Math.abs(preview.height - preview.width * 9 / 16) > 1 || Math.abs(tile.bottom - preview.bottom - inset) > 1 ||
+          Math.abs(tile.height - links[0].getBoundingClientRect().height) > 1;
+      }
+      if (category === 'tools' && compact) {
+        return !description || Math.abs(tile.height - Math.max(112, description.bottom - tile.top + inset)) > 1;
+      }
+    }
+    return Math.abs(tile.height - 168) > 1;
   }).map(link => link.getAttribute('href')), {
     expectedWidth: width === 1440 ? 330 : width - 48,
-    compactTools: label === '/tools' && width <= 680
+    category: label.replace(/^\//, ''),
+    compact: width <= 680
   });
-  expect(mismatches, `${label} uses correctly sized tiles with full descriptions below the headline`).toEqual([]);
+  expect(mismatches, `${label} fits descriptions and previews inside the shared columns`).toEqual([]);
 }
 
 async function expectUndecoratedCards(cards, label) {
@@ -80,7 +125,7 @@ async function expectUndecoratedCards(cards, label) {
 
 test.describe('server-rendered directories', () => {
   test.use({ javaScriptEnabled: false });
-  test('all three directories retain their responsive tile sizes without JavaScript', async ({ page }) => {
+  test('all three directories retain their card layouts without JavaScript', async ({ page }) => {
     for (const width of [1440, 390, 320]) {
       await page.setViewportSize({ width, height: 900 });
       for (const route of ['/portfolio', '/tools', '/games']) {
@@ -155,7 +200,7 @@ for (const width of [1440, 390, 320]) {
     }
   });
 
-  test(`overview and library entries use responsive tile sizes at ${width}px`, async ({ page }) => {
+  test(`overview and library entries share column widths at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     for (const category of ['projects', 'tools', 'games']) {
       await ready(page, `/#${category}`);

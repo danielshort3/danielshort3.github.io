@@ -51,7 +51,7 @@
   }
 
   .project-starfall-character-overview-identity span {
-    color: var(--starfall-blue);
+    color: var(--starfall-blue-ink);
     font-size: 0.68rem;
     font-weight: 950;
   }
@@ -245,7 +245,7 @@
   }
 
   .project-starfall-character-equipment-mini strong {
-    color: var(--starfall-blue);
+    color: var(--starfall-blue-ink);
     font-size: 0.62rem;
     font-weight: 950;
     line-height: 1.1;
@@ -287,6 +287,93 @@
   .project-starfall-character-stat-group > div {
     display: grid;
     gap: 3px;
+  }
+
+  /* The keyboard window stays narrow even with a wide playfield. */
+  .project-starfall-touch-sheet .project-starfall-character-stat-groups,
+  .project-starfall-touch-sheet .project-starfall-character-overview-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .project-starfall-touch-sheet .project-starfall-character-overview-header {
+    grid-template-columns: 48px minmax(0, 1fr);
+    padding: 8px;
+    gap: 8px;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-character-overview-portrait {
+    width: 48px;
+    height: 48px;
+    align-self: start;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-character-overview-identity > * {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-character-overview-identity :is(span, p, small) {
+    font-size: 0.8125rem;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-character-overview-metrics {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .project-starfall-touch-sheet .project-starfall-character-equipment-strip {
+    grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  }
+
+  .project-starfall-touch-sheet .project-starfall-character-equipment-mini > :is(span, strong) {
+    font-size: 0.75rem;
+    line-height: 1.25;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-character-progress > .project-starfall-muted {
+    margin: 4px 0;
+    font-size: .875rem;
+    line-height: 1.35;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-branch-copy small {
+    color: inherit;
+  }
+
+  .project-starfall-touch-sheet .project-starfall-stat-upgrade-copy :is(span, small),
+  .project-starfall-touch-sheet .project-starfall-character-stat-row :is(strong, span, em) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 0.83rem;
+    line-height: 1.3;
+  }
+
+  .project-starfall-touch-sheet [data-stat-review] {
+    color: #19344e;
+    background: #f7f2e8;
+    font-size: 0.875rem;
+    line-height: 1.4;
+    border-radius: 6px;
+  }
+
+  .project-starfall-touch-sheet [data-stat-review] > :is(summary, div, p) {
+    padding: 6px 8px;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .project-starfall-touch-sheet [data-stat-review] > summary {
+    cursor: pointer;
+    font-weight: 800;
+    min-height: 40px;
+  }
+
+  .project-starfall-touch-sheet [data-stat-review] > summary.project-starfall-character-stat-row {
+    cursor: pointer;
+    grid-template-columns: minmax(0, 1fr) auto auto;
   }
 
   .project-starfall-character-stat-row {
@@ -451,7 +538,7 @@
 
   .project-starfall-stat-upgrade-copy span {
     overflow: hidden;
-    color: var(--starfall-blue);
+    color: var(--starfall-blue-ink);
     font-size: 0.7rem;
     font-weight: 900;
     line-height: 1.1;

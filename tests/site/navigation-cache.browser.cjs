@@ -180,9 +180,13 @@ async function temporaryOutage(page, record, kind) {
   record.failedAssets = failedAssets;
   check(record, 'A continuing outage fails after bounded attempts', failed === false && documents <= 3 && failedAssets <= 3);
   check(record, 'The original page remains usable with Retry', record.failedState.path === '/' && record.failedState.errorVisible);
+  check(record, 'Retry receives focus on the closed homepage', await page.evaluate(() =>
+    document.activeElement?.matches('[data-site-route-error] button')));
   checkIdentity(record, record.failedState);
   healthy = true;
-  await page.locator('[data-site-route-error]').getByRole('button', { name: 'Retry', exact: true }).click();
+  const retry = page.locator('[data-site-route-error]').getByRole('button', { name: 'Retry', exact: true });
+  check(record, 'Retry meets the site action height', (await retry.boundingBox())?.height >= 44);
+  await retry.click();
   await page.waitForFunction(() => !SiteNavigation.isNavigating() && location.pathname === '/portfolio/retailStore');
   record.state = await identity(page);
   record.documents = documents;
@@ -222,7 +226,9 @@ async function changedShell(page, record) {
   record.changedState = await identity(page);
   record.injectedBundles = injected;
   check(record, 'Changing the shell hash does not reinject the persistent bundle', injected === 0);
-  check(record, 'A different deployed generation offers explicit Reload', await page.getByRole('button', { name: 'Reload', exact: true }).isVisible());
+  const reload = page.getByRole('button', { name: 'Reload', exact: true });
+  check(record, 'A different deployed generation offers explicit Reload', await reload.isVisible());
+  check(record, 'Reload meets the site action height', (await reload.boundingBox())?.height >= 44);
   checkIdentity(record, record.changedState);
   await page.addScriptTag({ url: duplicate });
   record.duplicateState = await identity(page);
@@ -233,7 +239,8 @@ async function changedShell(page, record) {
     link.href = '/contact';
     link.id = 'navigation-cache-contact';
     link.textContent = 'Open contact';
-    SiteFrame.viewport().prepend(link);
+    // The closed homepage keeps the route viewport hidden and inert.
+    document.querySelector('#main').append(link);
   });
   await page.locator('#navigation-cache-contact').click();
   await page.waitForFunction(() => !SiteNavigation.isNavigating() && location.pathname === '/contact');

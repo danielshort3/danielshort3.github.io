@@ -1,6 +1,7 @@
 "use strict";
 
 const http = require("node:http");
+const { createHash } = require("node:crypto");
 
 const MAX_PAGES = 32;
 const MAX_SESSIONS = 1000;
@@ -10,6 +11,19 @@ const CONCURRENCY = 6;
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const sessionID = (value) => typeof value === "string" && /^ses[A-Za-z0-9_-]{1,200}$/.test(value);
 const result = (reason) => ({ idle: reason === "idle", reason });
+
+// OpenCode 2.5.1's fork-notice plugin posts one fixed resume:false
+// reminder before the first prompt. An interrupted edit can leave it there
+// indefinitely. Match that exact notice on a confirmed fork only.
+function passiveForkNotice(item, session) {
+  return sessionID(session.fork?.sessionID) && session.fork.sessionID !== session.id &&
+    item?.id === "msg_fork_notice_" + session.id && item.sessionID === session.id &&
+    item.type === "synthetic" && item.delivery === "steer" && Number.isFinite(item.time?.created) &&
+    Object.keys(item).length === 6 && record(item.payload) && Object.keys(item.payload).length === 2 &&
+    item.payload.description === "Fork notice" && typeof item.payload.text === "string" &&
+    item.payload.text.length === 1054 && createHash("sha256").update(item.payload.text).digest("hex") ===
+      "6473dc137e879ad00bca75d54d1626e0c7b200d5f31d7ac34c8223dc82b1f79f";
+}
 
 function passiveUserShellNotice(item, owner) {
   // OpenCode 2.5.1 session/session.ts records ShellResult.userNotification with
@@ -144,7 +158,7 @@ function createOpenCodeIdleCheck({ upstreamPort = 4097, password, timeoutMs = 40
     try {
       if (await active()) return result("busy");
 
-      const ids = [];
+      const sessions = [];
       const seenIDs = new Set();
       const cursors = new Set();
       let cursor = null;
@@ -160,8 +174,8 @@ function createOpenCodeIdleCheck({ upstreamPort = 4097, password, timeoutMs = 40
           if (!record(row) || !sessionID(row.id) || seenIDs.has(row.id))
             throw new Error("Invalid or repeated session");
           seenIDs.add(row.id);
-          ids.push(row.id);
-          if (ids.length > MAX_SESSIONS) throw new Error("Too many sessions");
+          sessions.push({ id: row.id, fork: row.fork });
+          if (sessions.length > MAX_SESSIONS) throw new Error("Too many sessions");
         }
         cursor = value.cursor.next;
         if (cursor === null) break;
@@ -171,14 +185,16 @@ function createOpenCodeIdleCheck({ upstreamPort = 4097, password, timeoutMs = 40
 
       let offset = 0;
       let queued = false;
-      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, ids.length) }, async () => {
-        while (!queued && offset < ids.length) {
-          const id = ids[offset++];
+      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, sessions.length) }, async () => {
+        while (!queued && offset < sessions.length) {
+          const session = sessions[offset++];
+          const { id } = session;
           const value = await get("/api/session/" + encodeURIComponent(id) + "/inbox");
           if (!record(value) || !Array.isArray(value.data)) throw new Error("Invalid session inbox");
           // User prompts, background results and unknown/control items remain
-          // blockers, even when parked by resume:false. The sole exception is
-          // a verified passive user-shell result; it is never deleted/delivered.
+          // blockers, even when parked by resume:false. These checks only
+          // read passive context. They never delete or deliver it.
+          if (value.data.length === 1 && passiveForkNotice(value.data[0], session)) continue;
           if (!(await terminalShellNotices(value.data, id))) queued = true;
         }
       }));
