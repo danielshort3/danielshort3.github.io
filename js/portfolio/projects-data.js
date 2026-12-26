@@ -431,8 +431,8 @@ window.PROJECTS = [
       },
       {
         "icon": "img/icons/website-icon.png?v=8dd14621da4e",
-        "url": "https://catalog.data.gov/dataset/covid-19-reported-patient-impact-and-hospital-capacity-by-state-timeseries-raw",
-        "label": "HHS Dataset",
+        "url": "https://github.com/danielshort3/Covid-Analysis/tree/1137f1876321ebe04267d593274ccb846b9ffd65/data",
+        "label": "HHS dataset (saved copy)",
         "type": "data"
       },
       {

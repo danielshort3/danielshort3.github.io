@@ -45,7 +45,8 @@ async function draw(page, selector) {
 function fixtureAuth(context, mode = 'admin') {
   return context.addInitScript((selected) => {
     const getMode = () => window.fixtureRole || selected;
-    const auth = { expiresAt: 2_000_000_000_000, idToken: 'fixture-token' };
+    // Match a real one-hour sign-in. Browser timers overflow past about 25 days and fire at once.
+    const auth = { expiresAt: Date.now() + 3_600_000, idToken: 'fixture-token' };
     const api = {
       getAuth: () => getMode() === 'guest' ? null : auth,
       authIsValid: (value) => Boolean(value),

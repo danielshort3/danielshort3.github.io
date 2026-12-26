@@ -243,6 +243,7 @@
 
   const QR_PRESETS_STORAGE_KEY = 'qrtool_presets_v1';
   const QR_LAST_CONFIG_STORAGE_KEY = 'qrtool_last_config_v1';
+  const QR_SIGN_IN_DRAFT_KEY = 'qrtool-sign-in';
   const sanitizeConfigSnapshot = (input) => {
     if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
     const safe = { ...input };
@@ -3552,14 +3553,36 @@
     if (configDeleteBtn) configDeleteBtn.disabled = false;
   };
 
+  // Remember how a code looks between visits, never what someone typed into it.
+  const selectRememberedSettings = (config) => {
+    const { centerText, captionText, filename, ...style } = selectQrDesign(config);
+    const { linkedSlug, urlMode, payloadMode } = config || {};
+    return { linkedSlug, urlMode, payloadMode, ...style };
+  };
   const persistLastConfig = () => {
     if (!storage) return;
     try {
-      storage.setItem(QR_LAST_CONFIG_STORAGE_KEY, JSON.stringify(buildConfigSnapshot()));
+      storage.setItem(QR_LAST_CONFIG_STORAGE_KEY, JSON.stringify(selectRememberedSettings(buildConfigSnapshot())));
     } catch {}
+  };
+  // Earlier versions saved the typed text too. Keep the settings and drop the rest.
+  const readRememberedSettings = () => {
+    if (!storage) return null;
+    try {
+      const raw = storage.getItem(QR_LAST_CONFIG_STORAGE_KEY);
+      if (!raw) return null;
+      const settings = selectRememberedSettings(JSON.parse(raw));
+      storage.setItem(QR_LAST_CONFIG_STORAGE_KEY, JSON.stringify(settings));
+      return settings;
+    } catch {
+      try { storage.removeItem(QR_LAST_CONFIG_STORAGE_KEY); } catch {}
+      return null;
+    }
   };
   const schedulePersistLastConfig = debounce(persistLastConfig, 220);
 
+  // Only the Share button creates a link with content in it. A link that was
+  // opened keeps working, but its content leaves the address bar.
   const syncShareUrl = () => {
     if (!window?.history?.replaceState) return;
     if (managedMode && (linkedLink || pendingLinkedSlug)) {
@@ -3567,10 +3590,9 @@
       return;
     }
     try {
-      const token = encodeConfigToken(buildConfigSnapshot({ forShare: true }));
-      if (!token || token.length > 1800) return;
       const url = new URL(window.location.href);
-      url.searchParams.set('cfg', token);
+      if (!url.searchParams.has('cfg')) return;
+      url.searchParams.delete('cfg');
       window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
     } catch {}
   };
@@ -3595,6 +3617,10 @@
 
   const restoreInitialConfig = () => {
     let applied = false;
+    const beforeSignIn = window.SiteSessionDrafts?.read(QR_SIGN_IN_DRAFT_KEY);
+    window.SiteSessionDrafts?.remove(QR_SIGN_IN_DRAFT_KEY);
+    const remembered = readRememberedSettings();
+    const saved = beforeSignIn ? { ...remembered, ...beforeSignIn } : remembered;
     try {
       const params = new URLSearchParams(window.location.search || '');
       const linkedSlug = params.get('link');
@@ -3606,25 +3632,17 @@
       if (token) {
         const decoded = decodeConfigToken(token);
         if (decoded) applied = applyConfigSnapshot(decoded, { markDirty: false, skipShareSync: true });
+        syncShareUrl();
       }
     } catch {}
-    if (applied) {
-      syncShareUrl();
-      return;
-    }
-    if (!storage) return;
+    if (applied || !saved) return;
     try {
-      const raw = storage.getItem(QR_LAST_CONFIG_STORAGE_KEY);
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (parsed?.linkedSlug) {
-        loadInitialLinkedLink(parsed.linkedSlug);
+      if (saved.linkedSlug) {
+        loadInitialLinkedLink(saved.linkedSlug);
         return;
       }
-      managedMode = parsed?.urlMode === 'managed';
-      if (applyConfigSnapshot(parsed, { markDirty: false, skipShareSync: true })) {
-        persistLastConfig();
-      }
+      managedMode = saved.urlMode === 'managed';
+      applyConfigSnapshot(saved, { markDirty: false, skipShareSync: true });
     } catch {}
   };
 
@@ -3748,7 +3766,11 @@
   const signInForLinks = async () => {
     closeShortlinksPicker();
     if (linkAccess) linkAccess.hidden = false;
+    // Signing in leaves the page. Hold the unfinished code in this tab until it returns.
+    // The logo stays with the saved settings because it can exceed a tab draft's limit.
     persistLastConfig();
+    const { logoDataUrl, ...draft } = buildConfigSnapshot();
+    window.SiteSessionDrafts?.write(QR_SIGN_IN_DRAFT_KEY, draft);
     try {
       if (!window.ToolsAuth?.signIn) throw new Error('Account sign-in is loading. Please try again in a moment.');
       await window.ToolsAuth.signIn();

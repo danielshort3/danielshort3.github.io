@@ -532,7 +532,7 @@
       .retail-workspace .kpi-grid { grid-template-columns: minmax(0, 1fr); }
     }
   </style>
-  <script defer src="dist/site-consent.62130076.js"></script>
+  <script defer src="dist/site-consent.930d8815.js"></script>
   <script>
     if (window.self !== window.top) {
       document.documentElement.setAttribute("data-embedded", "true");
@@ -1339,7 +1339,8 @@
         notifyResize();
       } catch (err) {
         setStatus("err", "Unavailable", "Unable to load demo data");
-        DOM.dateRangePill.textContent = "--";
+        DOM.dateRangePill.textContent = "Dates unavailable";
+        [DOM.kpiMeta, DOM.deptMeta, DOM.incidentMeta, DOM.shrinkMeta].forEach((label) => { label.textContent = "Unavailable"; });
       }
     }
 
