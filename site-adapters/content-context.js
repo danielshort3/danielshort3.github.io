@@ -239,6 +239,7 @@
     return promise;
   };
 
+  const CONTACT_SUGGESTION_KEY = 'contact-suggestion';
   const applyContactPrefill = (payload) => {
     if (!payload) return;
     const nameField = document.getElementById('contact-name');
@@ -246,8 +247,15 @@
     const messageField = document.getElementById('contact-message');
     if (nameField && payload.name) nameField.value = payload.name;
     if (emailField && payload.email) emailField.value = payload.email;
-    if (messageField && payload.message && (!payload.preserveDraft || !messageField.value.trim())) {
-      messageField.value = payload.message;
+    if (messageField && payload.message) {
+      // A suggested opening names one project. Replace it when another project
+      // is open, but only while the visitor has not changed it.
+      const written = messageField.value.trim();
+      const suggested = window.SiteSessionDrafts?.read(CONTACT_SUGGESTION_KEY);
+      if (!payload.preserveDraft || !written || (typeof suggested === 'string' && written === suggested.trim())) {
+        messageField.value = payload.message;
+        window.SiteSessionDrafts?.write(CONTACT_SUGGESTION_KEY, payload.message);
+      }
     }
   };
 

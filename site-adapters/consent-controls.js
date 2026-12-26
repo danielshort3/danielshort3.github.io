@@ -88,6 +88,53 @@
     return overlay;
   }
 
+  /**
+   * Keep keyboard focus out from under the banner. Tabs, footer links and the
+   * last link on a page cannot always scroll clear, so move the banner to the
+   * other edge of the screen instead.
+   */
+  function keepFocusClear(banner) {
+    const card = banner.querySelector('.pcz-card');
+    let atTop = false;
+    let timer = 0;
+    const covered = function (control) {
+      const a = control.getBoundingClientRect();
+      const b = card.getBoundingClientRect();
+      const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      return across > 0 ? Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)) : 0;
+    };
+    const dock = function (top) {
+      atTop = top;
+      if (top) {
+        banner.style.setProperty('top', 'max(8px, env(safe-area-inset-top))', 'important');
+        banner.style.setProperty('bottom', 'auto', 'important');
+      } else {
+        banner.style.removeProperty('top');
+        banner.style.removeProperty('bottom');
+      }
+    };
+    const check = function () {
+      const control = document.activeElement;
+      if (!control || control === document.body || banner.contains(control) || !control.matches(':focus-visible')) return;
+      if (getComputedStyle(banner).position !== 'fixed') return;
+      const before = covered(control);
+      if (!before) return;
+      dock(!atTop);
+      if (covered(control) >= before) dock(!atTop);
+    };
+    // Look again once scrolling and the banner's own entrance have finished.
+    const onFocus = function () {
+      requestAnimationFrame(check);
+      clearTimeout(timer);
+      timer = setTimeout(check, 350);
+    };
+    document.addEventListener('focusin', onFocus);
+    return function () {
+      clearTimeout(timer);
+      document.removeEventListener('focusin', onFocus);
+    };
+  }
+
   const consentView = {
     focusSelector: 'input, button',
     allowModifiedLinks: true,
@@ -99,7 +146,8 @@
         sizeFooter();
         footerObserver?.observe(footer);
       }
-      return footerObserver;
+      const releaseFocus = keepFocusClear(banner);
+      return { disconnect() { footerObserver?.disconnect(); releaseFocus(); } };
     },
     releaseBanner(banner) {
       // A pointer click can leave Page Down inside the mobile card until it
